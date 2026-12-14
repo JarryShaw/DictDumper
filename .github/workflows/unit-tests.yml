@@ -2,16 +2,16 @@ name: Unit Tests
 
 # Nothing ran the test suite in CI before this -- a pull request could break
 # dictdumper/ and nothing would say so until a release. This workflow is the
-# fix: it runs tests/test.py on every push and pull request to main, across
+# fix: it runs tests/test.py on every push and pull request to main and develop, across
 # the Python versions requires-python actually claims (3.8+ in pyproject.toml)
 # plus PyPy, matching the install matrix create-release.yml already publishes
 # wheels for.
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 permissions: {}
 
