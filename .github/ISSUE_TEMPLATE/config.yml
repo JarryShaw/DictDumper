@@ -2,10 +2,21 @@
 #
 # ``blank_issues_enabled`` is deliberately true, so a maintainer can file an issue
 # without a template.
+#
+# The security link exists because ``SECURITY.md`` asks reporters not to open a
+# public issue for anything exploitable; without it the chooser offers no private
+# route.
 
 blank_issues_enabled: true
 
 contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/JarryShaw/DictDumper/security/advisories/new
+    about: >-
+      Please do not open a public issue for a security problem. This opens an
+      advisory visible only to the maintainer, so a patch can be prepared before
+      anything is public. See SECURITY.md for what to include.
+
   - name: Ask a question, or get usage help
     url: https://github.com/JarryShaw/DictDumper/discussions
     about: >-
