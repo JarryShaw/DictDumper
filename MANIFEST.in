@@ -1,18 +1,14 @@
-global-exclude .DS_Store
+# The sdist ships what running its tests needs: the tests with their fixtures,
+# the util/ scripts tests/project loads, and CITATION.cff, which a test checks
+# against ``__version__``. A test reading a file left out (the conda recipe, a
+# workflow) skips.
+graft tests
+graft util
+include CITATION.cff
 
-global-include *.rst
-global-include *.py
+# After the grafts, which would otherwise add bytecode back.
+global-exclude .DS_Store *.py[cod]
 
-prune .eggs
-prune .github
-prune .venv
-prune docs
-prune sample
-prune temp
-prune test
-
-include doc/*.png
+# setuptools ships both by default; listed so the sdist does not rest on that.
 include README.md
 include LICENSE
-
-exclude pcapkit/protocols/*/NotImplemented
