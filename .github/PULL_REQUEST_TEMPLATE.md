@@ -6,7 +6,7 @@
 
 - [ ] [Searched](https://github.com/JarryShaw/DictDumper/pulls?q=is%3Apr) for similar pull requests
 - [ ] Followed PEP 8 coding style
-- [ ] `python tests/test.py` passes, and a test case covers the change
+- [ ] `python -m pytest tests` passes, and a test case covers the change
 
 ### What is the purpose of your *pull request*?
 
