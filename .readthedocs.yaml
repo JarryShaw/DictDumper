@@ -1,7 +1,10 @@
 # Read the Docs builds each version of the documentation from this file in that
-# version's own tree. The install matches deploy-pages.yml's `Install and Build`
-# step, and conf.py reads READTHEDOCS and READTHEDOCS_CANONICAL_URL, which Read
-# the Docs sets. tests/project/test_readthedocs_config.py pins it.
+# version's own tree: `stable` from the `stable` branch, `latest` from `develop`,
+# and each `v*` tag, where a tag carrying none is built from an `rtd/<tag>`
+# branch, the tag plus one matched to its own toolchain (#159). The install
+# matches deploy-pages.yml's `Install and Build` step, and conf.py reads
+# READTHEDOCS and READTHEDOCS_CANONICAL_URL, which Read the Docs sets.
+# tests/project/test_readthedocs_config.py pins it.
 # https://docs.readthedocs.com/platform/stable/config-file/v2.html
 version: 2
 

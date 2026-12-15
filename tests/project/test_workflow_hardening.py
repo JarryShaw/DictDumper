@@ -13,7 +13,8 @@
   are :mod:`tests.project.test_milestone`. Coverage Comment checks out nothing and
   renders its comment from the artifact's numbers alone.
 * :class:`TestConcurrencyAndCaps`: only a pull request's runs supersede each
-  other, and every job has a ``timeout-minutes``.
+  other, and every job has a ``timeout-minutes`` but a call of a reusable
+  workflow, which cannot take one.
 
 """
 
@@ -35,6 +36,7 @@ TOP_LEVEL = {
     'codeql-analysis.yml': {},
     'coverage-comment.yml': {},
     'cron-python-versions.yml': {},
+    'deploy-pages.yml': {'contents': 'read'},
     'lint.yml': {},
     'milestone.yml': {},
     'project-status-on-release.yml': {},
@@ -55,6 +57,12 @@ def workflow(name: 'str') -> 'dict[str, Any]':
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(name)
+
+
+def uncapped(jobs: 'dict[str, Any]') -> 'list[str]':
+    """The jobs with no ``timeout-minutes``, bar a call of a reusable workflow (a job-level ``uses:``)."""
+    return [job_id for job_id, job in jobs.items()
+            if 'uses' not in job and not isinstance(job.get('timeout-minutes'), int)]
 
 
 def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
@@ -158,10 +166,25 @@ class TestConcurrencyAndCaps(unittest.TestCase):
         self.assertTrue(group['group'].rstrip().endswith('github.event.workflow_run.id }}'))
 
     def test_every_job_is_capped(self) -> None:
+        """A call of a reusable workflow cannot take ``timeout-minutes``, so it calls one held to this test."""
         for name in PINNED_WORKFLOWS:
-            for job_id, job in workflow(name)['jobs'].items():
-                with self.subTest(workflow=name, job=job_id):
-                    self.assertIsInstance(job.get('timeout-minutes'), int)
+            jobs = workflow(name)['jobs']
+            with self.subTest(workflow=name):
+                self.assertEqual(uncapped(jobs), [])
+            for job_id, job in jobs.items():
+                if 'uses' in job:
+                    with self.subTest(workflow=name, job=job_id):
+                        self.assertIn(job['uses'].removeprefix('./.github/workflows/'), PINNED_WORKFLOWS)
+
+    def test_the_cap_check_exempts_a_call_alone(self) -> None:
+        jobs = {
+            'call': {'uses': './.github/workflows/unit-tests.yml', 'with': {'gate-only': True}},
+            'capped': {'runs-on': 'ubuntu-latest', 'timeout-minutes': 5, 'steps': [{'run': 'true'}]},
+            'uncapped': {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'true'}]},
+            'gate': {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'true'}]},
+            'quoted-cap': {'runs-on': 'ubuntu-latest', 'timeout-minutes': '5', 'steps': [{'run': 'true'}]},
+        }
+        self.assertEqual(uncapped(jobs), ['uncapped', 'gate', 'quoted-cap'])
 
 
 if __name__ == '__main__':

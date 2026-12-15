@@ -35,6 +35,7 @@ PINNED_WORKFLOWS = (
     'codeql-analysis.yml',
     'coverage-comment.yml',
     'cron-python-versions.yml',
+    'deploy-pages.yml',
     'lint.yml',
     'milestone.yml',
     'project-status-on-release.yml',
