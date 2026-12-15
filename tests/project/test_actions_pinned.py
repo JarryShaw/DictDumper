@@ -31,7 +31,9 @@ if TYPE_CHECKING:
 #: The workflows held to commit pins. A workflow ported from PyPCAPKit joins
 #: them in the change that ports it.
 PINNED_WORKFLOWS = (
+    'ci-reports.yml',
     'coverage-comment.yml',
+    'cron-python-versions.yml',
     'lint.yml',
     'python-compatibility.yml',
     'unit-tests.yml',

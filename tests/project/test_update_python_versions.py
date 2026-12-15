@@ -1,0 +1,714 @@
+# -*- coding: utf-8 -*-
+"""#162: :file:`util/update_python_versions.py` and the workflow that runs it weekly.
+
+* :class:`TestTheRules` recomputes the versions from the sources saved under
+  :file:`tests/project/python_versions_fixtures/`, taken from the live sources
+  and trimmed to what the rules read, in a scratch tree. Nothing is fetched.
+* :class:`TestTheImageTableAndTheLabels` reads the runner-images table and the
+  labels the workflows install the versions on.
+* :class:`TestTheVersionFile` rewrites the file line by line.
+* :class:`TestTheCommands` runs ``update``, ``body``, ``report`` and
+  ``publish`` in a scratch repository whose ``origin`` is a local bare one,
+  with a stand-in ``gh`` on ``PATH``.
+* :class:`TestFetching` retries a source, with :mod:`requests` stood in for.
+* :class:`TestTheWorkflow` pins :file:`.github/workflows/cron-python-versions.yml`.
+
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import shutil
+import subprocess  # nosec: B404
+import sys
+import tempfile
+import textwrap
+import unittest
+from typing import TYPE_CHECKING
+from unittest import mock
+
+from tests import _workflows
+
+if TYPE_CHECKING:
+    from types import ModuleType
+    from typing import Any
+
+ROOT = _workflows.ROOT
+SCRIPT = ROOT / 'util' / 'update_python_versions.py'
+FIXTURES = pathlib.Path(__file__).with_name('python_versions_fixtures')
+WORKFLOW = 'cron-python-versions.yml'
+REPO = 'JarryShaw/DictDumper'
+
+#: The version file the scratch tree starts from, which the fixtures leave as it is.
+TIER_TEXT = textwrap.dedent('''\
+    # A comment the rewrite keeps.
+
+    latest = "3.15"
+
+    [versions.cpython]
+    "3.11" = { tier = "supported" }
+    "3.12" = { tier = "supported" } # kept
+    "3.13" = { tier = "supported" }
+    "3.14" = { tier = "supported" }
+    "3.15" = { tier = "supported" }
+
+    [versions.pypy]
+    "pypy3.12" = { tier = "supported" }
+''')
+#: Every build target the live workflows' labels mean.
+TARGETS = (('linux', '26.04', 'x64'), ('darwin', None, 'arm64'))
+
+#: The stand-in ``gh``: ``pr list``, ``pr create`` and ``pr edit``, answered from
+#: ``$FAKE_GH_STATE`` and logged, one JSON line a call, to ``$FAKE_GH_LOG``.
+FAKE_GH = textwrap.dedent('''\
+    import json, os, sys
+
+    state_path, log_path = os.environ['FAKE_GH_STATE'], os.environ['FAKE_GH_LOG']
+    with open(state_path, encoding='utf-8') as file:
+        state = json.load(file)
+    argv = sys.argv[1:]
+    with open(log_path, 'a', encoding='utf-8') as file:
+        file.write(json.dumps(argv) + '\\n')
+    if argv[:2] == ['pr', 'list']:
+        print('\\n'.join(str(number) for number in state['open']))
+    elif argv[:2] == ['pr', 'create']:
+        state['open'].append(7)
+        with open(state_path, 'w', encoding='utf-8') as file:
+            json.dump(state, file)
+        print('https://github.com/%s/pull/7' % state['repo'])
+    elif argv[:2] != ['pr', 'edit']:
+        sys.exit('unexpected arguments: %r' % (argv,))
+''')
+
+
+def load_script() -> 'ModuleType':
+    """:file:`util/update_python_versions.py`, which is a script and not a package."""
+    spec = importlib.util.spec_from_file_location('update_python_versions', SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+upv = load_script()
+
+
+def checkout() -> 'None':
+    """Skip the caller where :file:`.github/` is missing, as in the source distribution."""
+    if not _workflows.WORKFLOWS.is_dir():
+        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+
+
+class _Tree(unittest.TestCase):
+    """A scratch tree: the live workflows and prose, restating :data:`TIER_TEXT`, and the fixtures' sources."""
+
+    def setUp(self) -> None:
+        checkout()
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
+        self.addCleanup(tmp.cleanup)
+        self.tmp = pathlib.Path(tmp.name)
+        self.root = self.tmp / 'tree'
+        shutil.copytree(_workflows.WORKFLOWS, self.root / upv.WORKFLOW_DIR)
+        (self.root / upv.TIER_FILE).write_text(TIER_TEXT, encoding='utf-8')
+        shutil.copyfile(ROOT / upv.TEMPLATE, self.root / upv.TEMPLATE)
+        # The live prose, regenerated to restate TIER_TEXT, so the tree agrees with itself.
+        facts = upv.make_facts(upv.pv.load(self.root / upv.TIER_FILE))
+        for path in upv.TARGETS:
+            if path != upv.TIER_FILE:
+                (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                text, problems = upv.regenerate(path, (ROOT / path).read_text(encoding='utf-8'), facts)
+                self.assertEqual(problems, [])
+                (self.root / path).write_text(text, encoding='utf-8')
+        self.sources = upv.parse_sources(upv.read_sources(FIXTURES))
+
+    def status(self, version: 'str', status: 'str') -> None:
+        self.sources['release-cycle'][version]['status'] = status
+
+    def build(self, version: 'str', stable: 'bool' = True, targets: 'tuple[Any, ...]' = TARGETS) -> None:
+        """A setup-python release of ``version`` for each of ``targets``, newest first."""
+        files = [{'platform': platform, 'platform_version': image, 'arch': arch} if image else
+                 {'platform': platform, 'arch': arch} for platform, image, arch in targets]
+        self.sources['manifest'].insert(0, {'version': version, 'stable': stable, 'files': files})
+
+    def drop_builds(self, minor: 'str', platform: 'str') -> None:
+        for release in self.sources['manifest']:
+            if release['version'].startswith(minor + '.'):
+                release['files'] = [file for file in release['files'] if file['platform'] != platform]
+
+    def pypy(self, pypy_version: 'str', python: 'str', stable: 'bool' = True) -> None:
+        self.sources['pypy'].insert(0, {'pypy_version': pypy_version, 'python_version': python, 'stable': stable,
+                                        'files': [{'platform': 'linux', 'arch': 'x64'}]})
+
+    def plan(self) -> 'tuple[dict[str, Any], dict[str, str]]':
+        return upv.compute_plan(self.root, copy.deepcopy(self.sources))
+
+    def notes(self, plan: 'dict[str, Any]', kind: 'str') -> 'list[str]':
+        return [note['text'] for note in plan['notes'] if note['kind'] == kind]
+
+
+class TestTheRules(_Tree):
+    """Each source change moves the versions, the prose and the required contexts as the docstring says."""
+
+    def test_the_fixtures_change_nothing(self) -> None:
+        plan, texts = self.plan()
+        self.assertEqual((plan['changes'], plan['changed_files'], texts), ([], [], {}))
+        self.assertEqual(plan['latest'], ['3.15', '3.15'])
+        self.assertEqual(plan['required'], {'remove': [], 'add': []})
+        self.assertEqual(plan['title'], 'ci(python): regenerate the prose that restates the Python versions (#162)')
+        # 3.16 is still a feature branch, with an alpha build.
+        self.assertEqual([note['kind'] for note in plan['notes']], ['held'])
+        self.assertIn('3.16 (python.org status `feature`) is a pre-release', plan['notes'][0]['text'])
+
+    def test_a_new_bugfix_branch_with_its_builds_joins_and_becomes_latest(self) -> None:
+        self.status('3.16', 'bugfix')
+        self.build('3.16.0')
+        plan, texts = self.plan()
+        self.assertEqual([(c['version'], c['before'], c['after']) for c in plan['changes']],
+                         [('3.16', None, {'tier': 'supported'})])
+        self.assertEqual(plan['latest'], ['3.15', '3.16'])
+        self.assertEqual(plan['title'], 'ci(python): 3.16 joins CI, latest moves to 3.16 (#162)')
+        self.assertEqual(plan['required'], {'remove': [], 'add': ['Compat Python 3.16']})
+        self.assertEqual(plan['changed_files'], sorted(upv.TARGETS))
+        self.assertEqual(plan['notes'], [])
+        old = TIER_TEXT.splitlines(keepends=True)
+        new = texts[upv.TIER_FILE].splitlines(keepends=True)
+        self.assertEqual(new, [line.replace('"3.15"', '"3.16"') if line.startswith('latest') else line
+                               for line in old[:10]] + ['"3.16" = { tier = "supported" }\n'] + old[10:])
+        self.assertIn('CI tests CPython 3.11–3.16 and PyPy 3.12.', texts['README.md'])
+        self.assertIn('CPython 3.11 through 3.16, and PyPy 3.12.', texts['SECURITY.md'])
+        self.assertIn('"Programming Language :: Python :: 3.15",\n    "Programming Language :: Python :: 3.16",\n',
+                      texts['pyproject.toml'])
+        self.assertIn('[e.g. 3.16, 3.14, 3.11]', texts['.github/ISSUE_TEMPLATE/bug_report.md'])
+        self.assertTrue(upv.commit_message(plan).endswith(f'\n\n{upv.TRAILER}: {plan["fingerprint"]}\n'))
+
+    def test_a_new_branch_waits_for_a_stable_build_on_every_label(self) -> None:
+        self.status('3.16', 'bugfix')
+        self.build('3.16.0', targets=TARGETS[:1])
+        plan, _ = self.plan()
+        self.assertEqual((plan['changes'], plan['changed_files']), ([], []))
+        [held] = self.notes(plan, 'held')
+        self.assertIn('3.16 (python.org status `bugfix`) is not added until setup-python has a stable build of it '
+                      'for darwin arm64', held)
+
+    def test_a_listed_version_without_a_build_stays_and_warns(self) -> None:
+        self.drop_builds('3.12', 'darwin')
+        plan, _ = self.plan()
+        self.assertEqual(plan['changes'], [])
+        self.assertEqual(self.notes(plan, 'warning'),
+                         ['setup-python has no stable build of supported 3.12 for darwin arm64'])
+
+    def test_an_end_of_life_branch_leaves(self) -> None:
+        self.status('3.11', 'end-of-life')
+        plan, texts = self.plan()
+        [change] = plan['changes']
+        self.assertEqual((change['version'], change['after']), ('3.11', None))
+        self.assertEqual(change['reason'], 'end-of-life, and the file keeps no end-of-life tier (#126)')
+        self.assertEqual(plan['title'], 'ci(python): 3.11 leaves CI (#162)')
+        self.assertEqual(plan['required'], {'remove': ['Compat Python 3.11'], 'add': []})
+        self.assertNotIn('"3.11"', texts[upv.TIER_FILE])
+        self.assertIn('CI tests CPython 3.12–3.15 and PyPy 3.12.', texts['README.md'])
+        self.assertIn('[e.g. 3.15, 3.14, 3.12]', texts['.github/ISSUE_TEMPLATE/bug_report.md'])
+
+    def test_a_gap_is_left_for_a_hand_edit(self) -> None:
+        """A span cannot say a version in its middle is gone, so the sentence is not rewritten."""
+        self.status('3.13', 'end-of-life')
+        plan, texts = self.plan()
+        self.assertEqual(sorted(note.split(':')[0] for note in self.notes(plan, 'manual')),
+                         ['README.md', 'SECURITY.md'])
+        self.assertNotIn('README.md', texts)
+        self.assertIn(upv.TIER_FILE, texts)
+
+    def test_pypy_follows_its_newest_stable_release(self) -> None:
+        self.pypy('8.2.0', '3.13.1')
+        plan, texts = self.plan()
+        self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']], [
+            ('pypy3.12', None, 'not in PyPy 8.2.0; its newest stable build is PyPy 8.1.1'),
+            ('pypy3.13', {'tier': 'supported'}, 'in PyPy 8.2.0, the newest stable release'),
+        ])
+        self.assertEqual(plan['required'], {'remove': [], 'add': []})
+        self.assertIn('CI tests CPython 3.11–3.15 and PyPy 3.13.', texts['README.md'])
+
+    def test_a_pypy_pre_release_is_held(self) -> None:
+        self.pypy('8.2.0rc1', '3.13.0', stable=False)
+        plan, _ = self.plan()
+        self.assertEqual(plan['changes'], [])
+        self.assertIn('pypy3.13 (only in PyPy 8.2.0rc1, a pre-release) is not written', self.notes(plan, 'held'))
+
+    def test_what_the_rules_cannot_read_raises(self) -> None:
+        cases = {
+            'an unknown status': lambda: self.status('3.16', 'retired'),
+            'a listed version python.org does not know': lambda: self.sources['release-cycle'].pop('3.11'),
+            'no stable PyPy': lambda: self.sources.update(pypy=[]),
+            'no supported CPython': lambda: [self.status(f'3.{minor}', 'end-of-life') for minor in range(11, 16)],
+        }
+        for label, change in cases.items():
+            with self.subTest(case=label):
+                self.setUp()
+                change()
+                with self.assertRaises(ValueError):
+                    self.plan()
+
+    def test_the_fingerprint_is_the_versions_alone(self) -> None:
+        versions = {'cpython': {'3.15': {'tier': 'supported'}}, 'pypy': {'pypy3.12': {'tier': 'supported'}}}
+        self.assertEqual(upv.fingerprint('3.15', versions), upv.fingerprint('3.15', copy.deepcopy(versions)))
+        self.assertNotEqual(upv.fingerprint('3.15', versions), upv.fingerprint('3.15', dict(versions, pypy={})))
+
+
+class TestTheImageTableAndTheLabels(unittest.TestCase):
+    """The runner-images table, and the labels read from the workflows."""
+
+    TABLE = textwrap.dedent('''\
+        | Image | Architecture | YAML Label | Included Software |
+        | --- | :---: | --- | --- |
+        | Ubuntu 26.04<br>badge | x64 | `ubuntu-latest` or `ubuntu-26.04` | [a] |
+        | Ubuntu 24.04 | x64 | `ubuntu-24.04` or `odd\\|label` | [b] |
+        | Ubuntu Slim | x64 | `ubuntu-slim` | [c] |
+        | Ubuntu 28.04 | x64 | `ubuntu-28.04` | [d] |
+        | macOS 26 Arm64 | arm64 | `macos-latest` | [e] |
+        | Windows Server 2025 | x64 | `windows-latest` | [f] |
+    ''')
+
+    def test_the_table_reads_as_github_renders_it(self) -> None:
+        images = upv.parse_images('# Title\n\nSome prose | with a pipe.\n\n' + self.TABLE)
+        self.assertEqual(images[:2], [upv.Image('ubuntu', '26.04', 'x64', ('ubuntu-latest', 'ubuntu-26.04')),
+                                      upv.Image('ubuntu', '24.04', 'x64', ('ubuntu-24.04', 'odd|label'))])
+        self.assertEqual([image.family for image in images], ['ubuntu', 'ubuntu', 'ubuntu', 'macos', 'windows'])
+        # A -latest label counts every newer image of its family and architecture.
+        self.assertEqual(upv.label_targets('ubuntu-latest', images),
+                         [upv.Target('linux', '26.04', 'x64'), upv.Target('linux', '28.04', 'x64')])
+        self.assertEqual(upv.label_targets('macos-latest', images), [upv.Target('darwin', None, 'arm64')])
+        self.assertEqual(upv.label_targets('odd|label', images), [upv.Target('linux', '24.04', 'x64')])
+        with self.assertRaises(ValueError):
+            upv.label_targets('ubuntu-20.04', images)
+
+    def test_a_table_it_cannot_read_raises(self) -> None:
+        for text in ('no table here\n', '| Image | YAML Label |\n| --- | --- |\n| Ubuntu 26.04 | `x` |\n',
+                     '| Image | Architecture | YAML Label |\n| --- | --- | --- |\n| macOS 26 | arm64 | `m` |\n'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                upv.parse_images(text)
+
+    def test_the_live_workflows_install_on_ubuntu_and_macos(self) -> None:
+        """Create Release's ``conda`` legs run on its ``os`` axis; ``version_check`` pins its own version."""
+        checkout()
+        self.assertEqual(upv.workflow_labels(upv.load_workflows(ROOT)), ['macos-latest', 'ubuntu-latest'])
+
+    def test_a_runner_it_cannot_read_raises(self) -> None:
+        setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}]
+        cases = {
+            'an expression': {'runs-on': '${{ inputs.runner }}', 'steps': setup},
+            'an os axis from an input': {'runs-on': '${{ matrix.os }}', 'steps': setup,
+                                         'strategy': {'matrix': {'os': '${{ fromJSON(inputs.os) }}'}}},
+            'no job installs from the file': {'runs-on': 'ubuntu-latest', 'steps': [
+                {'uses': 'actions/setup-python@x', 'with': {'python-version': '3.13'}}]},
+        }
+        for label, job in cases.items():
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                upv.workflow_labels({'w.yml': {'jobs': {'j': job}}})
+
+
+class TestTheVersionFile(unittest.TestCase):
+    """The file is rewritten line by line, and only where an entry changed."""
+
+    VERSIONS = {'cpython': {'3.11': {'tier': 'supported'}, '3.12': {'tier': 'supported'},
+                            '3.13': {'tier': 'supported'}, '3.14': {'tier': 'supported'},
+                            '3.15': {'tier': 'supported'}},
+                'pypy': {'pypy3.12': {'tier': 'supported'}}}
+
+    def test_unchanged_is_byte_for_byte(self) -> None:
+        crlf = TIER_TEXT.replace('\n', '\r\n')
+        for text in (TIER_TEXT, crlf):
+            with self.subTest(crlf=text is crlf):
+                self.assertEqual(upv.render_tier_file(text, '3.15', self.VERSIONS), text)
+
+    def test_a_change_keeps_every_other_line_and_the_changed_lines_comment(self) -> None:
+        versions = copy.deepcopy(self.VERSIONS)
+        del versions['cpython']['3.11']
+        versions['cpython']['3.12'] = {'tier': 'gone'}
+        rendered = upv.render_tier_file(TIER_TEXT, '3.15', versions)
+        self.assertEqual(rendered, TIER_TEXT.replace('"3.11" = { tier = "supported" }\n', '').replace(
+            '"3.12" = { tier = "supported" } # kept', '"3.12" = { tier = "gone" } # kept'))
+
+    def test_an_entry_outside_its_block_is_refused(self) -> None:
+        stray = TIER_TEXT.replace('[versions.pypy]\n', '[versions.pypy]\n# a comment in the block\n')
+        for text, versions in ((stray, self.VERSIONS), (TIER_TEXT, dict(self.VERSIONS, graalpy={}))):
+            with self.subTest(text=text[-60:]), self.assertRaises(ValueError):
+                upv.render_tier_file(text, '3.15', versions)
+
+
+class TestTheCommands(_Tree):
+    """The command line, in a scratch repository with a local ``origin`` and a stand-in ``gh``."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        if os.name == 'nt':  # pragma: no cover
+            self.skipTest('the stand-in gh is a POSIX script')
+        self.status('3.16', 'bugfix')
+        self.build('3.16.0')
+        self.saved = self.tmp / 'sources'
+        self.saved.mkdir()
+        for name, source in upv.SOURCES.items():
+            value = self.sources[name]
+            (self.saved / source.filename).write_text(value if source.kind == 'text' else json.dumps(value),
+                                                      encoding='utf-8')
+        bin_dir = self.tmp / 'bin'
+        bin_dir.mkdir()
+        (bin_dir / 'gh.py').write_text(FAKE_GH, encoding='utf-8')
+        launcher = bin_dir / 'gh'
+        launcher.write_text(f'#!/bin/sh\nexec \'{sys.executable}\' "$(dirname "$0")/gh.py" "$@"\n', encoding='utf-8')
+        launcher.chmod(0o755)
+        self.state_path, self.log_path = self.tmp / 'gh-state.json', self.tmp / 'gh.log'
+        self.state_path.write_text(json.dumps({'repo': REPO, 'open': []}), encoding='utf-8')
+        self.output = self.tmp / 'github-output'
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'GH_', 'GIT_'))}
+        self.env.update(PATH=f'{bin_dir}{os.pathsep}{self.env.get("PATH", "")}', FAKE_GH_STATE=str(self.state_path),
+                        FAKE_GH_LOG=str(self.log_path), GITHUB_REPOSITORY=REPO, GITHUB_OUTPUT=str(self.output),
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', APP_SLUG='dictdumper-release',
+                        APP_BOT_ID='369197073')
+        self.origin = self.tmp / 'origin.git'
+        self.git(self.tmp, 'init', '--quiet', '--bare', '-b', 'main', str(self.origin))
+        self.git(self.root, 'init', '--quiet', '-b', 'main')
+        self.git(self.root, 'remote', 'add', 'origin', str(self.origin))
+        self.git(self.root, 'add', '-A')
+        self.git(self.root, 'commit', '--quiet', '-m', 'the tree')
+        self.git(self.root, 'push', '--quiet', 'origin', 'main')
+
+    def git(self, cwd: 'pathlib.Path', *argv: 'str') -> 'str':
+        return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *argv],  # nosec: B603
+                              cwd=cwd, env=self.env, capture_output=True, text=True, check=True, timeout=60).stdout
+
+    def main(self, *argv: 'str', **env: 'str') -> 'tuple[int, str]':
+        stdout = io.StringIO()
+        with mock.patch.dict(os.environ, dict(self.env, **env), clear=True), contextlib.redirect_stdout(stdout):
+            status = upv.main(list(argv), root=self.root)
+        return status, stdout.getvalue()
+
+    def outputs(self) -> 'dict[str, str]':
+        text = self.output.read_text(encoding='utf-8') if self.output.exists() else ''
+        self.output.unlink(missing_ok=True)
+        return dict(line.split('=', 1) for line in text.splitlines())
+
+    def gh_calls(self) -> 'list[list[str]]':
+        if not self.log_path.exists():
+            return []
+        calls = [json.loads(line) for line in self.log_path.read_text(encoding='utf-8').splitlines()]
+        self.log_path.unlink()
+        return calls
+
+    def update(self) -> 'tuple[int, str]':
+        return self.main('update', '--sources', str(self.saved), '--out', str(self.tmp / 'proposal'),
+                         '--proposal-branch', upv.BRANCH, '--github-output')
+
+    def branch(self, message: 'str') -> None:
+        """A commit on :data:`BRANCH` at ``origin``, on top of ``main``."""
+        self.git(self.root, 'checkout', '--quiet', '-B', 'side', 'main')
+        (self.root / 'side.txt').write_text(message, encoding='utf-8')
+        self.git(self.root, 'add', 'side.txt')
+        self.git(self.root, 'commit', '--quiet', '-m', message)
+        self.git(self.root, 'push', '--quiet', '--force', 'origin', f'side:{upv.BRANCH}')
+        self.git(self.root, 'checkout', '--quiet', 'main')
+
+    def test_update_writes_the_proposal_and_its_outputs(self) -> None:
+        status, printed = self.update()
+        self.assertEqual(status, 0, printed)
+        outputs = self.outputs()
+        self.assertEqual((outputs['changed'], outputs['publish']), ('true', 'true'))
+        proposal = self.tmp / 'proposal'
+        plan = json.loads((proposal / 'plan.json').read_text(encoding='utf-8'))
+        self.assertEqual(outputs['fingerprint'], plan['fingerprint'])
+        self.assertEqual(sorted(str(path.relative_to(proposal / 'files')) for path in (proposal / 'files').rglob('*')
+                                if path.is_file()), sorted(plan['changed_files']))
+        self.assertEqual(sorted(path.name for path in (proposal / 'sources').iterdir()),
+                         sorted(source.filename for source in upv.SOURCES.values()))
+        self.assertIn('3.16: -- -> supported (python.org status `bugfix`)', printed)
+        self.assertIn('rulesets 26179617 and 29530731: add Compat Python 3.16', printed)
+        # No --write, so the tree is as it was.
+        self.assertEqual((self.root / upv.TIER_FILE).read_text(encoding='utf-8'), TIER_TEXT)
+        status, printed = self.main('update', '--sources', str(self.saved), '--write', '--diff')
+        self.assertEqual(status, 0, printed)
+        self.assertIn('+"3.16" = { tier = "supported" }', printed)
+        self.assertIn('"3.16"', (self.root / upv.TIER_FILE).read_text(encoding='utf-8'))
+
+    def test_an_open_proposal_of_these_versions_is_not_pushed_again(self) -> None:
+        self.update()
+        fingerprint = self.outputs()['fingerprint']
+        self.branch(f'ci(python): an earlier push\n\n{upv.TRAILER}: {fingerprint}')
+        self.state_path.write_text(json.dumps({'repo': REPO, 'open': [5]}), encoding='utf-8')
+        status, printed = self.update()
+        self.assertEqual((status, self.outputs()['publish']), (0, 'false'), printed)
+        self.assertIn('::notice title=Already proposed::', printed)
+        # Closed, it is proposed afresh.
+        self.state_path.write_text(json.dumps({'repo': REPO, 'open': []}), encoding='utf-8')
+        status, printed = self.update()
+        self.assertEqual((status, self.outputs()['publish']), (0, 'true'), printed)
+        self.assertIn('::notice title=Proposing afresh::', printed)
+
+    def test_a_branch_holding_a_hand_commit_is_refused_while_open(self) -> None:
+        self.branch('a hand edit')
+        self.state_path.write_text(json.dumps({'repo': REPO, 'open': [5]}), encoding='utf-8')
+        status, printed = self.update()
+        self.assertEqual((status, self.outputs()['publish']), (1, 'false'), printed)
+        self.assertIn(f'::error title=Not overwriting {upv.BRANCH}::', printed)
+
+    def test_the_proposals_read_from_the_branch(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.assertIsNone(upv.ahead(self.root, upv.BRANCH))
+            self.branch(f'one\n\n{upv.TRAILER}: abc')
+            tip, held = upv.ahead(self.root, upv.BRANCH)
+        self.assertEqual((len(tip), held), (40, ['abc']))
+        self.assertFalse(upv.foreign(held))
+        self.assertTrue(upv.foreign(['abc', 'def']))
+        self.assertTrue(upv.foreign([None]))
+
+    def test_publish_pushes_the_branch_and_opens_then_updates_its_pull_request(self) -> None:
+        self.update()
+        proposal = str(self.tmp / 'proposal')
+        self.assertEqual(self.main('body', proposal, '--run-url', 'https://example.com/run')[0], 0)
+        self.gh_calls()
+        status, printed = self.main('publish', proposal)
+        self.assertEqual(status, 0, printed)
+        calls = self.gh_calls()
+        # No branch yet, so nothing to recreate: one list, then the create.
+        self.assertEqual([call[:2] for call in calls], [['pr', 'list'], ['pr', 'create']])
+        self.assertEqual(calls[-1][calls[-1].index('--base') + 1], upv.BASE)
+        log = self.git(self.origin, 'log', '-1', '--format=%an <%ae>%n%B', upv.BRANCH)
+        self.assertTrue(log.startswith('dictdumper-release[bot] <369197073+dictdumper-release[bot]@users.noreply'
+                                       '.github.com>\nci(python): 3.16 joins CI'), log)
+        self.assertEqual(upv.proposal_of(log), json.loads((self.tmp / 'proposal' / 'plan.json').read_text(
+            encoding='utf-8'))['fingerprint'])
+        self.assertEqual(self.git(self.origin, 'rev-parse', 'main'), self.git(self.root, 'rev-parse', 'HEAD~1'))
+        # Again, on the same tree with its pull request open: an edit, not a second pull request.
+        self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
+        status, printed = self.main('publish', proposal)
+        self.assertEqual(status, 0, printed)
+        self.assertEqual([call[:2] for call in self.gh_calls()], [['pr', 'list'], ['pr', 'list'], ['pr', 'edit']])
+        # A checkout already holding the proposal commits nothing.
+        status, printed = self.main('publish', proposal)
+        self.assertEqual((status, self.gh_calls()), (0, []))
+        self.assertIn('::notice title=Nothing to propose::', printed)
+
+    def test_publish_recreates_a_branch_whose_pull_request_closed(self) -> None:
+        self.update()
+        proposal = str(self.tmp / 'proposal')
+        self.main('body', proposal)
+        self.branch('a hand edit, merged or closed since')
+        status, printed = self.main('publish', proposal)
+        self.assertEqual(status, 0, printed)
+        self.assertIn(f'::notice title=Recreating {upv.BRANCH}::', printed)
+        self.assertEqual([call[:2] for call in self.gh_calls()], [['pr', 'list'], ['pr', 'list'], ['pr', 'create']])
+        # The hand edit is gone: the branch is one commit on main.
+        main = self.git(self.origin, 'rev-parse', 'main')
+        self.assertEqual(self.git(self.origin, 'rev-parse', f'{upv.BRANCH}~1'), main)
+        self.assertNotIn('side.txt', self.git(self.origin, 'ls-tree', '--name-only', upv.BRANCH))
+
+    def test_publish_refuses_a_hand_commit_and_a_file_it_does_not_write(self) -> None:
+        self.update()
+        proposal = self.tmp / 'proposal'
+        self.branch('a hand edit')
+        self.state_path.write_text(json.dumps({'repo': REPO, 'open': [5]}), encoding='utf-8')
+        status, printed = self.main('publish', str(proposal))
+        self.assertEqual(status, 1, printed)
+        self.assertIn(f'::error title=Not overwriting {upv.BRANCH}::', printed)
+        plan = json.loads((proposal / 'plan.json').read_text(encoding='utf-8'))
+        for path in ('.github/workflows/unit-tests.yml', 'setup.py'):
+            (proposal / 'plan.json').write_text(json.dumps(dict(plan, changed_files=[path])), encoding='utf-8')
+            with self.subTest(path=path):
+                status, printed = self.main('publish', str(proposal))
+                self.assertEqual(status, 1)
+                self.assertIn('::error title=Cannot publish the Python versions::ValueError', printed)
+        (proposal / 'plan.json').write_text(json.dumps(plan), encoding='utf-8')
+        status, printed = self.main('publish', str(proposal), APP_SLUG='not a slug')
+        self.assertEqual(status, 1)
+        self.assertIn("APP_SLUG 'not a slug' is not an App slug", printed)
+
+    def test_the_body_fills_the_template(self) -> None:
+        self.update()
+        log = self.tmp / 'audit.log'
+        log.write_text('FAIL: test_x (tests.project.test_python_versions.TestY.test_x)\n'
+                       'ERROR: test_z (tests.project.test_requires_python_floor.TestW)\n', encoding='utf-8')
+        status, _ = self.main('body', str(self.tmp / 'proposal'), '--audit-outcome', 'failure',
+                              '--audit-log', str(log), '--run-url', 'https://example.com/run')
+        self.assertEqual(status, 0)
+        body = (self.tmp / 'proposal' / 'pr-body.md').read_text(encoding='utf-8')
+        self.assertIn('- [x] `ci`', body)
+        self.assertEqual(body.count('- [x]'), 1)
+        self.assertIn('`python -m pytest tests` passes, and a test case covers the change -- not run; the audit '
+                      'failed (below)', body)
+        self.assertNotIn('Explanation of your *pull request*', body)
+        self.assertIn('| `3.16` | -- | supported | python.org status `bugfix` |', body)
+        self.assertIn('**Before merging, edit rulesets 26179617 (`main`) and 29530731 (`develop`)**', body)
+        self.assertIn('- add `Compat Python 3.16`', body)
+        self.assertIn('- `tests.project.test_python_versions.TestY.test_x`', body)
+        self.assertIn('- `tests.project.test_requires_python_floor.TestW.test_z`', body)
+
+    def test_the_report_names_what_became_of_the_proposal(self) -> None:
+        self.update()
+        plan = self.tmp / 'proposal' / 'plan.json'
+        base = {'UPDATE': 'success', 'CHANGED': 'true', 'PUBLISH': 'true', 'AUDIT': 'success', 'APP': 'true',
+                'ON_MAIN': 'true'}
+        cases = (
+            ({}, 'success', '- Pull request: the `pr` job opens or updates it'),
+            ({'AUDIT': 'failure'}, 'warning', '- Audit: failure'),
+            ({'APP': 'false'}, 'warning', '`vars.RELEASE_APP_CLIENT_ID` is unset'),
+            ({'ON_MAIN': 'false'}, 'success', 'this run is not on `main`'),
+            ({'PUBLISH': 'false'}, 'success', f'`{upv.BRANCH}` already proposes these versions'),
+            ({'CHANGED': 'false', 'PUBLISH': 'false'}, 'success', 'none needed, as nothing changed'),
+            ({'UPDATE': 'failure'}, 'success', 'as Recompute the Python versions failed'),
+        )
+        report = self.tmp / 'report' / 'report.md'
+        for change, status, needle in cases:
+            with self.subTest(change=change):
+                self.assertEqual(self.main('report', str(plan), str(report), **dict(base, **change))[0], 0)
+                self.assertEqual(self.outputs()['status'], status)
+                text = report.read_text(encoding='utf-8')
+                self.assertTrue(text.startswith('### Python Versions\n\n- Versions moved:\n  - `3.16`: -- -> '
+                                                'supported (python.org status `bugfix`)\n  - `latest`: 3.15 -> 3.16\n'))
+                self.assertIn('- Rulesets 26179617 (`main`) and 29530731 (`develop`), by hand: add '
+                              '`Compat Python 3.16`', text)
+                self.assertIn(needle, text)
+        self.main('report', str(self.tmp / 'missing.json'), str(report), UPDATE='failure')
+        self.assertEqual(self.outputs()['status'], 'success')
+        self.assertIn('- Versions: not computed, as the job stopped first', report.read_text(encoding='utf-8'))
+        manual = {'changes': [], 'latest': ['3.15', '3.15'], 'changed_files': [], 'required': {'add': [], 'remove': []},
+                  'notes': [{'kind': 'manual', 'text': 'README.md: a problem'}]}
+        text, warned = upv.render_report(manual, dict(base, CHANGED='false'))
+        self.assertTrue(warned)
+        self.assertIn('- Versions: unchanged\n- manual: README.md: a problem\n', text)
+
+    def test_a_failure_is_one_error_and_exit_1(self) -> None:
+        status, printed = self.main('update', '--sources', str(self.tmp / 'nowhere'))
+        self.assertEqual(status, 1)
+        self.assertRegex(printed, r'^::error title=Cannot update the Python versions::FileNotFoundError: ')
+        status, printed = self.main('update', '--sources', str(self.saved), '--github-output', GITHUB_OUTPUT='')
+        self.assertEqual(status, 1)
+        self.assertIn('--github-output needs $GITHUB_OUTPUT', printed)
+
+
+class TestFetching(unittest.TestCase):
+    """:func:`fetch`, with :mod:`requests` stood in for."""
+
+    def test_fetch_retries_then_names_the_source(self) -> None:
+        calls = []
+
+        class Response:  # pylint: disable=too-few-public-methods
+            content = b'{}'
+
+            @staticmethod
+            def raise_for_status() -> None:
+                calls.append('status')
+                if len(calls) < 2:
+                    raise OSError('503')
+
+        requests = mock.Mock(get=mock.Mock(return_value=Response()))
+        with mock.patch.dict(sys.modules, requests=requests), mock.patch.object(upv.time, 'sleep'):
+            self.assertEqual(upv.fetch('pypy'), '{}')
+            calls.clear()
+            Response.raise_for_status = staticmethod(mock.Mock(side_effect=OSError('down')))
+            with self.assertRaisesRegex(OSError, r'^https://downloads\.python\.org/pypy/versions\.json: down$'):
+                upv.fetch('pypy')
+        self.assertEqual(requests.get.call_args.kwargs['headers'],
+                         {'User-Agent': 'DictDumper cron-python-versions (#162)'})
+
+
+class TestTheWorkflow(unittest.TestCase):
+    """:file:`.github/workflows/cron-python-versions.yml`."""
+
+    def setUp(self) -> None:
+        checkout()
+        self.spec = _workflows.load(WORKFLOW)
+        self.jobs = self.spec['jobs']
+
+    def step(self, job: 'str', name: 'str') -> 'dict[str, Any]':
+        return next(step for step in self.jobs[job]['steps'] if step.get('name') == name)
+
+    def test_it_runs_weekly_or_on_dispatch_one_run_at_a_time(self) -> None:
+        self.assertEqual(set(self.spec['on']), {'schedule', 'workflow_dispatch'})
+        self.assertEqual(self.spec['concurrency'], {'group': 'python-versions', 'cancel-in-progress': False})
+        self.assertEqual(set(self.jobs), {'detect', 'pr', 'discussion'})
+
+    def test_detect_reads_with_no_secret_and_a_read_only_token(self) -> None:
+        job = self.jobs['detect']
+        self.assertEqual(job['permissions'], {'contents': 'read', 'pull-requests': 'read'})
+        self.assertNotIn('environment', job)
+        self.assertNotIn('secrets.', json.dumps(job))
+        self.assertEqual(self.step('detect', 'Recompute the Python versions')['run'].split(), [
+            'python', 'util/update_python_versions.py', 'update', '--write', '--out', '"$RUNNER_TEMP/proposal"',
+            '--proposal-branch', upv.BRANCH, '--github-output'])
+
+    def test_the_audit_runs_the_scripts_modules_and_never_stops_the_proposal(self) -> None:
+        audit = self.step('detect', 'Run the audit tests')
+        self.assertIs(audit['continue-on-error'], True)
+        self.assertEqual(audit['shell'], 'bash')
+        words = audit['run'].split()
+        self.assertEqual(words[:4], ['python', '-m', 'unittest', '-v'])
+        self.assertEqual(tuple(words[4:4 + len(upv.AUDIT)]), upv.AUDIT)
+        for module in upv.AUDIT:
+            with self.subTest(module=module):
+                self.assertTrue((ROOT / (module.replace('.', '/') + '.py')).is_file())
+
+    def test_the_report_steps_come_last_and_never_fail_the_job(self) -> None:
+        steps = self.jobs['detect']['steps']
+        self.assertEqual([step.get('name') for step in steps[-2:]], ['Write the run report', 'Upload the run report'])
+        for step in steps[-2:]:
+            with self.subTest(step=step['name']):
+                self.assertIs(step['continue-on-error'], True)
+                self.assertEqual(step['if'], '${{ !cancelled() }}')
+        self.assertEqual(self.jobs['detect']['outputs']['status'], '${{ steps.run-report.outputs.status }}')
+
+    def test_pr_runs_in_release_app_on_main_only_with_its_own_token(self) -> None:
+        job = self.jobs['pr']
+        self.assertEqual(job['needs'], 'detect')
+        self.assertEqual(job['environment'], 'release-app')
+        self.assertEqual(job['permissions'], {'actions': 'read'})
+        for clause in ("needs.detect.outputs.publish == 'true'", "vars.RELEASE_APP_CLIENT_ID != ''",
+                       "github.ref == 'refs/heads/main'"):
+            self.assertIn(clause, job['if'])
+
+    def test_every_step_of_pr_waits_on_the_key_check(self) -> None:
+        first, *rest = self.jobs['pr']['steps']
+        self.assertEqual((first['name'], first['id']), ("Check for the release App's key", 'key'))
+        self.assertEqual(first['env'], {'KEY_SET': "${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}"})
+        for step in rest:
+            with self.subTest(step=step.get('name') or step['uses']):
+                self.assertEqual(step['if'], "${{ steps.key.outputs.set == 'true' }}")
+
+    def test_the_mint_step_asks_for_contents_and_pull_requests_alone(self) -> None:
+        mint = self.step('pr', "Mint the release App's token")
+        self.assertTrue(_workflows.pinned(mint['uses'], 'actions/create-github-app-token'))
+        self.assertEqual(_workflows.versions(WORKFLOW, 'actions/create-github-app-token'), ['v3.4.0'])
+        self.assertEqual(mint['id'], 'app')
+        self.assertEqual(mint['with'], {'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}',
+                                        'private-key': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}',
+                                        'permission-contents': 'write', 'permission-pull-requests': 'write'})
+        readers = [(job_id, step.get('name')) for job_id, job in self.jobs.items() for step in job['steps']
+                   if 'secrets.' in json.dumps(step)]
+        self.assertEqual(readers, [('pr', "Check for the release App's key"), ('pr', "Mint the release App's token")])
+
+    def test_the_push_hands_git_the_token_through_gh(self) -> None:
+        checkout_step = next(step for step in self.jobs['pr']['steps']
+                             if str(step.get('uses', '')).startswith('actions/checkout@'))
+        self.assertEqual(checkout_step['with'], {'ref': '${{ github.sha }}', 'fetch-depth': 0,
+                                                 'token': '${{ steps.app.outputs.token }}',
+                                                 'persist-credentials': False})
+        push = self.step('pr', 'Push the proposal and open or update its pull request')
+        self.assertEqual(push['run'].split('\n')[:2], [
+            'gh auth setup-git', 'python3 util/update_python_versions.py publish "$RUNNER_TEMP/proposal"'])
+        self.assertEqual(push['env']['GH_TOKEN'], '${{ steps.app.outputs.token }}')
+
+    def test_the_discussion_waits_on_detect_alone_and_posts_every_run(self) -> None:
+        job = self.jobs['discussion']
+        self.assertEqual(job['needs'], ['detect'])
+        self.assertEqual(job['if'], "${{ always() && needs.detect.result != 'skipped' }}")
+        run = self.step('discussion', 'Post the report to Discussions')['run']
+        self.assertIn("--title 'cron-python-versions: Python version update report'", run)
+        self.assertIn('--mode scheduled', run)
+        self.assertEqual(self.spec['env'], {'REPORT_CATEGORY': 'CI reports'})
+
+
+if __name__ == '__main__':
+    unittest.main()

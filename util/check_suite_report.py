@@ -1,0 +1,249 @@
+# -*- coding: utf-8 -*-
+"""Write a test workflow run's report from its check suite (#162).
+
+The ``discussion`` job of :file:`.github/workflows/ci-reports.yml`, for Unit
+Tests and Python Compatibility, runs, from a checkout of the default branch's
+script and on the runner's ``python3``::
+
+    python3 util/check_suite_report.py --report FILE
+
+with ``GH_TOKEN`` and ``GITHUB_REPOSITORY``, and the triggering run's
+``workflow_run`` fields, in the environment: ``WORKFLOW``, its workflow's name,
+which :data:`WORKFLOWS` must hold; ``SUITE``, its check suite's node id;
+``RUN_URL``, ``RUN_EVENT``, ``RUN_CONCLUSION``, ``HEAD_SHA`` and
+``HEAD_BRANCH``. It writes the Markdown report to ``FILE``, and the step outputs
+``post``, ``title``, ``mode`` and ``status`` that ``Post the report to
+Discussions`` hands :file:`util/discussion_report.py`.
+
+The run's jobs are read in one GraphQL call (:data:`SUITE_QUERY`): each job's
+conclusion and its first annotations. A job that did not pass is named. A job
+that passed is named with its warning and failure annotations, other than pip's
+``Retrying ... after connection`` lines, which are network noise. Each name and
+annotation is quoted as a code span, so none renders or mentions.
+
+The status (:func:`assess`) starts from the run's conclusion (:data:`CONCLUSIONS`).
+A green run becomes ``warning`` where a job failed without failing it, or, on a
+scheduled run, where an annotation counts. Every leg blocks, so on a push run a
+passing job's annotations neither count nor are listed, unless the run failed.
+
+A run whose legs, the jobs a workflow's ``legs`` pattern names, all skipped, as
+they do where ``changes``' ``code`` is ``false``, tested nothing, so where it did
+not fail it posts nothing (``post=false``).
+
+Reporting must never turn a run red: the script exits 0 whatever happens, and
+where anything goes wrong it writes a ``::warning`` and the report it can. It is
+standard library only, and reaches the API only through :program:`gh`.
+
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import re
+# The gh CLI, with a fixed argument list and no shell.
+import subprocess  # nosec: B404
+import sys
+from typing import TYPE_CHECKING, NamedTuple
+
+try:  # run as `python util/<script>.py`, with util/ first on sys.path
+    import _actions
+except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
+    from util import _actions
+
+if TYPE_CHECKING:
+    from typing import Any, Optional, Pattern
+
+__all__ = ['Workflow', 'WORKFLOWS', 'CONCLUSIONS', 'TITLE', 'Assessment', 'code', 'ignored', 'assess', 'tested',
+           'thread', 'render', 'main']
+
+
+class Workflow(NamedTuple):
+    """A test workflow the script reports."""
+
+    #: The workflow's file stem, which opens its threads' titles.
+    stem: 'str'
+    #: The jobs ``changes`` gates, by the start of the name.
+    legs: 'Pattern[str]'
+
+
+#: The workflows reported, by name.
+WORKFLOWS = {
+    'Unit Tests': Workflow('unit-tests', re.compile(r'(?:Python |Coverage$)')),
+    'Python Compatibility': Workflow('python-compatibility', re.compile(r'Compat Python ')),
+}
+#: A run's conclusion, and the ``--status`` it starts from; anything else, ``timed_out``
+#: and ``startup_failure`` among them, is a ``failure``.
+CONCLUSIONS = {'success': 'success', 'cancelled': 'cancelled', 'stale': 'cancelled', 'skipped': 'skipped',
+               'neutral': 'skipped'}
+#: The title of every warning the script writes.
+TITLE = 'CI report not written'
+#: How long one ``gh`` call may take, in seconds.
+TIMEOUT = 120
+#: The check-suite query: each job's name, conclusion and first annotations.
+SUITE_QUERY = ('query($id: ID!) { node(id: $id) { ... on CheckSuite { checkRuns(first: 100) {'
+               ' pageInfo { hasNextPage }'
+               ' nodes { name conclusion annotations(first: 20) { nodes { annotationLevel title message } } } } } } }')
+#: pip's line for a request it retries, which a problem matcher annotates.
+RETRY = re.compile(r'Retrying \(Retry\(.*\)\) after connection ')
+#: A commit and a run's page, as the report accepts them.
+SHA = re.compile(r'[0-9a-f]{40}')
+RUN_PAGE = re.compile(r'https://[\w.-]+/[\w.-]+/[\w.-]+/actions/runs/\d+')
+
+
+class Assessment(NamedTuple):
+    """What :func:`assess` makes of a run's jobs."""
+
+    #: The ``--status``.
+    status: 'str'
+    #: Each job that did not pass, as a list item.
+    failed: 'list[str]'
+    #: Each job that passed with annotations listed, as a list item.
+    warned: 'list[str]'
+    #: Whether an annotation was dropped: pip's retries, or a passing job's on a push.
+    dropped: 'bool'
+
+
+def code(text: 'object') -> 'str':
+    """One line of ``text``, at most 200 characters, as a code span, so it renders and mentions nothing."""
+    flat = ' '.join(str(text).replace('`', "'").split())
+    return f'`{flat if len(flat) <= 200 else flat[:197] + "..."}`'
+
+
+def ignored(note: 'dict[str, Any]') -> 'bool':
+    """Whether ``note``, an annotation, is pip retrying, which counts for nothing."""
+    return bool(RETRY.search(note.get('title') or '') or RETRY.search(note.get('message') or ''))
+
+
+def assess(nodes: 'Optional[list[dict[str, Any]]]', conclusion: 'str', mode: 'str') -> 'Assessment':
+    """The status of a run in ``mode`` that ended ``conclusion``, from its jobs ``nodes``, :data:`None` if unread."""
+    status = CONCLUSIONS.get(conclusion, 'failure')
+    failed, warned, dropped, counted = [], [], False, False
+    for node in nodes or []:
+        name, result = node.get('name') or '?', (node.get('conclusion') or 'unknown').lower()
+        if result not in ('success', 'skipped', 'neutral'):
+            failed.append(f'{code(name)} ({result})')
+            continue
+        if result != 'success':
+            continue
+        flagged = [note for note in (node.get('annotations') or {}).get('nodes') or []
+                   if note and note.get('annotationLevel') in ('WARNING', 'FAILURE')]
+        kept = [note for note in flagged if not ignored(note)]
+        # Every leg blocks, so on a push a passing job's annotations count for nothing.
+        counts = kept if mode != 'push' else []
+        listed = kept if status != 'success' else counts
+        dropped = dropped or len(listed) < len(flagged)
+        counted = counted or bool(counts)
+        notes = [note.get('title') or note.get('message') or '' for note in listed]
+        notes = list(dict.fromkeys(note for note in notes if note.strip()))[:5]
+        if notes:
+            warned.append(f'{code(name)}: ' + '; '.join(map(code, notes)))
+    if status == 'success' and (failed or counted):
+        status = 'warning'
+    return Assessment(status, failed, warned, dropped)
+
+
+def tested(nodes: 'Optional[list[dict[str, Any]]]', legs: 'Pattern[str]') -> 'bool':
+    """Whether any of the jobs ``nodes`` that ``legs`` names ran; :data:`True` where they were not read."""
+    if nodes is None:
+        return True
+    return any(legs.match(node.get('name') or '') and (node.get('conclusion') or '').lower() != 'skipped'
+               for node in nodes)
+
+
+def thread(stem: 'str', branch: 'str', mode: 'str') -> 'str':
+    """The thread of ``stem``'s runs on ``branch`` in ``mode``: ``<stem>: <branch> push runs``."""
+    branch = re.sub(r'[^A-Za-z0-9._/-]', '-', branch) or 'unknown'
+    return f'{stem}: {branch} {"push" if mode == "push" else "scheduled"} runs'
+
+
+def read_suite(suite: 'str') -> 'tuple[Optional[list[dict[str, Any]]], bool]':
+    """The jobs of the check suite ``suite``, :data:`None` where they cannot be read, and whether more exist."""
+    try:
+        proc = subprocess.run(['gh', 'api', 'graphql', '-f', f'query={SUITE_QUERY}', '-f', f'id={suite}'],  # nosec
+                              capture_output=True, text=True, check=False, timeout=TIMEOUT)
+        if proc.returncode:
+            raise ValueError(proc.stderr.strip() or proc.stdout.strip())
+        runs = json.loads(proc.stdout)['data']['node']['checkRuns']
+        return [node for node in runs['nodes'] if node], bool(runs['pageInfo']['hasNextPage'])
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError) as error:
+        _actions.annotate('warning', f"The run's jobs could not be read ({error}), so the report names none of them.",
+                          title=TITLE)
+        return None, False
+
+
+def render(workflow: 'str', mode: 'str', conclusion: 'str', sha: 'str', url: 'str', found: 'Assessment',
+           nodes: 'Optional[list[dict[str, Any]]]', more: 'bool') -> 'str':
+    """The Markdown report of the run."""
+    run = f'The {workflow} run'
+    if RUN_PAGE.fullmatch(url):
+        run = f'[{workflow} run]({url})'
+    commit = f' for `{sha[:9]}`' if SHA.fullmatch(sha) else ''
+    kind = 'push' if mode == 'push' else 'scheduled'
+    lines = [f'### {workflow} {kind} run', '', f'{run}{commit} concluded {code(conclusion or "unknown")}.']
+    if found.failed:
+        heading = 'Failed without failing the run' if conclusion == 'success' else 'Did not pass'
+        lines += ['', f'**{heading}:**', '', *(f'- {item}' for item in found.failed)]
+    if found.warned:
+        lines += ['', '**Warned, in jobs that passed:**', '', *(f'- {item}' for item in found.warned)]
+    if nodes is None:
+        lines += ['', "The run's jobs could not be read, so none is named here."]
+    elif more:
+        lines += ['', 'Only the first 100 jobs were read.']
+    elif not found.failed and not found.warned:
+        lines += ['', 'Every job passed, with no warning that counts.' if found.dropped
+                  else 'Every job passed, with no warning.']
+    return '\n'.join(lines)
+
+
+def main(argv: 'Optional[list[str]]' = None) -> 'int':
+    """Write the report and the step outputs; the exit status, 0 unless the arguments are bad."""
+    parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
+    parser.add_argument('--report', required=True, type=pathlib.Path, help='the Markdown report to write')
+    args = parser.parse_args(argv)
+
+    env = os.environ
+    name, event = env.get('WORKFLOW', ''), env.get('RUN_EVENT', '')
+    conclusion, sha, url = env.get('RUN_CONCLUSION', ''), env.get('HEAD_SHA', ''), env.get('RUN_URL', '')
+    mode = 'push' if event == 'push' else 'scheduled'
+    status = CONCLUSIONS.get(conclusion, 'failure')
+    workflow = WORKFLOWS.get(name)
+    outputs = {'post': 'false', 'title': '', 'mode': mode, 'status': status}
+    report = ''
+    try:
+        if workflow is None:
+            _actions.annotate('warning', f'{name!r} is no workflow this script reports, so nothing is posted.',
+                              title=TITLE)
+            return 0
+        if event not in ('push', 'schedule', 'workflow_dispatch'):
+            print(f'A {event or "unknown"} run has no thread to post to; nothing is posted.', flush=True)
+            return 0
+        outputs['title'] = thread(workflow.stem, env.get('HEAD_BRANCH', ''), mode)
+        nodes, more = read_suite(env.get('SUITE', ''))
+        found = assess(nodes, conclusion, mode)
+        outputs['status'] = found.status
+        if found.status in ('success', 'skipped') and not tested(nodes, workflow.legs):
+            print(f'No leg of the {name} run ran, as when it changed no code, so nothing is posted.', flush=True)
+            return 0
+        report = render(name, mode, conclusion, sha, url, found, nodes, more)
+        outputs['post'] = 'true'
+    # Anything else is a bug here, which must not fail the run: post the conclusion alone.
+    except Exception as error:  # pylint: disable=broad-except
+        _actions.annotate('warning', f'{type(error).__name__}: {error}. The report holds the conclusion alone.',
+                          title=TITLE)
+        report = f'### {name} run, which concluded {code(conclusion or "unknown")}'
+        outputs['post'] = 'true' if outputs['title'] else 'false'
+    finally:
+        for key, value in outputs.items():
+            _actions.set_output(key, value, required=False)
+        if report:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(report + '\n', encoding='utf-8')
+            print(report, flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
