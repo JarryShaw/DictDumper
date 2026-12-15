@@ -16,6 +16,10 @@ pylint = "*"
 ipython = "*"
 coverage = "*"
 pytest = ">=8"
+# The rest of the test extra in pyproject.toml, which
+# tests/project/test_pipfile_dev_packages.py holds this table to (#196).
+PyYAML = "*"
+packaging = "*"
 sphinx = "*"
 sphinx-autobuild = "*"
 sphinx-autodoc-typehints = "*"
