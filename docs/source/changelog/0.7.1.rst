@@ -1,0 +1,17 @@
+0.7.1 -- 2019-08-07
+===================
+
+A fix for the default ``object_hook``, which ``0.7.0.post2`` broke. Includes
+``0.7.0.post1`` (2018-12-12) and ``0.7.0.post2`` (2019-03-03).
+
+* **Fixed** -- The default ``object_hook`` returns each value unchanged, so a dumper
+  writes it by its type, and a type it has no writer for as the string of its
+  ``str()``. In ``0.7.0.post2`` it tested for an instance of the dumper class, and so
+  turned every value, a ``dict`` or a number included, into the string of its
+  ``repr()``.
+
+* **Changed** -- A call takes the block's ``name`` positionally too, as
+  ``dumper(value, 'name')`` (``0.7.0.post1``).
+
+* **Fixed** -- ``setup.py`` reads the README as UTF-8 whatever the locale
+  (``0.7.0.post1``).
