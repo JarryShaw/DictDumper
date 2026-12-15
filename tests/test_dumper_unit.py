@@ -7,6 +7,8 @@
 
 import decimal
 import os
+import subprocess  # nosec: B404
+import sys
 import unittest
 
 import dictdumper
@@ -172,6 +174,134 @@ class TestDumperHelpers(unittest.TestCase):
         for dumper_cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree):
             with self.subTest(dumper=dumper_cls.__name__):
                 self.assertTrue(issubclass(dumper_cls, Dumper))
+
+
+#: Every concrete dumper here, with an extension for its output file.
+DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.PLIST, 'plist'), (dictdumper.Tree, 'txt'), (Lines, 'lines'))
+
+
+class TestClosedKeywords(unittest.TestCase):
+    """A dumper refuses an unknown keyword, and takes ``name`` by keyword only (#136)."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    def test_unknown_keyword_raises_and_writes_nothing(self) -> None:
+        for dumper_cls, ext in DUMPERS:
+            with self.subTest(dumper=dumper_cls.__name__):
+                path = os.path.join(self.tmpdir, f'out.{ext}')
+                with self.assertRaisesRegex(TypeError, 'bogus') as context:
+                    dumper_cls(path, bogus=1)  # type: ignore[call-arg]
+                self.assertIn('__init__', str(context.exception))
+                self.assertFalse(os.path.exists(path))
+
+    def test_subclass_keyword_in_init_alone(self) -> None:
+        """A subclass's keyword-only option needs no ``__new__`` beside its ``__init__``."""
+        class Tagged(Lines):
+            def __init__(self, fname: str, *, tag: str = 'BEGIN') -> None:
+                self._tag = tag
+                super().__init__(fname)
+
+            def _dump_header(self) -> None:
+                self._hsrt = f'{self._tag}\n'
+                super()._dump_header()
+
+        path = os.path.join(self.tmpdir, 'tagged.lines')
+        Tagged(path, tag='START')({'n': 1}, name='a')
+        self.assertEqual(read_text(path), 'START\na: n=1\nEND\n')
+        Tagged(path)
+        self.assertEqual(read_text(path), 'BEGIN\nEND\n')
+        with self.assertRaisesRegex(TypeError, 'bogus'):
+            Tagged(os.path.join(self.tmpdir, 'bogus.lines'), bogus=1)  # type: ignore[call-arg]
+        self.assertFalse(os.path.exists(os.path.join(self.tmpdir, 'bogus.lines')))
+
+    def test_positional_name_raises_and_writes_nothing(self) -> None:
+        for dumper_cls, ext in DUMPERS:
+            with self.subTest(dumper=dumper_cls.__name__):
+                path = os.path.join(self.tmpdir, f'out.{ext}')
+                dumper = dumper_cls(path)
+                before = read_text(path)
+                with self.assertRaises(TypeError):
+                    dumper({'n': 1}, 'a')  # type: ignore[call-arg]
+                self.assertEqual(read_text(path), before)
+
+
+class TestFailedBlock(unittest.TestCase):
+    """A block that raises leaves the file, and the blocks after it, as if it was never dumped (#144)."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    def check(self, dumper_cls: type, ext: str, bad: dict, error: type[Exception]) -> None:
+        """Dump ``bad`` before any block and after one, then compare with a dump that left it out."""
+        clean = os.path.join(self.tmpdir, f'clean.{ext}')
+        dumper_cls(clean)({'n': 1}, name='first')({'n': 2}, name='second')
+        for prior in (0, 1):
+            with self.subTest(dumper=dumper_cls.__name__, prior=prior):
+                path = os.path.join(self.tmpdir, f'failed_{prior}.{ext}')
+                dumper = dumper_cls(path)
+                if prior:
+                    dumper({'n': 1}, name='first')
+                before = read_text(path)
+                with self.assertRaises(error):
+                    dumper(bad, name='bad')
+                self.assertEqual(read_text(path), before)
+                if not prior:
+                    dumper({'n': 1}, name='first')
+                dumper({'n': 2}, name='second')
+                self.assertEqual(read_text(path), read_text(clean))
+
+    def test_unsupported_type(self) -> None:
+        nested = {'ok': 1, 'outer': {'n': 2, 'inner': {'n': 3, 'bad': object()}}}
+        for dumper_cls, ext in DUMPERS:
+            self.check(dumper_cls, ext, {'ok': 1, 'bad': 2.5} if dumper_cls is Lines else nested, DumperError)
+
+    def test_unencodable_text(self) -> None:
+        """A lone surrogate has no UTF-8 encoding; ``JSON`` escapes it and ``Lines`` writes its ``repr``."""
+        for dumper_cls, ext in ((dictdumper.PLIST, 'plist'), (dictdumper.Tree, 'txt')):
+            self.check(dumper_cls, ext, {'ok': 1, 'outer': {'bad': '\udc80'}}, UnicodeEncodeError)
+
+    def test_record_positions_count_from_the_append_point(self) -> None:
+        """The in-memory record a block is encoded to takes and gives positions in the file's terms."""
+        record = dictdumper.dumper._Record(10)  # pylint: disable=protected-access
+        self.assertEqual(record.seek(10), 10)
+        record.write('abc')
+        self.assertEqual(record.tell(), 13)
+        self.assertEqual(record.seek(11), 11)
+        self.assertEqual(record.seek(0, os.SEEK_END), 13)
+        self.assertEqual(record.getvalue(), 'abc')
+
+    def test_json_still_parses(self) -> None:
+        """The reproduction from #144."""
+        path = os.path.join(self.tmpdir, 'out.json')
+        dumper = dictdumper.JSON(path)
+        with self.assertRaises(DumperError):
+            dumper({'x': object()}, name='x')
+        self.assertEqual(load_json(path), {})
+
+
+class TestEncoding(unittest.TestCase):
+    """Output is UTF-8 whatever the locale, as the PLIST and XML headers declare (#143)."""
+
+    #: Prints the locale encoding, then dumps a non-ASCII block with each dumper; ASCII itself, for the command line.
+    CODE = (
+        'import locale, sys, dictdumper\n'
+        'print(locale.getencoding(), flush=True)\n'
+        'dictdumper.PLIST(sys.argv[1])({"k": "caf\\u00e9"}, name="na\\u00efve")\n'
+        'dictdumper.Tree(sys.argv[2])({"k": "caf\\u00e9"}, name="na\\u00efve")\n'
+    )
+
+    def test_non_ascii_under_an_ascii_locale(self) -> None:
+        tmpdir = make_tempdir(self)
+        plist, tree = os.path.join(tmpdir, 'out.plist'), os.path.join(tmpdir, 'out.txt')
+        env = dict(os.environ, PYTHONUTF8='0', LC_ALL='C')
+        result = subprocess.run([sys.executable, '-c', self.CODE, plist, tree],  # nosec
+                                capture_output=True, text=True, env=env, check=False)
+        if result.stdout.strip().lower().replace('-', '') == 'utf8':
+            self.skipTest('the C locale is UTF-8 here')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(load_plist(plist), {'na\u00efve': {'k': 'caf\u00e9'}})
+        self.assertEqual(read_text(tree), 'na\u00efve\n  |-- k -> caf\u00e9\n')
 
 
 class TestObjectHook(unittest.TestCase):
