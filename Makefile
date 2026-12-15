@@ -1,4 +1,4 @@
-.PHONY: bootstrap setup pipenv update dist dist-clean dist-build dist-upload git-tag test coverage docs docs-clean docs-autobuild isort vermin vermin-ci pylint mypy bandit mypy-types
+.PHONY: bootstrap setup pipenv update dist dist-clean dist-build dist-upload git-tag test coverage docs docs-clean docs-autobuild isort vermin vermin-ci pylint mypy bandit pycodestyle mypy-types
 
 export PIPENV_VENV_IN_PROJECT=1
 export PIPENV_CACHE_DIR ?= $(CURDIR)/.pipenv-cache
@@ -68,9 +68,13 @@ isort:
 
 # Flag sets are variables so that `vermin` and `vermin-ci` share one.
 VERMIN_FLAGS = --eval-annotations -vv
-PYLINT_FLAGS = --load-plugins=pylint.extensions.check_elif,pylint.extensions.docstyle,pylint.extensions.overlapping_exceptions --disable=all --enable=F,E,W,R,basic,classes,format,imports,refactoring,else_if_used,docstyle,use-implicit-booleaness-not-comparison-to-string,overlapping-except --disable=blacklisted-name,invalid-name,missing-class-docstring,missing-function-docstring,missing-module-docstring,design,too-many-lines,too-many-nested-blocks,broad-except,singleton-comparison,ungrouped-imports --max-line-length=120 --init-import=yes
+# `--py-version` is the `requires-python` floor: pylint otherwise assumes the
+# Python it runs on, and skips W1514 (`open` without an encoding) from 3.15,
+# whose default is UTF-8 (PEP 686).
+PYLINT_FLAGS = --load-plugins=pylint.extensions.check_elif,pylint.extensions.docstyle,pylint.extensions.overlapping_exceptions --disable=all --enable=F,E,W,R,basic,classes,format,imports,refactoring,else_if_used,docstyle,use-implicit-booleaness-not-comparison-to-string,overlapping-except --disable=blacklisted-name,invalid-name,missing-class-docstring,missing-function-docstring,missing-module-docstring,design,too-many-lines,too-many-nested-blocks,broad-except,singleton-comparison,ungrouped-imports --max-line-length=120 --init-import=yes --py-version=3.11
 MYPY_FLAGS = --follow-imports=silent --ignore-missing-imports --show-column-numbers --show-error-codes
 BANDIT_FLAGS = -r
+PYCODESTYLE_FLAGS = --max-line-length=120
 
 vermin:
 	mkdir -p temp
@@ -90,6 +94,9 @@ mypy:
 
 bandit:
 	$(RUN) bandit $(BANDIT_FLAGS) dictdumper
+
+pycodestyle:
+	$(RUN) pycodestyle $(PYCODESTYLE_FLAGS) dictdumper
 
 mypy-types:
 	$(RUN) mypy --install-types

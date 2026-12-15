@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 ROOT = _workflows.ROOT
 #: The jobs the aggregate needs, and the step variable each one's result is read into.
-GATING = {'test': 'TEST', 'coverage': 'COVERAGE', 'project-tests': 'PROJECT_TESTS', 'lint': 'LINT', 'docs': 'DOCS'}
+GATING = {'test': 'TEST', 'coverage': 'COVERAGE', 'project-tests': 'PROJECT_TESTS', 'docs': 'DOCS'}
 #: The jobs the aggregate does not need: the one it reads no result of, and the one only ``gate-only`` runs.
 UNGATED = ('python-versions', 'gate')
 #: Every job succeeded, on a code diff.
@@ -160,7 +160,7 @@ class TestTheWorkflowShape(unittest.TestCase):
                          "${{ inputs.gate-only != true && needs.changes.outputs.code != 'false' }}")
         self.assertEqual(self.jobs['coverage']['if'], "${{ !cancelled() && inputs.gate-only != true "
                                                       "&& needs.changes.outputs.code != 'false' }}")
-        for job_id in ('project-tests', 'lint', 'docs'):
+        for job_id in ('project-tests', 'docs'):
             with self.subTest(job=job_id):
                 self.assertEqual(self.jobs[job_id]['if'], '${{ inputs.gate-only != true }}')
 

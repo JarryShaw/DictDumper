@@ -43,7 +43,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
 
@@ -58,9 +58,11 @@ jobs:
 
           python -m pip install -e .
 
-          echo "DICTDUMPER_VERSION=$(python -c 'import dictdumper; print(dictdumper.__version__)')" >> $GITHUB_OUTPUT
-          echo "DICTDUMPER_PRERELEASE=$(python -c 'import dictdumper, packaging.version; print(str(packaging.version.parse(dictdumper.__version__).is_prerelease).lower())')" >> $GITHUB_OUTPUT
-          echo "DICTDUMPER_CONDA_LABEL=$(python -c 'import dictdumper, packaging.version; print("dev" if packaging.version.parse(dictdumper.__version__).is_prerelease else "main")')" >> $GITHUB_OUTPUT
+          {
+            echo "DICTDUMPER_VERSION=$(python -c 'import dictdumper; print(dictdumper.__version__)')"
+            echo "DICTDUMPER_PRERELEASE=$(python -c 'import dictdumper, packaging.version; print(str(packaging.version.parse(dictdumper.__version__).is_prerelease).lower())')"
+            echo "DICTDUMPER_CONDA_LABEL=$(python -c 'import dictdumper, packaging.version; print("dev" if packaging.version.parse(dictdumper.__version__).is_prerelease else "main")')"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: mukunku/tag-exists-action@v1.2.0
         id: check_tag
@@ -187,7 +189,7 @@ jobs:
           ref: v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
           fetch-depth: 0
 
-      - uses: actions/setup-python@v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -255,7 +257,7 @@ jobs:
           ref: conda-${{ needs.version_check.outputs.DICTDUMPER_VERSION }}+0
           fetch-depth: 0
 
-      - uses: actions/setup-python@v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 

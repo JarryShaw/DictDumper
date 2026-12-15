@@ -18,7 +18,7 @@ import datetime
 import os
 import re
 from typing import Any, Literal, TextIO
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape  # nosec: B406 # escape() quotes text and parses no XML
 
 from dictdumper.xml import XML
 
