@@ -95,6 +95,9 @@ branch = true
 
 [tool.coverage.report]
 show_missing = true
+# The floor (#150): develop's total, the lower of CPython 3.11's and 3.15's,
+# rounded down to a whole percent. A pull request is also held to its base's.
+fail_under = 100
 
 [tool.isort]
 # The package ``__init__`` keeps its imports in role blocks under headings,
