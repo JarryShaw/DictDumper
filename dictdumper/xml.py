@@ -74,21 +74,12 @@ class XML(Dumper):
         return 'xml'
 
     ##########################################################################
-    # Attributes.
-    ##########################################################################
-
-    #: XML head string.
-    _hsrt = _HEADER_START
-    #: XML tail string.
-    _hend = _HEADER_END
-
-    ##########################################################################
-    # Utilities.
+    # Methods.
     ##########################################################################
 
     @abc.abstractmethod
-    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
-        """Call this function to write contents.
+    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+        """Write a block.
 
         Args:
             value: content to be dumped
@@ -96,3 +87,12 @@ class XML(Dumper):
             name: name of current content block
 
         """
+
+    ##########################################################################
+    # Attributes.
+    ##########################################################################
+
+    #: XML head string.
+    _hsrt = _HEADER_START
+    #: XML tail string.
+    _hend = _HEADER_END

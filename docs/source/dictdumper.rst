@@ -9,6 +9,7 @@ Table of Contents
 .. toctree::
 
    dictdumper.dumper
+   dictdumper.formats
    dictdumper.tree
    dictdumper.xml
    dictdumper.plist

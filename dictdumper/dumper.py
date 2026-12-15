@@ -12,21 +12,72 @@ import collections
 import copy
 import io
 import os
-from typing import Any, Callable, ClassVar, Self, TextIO, cast
+import warnings
+from typing import Any, Callable, ClassVar, Self, TextIO, TypeAlias, cast, overload
 
 __all__ = ['Dumper']
+
+#: A callable converting a value into one the dumper writes.
+Encoder: TypeAlias = Callable[[Any], Any]
+
+#: An entry of :attr:`Dumper.__type__`: an encoder, or the name of the method
+#: writing the type.
+Entry: TypeAlias = str | Encoder
+
+#: A dumper's method writing an encoded value to a file.
+Writer: TypeAlias = Callable[[Any, TextIO], None]
+
+#: Steps of the encoders and :meth:`Dumper.default` a value may take before it
+#: is refused, so that a cycle among them ends.
+_MAX_STEPS = 100
 
 
 class DumperError(TypeError):
     """Unsupported content type."""
 
 
+class RegistryWarning(UserWarning):
+    """A registration changes a dumper dictdumper ships, or replaces an entry of the same class."""
+
+
+def _encode_items(o: tuple[Any, ...] | set[Any] | frozenset[Any]) -> dict[str, Any]:
+    """Record ``o``'s type and its items, as a :obj:`list`.
+
+    Args:
+        o: object to encode
+
+    Returns:
+        The :meth:`Dumper.make_object` record.
+
+    """
+    return Dumper.make_object(o, list(o))
+
+
+def _chain(passed: list[type]) -> str:
+    """Name the types an encoding passed through, up to the first that came back.
+
+    Args:
+        passed: the types, in the order the encoding passed through them
+
+    Returns:
+        Their names, joined by arrows.
+
+    """
+    names: list[str] = []
+    seen: set[type] = set()
+    for type_ in passed:
+        names.append(type_.__name__)
+        if type_ in seen:
+            break
+        seen.add(type_)
+    return ' -> '.join(names)
+
+
 class _Record:
     """In-memory stand-in for the output file while a block is encoded.
 
-    Positions are offset by the append point, so the seek to
-    :attr:`Dumper._sptr` that :meth:`Dumper._append_value` makes lands at the
-    start.
+    Positions are offset by the append point, so they read as positions in the
+    file, and the record starts at :attr:`Dumper._sptr`.
 
     """
 
@@ -61,6 +112,37 @@ class Dumper(abc.ABC):
         >>> dumper(content_dict_2, name=content_name_2)
         ............
 
+    Three methods customise how values are written:
+
+    * :meth:`register`, per class, adds or replaces the entry for a type: an
+      encoder returning a value the dumper writes, such as a :meth:`make_object`
+      record. An entry reaches the subclasses of the dumper it is registered on,
+      so registering on a built-in dumper, as ``JSON.register`` or
+      ``Dumper.register``, changes it for the whole process and warns with
+      :exc:`RegistryWarning`. Register on a subclass instead: its entry
+      overrides its base's silently, and the built-in dumper is left untouched.
+    * :meth:`object_hook`, per instance, converts each value before its entry is
+      looked up.
+    * :meth:`default`, per instance, converts a value no entry takes, and raises
+      :exc:`DumperError` unless overridden.
+
+    An encoder gets no dumper instance, so the last two are the only per-instance
+    customisation.
+
+    .. code:: python
+
+        >>> class MyJSON(JSON):
+        ...     pass
+        >>> @MyJSON.register(decimal.Decimal)
+        ... def encode_decimal(o):
+        ...     return MyJSON.make_object(o, str(o))
+
+    A format subclasses :class:`Dumper`: it defines :attr:`kind` and
+    :meth:`write_block`, maps each type it writes natively to its writer method
+    in :attr:`__type__`, and writes each value once, with :meth:`write`, or with
+    :meth:`encode` and the writer it returns when the layout depends on the
+    encoding.
+
     Attributes:
         _file: output file name
         _sptr: indicates start of appending point (file pointer)
@@ -85,15 +167,97 @@ class Dumper(abc.ABC):
         return self._file
 
     ##########################################################################
-    # Type codes.
+    # Type registry.
     ##########################################################################
 
-    #: Type codes.
-    __type__: ClassVar[tuple[tuple[type, str], ...]] = ()
+    #: Entries this class registers, by type. A writer is named rather than
+    #: held, so a subclass overriding the method overrides the writer. A value
+    #: no entry takes goes to :meth:`~dictdumper.dumper.Dumper.default`, and an
+    #: entry for ``object`` takes them all.
+    __type__: ClassVar[dict[type, Entry]] = {
+        # records
+        tuple: _encode_items,
+        set: _encode_items,
+        frozenset: _encode_items,
+    }
 
     ##########################################################################
     # Methods.
     ##########################################################################
+
+    @overload
+    @classmethod
+    def register(cls, type_: type, encoder: None = None) -> Callable[[Encoder], Encoder]: ...
+
+    @overload
+    @classmethod
+    def register(cls, type_: type, encoder: Entry) -> Entry: ...
+
+    @classmethod
+    def register(cls, type_: type, encoder: Entry | None = None) -> Any:
+        """Register how this dumper and its subclasses write ``type_``.
+
+        Args:
+            type_: type to register
+            encoder: callable converting a value of ``type_`` into one the dumper
+                writes, or the name of the method writing it
+
+        Returns:
+            ``encoder``; without one, a decorator registering the callable it
+            decorates.
+
+        Raises:
+            TypeError: ``type_`` is not a type, or ``encoder`` is neither callable
+                nor the name of a method
+
+        Warns:
+            RegistryWarning: this class ships with dictdumper, or already registers
+                ``type_``
+
+        Notes:
+            A value takes the entry of the first type in its MRO that has one,
+            and a subclass's entry for a type comes before its base's. So an
+            entry is overridden by registering on a subclass, which is silent
+            and leaves the shipped dumper as it was.
+
+        """
+        if encoder is None:
+            def decorator(func: Encoder) -> Encoder:
+                cls._register(type_, func, explicit=True)
+                return func
+            return decorator
+        cls._register(type_, encoder, explicit=True)
+        return encoder
+
+    def object_hook(self, o: Any) -> Any:
+        """Convert a value before its entry is looked up.
+
+        It runs once on each value the dumper writes, and what it returns is
+        encoded and written instead.
+
+        Args:
+            o: object to convert
+
+        Returns:
+            The value to write in place of ``o``; by default ``o`` itself.
+
+        """
+        return o
+
+    def default(self, o: Any) -> Any:
+        """Convert a value no entry takes.
+
+        Args:
+            o: object no entry takes
+
+        Returns:
+            A value the dumper writes instead, encoded in turn.
+
+        Raises:
+            DumperError: unless a subclass overrides it
+
+        """
+        raise DumperError(f'unsupported content type: {type(o).__name__}')
 
     @staticmethod
     def make_object(o: Any, value: Any, **fields: Any) -> collections.OrderedDict[str, Any]:
@@ -115,32 +279,56 @@ class Dumper(abc.ABC):
             obj[key] = val
         return obj
 
-    def object_hook(self, o: Any) -> Any:
-        """Convert content for function call.
+    def encode(self, o: Any) -> tuple[Any, Writer]:
+        """Convert ``o`` with its hooks and encoders until a writer takes it.
 
         Args:
-            o: object to convert
+            o: object to encode
 
         Returns:
-            The converted object.
-
-        """
-        return o
-
-    def default(self, o: Any) -> str:
-        """Check content type for function call.
-
-        Args:
-            o: object to check
-
-        Returns:
-            The type code of ``o``, from a subclass that supports it.
+            The encoded value, and the writer to call with it and the file.
 
         Raises:
-            DumperError: ``o`` is an unsupported content type
+            DumperError: :meth:`default` refuses ``o``, or converting it takes
+                more steps than a value may
 
         """
-        raise DumperError(f'unsupported content type: {type(o).__name__}')
+        value = self.object_hook(o)
+        passed: list[type] = []
+        while not isinstance(entry := self._lookup(value), str):
+            if len(passed) == _MAX_STEPS:
+                raise DumperError(f'encoding runs past {_MAX_STEPS} steps: {_chain(passed)}')
+            passed.append(type(value))
+            value = self.default(value) if entry is None else entry(value)
+        writer: Writer = getattr(self, entry)
+        return value, writer
+
+    def write(self, o: Any, file: TextIO) -> None:
+        """Encode ``o``, then write it with its writer.
+
+        Args:
+            o: object to write
+            file: output file
+
+        Raises:
+            DumperError: :meth:`default` refuses ``o``, or converting it takes
+                more steps than a value may
+
+        """
+        value, writer = self.encode(o)
+        writer(value, file)
+
+    @abc.abstractmethod
+    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+        """Write a block.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to, positioned where it starts;
+                it supports ``write``, ``seek`` and ``tell``
+            name: name of current content block
+
+        """
 
     ##########################################################################
     # Attributes.
@@ -161,6 +349,26 @@ class Dumper(abc.ABC):
     ##########################################################################
     # Data models.
     ##########################################################################
+
+    def __init_subclass__(cls, /, **kwargs: Any) -> None:
+        """Give the subclass a registry of its own, holding the entries its body declares.
+
+        Args:
+            **kwargs: passed to the next class in the MRO
+
+        Raises:
+            TypeError: the body's ``__type__`` is no :obj:`dict`, or holds an entry
+                :meth:`register` refuses
+
+        """
+        super().__init_subclass__(**kwargs)
+        declared = vars(cls).get('__type__', {})
+        if not isinstance(declared, dict):
+            raise TypeError(f'{cls.__name__}.__type__ maps types to entries, not a {type(declared).__name__}')
+        cls.__type__ = {}
+        for type_, entry in declared.items():
+            cls._check_entry(type_, entry)
+            cls.__type__[type_] = entry
 
     def __init__(self, fname: str) -> None:
         """Initialise dumper.
@@ -199,7 +407,7 @@ class Dumper(abc.ABC):
         try:
             record = _Record(self._sptr)
             # NOTE: _Record implements only the TextIO methods the dumpers call.
-            self._append_value(value, cast(TextIO, record), name)
+            self.write_block(value, cast(TextIO, record), name=name)
             with open(self._file, 'r+', encoding='utf-8') as file:
                 file.seek(self._sptr, os.SEEK_SET)
                 file.write(record.getvalue())
@@ -222,53 +430,64 @@ class Dumper(abc.ABC):
             self._sptr = file.tell()
             file.write(self._hend)
 
-    def _encode_func(self, o: Any) -> Callable[[Any, TextIO], None]:
-        """Check content type for function call.
+    @classmethod
+    def _register(cls, type_: type, entry: Entry, *, explicit: bool = False) -> None:
+        """Write ``entry`` for ``type_`` in this class's registry.
 
         Args:
-            o: object to check
+            type_: type to register
+            entry: encoder, or name of the writer method
+            explicit: whether :meth:`register` writes it, which warns on a class
+                dictdumper ships; dictdumper's own entries come through here
+
+        """
+        cls._check_entry(type_, entry)
+        # NOTE: a clash replaces the entry: unlike PyPCAPKit's by-name registry,
+        # this one is open to overwriting, made explicit by subclassing.
+        if explicit and cls.__module__.partition('.')[0] == 'dictdumper':
+            warnings.warn(f'{cls.__name__} ships with dictdumper: register on a subclass, which leaves it untouched',
+                          RegistryWarning, stacklevel=3)
+        if type_ in cls.__type__:
+            warnings.warn(f'{cls.__name__} replaces its entry for {type_.__name__}', RegistryWarning, stacklevel=3)
+        cls.__type__[type_] = entry
+
+    @classmethod
+    def _check_entry(cls, type_: object, entry: object) -> None:
+        """Refuse an entry this class cannot use.
+
+        Args:
+            type_: type to register
+            entry: encoder, or name of the writer method
+
+        Raises:
+            TypeError: ``type_`` is not a type, or ``entry`` is neither callable
+                nor the name of a method
+
+        """
+        if not isinstance(type_, type):
+            raise TypeError(f'{cls.__name__} registers a type, not {type_!r}')
+        if isinstance(entry, str):
+            if not callable(getattr(cls, entry, None)):
+                raise TypeError(f'{cls.__name__} has no method {entry!r} to write {type_.__name__}')
+        elif not callable(entry):
+            raise TypeError(f'{cls.__name__} needs an encoder or a method name for {type_.__name__}, not {entry!r}')
+
+    def _lookup(self, o: Any) -> Entry | None:
+        """Find the entry for ``o``.
+
+        Args:
+            o: object to look up
 
         Returns:
-            The ``_append_*`` method writing ``o``.
-
-        See Also:
-            If the type of ``o`` is not defined in :attr:`~Dumper.__type__`,
-            the function refers to :meth:`~Dumper.default` for custom hooks.
+            The entry of the first type in the MRO of ``o`` that has one,
+            searching the dumper's own registry before its bases', else
+            :obj:`None`.
 
         """
-        name: str | None = None
-        for (kind, code) in self.__type__:
-            if isinstance(o, kind):
-                name = code
-                break
-        if name is None:
-            name = self.default(o)  # pylint: disable=assignment-from-no-return
-
-        func: Callable[[Any, TextIO], None] = getattr(self, f'_append_{name}')
-        return func
-
-    def _encode_value(self, o: Any) -> Any:
-        """Convert content for function call.
-
-        Args:
-            o: object to convert
-
-        Returns:
-            The converted object.
-
-        See Also:
-            The function is a direct wrapper for :meth:`~Dumper.object_hook`.
-
-        """
-        return self.object_hook(o)
-
-    @abc.abstractmethod
-    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
-        """Call this function to write contents.
-
-        Args:
-            value: content to be dumped
-            file: text stream the block goes to; seek it to :attr:`_sptr` before writing
-            name: name of current content block
-
-        """
+        registries: list[dict[type, Entry]] = [vars(klass)['__type__'] for klass in type(self).__mro__
+                                               if issubclass(klass, Dumper)]
+        for type_ in type(o).__mro__:
+            for registry in registries:
+                if (entry := registry.get(type_)) is not None:
+                    return entry
+        return None

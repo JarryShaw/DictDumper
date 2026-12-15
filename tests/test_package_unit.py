@@ -5,6 +5,7 @@ import importlib.resources
 import inspect
 import subprocess  # nosec: B404
 import sys
+import types
 import unittest
 from typing import Any, Callable
 
@@ -37,7 +38,7 @@ class TestImport(unittest.TestCase):
 
     def test_exports(self) -> None:
         self.assertEqual(dictdumper.__all__, ['JSON', 'PLIST', 'Tree'])
-        for name in ('Dumper', 'XML', 'JSON', 'PLIST', 'Tree'):
+        for name in ('Dumper', 'XML', 'JSON', 'PLIST', 'Tree', 'get_dumper'):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(dictdumper, name))
 
@@ -69,6 +70,43 @@ class TestSignatures(unittest.TestCase):
                     ('name', inspect.Parameter.KEYWORD_ONLY),
                 ])
                 self.assertIsNone(inspect.signature(cls.__call__).parameters['name'].default)
+
+    def test_format_hooks(self) -> None:
+        """A format's hooks take inputs positionally, and ``write_block`` takes ``name`` as ``__call__`` does (#165)."""
+        positional = inspect.Parameter.POSITIONAL_OR_KEYWORD
+        for cls in self.CLASSES:
+            with self.subTest(cls=cls.__name__):
+                self.assertEqual(self.params(cls.write_block), [
+                    ('value', positional),
+                    ('file', positional),
+                    ('name', inspect.Parameter.KEYWORD_ONLY),
+                ])
+                self.assertEqual(self.params(cls.write), [('o', positional), ('file', positional)])
+                self.assertEqual(self.params(cls.encode), [('o', positional)])
+
+    def test_instance_hooks(self) -> None:
+        """``object_hook`` and ``default`` stay, as instance methods a subclass overrides (#165)."""
+        for cls in self.CLASSES:
+            for name in ('object_hook', 'default'):
+                with self.subTest(cls=cls.__name__, name=name):
+                    self.assertIsInstance(inspect.getattr_static(cls, name), types.FunctionType)
+                    self.assertEqual(self.params(getattr(cls, name)), [('o', inspect.Parameter.POSITIONAL_OR_KEYWORD)])
+
+    def test_registry_signatures(self) -> None:
+        """``register`` takes a type and its entry, and ``get_dumper`` a format's name (#165)."""
+        positional = inspect.Parameter.POSITIONAL_OR_KEYWORD
+        for cls in self.CLASSES:
+            with self.subTest(cls=cls.__name__):
+                self.assertEqual(self.params(cls.register, skip=0), [('type_', positional), ('encoder', positional)])
+                self.assertIsNone(inspect.signature(cls.register).parameters['encoder'].default)
+        self.assertEqual(self.params(dictdumper.get_dumper, skip=0), [('format', positional)])
+
+    def test_old_hooks_are_gone(self) -> None:
+        """The registry replaces the private dispatch helpers (#165)."""
+        for cls in self.CLASSES:
+            for name in ('_encode_value', '_encode_func', '_append_value'):
+                with self.subTest(cls=cls.__name__, name=name):
+                    self.assertFalse(hasattr(cls, name))
 
     def test_make_object_takes_any_field(self) -> None:
         """Its keywords are the record's fields rather than options, so they stay open."""

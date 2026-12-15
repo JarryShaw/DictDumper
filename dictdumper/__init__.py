@@ -26,6 +26,9 @@ following formats:
   Dump extensible markup language (``XML``) file;
   this is an abstract base class
 
+``get_dumper`` finds a dumper by its format's name, including the formats other
+distributions advertise under the ``dictdumper.formats`` entry-point group.
+
 """
 # Base Class for DictDumper
 # NOTE: `as` re-exports them to type checkers without adding them to `__all__`.
@@ -36,6 +39,9 @@ from dictdumper.xml import XML as XML  # pylint: disable=unused-import,useless-i
 from dictdumper.json import JSON
 from dictdumper.plist import PLIST
 from dictdumper.tree import Tree
+
+# Format Registry
+from dictdumper.formats import get_dumper as get_dumper  # pylint: disable=unused-import,useless-import-alias
 
 __all__ = ['JSON', 'PLIST', 'Tree']
 
