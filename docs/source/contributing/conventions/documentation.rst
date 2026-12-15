@@ -119,16 +119,22 @@ long labels or split it -- never turn it on its side. **In Mermaid**, that means
 The rest of the Mermaid mechanics:
 
 *  **A diagram is a bare** ``.. mermaid::`` **with no directive options.** Leave the
-   sizing to :file:`docs/source/conf.py`: its ``mermaid_init_config`` turns
-   ``useMaxWidth`` off for flowchart, state and sequence diagrams, each of which reads
-   its own copy, so a diagram renders at its own size; a new diagram type needs its
-   own entry there.
+   sizing and layout to :file:`docs/source/conf.py`. Its ``mermaid_init_config`` sets
+   the dagre layout and the classic look for every diagram. Each diagram type reads its
+   own copy of the rest: ``useMaxWidth`` is off for flowchart, state and sequence
+   diagrams, so a diagram renders at its own size, and flowchart and state labels wrap
+   at 200 pixels (``wrappingWidth``) with no minimum node width (``minNodeWidth``). A
+   new diagram type needs its own entry there.
+*  **Mermaid is pinned** by ``mermaid_version`` in :file:`docs/source/conf.py`
+   (:issue:`234`), so a bump re-checks every diagram under the new release.
 *  **Quote a node label whose text Mermaid would otherwise parse**, and leave a bare
    identifier bare. A graph whose labels are prose quotes all of them.
 *  **Inside a quoted label**, ``<br/>`` breaks the line and a literal ``<`` or ``>`` is
-   ``&lt;`` or ``&gt;``. Mermaid reads label text as Markdown, so an underscore that
-   opens or closes a name is ``\_`` -- ``\_\_type\_\_`` -- or the name renders as
-   emphasis.
+   ``&lt;`` or ``&gt;``. A flowchart label is plain text, so an underscore is written as
+   it is -- ``__type__``, ``dictdumper.__version__``. Only a state diagram's label is
+   Markdown, and there an underscore that opens or closes a name is ``\_``, or the name
+   renders as emphasis. :file:`tests/project/test_docs_mermaid_labels_unit.py` fails on
+   a ``\_`` in a flowchart.
 *  **A** ``click`` **is a link**, ``click <node> href "<page>.html#<anchor>"``, its
    target relative to its page: GitHub Pages serves the site under ``/DictDumper/``,
    so a target starting with ``/`` resolves outside it. A callback needs

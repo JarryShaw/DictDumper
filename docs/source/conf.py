@@ -297,13 +297,24 @@ html_context = {
 # ``securityLevel`` repeats Mermaid's default. Its schema says ``'strict'`` disables
 # ``click``, but only a callback needs ``'loose'``: an ``href`` link still renders as
 # an SVG ``<a>``, which is how the front page's classes link to their entries.
+#
+# ``mermaid_version`` pins the release, since unset it is the plugin's own default,
+# which moves with each plugin release (#234). 12.4.1's defaults -- the ELK layout,
+# the neo look, 120px wrapping and a 120px minimum node width -- re-lay out and
+# squeeze the diagrams, so ``layout``, ``look``, ``wrappingWidth`` and
+# ``minNodeWidth`` restore the rendering they were drawn for; the plugin sets
+# ``theme`` itself. A flowchart label is plain text, so it writes ``_`` as it is; a
+# state diagram's is Markdown, so it escapes an underscore that opens or closes a name.
+mermaid_version = '12.4.1'
 mermaid_width = 'fit-content'
 mermaid_height = 'auto'
 mermaid_init_config = {
     'startOnLoad': False,
     'securityLevel': 'strict',
-    'flowchart': {'useMaxWidth': False},
-    'state': {'useMaxWidth': False},
+    'layout': 'dagre',
+    'look': 'classic',
+    'flowchart': {'useMaxWidth': False, 'wrappingWidth': 200, 'minNodeWidth': 0},
+    'state': {'useMaxWidth': False, 'wrappingWidth': 200, 'minNodeWidth': 0},
     'sequence': {'useMaxWidth': False},
 }
 html_css_files = ['mermaid.css', 'versions.css']
