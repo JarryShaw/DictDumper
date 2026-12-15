@@ -488,6 +488,7 @@ POSTERS = {
     'codeql-analysis.yml': {'contents': 'read', 'discussions': 'write', 'security-events': 'read'},
     'cron-python-versions.yml': {'contents': 'read', 'discussions': 'write'},
     'ci-reports.yml': {'checks': 'read', 'contents': 'read', 'discussions': 'write'},
+    'deploy-pages.yml': {'contents': 'read', 'discussions': 'write'},
     'lint.yml': {'contents': 'read', 'discussions': 'write'},
 }
 FIRST_PARTY = ('actions/checkout', 'actions/download-artifact')

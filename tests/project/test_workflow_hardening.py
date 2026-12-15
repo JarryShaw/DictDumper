@@ -37,7 +37,7 @@ TOP_LEVEL = {
     'coverage-comment.yml': {},
     'create-release.yml': {},
     'cron-python-versions.yml': {},
-    'deploy-pages.yml': {'contents': 'read'},
+    'deploy-pages.yml': {},
     'lint.yml': {},
     'milestone.yml': {},
     'project-status-on-release.yml': {},

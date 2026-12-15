@@ -375,10 +375,12 @@ class TestTheWorkflow(unittest.TestCase):
                 self.assertFalse(self.runs('publish-pages', 'schedule', needs(build=result)))
 
     def test_only_the_publish_writes(self) -> None:
-        self.assertEqual(self.spec['permissions'], {'contents': 'read'})
+        """``contents: write`` is ``publish-pages``' alone, and ``discussions: write`` ``discussion``'s (#203)."""
+        self.assertEqual(self.spec['permissions'], {})
         scopes = {job_id: job.get('permissions', self.spec['permissions']) for job_id, job in self.jobs.items()}
         self.assertEqual(scopes, {'gate': {'contents': 'read'}, 'deploy-pages': {'contents': 'read'},
-                                  'publish-pages': {'actions': 'read', 'contents': 'write'}})
+                                  'publish-pages': {'actions': 'read', 'contents': 'write'},
+                                  'discussion': {'contents': 'read', 'discussions': 'write'}})
         self.assertNotRegex(repr(self.jobs['deploy-pages']), r'secrets\.|github\.token')
 
     def test_every_build_writes_the_redirects(self) -> None:

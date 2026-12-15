@@ -4,7 +4,7 @@ name: GitHub Pages
 # version, from .readthedocs.yaml. `deploy-pages` builds the site, a pull
 # request's included, with `contents: read`; `publish-pages`, which alone holds
 # `contents: write`, pushes it to gh-pages once a Unit Tests verdict covers the
-# commit built.
+# commit built; `discussion` posts the run's report to Discussions (#203).
 on:
   # No `push` trigger: chaining off `Unit Tests`' completion reuses its verdict
   # instead of testing the same tree twice. `workflow_run` fires for any
@@ -25,11 +25,12 @@ on:
     paths-ignore:
       - 'tests/**'
   # A build-only run of the dispatched ref: the test gate and the Sphinx build,
-  # whose site is kept as the `pages-html` artifact. Nothing is published.
+  # whose site is kept as the `pages-html` artifact. Nothing is published and
+  # no report is posted.
   workflow_dispatch:
 
-permissions:
-  contents: read
+# No scopes by default. Each job declares the ones it needs.
+permissions: {}
 
 # Keyed on the ref, unlike the validation workflows: this publishes a latest
 # state, not a verdict, so a pending build a newer one supersedes is rightly
@@ -43,6 +44,11 @@ permissions:
 concurrency:
   group: pages-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.workflow_run.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# One Discussions category holds every report with no pull request to comment
+# on, one thread per job.
+env:
+  REPORT_CATEGORY: CI reports
 
 jobs:
   # The verdict of a scheduled or manual run: unit-tests.yml's `gate`, the full
@@ -79,6 +85,8 @@ jobs:
     # The image whose own `python3` reads the Python versions (#149).
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout 🛎️
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,3 +201,65 @@ jobs:
           clean: true # Automatically remove deleted files from the deploy branch
           # Read back by the step above; keep the two in step.
           commit-message: Publish the documentation of ${{ github.sha }}
+
+  # The run's report, the gate's, the build's and the publish's results, to the
+  # thread `deploy-pages: documentation build report`. A `workflow_run` follows
+  # a push to main, so it posts as a push run; the schedule posts every run. It
+  # runs where `deploy-pages` ran or `gate` failed, so never on a pull request's
+  # run or a verdict for another commit, which skip `deploy-pages` deliberately,
+  # nor on a manual run, which the thread would read as a real one. It reads no
+  # artifact and checks out util/discussion_report.py and the util/_actions.py
+  # it imports, alone. The job and its step are `continue-on-error`, and the
+  # script warns rather than failing.
+  discussion:
+    name: Post the Pages report
+    needs: [ gate, deploy-pages, publish-pages ]
+    if: >-
+      ${{ always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch' &&
+      (needs.deploy-pages.result != 'skipped' ||
+      needs.gate.result == 'failure' || needs.gate.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      discussions: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            util/_actions.py
+            util/discussion_report.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # A skipped `deploy-pages` reports the gate's result; a green build, the
+      # publish's.
+      - name: Post the report to Discussions
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'push' || 'scheduled' }}
+          GATE_RESULT: ${{ needs.gate.result }}
+          BUILD_RESULT: ${{ needs.deploy-pages.result }}
+          PUBLISH_RESULT: ${{ needs.publish-pages.result }}
+        run: |
+          if [ "$BUILD_RESULT" = skipped ]; then
+            status="$GATE_RESULT"
+          elif [ "$BUILD_RESULT" != success ]; then
+            status="$BUILD_RESULT"
+          else
+            status="$PUBLISH_RESULT"
+          fi
+          mkdir -p report
+          {
+            echo '### GitHub Pages'
+            echo
+            echo "- Gate: $GATE_RESULT"
+            echo "- Build: $BUILD_RESULT"
+            echo "- Publish: $PUBLISH_RESULT"
+          } > report/pages-report.md
+          python3 util/discussion_report.py --category "$REPORT_CATEGORY" \
+            --title 'deploy-pages: documentation build report' --report report/pages-report.md \
+            --mode "$MODE" --status "$status"
