@@ -68,6 +68,8 @@ IGNORES = {
 }
 #: The ``if:`` values under which a step still runs after an earlier step failed.
 RUNS_AFTER_A_FAILURE = frozenset({'${{ !cancelled() }}', '${{ always() }}'})
+#: The guard on the run report's steps, after actionlint: they skip a pull request alone (#193).
+REPORTS = "${{ !cancelled() && github.event_name != 'pull_request' }}"
 #: An ``-ignore`` argument in the actionlint step's script, quoted either way.
 IGNORE = re.compile(r'''-ignore\s+(?P<quote>['"])(?P<pattern>.*?)(?P=quote)''')
 #: A ``NAME = value`` variable line of the Makefile.
@@ -134,7 +136,7 @@ class TestTheWorkflow(unittest.TestCase):
         """The rulesets name ``Lint``, so a rename leaves the required check pending."""
         spec = lint()
         self.assertEqual(spec['name'], 'Lint')
-        self.assertEqual(set(spec['jobs']), {JOB})
+        self.assertEqual(set(spec['jobs']), {JOB, 'discussion'})
         self.assertEqual(spec['jobs'][JOB]['name'], 'Lint')
         self.assertNotIn('if', spec['jobs'][JOB])
 
@@ -149,7 +151,7 @@ class TestTheLinters(unittest.TestCase):
     def test_the_linters_run_advisory_first_then_blocking_then_actionlint(self) -> None:
         steps = [entry.get('name') for entry in lint()['jobs'][JOB]['steps']]
         start = steps.index(next(iter(ADVISORY)))
-        self.assertEqual(steps[start:], [*ADVISORY, *BLOCKING, ACTIONLINT])
+        self.assertEqual(steps[start:steps.index(ACTIONLINT) + 1], [*ADVISORY, *BLOCKING, ACTIONLINT])
 
     def test_only_the_advisory_steps_continue_on_error(self) -> None:
         for name in ADVISORY:
@@ -244,7 +246,7 @@ class TestActionlint(unittest.TestCase):
         steps = lint()['jobs'][JOB]['steps']
         index = next(i for i, entry in enumerate(steps) if entry.get('name') == ACTIONLINT)
         skipped = [entry.get('name') or entry.get('uses') for entry in steps[index + 1:]
-                   if entry.get('if') not in RUNS_AFTER_A_FAILURE]
+                   if entry.get('if') not in RUNS_AFTER_A_FAILURE | {REPORTS}]
         self.assertEqual(skipped, [], 'a finding would skip these steps; move actionlint below them')
 
     def test_every_ignore_is_a_known_one(self) -> None:

@@ -12,8 +12,8 @@
 * :class:`TestTheWorkflowCommands` pins what the script prints and appends to
   the summary, byte for byte.
 * :class:`TestTheWorkflowsPost` pins the ``discussion`` job of
-  :file:`codeql-analysis.yml`, :file:`cron-python-versions.yml` and
-  :file:`ci-reports.yml`: the only jobs holding ``discussions: write``,
+  :file:`codeql-analysis.yml`, :file:`cron-python-versions.yml`,
+  :file:`ci-reports.yml` and :file:`lint.yml`: the only jobs holding ``discussions: write``,
   first-party actions only, and the script called on the report each writes.
 * :class:`TestThePostStep` runs cron-python-versions' post step with a stand-in
   ``python3``: the status it passes.
@@ -488,6 +488,7 @@ POSTERS = {
     'codeql-analysis.yml': {'contents': 'read', 'discussions': 'write', 'security-events': 'read'},
     'cron-python-versions.yml': {'contents': 'read', 'discussions': 'write'},
     'ci-reports.yml': {'checks': 'read', 'contents': 'read', 'discussions': 'write'},
+    'lint.yml': {'contents': 'read', 'discussions': 'write'},
 }
 FIRST_PARTY = ('actions/checkout', 'actions/download-artifact')
 

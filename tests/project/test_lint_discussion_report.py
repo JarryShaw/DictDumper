@@ -1,0 +1,249 @@
+# -*- coding: utf-8 -*-
+"""#193: Lint's ``discussion`` job, which posts a run's report to Discussions.
+
+* :class:`TestTheJob` pins :file:`lint.yml`: ``discussion`` alone holds
+  ``discussions: write``, runs after ``lint`` on the schedule and on dispatch but
+  never on a pull request, and posts the report ``lint`` uploads as
+  ``scheduled`` to ``lint: weekly lint report``. The ``if:`` is evaluated, by
+  :func:`~tests.project.test_codeql_report.holds`, rather than read as text.
+* :class:`TestTheToolSteps` runs each linter step but actionlint with a
+  stand-in ``make``: its summary block also lands in ``lint-summary.md``.
+* :class:`TestTheReportStep` runs ``Write the run report``: each tool's outcome,
+  then the summary blocks, and ``warning`` where an advisory step failed.
+* :class:`TestThePostStep` runs ``Post the report to Discussions`` with a
+  stand-in ``python3``: ``lint``'s result, or its ``status`` where it passed.
+
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import shutil
+import subprocess  # nosec: B404
+import tempfile
+import textwrap
+import unittest
+from typing import TYPE_CHECKING
+
+from tests import _workflows
+from tests.project.test_codeql_report import CATEGORY, FAKE_PYTHON, RUN, holds, write_launcher
+from tests.project.test_discussion_report import FIRST_PARTY
+from tests.project.test_lint_workflow import ACTIONLINT, ADVISORY, BLOCKING, JOB, REPORTS, WORKFLOW, lint, named
+
+if TYPE_CHECKING:
+    from typing import Any
+
+TITLE = 'lint: weekly lint report'
+REPORT = 'report/lint-report.md'
+POSTER = {'contents': 'read', 'discussions': 'write'}
+POST = 'Post the report to Discussions'
+RESULTS = ('success', 'failure', 'cancelled', 'skipped')
+#: Every step the report reads an outcome of, in the report's order.
+TOOLS = (*ADVISORY, *BLOCKING, ACTIONLINT)
+#: What each tool step appends to the summary and to ``lint-summary.md``.
+SUMMARY = '| tee -a "$RUNNER_TEMP/lint-summary.md" >> "$GITHUB_STEP_SUMMARY"'
+#: A stand-in ``make``: prints its arguments and exits ``$FAKE_MAKE_STATUS``.
+FAKE_MAKE = textwrap.dedent('''\
+    import os, sys
+    print('make', *sys.argv[1:])
+    sys.exit(int(os.environ.get('FAKE_MAKE_STATUS', '0')))
+''')
+BASH = shutil.which('bash') is not None and os.name != 'nt'
+
+
+def discussion() -> 'dict[str, Any]':
+    return lint()['jobs']['discussion']
+
+
+def posting(name: 'str') -> 'dict[str, Any]':
+    """The step ``name`` of the ``discussion`` job, which must be the only one so named."""
+    [step] = [entry for entry in discussion()['steps'] if entry.get('name') == name]
+    return step
+
+
+def run_step(script: 'str', root: 'pathlib.Path', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    """``script``, a step's ``run:``, as the runner's ``bash -e`` runs it, in ``root / 'work'``."""
+    path = root / 'step.sh'
+    path.write_text(script, encoding='utf-8')
+    (root / 'work').mkdir(exist_ok=True)
+    env = {'PATH': f'{root / "bin"}{os.pathsep}{os.environ.get("PATH", "")}', **env}
+    return subprocess.run(['bash', '-e', str(path)], cwd=root / 'work', env=env,  # nosec: B603 B607
+                          capture_output=True, text=True, check=False, timeout=60)
+
+
+class TestTheJob(unittest.TestCase):
+    """``discussion`` beside ``lint``."""
+
+    def test_only_the_posting_job_writes_discussions(self) -> None:
+        spec = lint()
+        self.assertEqual(spec['permissions'], {})
+        self.assertEqual(spec['env'], {'REPORT_CATEGORY': CATEGORY})
+        self.assertEqual(sorted(spec['jobs']), ['discussion', JOB])
+        self.assertEqual(spec['jobs'][JOB]['permissions'], {'contents': 'read'})
+        self.assertEqual(discussion()['permissions'], POSTER)
+        self.assertNotIn('discussion_report', json.dumps(spec['jobs'][JOB]))
+
+    def test_the_job_never_fails_the_run(self) -> None:
+        job = discussion()
+        self.assertEqual(job['needs'], [JOB])
+        self.assertIs(job['continue-on-error'], True)
+        self.assertNotIn('environment', job)
+        checkout, *rest = job['steps']
+        self.assertTrue(_workflows.pinned(checkout['uses'], 'actions/checkout'), checkout['uses'])
+        # The script imports util/_actions.py, and nothing else of the tree runs.
+        self.assertEqual(checkout['with'], {'sparse-checkout': 'util/_actions.py\nutil/discussion_report.py\n',
+                                            'sparse-checkout-cone-mode': False, 'persist-credentials': False})
+        for entry in rest:
+            with self.subTest(step=entry['name']):
+                self.assertIs(entry['continue-on-error'], True)
+                if 'uses' in entry:
+                    self.assertTrue(any(_workflows.pinned(entry['uses'], action) for action in FIRST_PARTY))
+
+    def test_it_runs_on_the_schedule_and_dispatch_but_never_a_pull_request(self) -> None:
+        """Lint has no push trigger, so every run it posts is a scheduled or deliberate one."""
+        self.assertEqual(set(lint()['on']), {'pull_request', 'schedule', 'workflow_dispatch'})
+        for event in ('schedule', 'workflow_dispatch', 'pull_request'):
+            for result in RESULTS:
+                with self.subTest(event=event, lint=result):
+                    context = {'github': {'event_name': event}, 'needs': {JOB: {'result': result}}}
+                    self.assertEqual(holds(discussion()['if'], context),
+                                     event != 'pull_request' and result != 'skipped')
+
+    def test_it_posts_the_uploaded_report_as_scheduled(self) -> None:
+        upload = named('Upload the run report')
+        self.assertTrue(_workflows.pinned(upload['uses'], 'actions/upload-artifact'))
+        self.assertEqual(upload['with']['name'], 'lint-report')
+        self.assertEqual(upload['with']['path'], '${{ runner.temp }}/lint-report.md')
+        self.assertEqual(posting('Download the report')['with'], {'name': 'lint-report', 'path': 'report'})
+        post = posting(POST)
+        self.assertEqual(post['env'], {'GH_TOKEN': '${{ github.token }}', 'LINT_RESULT': '${{ needs.lint.result }}',
+                                       'LINT_STATUS': '${{ needs.lint.outputs.status }}'})
+        command = ' '.join(post['run'][post['run'].index(RUN):].replace('\\\n', ' ').split())
+        self.assertEqual(command, f'{RUN} --category "$REPORT_CATEGORY" --title \'{TITLE}\' --report {REPORT} '
+                                  '--mode scheduled --status "$status"')
+        self.assertTrue(TITLE.startswith(WORKFLOW[:-len('.yml')] + ': '))
+
+    def test_the_report_steps_come_last_and_skip_a_pull_request(self) -> None:
+        job = lint()['jobs'][JOB]
+        self.assertEqual(job['outputs'], {'status': '${{ steps.run-report.outputs.status }}'})
+        steps = job['steps']
+        self.assertEqual([entry.get('name') for entry in steps][-2:], ['Write the run report', 'Upload the run report'])
+        self.assertEqual(steps[-2]['id'], 'run-report')
+        for entry in steps[-2:]:
+            with self.subTest(step=entry['name']):
+                self.assertEqual(entry['if'], REPORTS)
+                self.assertIs(entry['continue-on-error'], True)
+        self.assertEqual(steps[-2]['env'], {tool.upper(): f'${{{{ steps.{tool}.outcome }}}}' for tool in TOOLS})
+        for tool in TOOLS:
+            with self.subTest(tool=tool):
+                self.assertEqual(named(tool)['id'], tool)
+                self.assertIn(SUMMARY, named(tool)['run'])
+
+
+@unittest.skipIf(not BASH, 'needs bash and a POSIX shell')
+class TestTheToolSteps(unittest.TestCase):
+    """Each linter step, run with a stand-in ``make``, writes its block to both files."""
+
+    def test_each_block_also_lands_in_lint_summary(self) -> None:
+        for status in ('0', '1'):
+            with self.subTest(make=status), tempfile.TemporaryDirectory(prefix='dictdumper-193-tools-') as tmp:
+                root = pathlib.Path(tmp)
+                (root / 'bin').mkdir()
+                write_launcher(root / 'bin', 'make', FAKE_MAKE)
+                summary = root / 'summary.md'
+                for tool in (*ADVISORY, *BLOCKING):
+                    done = run_step(named(tool)['run'], root, RUNNER_TEMP=str(root), GITHUB_STEP_SUMMARY=str(summary),
+                                    FAKE_MAKE_STATUS=status)
+                    self.assertEqual(str(done.returncode), status, done.stdout + done.stderr)
+                copy = (root / 'lint-summary.md').read_text(encoding='utf-8')
+                self.assertEqual(copy, summary.read_text(encoding='utf-8'))
+                self.assertEqual([line for line in copy.splitlines() if line.startswith('### ')],
+                                 [f'### {tool}' for tool in (*ADVISORY, *BLOCKING)])
+
+
+@unittest.skipIf(not BASH, 'needs bash and a POSIX shell')
+class TestTheReportStep(unittest.TestCase):
+    """``Write the run report``: each tool's outcome, then the summary blocks."""
+
+    #: A run where every advisory tool found something.
+    FOUND = {**{tool.upper(): 'failure' for tool in ADVISORY}, 'PYCODESTYLE': 'success', 'ACTIONLINT': 'success'}
+
+    def report(self, blocks: 'str' = '', **env: 'str') -> 'tuple[str, str]':
+        """The report the step wrote, and the ``status`` it handed on."""
+        with tempfile.TemporaryDirectory(prefix='dictdumper-193-report-') as tmp:
+            root = pathlib.Path(tmp)
+            (root / 'bin').mkdir()
+            if blocks:
+                (root / 'lint-summary.md').write_text(blocks, encoding='utf-8')
+            output = root / 'output'
+            output.write_text('', encoding='utf-8')
+            done = run_step(named('Write the run report')['run'], root, RUNNER_TEMP=str(root),
+                            GITHUB_OUTPUT=str(output), **env)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            report = (root / 'lint-report.md').read_text(encoding='utf-8')
+            self.assertEqual(done.stdout, report)
+            return report, output.read_text(encoding='utf-8')
+
+    @staticmethod
+    def lines(**env: 'str') -> 'str':
+        kinds = {**dict.fromkeys(ADVISORY, 'advisory'), **dict.fromkeys((*BLOCKING, ACTIONLINT), 'blocking')}
+        return '### Lint\n\n' + ''.join(f'- {tool}, {kinds[tool]}: {env.get(tool.upper(), "not run")}\n'
+                                        for tool in TOOLS)
+
+    def test_an_advisory_finding_warns_and_the_blocks_follow(self) -> None:
+        blocks = '### mypy\n```\nFound 3 errors in 2 files\n```\n'
+        for tool in ADVISORY:
+            env = {**dict.fromkeys(self.FOUND, 'success'), tool.upper(): 'failure'}
+            with self.subTest(tool=tool):
+                self.assertEqual(self.report(blocks, **env), (self.lines(**env) + '\n' + blocks, 'status=warning\n'))
+        self.assertEqual(self.report(blocks, **self.FOUND),
+                         (self.lines(**self.FOUND) + '\n' + blocks, 'status=warning\n'))
+
+    def test_a_clean_run(self) -> None:
+        clean = dict.fromkeys(self.FOUND, 'success')
+        self.assertEqual(self.report(**clean), (self.lines(**clean), 'status=success\n'))
+
+    def test_a_blocking_finding_alone_does_not_warn(self) -> None:
+        """It fails the job, which the post step reads instead."""
+        for tool in (*BLOCKING, ACTIONLINT):
+            env = {**dict.fromkeys(self.FOUND, 'success'), tool.upper(): 'failure'}
+            with self.subTest(tool=tool):
+                self.assertEqual(self.report(**env), (self.lines(**env), 'status=success\n'))
+
+    def test_a_job_that_stopped_before_the_tools(self) -> None:
+        self.assertEqual(self.report(), (self.lines(), 'status=success\n'))
+        skipped = {**dict.fromkeys(self.FOUND, 'skipped'), 'ACTIONLINT': 'success'}
+        self.assertEqual(self.report(**skipped), (self.lines(**skipped), 'status=success\n'))
+
+
+@unittest.skipIf(not BASH, 'needs bash and a POSIX shell')
+class TestThePostStep(unittest.TestCase):
+    """``Post the report to Discussions``, with a stand-in ``python3``."""
+
+    def post(self, result: 'str', status: 'str') -> 'list[str]':
+        with tempfile.TemporaryDirectory(prefix='dictdumper-193-post-') as tmp:
+            root = pathlib.Path(tmp)
+            (root / 'bin').mkdir()
+            (root / 'work' / 'report').mkdir(parents=True)
+            (root / 'work' / REPORT).write_text('### Lint\n', encoding='utf-8')
+            write_launcher(root / 'bin', 'python3', FAKE_PYTHON)
+            done = run_step(posting(POST)['run'], root, FAKE_PYTHON_LOG=str(root / 'log.json'),
+                            REPORT_CATEGORY=CATEGORY, LINT_RESULT=result, LINT_STATUS=status)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return json.loads((root / 'log.json').read_text(encoding='utf-8'))['args']
+
+    def test_the_status_it_passes(self) -> None:
+        """``lint``'s ``status`` where it passed, its result otherwise."""
+        for result, status, expected in (('success', 'warning', 'warning'), ('success', 'success', 'success'),
+                                         ('success', '', 'success'), ('failure', 'warning', 'failure'),
+                                         ('failure', '', 'failure'), ('cancelled', '', 'cancelled')):
+            with self.subTest(result=result, status=status):
+                self.assertEqual(self.post(result, status), [
+                    'util/discussion_report.py', '--category', CATEGORY, '--title', TITLE, '--report', REPORT,
+                    '--mode', 'scheduled', '--status', expected])
+
+
+if __name__ == '__main__':
+    unittest.main()
