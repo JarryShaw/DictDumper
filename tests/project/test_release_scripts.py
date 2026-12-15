@@ -223,6 +223,32 @@ class TestReleaseTags(Scratch):
                 self.assertIn('::error title=', result.stdout)
                 self.assertEqual(self.remote_refs(), before)
 
+    def test_conda_pushes_its_tag_alone_and_unforced(self) -> None:
+        """The push adds the tag alone and moves no ref, even a tag the checks before it missed (#222).
+
+        The run commit is ahead of ``origin``'s ``main`` and reaches ``origin`` under its
+        ``v*`` tag alone, so any branch refspec moves ``main`` or adds a branch. With
+        ``origin`` hiding its ``conda-*`` tag from fetches, as a failed fetch leaves it
+        unseen, the script pushes over it, and only ``--force`` moves it.
+
+        """
+        for hidden, status in ((False, 0), (True, 1)):
+            with self.subTest(hidden=hidden):
+                self.setUp()
+                self.git('commit', '-q', '--allow-empty', '-m', 'three')
+                self.run_sha = self.git('rev-parse', 'HEAD')
+                self.git('tag', '-m', 'v1.0.0', 'v1.0.0', self.run_sha)
+                self.git('push', '-q', 'origin', 'refs/tags/v1.0.0')
+                if hidden:
+                    self.tag_origin('conda-1.0.0+0', self.first)
+                    self.git('config', 'uploadpack.hideRefs', 'refs/tags/conda-1.0.0+0', cwd=self.origin)
+                before = self.remote_refs()
+                result = self.tags('conda', DICTDUMPER_VERSION='1.0.0')
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                after = self.remote_refs()
+                self.assertEqual({ref: after[ref] for ref in before}, before)
+                self.assertEqual(set(after) - set(before), set() if hidden else {'refs/tags/conda-1.0.0+0'})
+
 
 #: A ``gh`` that logs its arguments, prints ``$GH_VIEW`` for ``release view``,
 #: and exits ``$GH_VIEW_STATUS`` or ``$GH_UPLOAD_STATUS``.

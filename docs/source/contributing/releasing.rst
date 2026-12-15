@@ -128,8 +128,9 @@ succeeded.
 *  ``pypi`` builds on each Python of the ``pypi`` matrix, every CPython and PyPy in
    :file:`.github/python-versions.toml`. :file:`util/wheel_rename.py` retags each
    wheel for that interpreter through ``wheel tags``, in its ``WHEEL`` file and
-   ``RECORD`` as well as its name, since PyPI refuses a wheel whose bytes another
-   leg's already has (:issue:`230`); only the ``latest`` leg keeps the source
+   ``RECORD`` as well as its name, since PyPI refuses a file whose bytes it already
+   holds under another name, and a rename alone can leave two legs' wheels
+   byte-identical (:issue:`230`); only the ``latest`` leg keeps the source
    distribution.
    It publishes to PyPI and TestPyPI by trusted publishing, skipping
    files already there, a TestPyPI failure leaving the leg green, and attaches the

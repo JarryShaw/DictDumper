@@ -11,10 +11,11 @@
   one ``::warning`` and exit 0, so reporting never fails a run.
 * :class:`TestTheWorkflowCommands` pins what the script prints and appends to
   the summary, byte for byte.
-* :class:`TestTheWorkflowsPost` pins the ``discussion`` job of
-  :file:`codeql-analysis.yml`, :file:`cron-python-versions.yml`,
-  :file:`ci-reports.yml` and :file:`lint.yml`: the only jobs holding ``discussions: write``,
-  first-party actions only, and the script called on the report each writes.
+* :class:`TestTheWorkflowsPost` pins the ``discussion`` job of each workflow in
+  :data:`POSTERS`, :file:`ci-reports.yml`, :file:`codeql-analysis.yml`,
+  :file:`cron-python-versions.yml`, :file:`deploy-pages.yml` and :file:`lint.yml`:
+  the only jobs holding ``discussions: write``, first-party actions only, and the
+  script called on the report each writes.
 * :class:`TestThePostStep` runs cron-python-versions' post step with a stand-in
   ``python3``: the status it passes.
 
