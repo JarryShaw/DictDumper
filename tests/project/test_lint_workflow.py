@@ -99,7 +99,11 @@ def named(name: 'str') -> 'dict[str, Any]':
 
 
 def makefile() -> 'str':
-    return (ROOT / 'Makefile').read_text(encoding='utf-8')
+    """The Makefile's text; the caller skips where it is missing, as in the source distribution."""
+    path = ROOT / 'Makefile'
+    if not path.is_file():
+        raise unittest.SkipTest('Makefile is not shipped in the source distribution')
+    return path.read_text(encoding='utf-8')
 
 
 def variables() -> 'dict[str, str]':

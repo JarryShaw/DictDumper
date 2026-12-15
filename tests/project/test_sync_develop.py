@@ -203,6 +203,14 @@ def workflow(name: 'str') -> 'dict[str, Any]':
     return _workflows.load(name)
 
 
+def pull_request_template() -> 'pathlib.Path':
+    """The template ``pr`` fills in; the caller skips where it is missing, as in the source distribution."""
+    if not sync_develop.TEMPLATE.is_file():
+        raise unittest.SkipTest(f'{sync_develop.TEMPLATE.relative_to(ROOT).as_posix()} is not shipped in the '
+                                'source distribution')
+    return sync_develop.TEMPLATE
+
+
 class TestTheEvaluator(unittest.TestCase):
     """:func:`evaluate_condition` reads the forms the workflows here use as GitHub does."""
 
@@ -756,6 +764,7 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(fake.writes('POST'), [])
 
     def test_the_mirror_is_created_at_mains_head_before_its_pull_request_opens(self) -> None:
+        pull_request_template()
         main = 'c' * 40
         code, _, stdout, fake = self.run_script('--propose', main=main)
         self.assertEqual(code, 0)
@@ -769,6 +778,7 @@ class TestTheScript(unittest.TestCase):
 
     def test_a_mirror_main_has_moved_past_or_diverged_from_is_force_updated(self) -> None:
         """Its ancestry is read first: once ``main`` moves under a resolution, the two diverge."""
+        pull_request_template()
         for status in ('behind', 'diverged'):
             with self.subTest(status=status):
                 code, _, _, fake = self.run_script('--propose', mirror=RESOLVED, open_pr=41, status=status)
@@ -785,6 +795,7 @@ class TestTheScript(unittest.TestCase):
 
     def test_a_mirror_holding_mains_head_is_kept_until_main_moves(self) -> None:
         """A resolution pushed to it survives a run, which still refreshes the pull request."""
+        pull_request_template()
         for status in ('ahead', 'identical'):
             with self.subTest(status=status):
                 code, _, stdout, fake = self.run_script('--propose', mirror=RESOLVED, open_pr=41, status=status)
@@ -798,6 +809,7 @@ class TestTheScript(unittest.TestCase):
 
     def test_stable_is_reset_where_the_mirror_is_kept(self) -> None:
         """:func:`util.sync_develop.propose` holds the guard, so ``stable`` stays an exact copy of ``main``."""
+        pull_request_template()
         _, _, _, kept = self.run_script('--propose', mirror=RESOLVED, status='ahead')
         self.assertEqual((kept.ref_writes(), kept.mirror), ([], RESOLVED))
         fake = FakeGh(mirror=RESOLVED, status='ahead', branch='stable')
@@ -819,6 +831,7 @@ class TestTheScript(unittest.TestCase):
                 self.assertEqual((fake.writes('POST'), fake.writes('PATCH'), fake.mirror), ([], [], RESOLVED))
 
     def test_a_mirror_at_mains_head_is_left_alone(self) -> None:
+        pull_request_template()
         code, _, stdout, fake = self.run_script('--propose', mirror=SHA, open_pr=41)
         self.assertEqual(code, 0)
         self.assertEqual((fake.ref_writes(), fake.comparisons()), ([], []))
@@ -842,6 +855,7 @@ class TestTheScript(unittest.TestCase):
                 self.assertEqual((fake.writes('POST'), fake.writes('PATCH')), ([], []))
 
     def test_one_pull_request_opens_from_the_mirror_into_develop(self) -> None:
+        pull_request_template()
         code, _, stdout, fake = self.run_script('--propose', '--run-url', 'https://run')
         self.assertEqual(code, 0)
         [created] = fake.writes('POST', f'repos/{REPO}/pulls')
@@ -860,6 +874,7 @@ class TestTheScript(unittest.TestCase):
         self.assertIn('opened pull request #42', stdout)
 
     def test_an_open_pull_request_is_updated_and_never_duplicated(self) -> None:
+        pull_request_template()
         code, _, stdout, fake = self.run_script('--propose', open_pr=41, mirror=SHA)
         self.assertEqual(code, 0)
         self.assertEqual(fake.writes('POST'), [])
@@ -874,6 +889,7 @@ class TestTheScript(unittest.TestCase):
 
     def test_a_pull_request_from_main_itself_is_closed_naming_its_replacement(self) -> None:
         """A pull request's head cannot be changed, so the one from ``main`` is replaced."""
+        pull_request_template()
         for state, replacement in (({}, 42), ({'open_pr': 41}, 41)):
             with self.subTest(**state):
                 code, _, stdout, fake = self.run_script('--propose', legacy=7, **state)
@@ -892,6 +908,7 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(fake.writes('POST', f'repos/{REPO}/issues/7/comments'), [])
 
     def test_every_call_is_gh_api_none_merges_and_only_the_mirror_is_written(self) -> None:
+        pull_request_template()
         for state in ({}, {'open_pr': 41}, {'mirror': 'b' * 40, 'legacy': 7}):
             with self.subTest(**state):
                 _, _, _, fake = self.run_script('--propose', **state)
@@ -906,7 +923,7 @@ class TestTheScript(unittest.TestCase):
 
     def test_the_body_fills_in_either_branchs_template(self) -> None:
         """``pr`` reads ``main``'s template, whose test box may name another command than ``develop``'s."""
-        template = sync_develop.TEMPLATE.read_text(encoding='utf-8')
+        template = pull_request_template().read_text(encoding='utf-8')
         older = template.replace('`python -m pytest tests` passes', '`python tests/test.py` passes')
         with tempfile.TemporaryDirectory() as tmp:
             for label, text in (('develop', template), ('main', older)):
