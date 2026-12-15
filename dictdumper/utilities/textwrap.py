@@ -30,6 +30,8 @@ def indent(ctx: list[str], branch: bool = True) -> Iterator[None]:
     Yields:
         ``None``, while the template is pushed to the context.
 
+    .. versionadded:: 0.8.0
+
     """
     if branch:
         ctx.append(TEMP_BRANCH)

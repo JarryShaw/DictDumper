@@ -3,6 +3,8 @@ Format Registry
 
 .. module:: dictdumper.formats
 
+.. versionadded:: 1.0.0
+
 :mod:`dictdumper.formats` holds the built-in dumpers, a module each, and finds a
 dumper by the name of its format: a built-in one, or one another distribution
 advertises under the ``dictdumper.formats`` entry-point group.

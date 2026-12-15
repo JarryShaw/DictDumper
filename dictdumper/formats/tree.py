@@ -89,6 +89,26 @@ class Tree(Dumper):
             |-- string -> value
             |-- string -> value
 
+    .. versionadded:: 0.5.0
+
+    .. versionchanged:: 0.6.0
+
+       Writes :obj:`bytearray` and :obj:`memoryview` as bytes, :obj:`range`,
+       :obj:`set` and :obj:`frozenset` as arrays, and :obj:`complex` as a
+       number.
+
+    .. versionchanged:: 0.8.0
+
+       Writes :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`, :obj:`set` and
+       :obj:`frozenset` as :meth:`~dictdumper.dumper.Dumper.make_object`
+       objects, dates and times by their ``isoformat()``, and no header line or
+       blank line before its first block; a :obj:`range` raises
+       :exc:`~dictdumper.utilities.exceptions.DumperError`.
+
+    .. versionremoved:: 0.8.0
+
+       ``quiet``, which 0.6.5 added to leave out the header line.
+
     """
 
     ##########################################################################
@@ -161,6 +181,17 @@ class Tree(Dumper):
             3. ``value`` is bytestring (:obj:`bytes`) and the length of its hex
                representation is greater than 32 characters
 
+        .. versionadded:: 0.8.0
+
+        .. versionchanged:: 0.8.2
+
+           A string needs a newline past 40 characters, where it did past 2.
+
+        .. versionchanged:: 1.0.0
+
+           An empty :obj:`dict` needs none, and a non-empty :obj:`list` or a
+           string holding a newline needs one (:issue:`141`, :issue:`164`).
+
         """
         if isinstance(value, (dict, list)):
             return bool(value)
@@ -177,6 +208,8 @@ class Tree(Dumper):
             value: content to be dumped
             file: output file
             name: name of current content block
+
+        .. versionadded:: 1.0.0
 
         """
         file.seek(self._sptr, os.SEEK_SET)

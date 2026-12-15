@@ -3,6 +3,13 @@ Base Dumper
 
 .. module:: dictdumper.dumper
 
+.. versionadded:: 0.5.0
+
+.. versionremoved:: 1.0.0
+
+   ``dictdumper.dumper.deprecated``, which marked a class deprecated
+   (:issue:`134`).
+
 :mod:`~dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper` only,
 which is an abstract base class for all dumpers, eg.
 :class:`~dictdumper.formats.json.JSON`, :class:`~dictdumper.formats.plist.PLIST`,

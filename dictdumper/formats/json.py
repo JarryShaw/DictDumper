@@ -77,6 +77,21 @@ class JSON(Dumper):
             value     ::=  string | number | object
                             | array | true | false | null
 
+    .. versionadded:: 0.5.0
+
+    .. versionchanged:: 0.6.0
+
+       Writes :obj:`bytearray` and :obj:`memoryview` as bytes, and :obj:`range`,
+       :obj:`set` and :obj:`frozenset` as arrays.
+
+    .. versionchanged:: 0.8.0
+
+       Writes :obj:`bytes`, :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`,
+       :obj:`set`, :obj:`frozenset` and a NaN or infinite :obj:`float` as
+       :meth:`~dictdumper.dumper.Dumper.make_object` objects, and dates and
+       times by their ``isoformat()``; a :obj:`range` raises
+       :exc:`~dictdumper.utilities.exceptions.DumperError`.
+
     """
 
     ##########################################################################
@@ -134,6 +149,8 @@ class JSON(Dumper):
             value: content to be dumped
             file: output file
             name: name of current content block
+
+        .. versionadded:: 1.0.0
 
         """
         tabs = '\t' * self._tctr
