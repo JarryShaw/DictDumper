@@ -13,7 +13,7 @@ file. Usage sample is described as below.
 
 .. code:: python
 
-   >>> dumper = XML(file_name)
+   >>> dumper = PLIST(file_name)
    >>> dumper(content_dict_1, name=content_name_1)
    >>> dumper(content_dict_2, name=content_name_2)
    ............

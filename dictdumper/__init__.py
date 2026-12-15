@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
-"""Stream formatted output dumper.
+"""Stream Formatted Output Dumper
+====================================
 
 :mod:`dictdumper` is an open source Python program works as a
 stream formatted output dumper. Currently, it supports
@@ -26,25 +26,16 @@ following formats:
   Dump extensible markup language (``XML``) file;
   this is an abstract base class
 
-- :class:`~dictdumper.vuejs.VueJS`
-
-  Dump JavaScript file using ``Vue.js`` framework;
-  this class is deprecated due to grammar error.
-
-  .. deprecated:: 0.8.0
-
 """
 # Base Class for DictDumper
-from dictdumper.dumper import Dumper  # pylint: disable=unused-import
-from dictdumper.xml import XML  # pylint: disable=unused-import
+# NOTE: `as` re-exports them to type checkers without adding them to `__all__`.
+from dictdumper.dumper import Dumper as Dumper  # pylint: disable=unused-import,useless-import-alias
+from dictdumper.xml import XML as XML  # pylint: disable=unused-import,useless-import-alias
 
 # Utility Classes
 from dictdumper.json import JSON
 from dictdumper.plist import PLIST
 from dictdumper.tree import Tree
-
-# Deprecated Classes
-from dictdumper.vuejs import VueJS  # pylint: disable=unused-import
 
 __all__ = ['JSON', 'PLIST', 'Tree']
 

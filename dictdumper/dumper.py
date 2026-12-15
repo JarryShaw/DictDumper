@@ -1,181 +1,158 @@
-# -*- coding: utf-8 -*-
-"""base dumper
+"""Base Dumper
+=================
 
-:mod:`~dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper` only,
-which is an abstract base class for all dumpers, eg. :class:`~dictdumper.vuejs.VueJS`,
-:class:`~dictdumper.json.JSON`, :class:`~dictdumper.plist.PLIST`,
-:class:`~dictdumper.tree.Tree`, and :class:`~dictdumper.xml.XML`.
+:mod:`dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper`, the
+abstract base class of every dumper: :class:`~dictdumper.json.JSON`,
+:class:`~dictdumper.plist.PLIST`, :class:`~dictdumper.tree.Tree` and
+:class:`~dictdumper.xml.XML`.
 
 """
-# Abstract Base Class of Dumpers
-# Pre-define useful arguments and methods of dumpers
-
 import abc
 import collections
 import os
-import warnings
-
-from dictdumper._types import str_type
+from typing import Any, Callable, ClassVar, Self, TextIO
 
 __all__ = ['Dumper']
-
-
-def deprecated(cls):
-    """Deprecation warning.
-
-    Args:
-        cls (object): the class to mark as deprecated
-
-    Returns:
-        object: The original ``cls`` itself.
-
-    """
-    warnings.warn('%s is deprecated' % cls.__name__, DeprecationWarning, stacklevel=2)
-    return cls
 
 
 class DumperError(TypeError):
     """Unsupported content type."""
 
 
-class Dumper(object):  # pylint: disable=metaclass-assignment,useless-object-inheritance
+class Dumper(abc.ABC):
     """Abstract base class of all dumpers.
 
     .. code:: python
 
-        >>> dumper = Dumper(file_name)
+        >>> dumper = JSON(file_name)
         >>> dumper(content_dict_1, name=content_name_1)
         >>> dumper(content_dict_2, name=content_name_2)
         ............
 
     Attributes:
-        _file (str): output file name
-        _sptr (int): indicates start of appending point (file pointer)
-        _tctr (int): tab level counter
-        _hsrt (str): start string (``_HEADER_START``)
-        _hend (str): end string (``_HEADER_END``)
+        _file: output file name
+        _sptr: indicates start of appending point (file pointer)
+        _tctr: tab level counter
+        _hsrt: start string (``_HEADER_START``)
+        _hend: end string (``_HEADER_END``)
 
     """
-    __metaclass__ = abc.ABCMeta
 
     ##########################################################################
     # Properties.
     ##########################################################################
 
-    # file format of current dumper
     @property
     @abc.abstractmethod
-    def kind(self):
-        """File format of current dumper.
-
-        :rtype: str
-        """
+    def kind(self) -> str:
+        """File format of current dumper."""
 
     @property
-    def filename(self):
-        """Output file name.
-
-        :rtype: str
-        """
+    def filename(self) -> str:
+        """Output file name."""
         return self._file
 
     ##########################################################################
     # Type codes.
     ##########################################################################
 
-    #: Tuple[Tuple[type, str]]: Type codes.
-    __type__ = tuple()
+    #: Type codes.
+    __type__: ClassVar[tuple[tuple[type, str], ...]] = ()
 
     ##########################################################################
     # Methods.
     ##########################################################################
 
     @staticmethod
-    def make_object(o, value, **kwargs):
-        """Create an object with convertion information.
+    def make_object(o: Any, value: Any, **kwargs: Any) -> collections.OrderedDict[str, Any]:
+        """Create an object with conversion information.
 
         Args:
-            o (Any): object to convert
-            value (Any): converted value of ``o``
-            **kwargs: additional information for the convertion
+            o: object to convert
+            value: converted value of ``o``
+            **kwargs: additional information for the conversion
 
         Returns:
-            Dict[str, Any]: Information context of the convertion.
+            Information context of the conversion.
 
         """
-        obj = collections.OrderedDict()
-        obj['type'] = str_type(type(o).__name__)
+        obj: collections.OrderedDict[str, Any] = collections.OrderedDict()
+        obj['type'] = type(o).__name__
         obj['value'] = value
         for key, val in kwargs.items():
             obj[key] = val
         return obj
 
-    def object_hook(self, o):  # pylint: disable=unused-argument,no-self-use
+    def object_hook(self, o: Any) -> Any:
         """Convert content for function call.
 
         Args:
-            o (Any): object to convert
+            o: object to convert
 
         Returns:
-            Any: the converted object
+            The converted object.
 
         """
         return o
 
-    def default(self, o):  # pylint: disable=unused-argument,no-self-use
+    def default(self, o: Any) -> str:
         """Check content type for function call.
 
         Args:
-            o (Any): object to check
+            o: object to check
+
+        Returns:
+            The type code of ``o``, from a subclass that supports it.
 
         Raises:
             DumperError: ``o`` is an unsupported content type
 
         """
-        raise DumperError('unsupported content type: %s' % type(o).__name__)
+        raise DumperError(f'unsupported content type: {type(o).__name__}')
 
     ##########################################################################
     # Attributes.
     ##########################################################################
 
-    #: :obj:`int`, file pointer: Indicates start of appending point.
-    _sptr = os.SEEK_SET    # seek pointer
-    #: :obj:`int`: Tab level counter.
-    _tctr = 1              # counter for tab level
+    #: Output file name.
+    _file: str
+    #: Indicates start of appending point (file pointer).
+    _sptr: int = os.SEEK_SET
+    #: Tab level counter.
+    _tctr: int = 1
 
     #: Dumper head string.
-    _hsrt = ''
+    _hsrt: str = ''
     #: Dumper tail string.
-    _hend = ''
+    _hend: str = ''
 
     ##########################################################################
     # Data models.
     ##########################################################################
 
-    def __new__(cls, fname, **kwargs):  # pylint: disable=unused-argument
-        self = super(Dumper, cls).__new__(cls)
-        return self
+    def __new__(cls, fname: str, **kwargs: Any) -> Self:  # pylint: disable=unused-argument
+        return super().__new__(cls)
 
-    def __init__(self, fname, **kwargs):  # pylint: disable=unused-argument
+    def __init__(self, fname: str, **kwargs: Any) -> None:
         """Initialise dumper.
 
         Args:
-            fname (str): output file name
+            fname: output file name
             **kwargs: addition keyword arguments for initialisation
 
         """
         self._file = fname           # dump file name
         self._dump_header(**kwargs)  # initialise output file
 
-    def __call__(self, value, name=None):
-        """Dumper a new block.
+    def __call__(self, value: dict[str, Any], name: str | None = None) -> Self:
+        """Dump a new block.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            name (v): name of current content block
+            value: content to be dumped
+            name: name of current content block
 
         Returns:
-            Dumper: the dumper class itself (to support chain calling)
+            The dumper itself, to support chain calling.
 
         """
         with open(self._file, 'r+') as file:
@@ -188,7 +165,7 @@ class Dumper(object):  # pylint: disable=metaclass-assignment,useless-object-inh
     # Utilities.
     ##########################################################################
 
-    def _dump_header(self, **kwargs):  # pylint: disable=unused-argument
+    def _dump_header(self, **kwargs: Any) -> None:  # pylint: disable=unused-argument
         """Initially dump file heads and tails.
 
         Keyword Args:
@@ -200,18 +177,21 @@ class Dumper(object):  # pylint: disable=metaclass-assignment,useless-object-inh
             self._sptr = file.tell()
             file.write(self._hend)
 
-    def _encode_func(self, o):
+    def _encode_func(self, o: Any) -> Callable[[Any, TextIO], None]:
         """Check content type for function call.
 
         Args:
-            o (Any): object to check
+            o: object to check
+
+        Returns:
+            The ``_append_*`` method writing ``o``.
 
         See Also:
             If the type of ``o`` is not defined in :attr:`~Dumper.__type__`,
             the function refers to :meth:`~Dumper.default` for custom hooks.
 
         """
-        name = None
+        name: str | None = None
         for (kind, code) in self.__type__:
             if isinstance(o, kind):
                 name = code
@@ -219,17 +199,17 @@ class Dumper(object):  # pylint: disable=metaclass-assignment,useless-object-inh
         if name is None:
             name = self.default(o)  # pylint: disable=assignment-from-no-return
 
-        func = '_append_%s' % name
-        return getattr(self, func)
+        func: Callable[[Any, TextIO], None] = getattr(self, f'_append_{name}')
+        return func
 
-    def _encode_value(self, o):
+    def _encode_value(self, o: Any) -> Any:
         """Convert content for function call.
 
         Args:
-            o (Any): object to convert
+            o: object to convert
 
         Returns:
-            Any: the converted object
+            The converted object.
 
         See Also:
             The function is a direct wrapper for :meth:`~Dumper.object_hook`.
@@ -238,12 +218,12 @@ class Dumper(object):  # pylint: disable=metaclass-assignment,useless-object-inh
         return self.object_hook(o)
 
     @abc.abstractmethod
-    def _append_value(self, value, file, name):
+    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
         """Call this function to write contents.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            file (io.TextIOWrapper): output file
-            name (str): name of current content block
+            value: content to be dumped
+            file: output file
+            name: name of current content block
 
         """

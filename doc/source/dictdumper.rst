@@ -13,7 +13,6 @@ Table of Contents
    dictdumper.xml
    dictdumper.plist
    dictdumper.json
-   dictdumper.vuejs
 
 Module Contents
 ---------------

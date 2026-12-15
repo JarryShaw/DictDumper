@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
-"""dumper a JSON file
+"""JSON Dumper
+=================
 
 :mod:`dictdumper.json` contains :class:`~dictdumper.json.JSON`
-only, which dumpers a JavaScript object notation (JSON) file.
+only, which dumps a JavaScript object notation (JSON) file.
 Usage sample is described as below.
 
 .. code:: python
@@ -13,20 +13,13 @@ Usage sample is described as below.
     ............
 
 """
-# Writer for JSON files
-# Dump a JSON file for PCAP analyser
-
-from __future__ import unicode_literals
-
 import collections
 import datetime
 import math
 import os
 import string
+from typing import Any, Literal, TextIO
 
-from dictdumper._dateutil import isoformat
-from dictdumper._hexlify import hexlify
-from dictdumper._types import bytes_type, str_type
 from dictdumper.dumper import Dumper
 
 __all__ = ['JSON']
@@ -50,15 +43,15 @@ ESCAPE_DCT = {
 }
 
 
-def encode_string(value):
+def encode_string(value: object) -> str:
     """Escape ``value`` for use as the body of a JSON string.
 
     Args:
-        value (Any): object to escape, converted to :obj:`str` beforehand
+        value: object to escape, converted to :obj:`str` beforehand
             should it not be one already
 
     Returns:
-        str: The escaped text, *without* the enclosing quotation marks.
+        The escaped text, *without* the enclosing quotation marks.
 
     Notes:
         Both mapping keys and string values are escaped through this function,
@@ -68,11 +61,11 @@ def encode_string(value):
 
     """
     text = ''
-    for char in value if isinstance(value, str_type) else str_type(value):
+    for char in value if isinstance(value, str) else str(value):
         if char in string.printable:
             temp = ESCAPE_DCT.get(char, char)
         else:
-            temp = '\\u{0:04x}'.format(ord(char))
+            temp = f'\\u{ord(char):04x}'
         text += temp
     return text
 
@@ -88,12 +81,12 @@ class JSON(Dumper):
         ............
 
     Attributes:
-        _file (str): output file name
-        _sptr (int): indicates start of appending point (file pointer)
-        _tctr (int): tab level counter
-        _hsrt (str): :data:`~dictdumper.json._HEADER_START`
-        _hend (str): :data:`~dictdumper.json._HEADER_END`
-        _vctr (DefaultDict[int, int]): value counter dict
+        _file: output file name
+        _sptr: indicates start of appending point (file pointer)
+        _tctr: tab level counter
+        _hsrt: :data:`~dictdumper.json._HEADER_START`
+        _hend: :data:`~dictdumper.json._HEADER_END`
+        _vctr: value counter dict
 
     .. note::
 
@@ -110,26 +103,24 @@ class JSON(Dumper):
                             | array | true | false | null
 
     """
+
     ##########################################################################
     # Properties.
     ##########################################################################
 
     @property
-    def kind(self):
-        """File format of current dumper.
-
-        :rtype: Literal['json']
-        """
+    def kind(self) -> Literal['json']:
+        """File format of current dumper."""
         return 'json'
 
     ##########################################################################
     # Type codes.
     ##########################################################################
 
-    #: Tuple[Tuple[type, str]]: Type codes.
+    #: Type codes.
     __type__ = (
         # string
-        (str_type, 'string'),
+        (str, 'string'),
 
         # date
         (datetime.date, 'date'),
@@ -162,35 +153,36 @@ class JSON(Dumper):
     #: JSON tail string.
     _hend = _HEADER_END
 
+    #: Value counter dict.
+    _vctr: collections.defaultdict[int, int]
+
     ##########################################################################
     # Data models.
     ##########################################################################
 
-    def __init__(self, fname, **kwargs):
+    def __init__(self, fname: str, **kwargs: Any) -> None:
         """Initialise dumper.
 
         Args:
-            fname (str): output file name
+            fname: output file name
             **kwargs: addition keyword arguments for initialisation
 
         """
-        super(JSON, self).__init__(fname, **kwargs)
-
-        #: DefaultDict[int, int]: Value counter dict.
+        super().__init__(fname, **kwargs)
         self._vctr = collections.defaultdict(int)  # value counter dict
 
     ##########################################################################
     # Utilities.
     ##########################################################################
 
-    def _encode_value(self, o):  # pylint: disable=unused-argument
+    def _encode_value(self, o: Any) -> Any:
         """Check content type for function call.
 
         Args:
-            o (Any): object to convert
+            o: object to convert
 
         Returns:
-            Any: the converted object
+            The converted object.
 
         See Also:
             The function is a direct wrapper for :meth:`~dictdumper.dumper.Dumper.object_hook`.
@@ -201,28 +193,27 @@ class JSON(Dumper):
             JSON serialisable data.
 
         """
-        if isinstance(o, (bytes_type, bytearray)):
-            return self.make_object(o, o.decode(errors='replace'), hex=hexlify(o))
+        if isinstance(o, (bytes, bytearray)):
+            return self.make_object(o, o.decode(errors='replace'), hex=o.hex())
         if isinstance(o, memoryview):
             tobytes = o.tobytes()
-            return self.make_object(o, tobytes.decode(errors='replace'), hex=hexlify(tobytes))
+            return self.make_object(o, tobytes.decode(errors='replace'), hex=tobytes.hex())
         if isinstance(o, (tuple, set, frozenset)):
             return self.make_object(o, list(o))
         return self.object_hook(o)
 
-    def _append_value(self, value, file, name):
+    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
         """Call this function to write contents.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            file (io.TextIOWrapper): output file
-            name (str): name of current content block
+            value: content to be dumped
+            file: output file
+            name: name of current content block
 
         """
         tabs = '\t' * self._tctr
         cmma = ',\n' if self._vctr[self._tctr] else ''
-        keys = '{cmma}{tabs}"{name}": '.format(cmma=cmma, tabs=tabs,
-                                               name=encode_string(name))
+        keys = f'{cmma}{tabs}"{encode_string(name)}": '
 
         file.seek(self._sptr, os.SEEK_SET)
         file.write(keys)
@@ -234,12 +225,12 @@ class JSON(Dumper):
     # Functions.
     ##########################################################################
 
-    def _append_object(self, value, file):
+    def _append_object(self, value: dict[str, Any], file: TextIO) -> None:
         """Call this function to write object contents.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         labs = '{'
@@ -249,8 +240,7 @@ class JSON(Dumper):
         for (item, text) in value.items():
             tabs = '\t' * self._tctr
             cmma = ',' if self._vctr[self._tctr] else ''
-            keys = '{cmma}\n{tabs}"{item}": '.format(cmma=cmma, tabs=tabs,
-                                                     item=encode_string(item))
+            keys = f'{cmma}\n{tabs}"{encode_string(item)}": '
             file.write(keys)
 
             self._vctr[self._tctr] += 1
@@ -262,15 +252,15 @@ class JSON(Dumper):
         self._vctr[self._tctr] = 0
         self._tctr -= 1
         tabs = '\t' * self._tctr
-        labs = '\n{tabs}{}'.format('}', tabs=tabs)
+        labs = f'\n{tabs}}}'
         file.write(labs)
 
-    def _append_array(self, value, file):
+    def _append_array(self, value: list[Any], file: TextIO) -> None:
         """Call this function to write array contents.
 
         Args:
-            value (List[Any]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         val_list = [self._encode_value(item) for item in value]
@@ -302,69 +292,69 @@ class JSON(Dumper):
 
         if mul_line:
             tabs = '\t' * self._tctr
-            labs = '\n{tabs}]'.format(tabs=tabs)
+            labs = f'\n{tabs}]'
         else:
             labs = ' ]'
         file.write(labs)
 
-    def _append_string(self, value, file):  # pylint: disable=no-self-use
+    def _append_string(self, value: str, file: TextIO) -> None:
         """Call this function to write string contents.
 
         Args:
-            value (str): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
-        labs = '"{text}"'.format(text=encode_string(value))
+        labs = f'"{encode_string(value)}"'
         file.write(labs)
 
-    def _append_date(self, value, file):  # pylint: disable=no-self-use
+    def _append_date(self, value: datetime.date | datetime.time, file: TextIO) -> None:
         """Call this function to write date contents.
 
         Args:
-            value (Union[datetime.date, datetime.datetime, datetime.time]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
-        text = isoformat(value)
-        labs = '"{text}"'.format(text=text)
+        text = value.isoformat()
+        labs = f'"{text}"'
         file.write(labs)
 
-    def _append_number(self, value, file):
+    def _append_number(self, value: int | float, file: TextIO) -> None:
         """Call this function to write number contents.
 
         Args:
-            value (Union[int, float]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         if math.isnan(value):
-            text = self.make_object(value, None, number=str_type(value).replace(u'nan', u'NaN'))
+            text = self.make_object(value, None, number=str(value).replace('nan', 'NaN'))
             self._append_object(text, file)
         elif math.isinf(value):
-            text = self.make_object(value, None, number=str_type(value).replace(u'inf', u'Infinity'))
+            text = self.make_object(value, None, number=str(value).replace('inf', 'Infinity'))
             self._append_object(text, file)
         else:
-            labs = str_type(value)
+            labs = str(value)
             file.write(labs)
 
-    def _append_bool(self, value, file):  # pylint: disable=no-self-use
+    def _append_bool(self, value: bool, file: TextIO) -> None:
         """Call this function to write bool contents.
 
         Args:
-            value (bool): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         labs = 'true' if value else 'false'
         file.write(labs)
 
-    def _append_null(self, value, file):  # pylint: disable=unused-argument,no-self-use
+    def _append_null(self, value: None, file: TextIO) -> None:  # pylint: disable=unused-argument
         """Call this function to write null contents.
 
         Args:
-            value (None): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         labs = 'null'

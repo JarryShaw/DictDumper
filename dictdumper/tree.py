@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
-"""dumper a tree-view file
+"""Tree-View Dumper
+======================
 
-:mod:`dictdumper.plist` contains :class:`~dictdumper.tree.Tree`
-only, which dumpers a tree-view text (TXT) format file. Usage
+:mod:`dictdumper.tree` contains :class:`~dictdumper.tree.Tree`
+only, which dumps a tree-view text (TXT) format file. Usage
 sample is described as below.
 
 .. code:: python
@@ -13,35 +13,16 @@ sample is described as below.
     ............
 
 """
-# Writer for treeview text files
-# Dump a TEXT file for PCAP analyser
-
-from __future__ import unicode_literals
-
 import contextlib
 import datetime
 import math
 import os
 import textwrap
+from typing import Any, Iterator, Literal, TextIO
 
-from dictdumper._dateutil import isoformat
-from dictdumper._hexlify import hexlify
-from dictdumper._types import bytes_type, str_type
 from dictdumper.dumper import Dumper
 
 __all__ = ['Tree']
-
-try:
-    from contextlib import nullcontext
-except ImportError:
-    class nullcontext:
-        """Context manager that does no additional processing."""
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *excinfo):
-            pass
 
 # headers
 #: Tree-view head string.
@@ -57,17 +38,17 @@ _TEMP_SPACES = '      '  # spaces
 
 
 @contextlib.contextmanager
-def indent(ctx, branch=True):
+def indent(ctx: list[str], branch: bool = True) -> Iterator[None]:
     """Indentation context.
 
     Args:
-        ctx (:obj:`List[str]`): indentation context
-        branch (bool): if ``True`` push the branch template
+        ctx: indentation context
+        branch: if ``True`` push the branch template
             (:data:`~dictdumper.tree._TEMP_BRANCH`) to the context, else push
             the spaces template (:data:`~dictdumper.tree._TEMP_SPACES`)
 
     Yields:
-        ``None``: temporarily push a template to the context
+        ``None``, while the template is pushed to the context.
 
     """
     if branch:
@@ -90,13 +71,13 @@ class Tree(Dumper):
 
 
     Attributes:
-        _file (str): output file name
-        _sptr (int): indicates start of appending point (file pointer)
-        _tctr (int): tab level counter
-        _hsrt (str): start string (:data:`~dictdumper.tree._HEADER_START`)
-        _hend (str): end string (:data:`~dictdumper.tree._HEADER_END`)
-        _bctx (List[str]): blank branch (indentation) context record
-        _nctr (int): branch number counter
+        _file: output file name
+        _sptr: indicates start of appending point (file pointer)
+        _tctr: tab level counter
+        _hsrt: start string (:data:`~dictdumper.tree._HEADER_START`)
+        _hend: end string (:data:`~dictdumper.tree._HEADER_END`)
+        _bctx: blank branch (indentation) context record
+        _nctr: branch number counter
 
     .. note::
 
@@ -123,26 +104,24 @@ class Tree(Dumper):
             |-- string -> value
 
     """
+
     ##########################################################################
     # Properties.
     ##########################################################################
 
     @property
-    def kind(self):
-        """File format of current dumper.
-
-        :rtype: Literal['txt']
-        """
+    def kind(self) -> Literal['txt']:
+        """File format of current dumper."""
         return 'txt'
 
     ##########################################################################
     # Type codes.
     ##########################################################################
 
-    #: Tuple[Tuple[type, str]]: Type codes.
+    #: Type codes.
     __type__ = (
         # string
-        (str_type, 'string'),
+        (str, 'string'),
 
         # bool
         (bool, 'bool'),
@@ -164,7 +143,7 @@ class Tree(Dumper):
         (complex, 'number'),
 
         # bytes
-        (bytes_type, 'bytes'),
+        (bytes, 'bytes'),
 
         # array
         (list, 'array'),
@@ -175,15 +154,14 @@ class Tree(Dumper):
     ##########################################################################
 
     @staticmethod
-    def check_newline(value):
+    def check_newline(value: Any) -> bool:
         """Check if newline is needed.
 
         Args:
-            value (Union[Dict[str, Any], AnyStr]): value to check if
-                new line is needed
+            value: value to check if new line is needed
 
         Returns:
-            bool: if newline is needed
+            If newline is needed.
 
         Notes:
             Newline is needed if
@@ -197,20 +175,20 @@ class Tree(Dumper):
         """
         if isinstance(value, dict):
             return True
-        if isinstance(value, str_type):
+        if isinstance(value, str):
             return len(value) > 40
-        if isinstance(value, bytes_type):
-            return len(hexlify(value)) > 32
+        if isinstance(value, bytes):
+            return len(value.hex()) > 32
         return False
 
     ##########################################################################
     # Attributes.
     ##########################################################################
 
-    #: int: Branch number counter.
-    _nctr = 0
-    #: List[str]: Blank branch (indentation) context record.
-    _bctx = list()
+    #: Branch number counter.
+    _nctr: int = 0
+    #: Blank branch (indentation) context record.
+    _bctx: list[str] = []
 
     #: Tree-view head string.
     _hsrt = _HEADER_START
@@ -221,14 +199,14 @@ class Tree(Dumper):
     # Utilities.
     ##########################################################################
 
-    def _encode_value(self, o):  # pylint: disable=unused-argument
+    def _encode_value(self, o: Any) -> Any:
         """Convert content for function call.
 
         Args:
-            o (Any): object to convert
+            o: object to convert
 
         Returns:
-            Any: the converted object
+            The converted object.
 
         See Also:
             The function is a direct wrapper for :meth:`~dictdumper.dumper.Dumper.object_hook`.
@@ -240,7 +218,7 @@ class Tree(Dumper):
 
         """
         if isinstance(o, bytearray):
-            return self.make_object(o, bytes_type(o), text=o.decode(errors='replace'))
+            return self.make_object(o, bytes(o), text=o.decode(errors='replace'))
         if isinstance(o, memoryview):
             tobytes = o.tobytes()
             return self.make_object(o, tobytes, text=tobytes.decode(errors='replace'))
@@ -248,21 +226,21 @@ class Tree(Dumper):
             return self.make_object(o, list(o))
         return self.object_hook(o)
 
-    def _append_value(self, value, file, name):
+    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
         """Call this function to write contents.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            file (io.TextIOWrapper): output file
-            name (str): name of current content block
+            value: content to be dumped
+            file: output file
+            name: name of current content block
 
         """
         file.seek(self._sptr, os.SEEK_SET)
         if self._nctr > 0:
             file.write('\n')
-        file.write(name)
+        file.write(name)  # type: ignore[arg-type]  # NOTE: None raises TypeError (#139).
 
-        self._bctx = list()  # blank branch indent context
+        self._bctx = []  # blank branch indent context
         self._append_branch(value, file)
 
         self._nctr += 1
@@ -272,48 +250,51 @@ class Tree(Dumper):
     # Functions.
     ##########################################################################
 
-    def _append_branch(self, value, file):  # pylint: disable=inconsistent-return-statements
+    def _append_branch(self, value: dict[str, Any], file: TextIO) -> None:
         """Call this function to write branch contents.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         if not value:
             file.write(' ')
-            return self._append_none(None, file)
+            self._append_none(None, file)
+            return
 
         vlen = len(value)
         for (vctr, (item, text)) in enumerate(value.items(), start=1):
             file.write('\n' + ''.join(self._bctx))
-            file.write('  |-- {item} '.format(item=item))
+            file.write(f'  |-- {item} ')
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text = self._encode_value(text)
                 func = self._encode_func(enc_text)
                 func(enc_text, file)
 
-    def _append_array(self, value, file):  # pylint: disable=inconsistent-return-statements
+    def _append_array(self, value: list[Any], file: TextIO) -> None:
         """Call this function to write array contents.
 
         Args:
-            value (List[Any]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         if not value:
             file.write(' ')
-            return self._append_none(None, file)
+            self._append_none(None, file)
+            return
 
         vlen = len(value)
         for (vctr, item) in enumerate(value, start=1):
             file.write('\n' + ''.join(self._bctx) + '  |-')
 
+            ctx: contextlib.AbstractContextManager[None]
             if vctr != vlen:
                 ctx = indent(self._bctx)
             else:
-                ctx = nullcontext()
+                ctx = contextlib.nullcontext()
 
             with ctx:
                 enc_text = self._encode_value(item)
@@ -324,105 +305,107 @@ class Tree(Dumper):
                 func = self._encode_func(enc_text)
                 func(enc_text, file)
 
-    def _append_string(self, value, file):  # pylint: disable=inconsistent-return-statements
+    def _append_string(self, value: str, file: TextIO) -> None:
         """Call this function to write string contents.
 
         Args:
-            value (str): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         if not value:
             file.write(' ')
-            return self._append_none(None, file)
+            self._append_none(None, file)
+            return
 
         if len(value) <= 40:
-            labs = '-> {text}'.format(text=value)
+            labs = f'-> {value}'
         else:
             labs = '\n' + ''.join(self._bctx) + '  |-'
 
             text_list = textwrap.wrap(value, 40)
-            labs += '-> {text}'.format(text=text_list[0])
+            labs += f'-> {text_list[0]}'
             for text in text_list[1:]:
-                labs += '\n' + ''.join(self._bctx) + '       {text}'.format(text=text)
+                labs += '\n' + ''.join(self._bctx) + f'       {text}'
         file.write(labs)
 
-    def _append_bytes(self, value, file):  # pylint: disable=inconsistent-return-statements
+    def _append_bytes(self, value: bytes, file: TextIO) -> None:
         """Call this function to write bytes contents.
 
         Args:
-            value (bytes): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         if not value:
             file.write(' ')
-            return self._append_none(None, file)
+            self._append_none(None, file)
+            return
 
-        value_hex = hexlify(value)
+        value_hex = value.hex()
         if len(value_hex) <= 32:
             text = ' '.join(textwrap.wrap(value_hex, 2))
-            labs = '-> {text}'.format(text=text)
+            labs = f'-> {text}'
         else:
             labs = '\n' + ''.join(self._bctx) + '  |-'
 
             text_list = textwrap.wrap(value_hex, 32)
             text = ' '.join(textwrap.wrap(text_list[0], 2))
-            labs += '-> {text}'.format(text=text)
+            labs += f'-> {text}'
             for item in text_list[1:]:
                 text = ' '.join(textwrap.wrap(item, 2))
-                labs += '\n' + ''.join(self._bctx) + '       {text}'.format(text=text)
+                labs += '\n' + ''.join(self._bctx) + f'       {text}'
         file.write(labs)
 
-    def _append_date(self, value, file):  # pylint: disable=no-self-use
+    def _append_date(self, value: datetime.date | datetime.time, file: TextIO) -> None:
         """Call this function to write date contents.
 
         Args:
-            value (Union[datetime.date, datetime.datetime, datetime.time]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
-        text = isoformat(value)
-        labs = '-> {text}'.format(text=text)
+        text = value.isoformat()
+        labs = f'-> {text}'
         file.write(labs)
 
-    def _append_number(self, value, file):  # pylint: disable=no-self-use
+    def _append_number(self, value: int | float | complex, file: TextIO) -> None:
         """Call this function to write number contents.
 
         Args:
-            value (Union[int, float, complex]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
-        if math.isnan(value):
-            text = str_type(value).replace(u'nan', u'NaN')
-        elif math.isinf(value):
-            text = str_type(value).replace(u'inf', u'Infinity')
+        # NOTE: math.isnan raises TypeError on a complex (#140).
+        if math.isnan(value):  # type: ignore[arg-type]
+            labs = f"-> {str(value).replace('nan', 'NaN')}"
+        elif math.isinf(value):  # type: ignore[arg-type]
+            labs = f"-> {str(value).replace('inf', 'Infinity')}"
         else:
-            text = value
-        labs = '-> {text}'.format(text=text)
+            labs = f'-> {value}'
         file.write(labs)
 
-    def _append_bool(self, value, file):  # pylint: disable=no-self-use
+    def _append_bool(self, value: bool, file: TextIO) -> None:
         """Call this function to write bool contents.
 
         Args:
-            value (bool): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         text = 'True' if value else 'False'
-        labs = '-> {text}'.format(text=text)
+        labs = f'-> {text}'
         file.write(labs)
 
-    def _append_none(self, value, file):  # pylint: disable=unused-argument,no-self-use
+    def _append_none(self, value: None, file: TextIO) -> None:  # pylint: disable=unused-argument
         """Call this function to write none contents.
 
         Args:
-            value (None): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         text = 'NIL'
-        labs = '-> {text}'.format(text=text)
+        labs = f'-> {text}'
         file.write(labs)
