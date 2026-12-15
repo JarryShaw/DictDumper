@@ -23,6 +23,7 @@ Table of Contents
 
    dictdumper.dumper
    dictdumper.formats
+   dictdumper.toolkit
    dictdumper.utilities
 
 Module Contents

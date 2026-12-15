@@ -6,14 +6,19 @@ Non-ASCII output, UTF-8 under any locale, is checked by
 
 """
 
+import array
+import collections
 import datetime
+import decimal
 import os
 import re
+import types
 import unittest
+import uuid
 
 import dictdumper
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import check_golden, make_tempdir, read_text
+from tests._support import ATOMS, Color, check_golden, make_tempdir, read_text
 
 
 class TestTreeFile(unittest.TestCase):
@@ -343,8 +348,45 @@ class TestTreeValues(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.dump({'d': value}), f'x\n  |-- d -> {value.isoformat()}\n')
 
+    def test_reprs(self) -> None:
+        """A type Tree has no form for is its ``repr``, written as a string is (#151)."""
+        for case, value in ATOMS.items():
+            with self.subTest(case=case):
+                self.assertEqual(self.dump({'v': value}), self.dump({'v': repr(value)}))
+        self.assertEqual(self.dump({'d': decimal.Decimal('1.5'), 'e': ..., 'c': Color.RED, 'u': uuid.UUID(int=1)}), (
+            'x\n'
+            "  |-- d -> Decimal('1.5')\n"
+            '  |-- e -> Ellipsis\n'
+            '  |-- c -> <Color.RED: 1>\n'
+            '  |-- u\n'
+            "        |--> UUID('00000000-0000-0000-0000-\n"
+            "             000000000001')\n"
+        ))
+
+    def test_records_of_items(self) -> None:
+        """A deque, an array and a namespace are a branch of their record, as a tuple is (#151)."""
+        value = {'q': collections.deque([1], maxlen=2), 'a': array.array('i', [1]), 'n': types.SimpleNamespace(k=None)}
+        self.assertEqual(self.dump(value), (
+            'x\n'
+            '  |-- q\n'
+            '  |     |-- type -> deque\n'
+            '  |     |-- value\n'
+            '  |     |     |--> 1\n'
+            '  |     |-- maxlen -> 2\n'
+            '  |-- a\n'
+            '  |     |-- type -> array\n'
+            '  |     |-- value\n'
+            '  |     |     |--> 1\n'
+            '  |     |-- typecode -> i\n'
+            '  |-- n\n'
+            '        |-- type -> SimpleNamespace\n'
+            '        |-- value\n'
+            '              |-- k -> NIL\n'
+        ))
+
     def test_unsupported_types(self) -> None:
-        for value in (object(), datetime.timedelta(seconds=1)):
+        """A type no entry takes raises, naming it."""
+        for value in (object(), collections.ChainMap(), int):
             with self.subTest(type=type(value).__name__):
                 with self.assertRaises(DumperError) as context:
                     self.dump({'v': value})

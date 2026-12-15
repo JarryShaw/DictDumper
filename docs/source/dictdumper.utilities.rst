@@ -13,6 +13,7 @@ from :mod:`dictdumper` outside itself.
    dictdumper.utilities.exceptions
    dictdumper.utilities.warnings
    dictdumper.utilities.escape
+   dictdumper.utilities.encoding
    dictdumper.utilities.datetime
    dictdumper.utilities.io
    dictdumper.utilities.textwrap

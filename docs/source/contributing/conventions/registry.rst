@@ -36,6 +36,19 @@ entries in is irrelevant.
 ruled in review of :pr:`187` (:issue:`165`). :class:`bool` subclasses :class:`int`, so
 without one a user's :class:`int` entry would take every boolean (`Lookup`_).
 
+**The base** :class:`~dictdumper.dumper.Dumper` **holds the fallback records**
+(:issue:`151`): an encoder of :mod:`dictdumper.toolkit.dumper` for each built-in and
+common standard library type a format may have no form for, which the format's own
+entry overrides. A mixin enumeration takes its mixin's entry first, since an
+:class:`enum.IntEnum` member is an :class:`int` before it is an :class:`enum.Enum` in
+its MRO (`Lookup`_). :meth:`~dictdumper.dumper.Dumper.default` sees only what no entry
+takes, so a type that gains a base record stops reaching it.
+
+**A shipped encoder is public, in** :mod:`dictdumper.toolkit`, ruled in review of
+:pr:`241` (:issue:`151`): a format's own in the module named after it. The toolkit
+imports nothing from :mod:`dictdumper` but :mod:`dictdumper.utilities`, so a subclass
+registers one of its encoders with no import cycle.
+
 Lookup
 ~~~~~~
 

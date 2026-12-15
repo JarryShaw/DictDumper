@@ -8,13 +8,26 @@ current dumpers; review the diff before committing it.
 
 """
 
+import array
+import collections
 import datetime
+import decimal
+import enum
+import fractions
+import io
+import ipaddress
 import json
 import os
+import pathlib
 import plistlib
 import shutil
+import struct
 import tempfile
+import types
 import unittest
+import uuid
+import zoneinfo
+from typing import Any, Callable
 
 import dictdumper
 
@@ -52,6 +65,129 @@ ROUND_TRIP = {
     'list_of_dicts': [{'x': 1}, {'y': []}, {'z': {'w': 'deep'}}],
     'nested_dict': {'a': {'b': {'c': {'d': [True, 0, 'e']}}}, 'f': {}},
 }
+
+
+class Color(enum.Enum):
+    """An enumeration, which no format writes natively."""
+
+    RED = 1
+    BLUE = 'blue'
+
+
+class Perm(enum.Flag):
+    """A flag, whose combined members have a name of their own."""
+
+    READ = 4
+    WRITE = 2
+
+
+#: A named tuple, recorded as a tuple of its type.
+Point = collections.namedtuple('Point', 'x y')
+
+#: Values JSON and PLIST write as a record of the fields that rebuild them, and
+#: Tree as their ``repr`` (#151).
+ATOMS = {
+    'complex': 1 + 2j,
+    'range': range(1, 10, 2),
+    'empty_range': range(0),
+    'slice': slice(1, 10, 2),
+    'open_slice': slice(None, 5),
+    'ellipsis': Ellipsis,
+    'not_implemented': NotImplemented,
+    'timedelta': datetime.timedelta(days=-1, seconds=2, microseconds=3),
+    'timezone': datetime.timezone(datetime.timedelta(hours=8)),
+    'named_timezone': datetime.timezone(datetime.timedelta(hours=-3, minutes=-30), 'NST'),
+    'utc': datetime.timezone.utc,
+    'zoneinfo': zoneinfo.ZoneInfo('UTC'),
+    'enum': Color.RED,
+    'enum_of_text': Color.BLUE,
+    'flag': Perm.READ | Perm.WRITE,
+    'decimal': decimal.Decimal('1.50'),
+    'signalling_nan': decimal.Decimal('-sNaN12'),
+    'fraction': fractions.Fraction(-1, 3),
+    'uuid': uuid.UUID(int=1),
+    'pure_posix_path': pathlib.PurePosixPath('/a/b'),
+    'pure_windows_path': pathlib.PureWindowsPath('C:/a/b'),
+    'path': pathlib.Path('a/b'),
+    'ipv4_address': ipaddress.IPv4Address('192.0.2.1'),
+    'ipv6_address': ipaddress.IPv6Address('fe80::1%eth0'),
+    'ipv4_network': ipaddress.IPv4Network('192.0.2.0/24'),
+    'ipv6_network': ipaddress.IPv6Network('2001:db8::/32'),
+    'ipv4_interface': ipaddress.IPv4Interface('192.0.2.1/24'),
+    'ipv6_interface': ipaddress.IPv6Interface('2001:db8::1/64'),
+}
+
+#: Values every format writes as a record of their items (#151).
+CONTAINERS = {
+    'deque': collections.deque([1, 'two'], maxlen=3),
+    'unbounded_deque': collections.deque(),
+    'namedtuple': Point(1, (2,)),
+    'set': {1},
+    'frozenset': frozenset({'a'}),
+    'array': array.array('d', [1.5, float('-inf')]),
+    'int_array': array.array('i', [1, -2]),
+    'namespace': types.SimpleNamespace(a=1, b=[None]),
+}
+
+
+def _by_name(module: types.ModuleType) -> 'Callable[[dict], Any]':
+    """Rebuild a record whose ``type`` names a class of ``module`` taking its ``value``."""
+    return lambda record: getattr(module, record['type'])(record['value'])
+
+
+def _timezone(record: dict) -> datetime.timezone:
+    """Rebuild a ``timezone`` record, naming the zone only where its name is not the default."""
+    zone = datetime.timezone(record['offset'])
+    return zone if str(zone) == record['value'] else datetime.timezone(record['offset'], record['value'])
+
+
+#: How a record rebuilds its value, by the type it names. The reader's side of
+#: the cycle, sharing no code with the writers.
+REBUILD: 'dict[str, Callable[[dict], Any]]' = {
+    'complex': lambda record: complex(record['real'], record['imag']),
+    'range': lambda record: range(record['start'], record['stop'], record['step']),
+    'slice': lambda record: slice(record['start'], record['stop'], record['step']),
+    'ellipsis': lambda record: Ellipsis,
+    'NotImplementedType': lambda record: NotImplemented,
+    'time': lambda record: datetime.time.fromisoformat(record['value']),
+    'timedelta': lambda record: datetime.timedelta(record['days'], record['seconds'], record['microseconds']),
+    'timezone': _timezone,
+    'ZoneInfo': lambda record: zoneinfo.ZoneInfo(record['value']),
+    'Color': lambda record: Color[record['name']],
+    'Perm': lambda record: Perm(record['value']),
+    'Decimal': lambda record: decimal.Decimal(record['value']),
+    'Fraction': lambda record: fractions.Fraction(record['value']),
+    'UUID': lambda record: uuid.UUID(record['value']),
+    **dict.fromkeys(('PurePosixPath', 'PureWindowsPath', 'PosixPath', 'WindowsPath'), _by_name(pathlib)),
+    **dict.fromkeys(('IPv4Address', 'IPv6Address', 'IPv4Network', 'IPv6Network', 'IPv4Interface', 'IPv6Interface'),
+                    _by_name(ipaddress)),
+    'deque': lambda record: collections.deque(record['value'], record['maxlen']),
+    'Point': lambda record: Point(*record['value']),
+    'tuple': lambda record: tuple(record['value']),
+    'set': lambda record: set(record['value']),
+    'frozenset': lambda record: frozenset(record['value']),
+    'array': lambda record: array.array(record['typecode'], record['value']),
+    'SimpleNamespace': lambda record: types.SimpleNamespace(**record['value']),
+    # JSON's record of a non-finite float, and PLIST's of None
+    'float': lambda record: float(record['number']),
+    'NoneType': lambda record: None,
+}
+
+
+def keyless_zone() -> zoneinfo.ZoneInfo:
+    """A zone read from a TZif file, UTC alone, so it has no key."""
+    data = b'TZif' + bytes(16) + struct.pack('>6l', 0, 0, 0, 0, 1, 4) + struct.pack('>lBB', 0, 0, 0) + b'UTC\x00'
+    return zoneinfo.ZoneInfo.from_file(io.BytesIO(data))
+
+
+def rebuild(loaded: object) -> object:
+    """Rebuild each record in what a reader loaded, innermost first."""
+    if isinstance(loaded, list):
+        return [rebuild(item) for item in loaded]
+    if isinstance(loaded, dict):
+        fields = {key: rebuild(item) for key, item in loaded.items()}
+        return REBUILD[fields['type']](fields) if fields.get('type') in REBUILD else fields
+    return loaded
 
 
 def golden_blocks() -> 'list[tuple[str, dict]]':

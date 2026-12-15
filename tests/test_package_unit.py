@@ -28,7 +28,14 @@ class TestVueJSRemoved(unittest.TestCase):
 
 
 class TestLayout(unittest.TestCase):
-    """The dumpers live in ``dictdumper.formats``, and what they share in ``dictdumper.utilities`` (#183)."""
+    """The dumpers live in ``dictdumper.formats``, their encoders in ``dictdumper.toolkit``, and what they share in
+    ``dictdumper.utilities`` (#151, #183)."""
+
+    #: The packages holding public helpers alone, and the ``dictdumper`` modules each may import.
+    HELPERS = {
+        'dictdumper.toolkit': ('dictdumper.toolkit.', 'dictdumper.utilities.'),
+        'dictdumper.utilities': ('dictdumper.utilities.',),
+    }
 
     #: Where each class and helper is defined, by module.
     HOMES = {
@@ -37,7 +44,14 @@ class TestLayout(unittest.TestCase):
         'dictdumper.formats.plist': ('PLIST',),
         'dictdumper.formats.tree': ('Tree',),
         'dictdumper.formats.xml': ('XML',),
+        'dictdumper.toolkit.dumper': ('encode_array', 'encode_complex', 'encode_deque', 'encode_enum', 'encode_items',
+                                      'encode_namespace', 'encode_span', 'encode_text', 'encode_timedelta',
+                                      'encode_timezone', 'encode_zone'),
+        'dictdumper.toolkit.json': ('encode_bytes',),
+        'dictdumper.toolkit.plist': ('encode_buffer', 'encode_none'),
+        'dictdumper.toolkit.tree': ('encode_buffer',),
         'dictdumper.utilities.datetime': ('format_date',),
+        'dictdumper.utilities.encoding': ('format_chain', 'make_object'),
         'dictdumper.utilities.escape': ('encode_string', 'encode_xml', 'escape_key'),
         'dictdumper.utilities.exceptions': ('DumperError', 'FormatError'),
         'dictdumper.utilities.io': ('Record',),
@@ -52,21 +66,38 @@ class TestLayout(unittest.TestCase):
                     self.assertEqual(getattr(importlib.import_module(module), name).__module__, module)
                     self.assertIn(name, importlib.import_module(module).__all__)
 
-    def test_utilities_export_every_name_they_define(self) -> None:
-        """A ``dictdumper.utilities`` module defines public names only, and lists each in ``__all__`` (#183)."""
-        for path in sorted(importlib.resources.files('dictdumper.utilities').iterdir()):
-            if path.name.endswith('.py') and path.name != '__init__.py':
-                defined = set()
-                for node in ast.parse(path.read_text(encoding='utf-8')).body:
-                    if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
-                        defined.add(node.name)
-                    elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-                        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                        defined.update(target.id for target in targets if isinstance(target, ast.Name))
-                defined.discard('__all__')
-                module = importlib.import_module(f'dictdumper.utilities.{path.name.removesuffix(".py")}')
-                with self.subTest(module=module.__name__):
-                    self.assertEqual(sorted(module.__all__), sorted(defined))
+    def test_helpers_export_every_name_they_define(self) -> None:
+        """A ``dictdumper.toolkit`` or ``dictdumper.utilities`` module defines public names only, and lists each in
+        ``__all__`` (#151, #183)."""
+        for package in self.HELPERS:
+            for path in sorted(importlib.resources.files(package).iterdir()):
+                if path.name.endswith('.py') and path.name != '__init__.py':
+                    defined = set()
+                    for node in ast.parse(path.read_text(encoding='utf-8')).body:
+                        if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                            defined.add(node.name)
+                        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                            defined.update(target.id for target in targets if isinstance(target, ast.Name))
+                    defined.discard('__all__')
+                    module = importlib.import_module(f'{package}.{path.name.removesuffix(".py")}')
+                    with self.subTest(module=module.__name__):
+                        self.assertEqual(sorted(module.__all__), sorted(defined))
+
+    def test_toolkit_exports_each_encoder(self) -> None:
+        """``dictdumper.toolkit`` re-exports each encoder, a format's under that format's name (#151)."""
+        package = importlib.import_module('dictdumper.toolkit')
+        expected = {}
+        for module, names in self.HOMES.items():
+            prefix, _, fmt = module.rpartition('.')
+            if prefix == 'dictdumper.toolkit':
+                for name in names:
+                    alias = name if fmt == 'dumper' else f'{fmt}_{name}'
+                    expected[alias] = getattr(importlib.import_module(module), name)
+        self.assertEqual(sorted(package.__all__), sorted(expected))
+        for name, func in expected.items():
+            with self.subTest(name=name):
+                self.assertIs(getattr(package, name), func)
 
     def test_flat_modules_are_gone(self) -> None:
         """The modules 0.8.5 shipped the dumpers in are removed, with no alias (#183)."""
@@ -79,24 +110,26 @@ class TestLayout(unittest.TestCase):
     def test_each_module_imports_first_in_a_fresh_interpreter(self) -> None:
         """No import cycle, whichever module a program imports first."""
         found = sorted(info.name for info in pkgutil.walk_packages(dictdumper.__path__, 'dictdumper.'))
-        self.assertEqual(found, sorted({*self.HOMES, 'dictdumper.formats', 'dictdumper.utilities'}))
+        self.assertEqual(found, sorted({*self.HOMES, *self.HELPERS, 'dictdumper.formats'}))
         for name in ('dictdumper', *found):
             with self.subTest(module=name):
                 result = subprocess.run([sys.executable, '-W', 'error', '-c', f'import {name}'],  # nosec
                                         capture_output=True, text=True, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_utilities_import_nothing_else_of_the_package(self) -> None:
-        """``dictdumper.utilities`` sits below the dumpers, so it imports only itself from ``dictdumper``."""
-        for path in sorted(importlib.resources.files('dictdumper.utilities').iterdir()):
-            if path.name.endswith('.py'):
-                for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
-                    names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
-                             else [node.module or ''] if isinstance(node, ast.ImportFrom) else [])
-                    for name in names:
-                        if name.partition('.')[0] == 'dictdumper':
-                            with self.subTest(file=path.name, line=node.lineno):
-                                self.assertTrue(name.startswith('dictdumper.utilities.'), name)
+    def test_helpers_import_only_what_sits_below(self) -> None:
+        """``dictdumper.utilities`` imports only itself from ``dictdumper``, and ``dictdumper.toolkit`` only itself and
+        the utilities, so neither imports a dumper (#151, #183)."""
+        for package, allowed in self.HELPERS.items():
+            for path in sorted(importlib.resources.files(package).iterdir()):
+                if path.name.endswith('.py'):
+                    for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                        names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                                 else [node.module or ''] if isinstance(node, ast.ImportFrom) else [])
+                        for name in names:
+                            if name.partition('.')[0] == 'dictdumper':
+                                with self.subTest(package=package, file=path.name, line=node.lineno):
+                                    self.assertTrue(name.startswith(allowed), name)
 
 
 class TestImport(unittest.TestCase):

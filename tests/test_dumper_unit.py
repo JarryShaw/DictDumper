@@ -5,7 +5,10 @@
 
 """
 
+import array
+import collections
 import contextlib
+import datetime
 import decimal
 import errno
 import os
@@ -23,7 +26,7 @@ from dictdumper.dumper import Dumper
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.io import Record
 from dictdumper.utilities.warnings import RegistryWarning
-from tests._support import load_json, load_plist, make_tempdir, read_text
+from tests._support import ATOMS, CONTAINERS, load_json, load_plist, make_tempdir, read_text
 
 
 class Lines(Dumper):
@@ -57,6 +60,19 @@ class Lines(Dumper):
 
     def write_number(self, value: int, file) -> None:
         file.write(str(int(value)))
+
+
+class Amount:
+    """A type no dumper registers, written as its text or its number by the encoders the tests register."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def __str__(self) -> str:
+        return self.text
+
+    def __int__(self) -> int:
+        return int(self.text)
 
 
 class TestDumperSubclass(unittest.TestCase):
@@ -408,41 +424,41 @@ class TestRegistry(unittest.TestCase):
     def test_subclass_has_a_registry_of_its_own(self) -> None:
         local = type('Local', (Lines,), {})
         self.assertEqual(local.__type__, {})
-        local.register(decimal.Decimal, str)
-        self.assertEqual(local.__type__, {decimal.Decimal: str})
-        self.assertNotIn(decimal.Decimal, Lines.__type__)
+        local.register(Amount, str)
+        self.assertEqual(local.__type__, {Amount: str})
+        self.assertNotIn(Amount, Lines.__type__)
 
     def test_entry_reaches_subclasses_registered_later_or_earlier(self) -> None:
         """A subclass sees its base's entries, including one registered after the subclass was defined."""
         base = type('Base', (Lines,), {})
         child = type('Child', (base,), {})
-        base.register(decimal.Decimal, str)
-        self.assertEqual(self.dump(child, decimal.Decimal('1.5')), "BEGIN\na: v='1.5'\nEND\n")
-        self.assertEqual(self.dump(base, decimal.Decimal('1.5')), "BEGIN\na: v='1.5'\nEND\n")
+        base.register(Amount, str)
+        self.assertEqual(self.dump(child, Amount('1.5')), "BEGIN\na: v='1.5'\nEND\n")
+        self.assertEqual(self.dump(base, Amount('1.5')), "BEGIN\na: v='1.5'\nEND\n")
         with self.assertRaises(DumperError):
-            self.dump(Lines, decimal.Decimal('1.5'))
+            self.dump(Lines, Amount('1.5'))
 
     def test_register_returns_the_encoder(self) -> None:
         local = type('Local', (Lines,), {})
-        self.assertIs(local.register(decimal.Decimal, str), str)
+        self.assertIs(local.register(Amount, str), str)
 
     def test_register_as_a_decorator(self) -> None:
         local = type('Local', (Lines,), {})
 
-        @local.register(decimal.Decimal)
-        def encode(o: decimal.Decimal) -> str:
+        @local.register(Amount)
+        def encode(o: Amount) -> str:
             return f'D{o}'
 
-        self.assertEqual(encode(decimal.Decimal('2')), 'D2')
-        self.assertIs(local.__type__[decimal.Decimal], encode)
-        self.assertEqual(self.dump(local, decimal.Decimal('2')), "BEGIN\na: v='D2'\nEND\n")
+        self.assertEqual(encode(Amount('2')), 'D2')
+        self.assertIs(local.__type__[Amount], encode)
+        self.assertEqual(self.dump(local, Amount('2')), "BEGIN\na: v='D2'\nEND\n")
 
     def test_entry_takes_subtypes(self) -> None:
-        class Money(decimal.Decimal):
+        class Money(Amount):
             pass
 
         local = type('Local', (Lines,), {})
-        local.register(decimal.Decimal, str)
+        local.register(Amount, str)
         self.assertEqual(self.dump(local, Money('3')), "BEGIN\na: v='3'\nEND\n")
 
     def test_user_subtype_beats_a_built_in_base(self) -> None:
@@ -482,24 +498,24 @@ class TestRegistry(unittest.TestCase):
 
     def test_replacing_its_own_entry_warns(self) -> None:
         local = type('Local', (Lines,), {})
-        local.register(decimal.Decimal, str)
-        message = 'Local replaces its entry for Decimal'
+        local.register(Amount, str)
+        message = 'Local replaces its entry for Amount'
         with self.assertWarnsRegex(RegistryWarning, message) as context:
-            local.register(decimal.Decimal, repr)
+            local.register(Amount, repr)
         self.assertEqual(context.filename, __file__)
-        self.assertIs(local.__type__[decimal.Decimal], repr)
+        self.assertIs(local.__type__[Amount], repr)
 
         with self.assertWarns(RegistryWarning) as context:
-            local.register(decimal.Decimal)(str)
+            local.register(Amount)(str)
         self.assertEqual(context.filename, __file__)
-        self.assertIs(local.__type__[decimal.Decimal], str)
+        self.assertIs(local.__type__[Amount], str)
 
     def test_encoders_chain_until_a_writer(self) -> None:
         """An encoder's result is encoded in turn: here a ``tuple``, which ``Dumper`` records with its items."""
         local = type('Local', (dictdumper.JSON,), {})
-        local.register(decimal.Decimal, lambda o: (str(o),))
+        local.register(Amount, lambda o: (str(o),))
         path = os.path.join(self.tmpdir, 'chain.json')
-        local(path)({'d': decimal.Decimal('1.5')}, name='a')
+        local(path)({'d': Amount('1.5')}, name='a')
         self.assertEqual(load_json(path), {'a': {'d': {'type': 'tuple', 'value': ['1.5']}}})
 
     def test_encode_returns_what_the_writer_gets(self) -> None:
@@ -511,11 +527,11 @@ class TestRegistry(unittest.TestCase):
 
     def test_encoder_returning_its_input_raises(self) -> None:
         local = type('Local', (Lines,), {})
-        local.register(decimal.Decimal, lambda o: o)
+        local.register(Amount, lambda o: o)
         path = os.path.join(self.tmpdir, 'same.lines')
         dumper = local(path)
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Decimal -> Decimal$'):
-            dumper({'v': decimal.Decimal('1')}, name='a')
+        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Amount -> Amount$'):
+            dumper({'v': Amount('1')}, name='a')
         self.assertEqual(read_text(path), 'BEGIN\nEND\n')
 
     def test_encoders_forming_a_cycle_raise(self) -> None:
@@ -538,8 +554,8 @@ class TestRegistry(unittest.TestCase):
     def test_invalid_registrations_raise(self) -> None:
         local = type('Local', (Lines,), {})
         for args, message in (((1, str), 'registers a type, not 1'),
-                              ((decimal.Decimal, 1), 'needs an encoder or a method name for Decimal, not 1'),
-                              ((decimal.Decimal, 'write_decimal'), "has no method 'write_decimal' to write Decimal")):
+                              ((Amount, 1), 'needs an encoder or a method name for Amount, not 1'),
+                              ((Amount, 'write_amount'), "has no method 'write_amount' to write Amount")):
             with self.subTest(args=args):
                 with self.assertRaisesRegex(TypeError, message):
                     local.register(*args)
@@ -547,7 +563,7 @@ class TestRegistry(unittest.TestCase):
 
     def test_invalid_class_body_raises(self) -> None:
         """A body's ``__type__`` is checked as ``register`` checks it, and the tuple form it replaces is refused."""
-        for body, message in (({decimal.Decimal: 'write_decimal'}, "has no method 'write_decimal'"),
+        for body, message in (({Amount: 'write_amount'}, "has no method 'write_amount'"),
                               ({'str': 'write_text'}, "registers a type, not 'str'"),
                               (((str, 'text'),), r'Bad\.__type__ maps types to entries, not a tuple')):
             with self.subTest(body=body):
@@ -567,9 +583,9 @@ class TestRegisteredEncoder(unittest.TestCase):
 
     def dump(self, dumper_cls: type, ext: str) -> str:
         local = type('Local', (dumper_cls,), {})
-        local.register(decimal.Decimal, str)
+        local.register(Amount, str)
         path = os.path.join(self.tmpdir, f'out.{ext}')
-        local(path)({'d': decimal.Decimal('1.5'), 'l': [decimal.Decimal('2')]}, name='x')
+        local(path)({'d': Amount('1.5'), 'l': [Amount('2')]}, name='x')
         return path
 
     def test_json(self) -> None:
@@ -591,7 +607,7 @@ class TestRegisteredEncoder(unittest.TestCase):
             self.dump(dumper_cls, ext)
             with self.subTest(dumper=dumper_cls.__name__):
                 with self.assertRaises(DumperError):
-                    dumper_cls(os.path.join(self.tmpdir, f'raw.{ext}'))({'d': decimal.Decimal('1.5')}, name='x')
+                    dumper_cls(os.path.join(self.tmpdir, f'raw.{ext}'))({'d': Amount('1.5')}, name='x')
 
 
 class TestShippedDumpers(unittest.TestCase):
@@ -704,11 +720,11 @@ class TestHooks(unittest.TestCase):
         def double(self: Dumper, o: object) -> object:  # pylint: disable=unused-argument
             return o * 2 if type(o) is int else o  # pylint: disable=unidiomatic-typecheck
 
-        value = {'d': decimal.Decimal('3'), 'n': 3, 'l': [3, {'n': 3}]}
+        value = {'d': Amount('3'), 'n': 3, 'l': [3, {'n': 3}]}
         paths = {}
         for dumper_cls, ext in ((dictdumper.JSON, 'json'), (dictdumper.Tree, 'txt')):
             local = type('Local', (dumper_cls,), {'object_hook': double})
-            local.register(decimal.Decimal, int)
+            local.register(Amount, int)
             paths[ext] = os.path.join(self.tmpdir, f'once.{ext}')
             local(paths[ext])(value, name='x')
         self.assertEqual(load_json(paths['json']), {'x': {'d': 3, 'n': 6, 'l': [6, {'n': 6}]}})
@@ -738,25 +754,25 @@ class TestHooks(unittest.TestCase):
                 self.assertEqual(sorted(map(repr, seen)), sorted(map(repr, values)))
 
     def test_default_takes_what_no_entry_takes(self) -> None:
-        value = {'d': decimal.Decimal('1.5'), 'l': [decimal.Decimal('2')]}
+        value = {'d': Amount('1.5'), 'l': [Amount('2')]}
         self.assertEqual(load_json(self.dump(dictdumper.JSON, 'json', value, default=tag_all)),
                          {'x': {'d': 'json:1.5', 'l': ['json:2']}})
         self.assertEqual(load_plist(self.dump(dictdumper.PLIST, 'plist', value, default=tag_all)),
                          {'x': {'d': 'plist:1.5', 'l': ['plist:2']}})
         self.assertEqual(read_text(self.dump(dictdumper.Tree, 'txt', value, default=tag_all)),
                          'x\n  |-- d -> txt:1.5\n  |-- l\n        |--> txt:2\n')
-        self.assertEqual(read_text(self.dump(Lines, 'lines', {'d': decimal.Decimal('1.5')}, default=tag_all)),
+        self.assertEqual(read_text(self.dump(Lines, 'lines', {'d': Amount('1.5')}, default=tag_all)),
                          "BEGIN\nx: d='lines:1.5'\nEND\n")
 
     def test_default_refuses_by_default(self) -> None:
         dumper = Lines(os.path.join(self.tmpdir, 'refused.lines'))
-        with self.assertRaisesRegex(DumperError, '^unsupported content type: Decimal$'):
-            dumper.default(decimal.Decimal('1'))
+        with self.assertRaisesRegex(DumperError, '^unsupported content type: Amount$'):
+            dumper.default(Amount('1'))
 
     def test_default_returning_its_input_raises(self) -> None:
         local = type('Local', (Lines,), {'default': lambda self, o: o})
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Decimal -> Decimal$'):
-            local(os.path.join(self.tmpdir, 'same.lines'))({'v': decimal.Decimal('1')}, name='a')
+        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Amount -> Amount$'):
+            local(os.path.join(self.tmpdir, 'same.lines'))({'v': Amount('1')}, name='a')
 
     def test_steps_of_the_same_type_end(self) -> None:
         """A chain revisiting a type is no cycle while it ends within the step cap (#165)."""
@@ -775,9 +791,9 @@ class TestHooks(unittest.TestCase):
         """A chain that never revisits a type is still refused at the step cap, naming every type it passed."""
         local = type('Local', (Lines,), {'default': fresh_type})
         with self.assertRaises(DumperError) as context:
-            local(os.path.join(self.tmpdir, 'fresh.lines'))({'v': decimal.Decimal('1')}, name='a')
+            local(os.path.join(self.tmpdir, 'fresh.lines'))({'v': Amount('1')}, name='a')
         chain = str(context.exception).split(': ', 1)[1].split(' -> ')
-        self.assertEqual(chain, ['Decimal', *(f'T{n}' for n in range(99))])
+        self.assertEqual(chain, ['Amount', *(f'T{n}' for n in range(99))])
 
 
 class TestBooleans(unittest.TestCase):
@@ -806,6 +822,31 @@ class TestBooleans(unittest.TestCase):
 
     def test_tree(self) -> None:
         self.assertEqual(read_text(self.dump(dictdumper.Tree, 'txt')), 'x\n  |-- b -> True\n  |-- n -> int 1\n')
+
+
+class TestRecords(unittest.TestCase):
+    """The records ``Dumper`` registers for the types a format may have no form for (#151)."""
+
+    def test_every_entry_has_a_case(self) -> None:
+        """Each type ``Dumper`` records, and each Tree writes by its ``repr``, is round-tripped by a format's tests."""
+        covered = {klass for value in dict(ATOMS, **CONTAINERS).values() for klass in type(value).__mro__}
+        # JSON and Tree write it natively, so only tests/test_plist_unit.py has a case
+        covered.add(datetime.time)
+        reprs = {type_ for type_, entry in vars(dictdumper.Tree)['__type__'].items() if entry is repr}
+        self.assertLessEqual(set(vars(Dumper)['__type__']) | reprs, covered)
+
+    def test_records_come_before_default(self) -> None:
+        """``default`` sees no recorded type; a subclass registers one to write it another way."""
+        local = type('Local', (dictdumper.JSON,), {'default': tag_all})
+        path = os.path.join(make_tempdir(self), 'out.json')
+        local(path)({'d': decimal.Decimal('1.5'), 'a': Amount('2')}, name='x')
+        self.assertEqual(load_json(path), {'x': {'d': {'type': 'Decimal', 'value': '1.5'}, 'a': 'json:2'}})
+
+    def test_tree_keeps_only_the_records_of_items(self) -> None:
+        """Tree writes each other type ``Dumper`` records natively or by its ``repr``."""
+        tree = vars(dictdumper.Tree)['__type__']
+        self.assertEqual({type_ for type_ in vars(Dumper)['__type__'] if type_ not in tree},
+                         {tuple, set, frozenset, collections.deque, array.array, types.SimpleNamespace})
 
 
 @contextlib.contextmanager

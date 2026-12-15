@@ -19,6 +19,7 @@ import math
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
+from dictdumper.toolkit.json import encode_bytes
 from dictdumper.utilities.escape import encode_string
 
 __all__ = ['JSON']
@@ -28,21 +29,6 @@ _HEADER_START = '{\n'
 
 #: JSON tail string.
 _HEADER_END = '\n}'
-
-
-def _encode_bytes(o: bytes | bytearray | memoryview) -> dict[str, Any]:
-    """Record ``o``'s type, its text, and its hex digits.
-
-    Args:
-        o: object to encode
-
-    Returns:
-        The :meth:`~dictdumper.dumper.Dumper.make_object` record, its text decoded
-        as UTF-8 with U+FFFD for what does not decode.
-
-    """
-    data = bytes(o)
-    return Dumper.make_object(o, data.decode(errors='replace'), hex=data.hex())
 
 
 class JSON(Dumper):
@@ -92,6 +78,12 @@ class JSON(Dumper):
        times by their ``isoformat()``; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
 
+    .. versionchanged:: 1.0.0
+
+       Writes :obj:`complex`, :obj:`range`, :class:`decimal.Decimal` and the
+       other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
+       holds a record for as that record (:issue:`151`).
+
     """
 
     ##########################################################################
@@ -133,9 +125,9 @@ class JSON(Dumper):
         type(None): '_append_null',
 
         # records
-        bytes: _encode_bytes,
-        bytearray: _encode_bytes,
-        memoryview: _encode_bytes,
+        bytes: encode_bytes,
+        bytearray: encode_bytes,
+        memoryview: encode_bytes,
     }
 
     ##########################################################################

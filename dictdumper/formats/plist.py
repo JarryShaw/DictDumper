@@ -19,6 +19,7 @@ import os
 from typing import Any, Literal, TextIO
 
 from dictdumper.formats.xml import XML
+from dictdumper.toolkit.plist import encode_buffer, encode_none
 from dictdumper.utilities.datetime import format_date
 from dictdumper.utilities.escape import XML_FORBIDDEN, encode_xml, escape_key
 
@@ -37,32 +38,6 @@ _HEADER_END = '''\
 </dict>
 </plist>
 '''
-
-
-def _encode_none(o: None) -> dict[str, Any]:
-    """Record ``None``, which a property list has no element for.
-
-    Args:
-        o: ``None``
-
-    Returns:
-        The :meth:`~dictdumper.dumper.Dumper.make_object` record.
-
-    """
-    return XML.make_object(o, 'None')
-
-
-def _encode_buffer(o: bytearray | memoryview) -> dict[str, Any]:
-    """Record ``o``'s type and its data, as :obj:`bytes`.
-
-    Args:
-        o: object to encode
-
-    Returns:
-        The :meth:`~dictdumper.dumper.Dumper.make_object` record.
-
-    """
-    return XML.make_object(o, bytes(o))
 
 
 class PLIST(XML):
@@ -113,6 +88,12 @@ class PLIST(XML):
        objects; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
 
+    .. versionchanged:: 1.0.0
+
+       Writes :class:`datetime.time`, :obj:`complex`, :class:`decimal.Decimal`
+       and the other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
+       holds a record for as that record (:issue:`151`).
+
     """
 
     ##########################################################################
@@ -155,9 +136,9 @@ class PLIST(XML):
         list: '_append_array',
 
         # records
-        type(None): _encode_none,
-        bytearray: _encode_buffer,
-        memoryview: _encode_buffer,
+        type(None): encode_none,
+        bytearray: encode_buffer,
+        memoryview: encode_buffer,
     }
 
     ##########################################################################
