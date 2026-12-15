@@ -13,7 +13,8 @@
   token rules are :mod:`tests.project.test_actions_pinned`'s and
   :mod:`tests.project.test_workflow_hardening`'s.
 * :class:`TestTheConf` runs the statements of :file:`docs/source/conf.py` that
-  follow the host.
+  follow the host, and :class:`TestTheSwitch` renders the sidebar template with
+  each host's context, where Jinja2 is installed (#231, #232).
 
 No test reads Read the Docs itself, whose versions are the project's settings. A
 test reading the workflow or :file:`docs/source/conf.py` skips in the source
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import html.parser
 import importlib.util
 import json
 import os
@@ -37,10 +39,16 @@ import sys
 import tempfile
 import types
 import unittest
+import urllib.parse
 from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests.project.test_sync_develop import evaluate_condition
+
+try:
+    import jinja2
+except ImportError:  # pragma: no cover - Sphinx's dependency, not the test extra's
+    jinja2 = None  # type: ignore[assignment]
 
 if TYPE_CHECKING:
     from typing import Any, Optional
@@ -48,6 +56,7 @@ if TYPE_CHECKING:
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'pages_versions.py'
 CONF = ROOT / 'docs' / 'source' / 'conf.py'
+TEMPLATE = ROOT / 'docs' / 'source' / '_templates' / 'sidebar' / 'versions.html'
 PAGES = 'deploy-pages.yml'
 #: The site root GitHub Pages serves, a project site under ``/DictDumper/``.
 SITE = 'https://jarryshaw.github.io/DictDumper/'
@@ -134,15 +143,66 @@ def conf_code() -> 'types.CodeType':
     return compile(ast.Module(body=body, type_ignores=[]), str(CONF), 'exec')
 
 
-def conf_settings(**environ: 'str') -> 'dict[str, Any]':
-    """What those statements set, for ``environ`` as the environment."""
-    namespace = {'os': types.SimpleNamespace(environ=environ)}  # type: dict[str, Any]
+def conf_settings(release: 'str' = '0.8.5', **environ: 'str') -> 'dict[str, Any]':
+    """What those statements set, for ``release`` as ``dictdumper.__version__`` and ``environ`` as the environment."""
+    namespace = {'os': types.SimpleNamespace(environ=environ), 're': re, 'release': release}  # type: dict[str, Any]
     exec(conf_code(), namespace)  # nosec: B102 - conf.py's own statements
     return namespace
 
 
+def read_the_docs(version: 'str', kind: 'str', identifier: 'str') -> 'dict[str, str]':
+    """The variables Read the Docs sets for building ``version`` from a ``kind`` checked out as ``identifier``."""
+    return {'READTHEDOCS': 'True', 'READTHEDOCS_VERSION': version, 'READTHEDOCS_VERSION_TYPE': kind,
+            'READTHEDOCS_GIT_IDENTIFIER': identifier, 'READTHEDOCS_CANONICAL_URL': f'{READ_THE_DOCS}en/{version}/'}
+
+
 #: The names conf.py binds from the host.
-CONF_NAMES = frozenset({'READTHEDOCS', 'html_theme_options', 'ogp_site_url', 'html_baseurl'})
+CONF_NAMES = frozenset({
+    'READTHEDOCS', 'DOCS_VERSION', 'DOCS_VERSION_TYPE', 'DOCS_GIT_IDENTIFIER', 'DOCS_TAG', 'AUTOMATED_RELEASE',
+    'DOCS_BRANCH', 'REPOSITORY', 'html_theme_options', 'html_sidebars', 'GITHUB_PAGES', 'ogp_site_url',
+    'html_baseurl', 'html_css_files', 'READ_THE_DOCS', 'DOCS_RELEASE', 'DOCS_VERSION_LABEL', 'DOCS_SWITCH',
+    'DOCS_STABLE', 'html_context',
+})
+#: The switch's branch versions, by slug and label, on every host (#231).
+SWITCH = [('stable', 'stable'), ('latest', 'latest (develop)')]
+#: Each host's build, the environment it sets and the release it builds, and the
+#: version, label and switch versions conf.py gives it (#231). A pre-release on
+#: ``main`` gets no release entry, as Read the Docs' automation rule builds none, and
+#: an ``rtd/<tag>`` branch, served under its tag's slug, documents that tag.
+HOSTS = (
+    ('GitHub Pages', {}, '0.8.5', 'stable', '0.8.5 (stable)', [*SWITCH, ('v0.8.5', 'v0.8.5')]),
+    ('GitHub Pages, a post-release', {}, '0.8.4.post6', 'stable', '0.8.4.post6 (stable)',
+     [*SWITCH, ('v0.8.4.post6', 'v0.8.4.post6')]),
+    ('GitHub Pages, a pre-release', {}, '1.0.0a1', 'stable', '1.0.0a1 (stable)', SWITCH),
+    ('Read the Docs stable', read_the_docs('stable', 'branch', 'stable'), '0.8.5', 'stable', '0.8.5 (stable)',
+     [*SWITCH, ('v0.8.5', 'v0.8.5')]),
+    ('Read the Docs latest', read_the_docs('latest', 'branch', 'develop'), '1.0.0a1', 'latest', 'latest (develop)',
+     SWITCH),
+    ('Read the Docs rtd/<tag> branch', read_the_docs('v0.8.5', 'branch', 'rtd/v0.8.5'), '0.8.5', 'v0.8.5', '0.8.5',
+     [*SWITCH, ('v0.8.5', 'v0.8.5')]),
+    ('Read the Docs other branch', read_the_docs('feature-x', 'branch', 'feature/x'), '1.0.0a1', 'feature-x',
+     'feature-x', SWITCH),
+    ('Read the Docs tag', read_the_docs('v1.0.0', 'tag', 'v1.0.0'), '1.0.0', 'v1.0.0', '1.0.0',
+     [*SWITCH, ('v1.0.0', 'v1.0.0')]),
+    ('Read the Docs pre-release tag', read_the_docs('v1.0.0a1', 'tag', 'v1.0.0a1'), '1.0.0a1', 'v1.0.0a1', '1.0.0a1',
+     [*SWITCH, ('v1.0.0a1', 'v1.0.0a1')]),
+    ('Read the Docs pull request', read_the_docs('231', 'external', '231'), '1.0.0a1', '231', 'pull request #231',
+     SWITCH),
+    ('Read the Docs unknown type', read_the_docs('v0.8.4', 'unknown', 'v0.8.4'), '0.8.4', 'v0.8.4', 'v0.8.4', SWITCH),
+)
+#: The branch each host's edit button edits, where it is not ``main`` (#232): the
+#: build's own, and ``develop`` for a pull request, whose branch Read the Docs does
+#: not expose, and for a tag the automation rule does not build.
+EDITED = {'Read the Docs latest': 'develop', 'Read the Docs rtd/<tag> branch': 'rtd/v0.8.5',
+          'Read the Docs other branch': 'feature/x', 'Read the Docs pre-release tag': 'develop',
+          'Read the Docs pull request': 'develop'}
+#: The repository the footer and the sidebar link (#232).
+REPOSITORY = 'https://github.com/JarryShaw/DictDumper'
+
+
+def stable(environ: 'dict[str, str]') -> 'str':
+    """Where the switch's ``stable`` opens a page from: the other host's ``main`` build."""
+    return SITE if environ else f'{READ_THE_DOCS}en/stable/'
 
 
 class TestTheVersions(unittest.TestCase):
@@ -431,22 +491,152 @@ class TestTheConf(unittest.TestCase):
     def setUp(self) -> None:
         shipped(CONF)
 
-    def test_read_the_docs_names_its_own_url(self) -> None:
-        for version in ('stable', 'latest', 'v0.8.5'):
-            canonical = f'{READ_THE_DOCS}en/{version}/'
-            settings = conf_settings(READTHEDOCS='True', READTHEDOCS_CANONICAL_URL=canonical)
-            with self.subTest(version=version):
+    def test_read_the_docs_names_its_own_url_and_keeps_the_switch(self) -> None:
+        """#231: every build shows the switch."""
+        pages = conf_settings()['html_sidebars']
+        for host, environ, release, *_ in HOSTS:
+            if not environ:
+                continue
+            settings = conf_settings(release, **environ)
+            canonical = environ['READTHEDOCS_CANONICAL_URL']
+            with self.subTest(host=host):
                 self.assertEqual((settings['ogp_site_url'], settings['html_baseurl']), (canonical, canonical))
+                self.assertEqual(settings['html_sidebars'], pages)
 
     def test_every_other_build_is_mains_at_the_pages_root(self) -> None:
         settings = conf_settings()
         self.assertEqual((settings['ogp_site_url'], settings['html_baseurl']), (SITE, SITE))
         self.assertEqual(settings['html_theme_options']['source_branch'], 'main')
+        self.assertEqual(settings['html_context']['docs_version'], 'stable')
+
+    def test_each_host_names_its_version_and_the_others(self) -> None:
+        """#231: the version, its label, and the switch's versions, per host."""
+        for host, environ, release, version, label, switch in HOSTS:
+            with self.subTest(host=host):
+                self.assertEqual(conf_settings(release, **environ)['html_context'], {
+                    'docs_read_the_docs': f'{READ_THE_DOCS}en/', 'docs_version': version,
+                    'docs_version_label': label, 'docs_switch': switch, 'docs_stable': stable(environ),
+                    'docs_on_read_the_docs': bool(environ), 'docs_repository': REPOSITORY})
+
+    def test_the_edit_button_edits_the_builds_branch(self) -> None:
+        """#232: :data:`EDITED`'s branch, and ``main`` for the rest."""
+        for host, environ, release, *_ in HOSTS:
+            with self.subTest(host=host):
+                self.assertEqual(conf_settings(release, **environ)['html_theme_options']['source_branch'],
+                                 EDITED.get(host, 'main'))
+
+    def test_the_context_turns_on_no_furo_template(self) -> None:
+        """furo's Read the Docs templates render on a ``READTHEDOCS`` or ``versions`` key (#231)."""
+        for host, environ, release, *_ in HOSTS:
+            context = conf_settings(release, **environ)['html_context']
+            with self.subTest(host=host):
+                self.assertEqual([key for key in context if not key.startswith('docs_')], [])
 
     def test_the_redirects_name_the_same_sites(self) -> None:
         module = load_script()
-        self.assertEqual(module.SITE, conf_settings()['ogp_site_url'])
+        settings = conf_settings()
+        self.assertEqual(module.SITE, settings['ogp_site_url'])
         self.assertEqual(module.READ_THE_DOCS, f'{READ_THE_DOCS}en/')
+        self.assertEqual(module.READ_THE_DOCS, settings['READ_THE_DOCS'])
+        for host, environ, release, *_ in HOSTS:
+            with self.subTest(host=host):
+                self.assertEqual(conf_settings(release, **environ)['GITHUB_PAGES'], module.SITE)
+
+    def test_one_literal_names_the_pages_site(self) -> None:
+        """conf.py names the Pages root once, as ``GITHUB_PAGES``, and the switch reads it from there."""
+        self.assertEqual(CONF.read_text(encoding='utf-8').count(f"'{SITE}'"), 1)
+
+    def test_the_switch_is_under_the_brand(self) -> None:
+        for host, environ, release, *_ in HOSTS:
+            settings = conf_settings(release, **environ)
+            with self.subTest(host=host):
+                self.assertEqual(settings['html_sidebars']['**'][:2], ['sidebar/brand.html', 'sidebar/versions.html'])
+                self.assertIn('versions.css', settings['html_css_files'])
+        self.assertTrue(TEMPLATE.is_file())
+        self.assertTrue((CONF.parent / '_static' / 'versions.css').is_file())
+
+
+class Switch(html.parser.HTMLParser):
+    """The rendered switch: its label, each entry's text, URL and whether it is current, and its note."""
+
+    def __init__(self, text: 'str') -> None:
+        super().__init__()
+        self.nav = {}  # type: dict[str, Optional[str]]
+        self.label = ''
+        self.entries = []  # type: list[tuple[str, Optional[str], bool]]
+        self.notes = []  # type: list[str]
+        self.stack = []  # type: list[tuple[str, dict[str, Optional[str]]]]
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag: 'str', attrs: 'list[tuple[str, Optional[str]]]') -> None:
+        if tag == 'nav':
+            self.nav = dict(attrs)
+        self.stack.append((tag, dict(attrs)))
+
+    def handle_endtag(self, tag: 'str') -> None:
+        self.stack.pop()
+
+    def handle_data(self, data: 'str') -> None:
+        if not data.strip() or not self.stack:
+            return
+        tag, attrs = self.stack[-1]
+        if tag == 'strong':
+            self.label += data
+        elif tag in ('a', 'span'):
+            self.entries.append((data, attrs.get('href'), attrs.get('aria-current') == 'page'))
+        elif tag == 'p' and 'sidebar-versions-note' in (attrs.get('class') or ''):
+            self.notes.append(data)
+
+
+@unittest.skipIf(jinja2 is None, 'Jinja2, which Sphinx installs, is not installed')
+class TestTheSwitch(unittest.TestCase):
+    """The sidebar template, rendered with each host's ``html_context`` (#231)."""
+
+    PAGES = ('index', 'contributing/workflows')
+
+    def setUp(self) -> None:
+        shipped(CONF)
+
+    def render(self, context: 'dict[str, Any]', pagename: 'str') -> 'Switch':
+        template = jinja2.Environment(autoescape=True).from_string(TEMPLATE.read_text(encoding='utf-8'))
+        return Switch(template.render(pagename=pagename, file_suffix='.html',
+                                      content_root='../' * pagename.count('/') or './', **context))
+
+    def test_each_version_opens_the_same_page(self) -> None:
+        """On Read the Docs, bar the build's own, and ``stable`` on the other host."""
+        for host, environ, release, version, label, switch in HOSTS:
+            context = conf_settings(release, **environ)['html_context']
+            for pagename in self.PAGES:
+                rendered = self.render(context, pagename)
+                page = f'{SITE}{pagename}.html'
+                with self.subTest(host=host, pagename=pagename):
+                    self.assertEqual(rendered.nav, {'class': 'sidebar-versions', 'aria-label': 'Documentation versions'})
+                    self.assertEqual(rendered.label, label)
+                    self.assertEqual(
+                        [(text, href and urllib.parse.urljoin(page, href), current)
+                         for text, href, current in rendered.entries],
+                        [*((name, f'{stable(environ)}{pagename}.html', False) if slug == 'stable' else
+                           (name, None, True) if slug == version else
+                           (name, f'{READ_THE_DOCS}en/{slug}/{pagename}.html', False) for slug, name in switch),
+                         ('all releases', f'{SITE}changelog.html', False)])
+
+    def test_stable_crosses_to_the_other_host(self) -> None:
+        """Every Read the Docs build's ``stable`` opens GitHub Pages, and GitHub Pages' opens Read the Docs."""
+        pagename = 'contributing/workflows'
+        for host, environ, release, *_ in HOSTS:
+            rendered = self.render(conf_settings(release, **environ)['html_context'], pagename)
+            target = (f'{SITE}{pagename}.html' if environ else
+                      f'{READ_THE_DOCS}en/stable/{pagename}.html')
+            with self.subTest(host=host):
+                self.assertEqual([(href, current) for text, href, current in rendered.entries if text == 'stable'],
+                                 [(target, False)])
+
+    def test_only_github_pages_says_where_the_others_are(self) -> None:
+        for host, environ, release, *_ in HOSTS:
+            rendered = self.render(conf_settings(release, **environ)['html_context'], 'index')
+            with self.subTest(host=host):
+                self.assertEqual(rendered.notes, [] if environ else ['latest and each release are on Read the Docs'])
 
 
 if __name__ == '__main__':

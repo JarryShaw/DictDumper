@@ -414,6 +414,18 @@ Saturday schedule and a dispatch, and deploys every build but a pull request's.
 **Read the Docs** builds each version from the :file:`.readthedocs.yaml` in its own
 tree, installing as the Pages build does, and its ``stable`` from the ``stable``
 branch (`Stable Branch`_); :file:`docs/source/conf.py` takes the canonical URL from
-``READTHEDOCS_CANONICAL_URL``. The owner ruled on :issue:`126` that it builds the
-existing release tags too. :file:`tests/project/test_readthedocs_config.py` pins the
+``READTHEDOCS_CANONICAL_URL``. A page's edit button edits ``develop`` on ``latest``, on
+a tag other than a final or ``.postN`` release, and on a pull request, whose branch
+Read the Docs does not expose; its own branch on a branch build other than ``latest``
+and ``stable``, an ``rtd/<tag>`` one included; and ``main`` on the rest, as the owner
+ruled on :issue:`232`. The owner ruled on :issue:`126` that it builds the existing
+release tags too. :file:`tests/project/test_readthedocs_config.py` pins the
 configuration.
+
+**The version switch** under the sidebar brand opens the same page in another version:
+``latest`` and the build's release on Read the Docs, and ``stable`` on the other host,
+as GitHub Pages and Read the Docs' ``stable`` both serve ``main``'s build, as the owner
+ruled on :issue:`231`. :file:`docs/source/conf.py` sets its ``html_context`` from
+``READTHEDOCS_VERSION``, ``READTHEDOCS_VERSION_TYPE`` and
+``READTHEDOCS_GIT_IDENTIFIER``, and :file:`tests/project/test_pages_versions.py` pins
+it.

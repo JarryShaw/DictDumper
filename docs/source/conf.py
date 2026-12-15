@@ -6,6 +6,7 @@
 
 import datetime
 import os
+import re
 
 import dictdumper
 
@@ -136,6 +137,40 @@ html_static_path = ['_static']
 #: Whether Read the Docs is building this, which sets ``READTHEDOCS`` and gives the
 #: version's URL in ``READTHEDOCS_CANONICAL_URL``.
 READTHEDOCS = bool(os.environ.get('READTHEDOCS'))
+#: This build's version, by its Read the Docs slug: ``READTHEDOCS_VERSION`` there,
+#: and ``stable`` on GitHub Pages, whose build of ``main`` Read the Docs' ``stable``
+#: mirrors (#231).
+DOCS_VERSION = os.environ['READTHEDOCS_VERSION'] if READTHEDOCS else 'stable'
+#: What Read the Docs builds it from: ``branch``, ``tag``, or ``external`` for a
+#: pull request.
+DOCS_VERSION_TYPE = os.environ.get('READTHEDOCS_VERSION_TYPE', '') if READTHEDOCS else 'branch'
+#: The branch or tag Read the Docs checks out, or a pull request's number.
+DOCS_GIT_IDENTIFIER = os.environ.get('READTHEDOCS_GIT_IDENTIFIER', '') if READTHEDOCS else ''
+#: Whether it documents a release tag: a tag's own build, or an ``rtd/<tag>`` branch,
+#: the tag plus a .readthedocs.yaml, which Read the Docs serves under the tag's slug.
+DOCS_TAG = DOCS_VERSION_TYPE == 'tag' or (DOCS_VERSION_TYPE == 'branch'
+                                          and DOCS_GIT_IDENTIFIER == f'rtd/{DOCS_VERSION}')
+#: The release tags Read the Docs' automation rule builds as they are pushed.
+AUTOMATED_RELEASE = re.compile(r'v\d+\.\d+\.\d+(?:\.post\d+)?')
+
+# The branch the edit button edits, the one the build came from (#232): ``main`` for
+# ``stable`` and GitHub Pages, which serve its build, and for a release tag the
+# automation rule builds, which is cut there; ``develop`` for ``latest``, for any
+# other tag and for a pull request, whose branch Read the Docs does not expose; and
+# its own for any other branch, an ``rtd/<tag>`` one included. Read the Docs sets them as
+# https://docs.readthedocs.com/platform/stable/reference/environment-variables.html says.
+if DOCS_VERSION == 'stable':
+    DOCS_BRANCH = 'main'
+elif DOCS_VERSION == 'latest' or DOCS_VERSION_TYPE == 'external':
+    DOCS_BRANCH = 'develop'
+elif DOCS_VERSION_TYPE == 'branch':
+    DOCS_BRANCH = DOCS_GIT_IDENTIFIER
+elif DOCS_VERSION_TYPE == 'tag':
+    DOCS_BRANCH = 'main' if AUTOMATED_RELEASE.fullmatch(DOCS_GIT_IDENTIFIER) else 'develop'
+else:
+    DOCS_BRANCH = 'main'
+#: The GitHub repository, which the footer and the sidebar link (#232).
+REPOSITORY = 'https://github.com/JarryShaw/DictDumper'
 
 # Theme options are theme-specific and customize the look and feel of a theme
 # further.  For a list of options available for each theme, see the
@@ -145,9 +180,23 @@ html_theme_options = {
     'navigation_with_keys': True,
     'top_of_page_button': 'edit',
 
-    'source_repository': 'https://github.com/JarryShaw/DictDumper/',
-    'source_branch': 'main',
+    'source_repository': f'{REPOSITORY}/',
+    'source_branch': DOCS_BRANCH,
     'source_directory': 'docs/source/',
+
+    # The GitHub mark in the footer, as furo's documentation gives it.
+    'footer_icons': [
+        {
+            'name': 'GitHub',
+            'url': REPOSITORY,
+            'html': """
+                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path>
+                </svg>
+            """,
+            'class': '',
+        },
+    ],
 
     'light_css_variables': {
         'font-stack': 'Georgia, serif',
@@ -159,15 +208,81 @@ html_theme_options = {
     },
 }
 html_title = 'DictDumper'
+# furo's own sidebar list, from its ``theme.conf``, with the switch between the
+# documentation's versions under the brand (#231), then the repository's link (#232).
+# Read the Docs' flyout, which it injects only into the pages it serves, is the switch
+# of the builds that predate it.
+html_sidebars = {
+    '**': [
+        'sidebar/brand.html',
+        'sidebar/versions.html',
+        'sidebar/repository.html',
+        'sidebar/search.html',
+        'sidebar/scroll-start.html',
+        'sidebar/navigation.html',
+        'sidebar/ethical-ads.html',
+        'sidebar/scroll-end.html',
+        'sidebar/variant-selector.html',
+    ],
+}
+
+#: The GitHub Pages site root, which serves ``main``'s build, as
+#: ``util/pages_versions.py`` names it too.
+GITHUB_PAGES = 'https://jarryshaw.github.io/DictDumper/'
 
 # Where this build is served, which each page's canonical link and Open Graph URL
-# name: the version's own URL on Read the Docs, and otherwise the GitHub Pages
-# site root, which serves ``main``'s build.
+# name: the version's own URL on Read the Docs, and otherwise GitHub Pages.
 if READTHEDOCS:
     ogp_site_url = os.environ['READTHEDOCS_CANONICAL_URL']
 else:
-    ogp_site_url = 'https://jarryshaw.github.io/DictDumper/'
+    ogp_site_url = GITHUB_PAGES
 html_baseurl = ogp_site_url
+
+#: Where Read the Docs serves each version, under its slug, as
+#: ``util/pages_versions.py`` names it too (#231).
+READ_THE_DOCS = 'https://dictdumper.jarryshaw.me/en/'
+
+# The release this build documents, by its slug: a tag's own, and on ``stable`` the
+# one ``main`` last released, where Read the Docs builds it.
+if DOCS_TAG:
+    DOCS_RELEASE = DOCS_VERSION  # type: str | None
+elif DOCS_VERSION == 'stable' and AUTOMATED_RELEASE.fullmatch(f'v{release}'):
+    DOCS_RELEASE = f'v{release}'
+else:
+    DOCS_RELEASE = None
+
+# What the switch calls this build.
+if DOCS_VERSION_TYPE == 'external':
+    DOCS_VERSION_LABEL = f'pull request #{DOCS_VERSION}'
+elif DOCS_VERSION == 'stable':
+    DOCS_VERSION_LABEL = f'{release} (stable)'
+elif DOCS_VERSION == 'latest':
+    DOCS_VERSION_LABEL = 'latest (develop)'
+elif DOCS_TAG and DOCS_VERSION.startswith('v'):
+    DOCS_VERSION_LABEL = DOCS_VERSION[1:]
+else:
+    DOCS_VERSION_LABEL = DOCS_VERSION
+
+#: The switch's versions, as each slug and its label. Each but ``stable`` opens the
+#: same page in that version on Read the Docs, bar this build's own.
+DOCS_SWITCH = [('stable', 'stable'), ('latest', 'latest (develop)'),
+               *([(DOCS_RELEASE, DOCS_RELEASE)] if DOCS_RELEASE else [])]
+#: Where the switch's ``stable`` opens the same page: on the other host, as GitHub
+#: Pages and Read the Docs' ``stable`` both serve ``main``'s build (#231).
+DOCS_STABLE = GITHUB_PAGES if READTHEDOCS else f'{READ_THE_DOCS}stable/'
+
+# What ``_templates/sidebar/versions.html`` and ``repository.html`` read (#231).
+# Every key is a ``docs_*`` one: a ``READTHEDOCS`` or ``versions`` key would turn on
+# furo's own Read the Docs templates, whose context Read the Docs does not supply.
+html_context = {
+    'docs_read_the_docs': READ_THE_DOCS,
+    'docs_version': DOCS_VERSION,
+    'docs_version_label': DOCS_VERSION_LABEL,
+    'docs_switch': DOCS_SWITCH,
+    'docs_stable': DOCS_STABLE,
+    'docs_on_read_the_docs': READTHEDOCS,
+    'docs_repository': REPOSITORY,
+}
 
 # Mermaid diagrams render at their natural size and shrink only to fit the page
 # width. The ``sphinxcontrib-mermaid`` defaults -- ``mermaid_height = '500px'`` with
@@ -191,4 +306,4 @@ mermaid_init_config = {
     'state': {'useMaxWidth': False},
     'sequence': {'useMaxWidth': False},
 }
-html_css_files = ['mermaid.css']
+html_css_files = ['mermaid.css', 'versions.css']
