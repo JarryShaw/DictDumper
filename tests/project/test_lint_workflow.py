@@ -53,6 +53,18 @@ IGNORES = {
             'unexpected key "group" for "concurrency" section',
         ),
     ),
+    # GitHub documents ``status_changed`` for ``issues``, which project-status.yml
+    # listens for (#157); no actionlint release knows the type yet.
+    r'^invalid activity type "status_changed" for "issues" Webhook event\.': (
+        'invalid activity type "status_changed" for "issues" Webhook event. available types are '
+        '"assigned", "closed"',
+        (
+            'invalid activity type "status_changed" for "pull_request" Webhook event. available types are '
+            '"assigned"',
+            'invalid activity type "status_change" for "issues" Webhook event. available types are "assigned"',
+            'invalid activity type "opend" for "issues" Webhook event. available types are "assigned"',
+        ),
+    ),
 }
 #: The ``if:`` values under which a step still runs after an earlier step failed.
 RUNS_AFTER_A_FAILURE = frozenset({'${{ !cancelled() }}', '${{ always() }}'})

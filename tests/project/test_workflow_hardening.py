@@ -9,8 +9,9 @@
 * :class:`TestUntrustedInput`: no ``run:`` splices an expression into its shell
   text, which a branch name or an artifact could turn into code; values reach
   scripts through ``env:``. No checkout keeps its token in the repository's git
-  config, and none runs on ``pull_request_target``. Coverage Comment checks out
-  nothing and renders its comment from the artifact's numbers alone.
+  config, and none but Milestone runs on ``pull_request_target``, whose own pins
+  are :mod:`tests.project.test_milestone`. Coverage Comment checks out nothing and
+  renders its comment from the artifact's numbers alone.
 * :class:`TestConcurrencyAndCaps`: only a pull request's runs supersede each
   other, and every job has a ``timeout-minutes``.
 
@@ -34,9 +35,13 @@ TOP_LEVEL = {
     'coverage-comment.yml': {},
     'cron-python-versions.yml': {},
     'lint.yml': {'contents': 'read'},
+    'milestone.yml': {},
+    'project-status-on-release.yml': {},
     'python-compatibility.yml': {'contents': 'read'},
     'unit-tests.yml': {'contents': 'read'},
 }
+#: The ported workflows that run on ``pull_request_target``, each pinned by its own tests.
+PULL_REQUEST_TARGET = frozenset({'milestone.yml'})
 #: An expression, ``${{ ... }}``.
 EXPRESSION = re.compile(r'\$\{\{')
 #: The marker Coverage Comment finds its own comment by.
@@ -100,10 +105,10 @@ class TestUntrustedInput(unittest.TestCase):
                     self.assertIs(step.get('with', {}).get('persist-credentials'), False)
         self.assertTrue(found)
 
-    def test_none_runs_on_pull_request_target(self) -> None:
+    def test_only_the_listed_ones_run_on_pull_request_target(self) -> None:
         for name in PINNED_WORKFLOWS:
             with self.subTest(workflow=name):
-                self.assertNotIn('pull_request_target', workflow(name)['on'])
+                self.assertIs('pull_request_target' in workflow(name)['on'], name in PULL_REQUEST_TARGET)
 
     def test_coverage_comment_runs_after_unit_tests_and_checks_out_nothing(self) -> None:
         spec = workflow('coverage-comment.yml')
