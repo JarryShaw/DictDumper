@@ -45,11 +45,6 @@ from typing import TYPE_CHECKING
 from tests import _workflows
 from tests.project.test_sync_develop import evaluate_condition
 
-try:
-    import jinja2
-except ImportError:  # pragma: no cover - Sphinx's dependency, not the test extra's
-    jinja2 = None  # type: ignore[assignment]
-
 if TYPE_CHECKING:
     from typing import Any, Optional
 
@@ -57,6 +52,9 @@ ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'pages_versions.py'
 CONF = ROOT / 'docs' / 'source' / 'conf.py'
 TEMPLATE = ROOT / 'docs' / 'source' / '_templates' / 'sidebar' / 'versions.html'
+#: Jinja2, which renders the sidebar templates: Sphinx's dependency, not the test extra's.
+HAS_JINJA2 = importlib.util.find_spec('jinja2') is not None
+NO_JINJA2 = 'Jinja2, which Sphinx installs, is not installed'
 PAGES = 'deploy-pages.yml'
 #: The site root GitHub Pages serves, a project site under ``/DictDumper/``.
 SITE = 'https://jarryshaw.github.io/DictDumper/'
@@ -589,7 +587,7 @@ class Switch(html.parser.HTMLParser):
             self.notes.append(data)
 
 
-@unittest.skipIf(jinja2 is None, 'Jinja2, which Sphinx installs, is not installed')
+@unittest.skipUnless(HAS_JINJA2, NO_JINJA2)
 class TestTheSwitch(unittest.TestCase):
     """The sidebar template, rendered with each host's ``html_context`` (#231)."""
 
@@ -599,6 +597,7 @@ class TestTheSwitch(unittest.TestCase):
         shipped(CONF)
 
     def render(self, context: 'dict[str, Any]', pagename: 'str') -> 'Switch':
+        import jinja2  # pylint: disable=import-outside-toplevel
         template = jinja2.Environment(autoescape=True).from_string(TEMPLATE.read_text(encoding='utf-8'))
         return Switch(template.render(pagename=pagename, file_suffix='.html',
                                       content_root='../' * pagename.count('/') or './', **context))

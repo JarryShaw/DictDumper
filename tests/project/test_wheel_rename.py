@@ -47,6 +47,8 @@ VERSION = '1.0.0'
 NAME = f'dictdumper-{VERSION}-py3-none-any.whl'
 WHEEL = f'dictdumper-{VERSION}.dist-info/WHEEL'
 RECORD = f'dictdumper-{VERSION}.dist-info/RECORD'
+#: ``wheel``, from the ``test`` extra, which the script runs as ``python -m wheel tags``.
+HAS_WHEEL = importlib.util.find_spec('wheel') is not None
 
 #: Runs the script ``argv[4]`` on the files after it, as ``argv[1]`` at ``argv[2]``.``argv[3]``.
 #: What runpy and the script import is imported before the stand-ins replace the real values.
@@ -126,6 +128,7 @@ class Scratch(unittest.TestCase):
                               env=dict(os.environ, SOURCE_DATE_EPOCH='1700000000'))
 
 
+@unittest.skipUnless(HAS_WHEEL, 'wheel, from the test extra, is not installed')
 class TestTheTag(Scratch):
     """The script's wheel carries its filename's tag inside, and verifies."""
 
@@ -133,8 +136,6 @@ class TestTheTag(Scratch):
 
     @classmethod
     def setUpClass(cls) -> None:
-        if importlib.util.find_spec('wheel') is None:
-            raise unittest.SkipTest('wheel, from the test extra, is not installed')
         super().setUpClass()
         cls.built = build(pathlib.Path(cls.temp.name) / NAME)
 

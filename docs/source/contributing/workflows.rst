@@ -221,7 +221,8 @@ Unit Tests' ``sdist-tests`` job builds the sdist, extracts it outside the checko
 installs it with the ``test`` extra and runs :file:`tests/` from it, once, on
 ``latest``, on every diff (:issue:`201`). A test reading a file the sdist leaves out,
 such as one under :file:`docs/` or :file:`.github/`, fails there unless it skips,
-naming the file, as :file:`MANIFEST.in` says it does.
+naming the file, as :file:`MANIFEST.in` says it does. So the job installs no ``docs``
+extra: every test gated on it reads :file:`docs/`.
 
 Changelog Drift
 ---------------
@@ -242,6 +243,15 @@ Their answer does not vary by interpreter, so Unit Tests' ``project-tests`` job 
 them once, on ``latest``, on every diff, docs-only included. A workflow pin parses the
 file through :file:`tests/_workflows.py`, which parses each text once per process and
 spells the ``on:`` key as ``'on'``, where PyYAML would read a boolean.
+
+``project-tests`` and ``gate`` install the ``docs`` extra beside ``test``, so the pins
+gated on Sphinx, furo or Jinja2 run (:issue:`238`). A test skipped for a dependency
+its job lacks still passes, so :file:`tests/project/test_dependency_gates.py` fails a
+pytest job that reaches a ``unittest.skipUnless`` dependency gate without installing
+an extra providing it. :file:`tests/_dependency_gates.py` reads each gate -- a
+``HAS_*`` flag, bare or through its module, or an inline ``find_spec`` probe -- but no
+``skipIf`` and no skip in a test's body, so a dependency gate is a ``skipUnless``. Its
+``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with its reason.
 
 ``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
 the full suite, the pins included, on ``latest``. GitHub Pages calls it so on a
