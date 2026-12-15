@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The ``Dumper`` base class, through a subclass defined here and the built-in dumpers.
 
-``Dumper`` itself is never constructed (#135).
+``Dumper`` is abstract, so only its subclasses are constructed (#135).
 
 """
 
@@ -123,6 +123,36 @@ class TestDumperSubclass(unittest.TestCase):
 
         Hooked(self.path)({'v': decimal.Decimal('1.5')}, name='a')
         self.assertEqual(read_text(self.path), "BEGIN\na: v='1.5'\nEND\n")
+
+
+class TestDumperIsAbstract(unittest.TestCase):
+    """``Dumper`` cannot be constructed until ``kind`` and ``_append_value`` are defined (#135)."""
+
+    def setUp(self) -> None:
+        self.path = os.path.join(make_tempdir(self), 'out.lines')
+
+    def test_abstract_methods(self) -> None:
+        self.assertEqual(Dumper.__abstractmethods__, frozenset({'kind', '_append_value'}))
+
+    def test_dumper_raises_and_writes_nothing(self) -> None:
+        with self.assertRaisesRegex(TypeError, "abstract class Dumper"):
+            Dumper(self.path)  # type: ignore[abstract]
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_each_abstract_method_is_required(self) -> None:
+        for missing in ('kind', '_append_value'):
+            with self.subTest(missing=missing):
+                partial = type('Partial', (Dumper,), {
+                    name: getattr(Lines, name) for name in ('kind', '_append_value') if name != missing
+                })
+                with self.assertRaisesRegex(TypeError, missing):
+                    partial(self.path)
+                self.assertFalse(os.path.exists(self.path))
+
+    def test_built_in_dumpers_are_concrete(self) -> None:
+        for dumper_cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree, Lines):
+            with self.subTest(dumper=dumper_cls.__name__):
+                self.assertEqual(dumper_cls.__abstractmethods__, frozenset())
 
 
 class TestDumperHelpers(unittest.TestCase):

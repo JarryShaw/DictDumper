@@ -37,22 +37,10 @@ Currently, the module supports following formats --
   Dump extensible markup language (``XML``) file;
   this is an abstract base class
 
-- :class:`~dictdumper.vuejs.VueJS`
-
-  Dump JavaScript file using ``Vue.js`` framework;
-  this class is deprecated due to grammar error.
-
-  .. deprecated:: 0.8.0
-
 .. note::
 
    The :class:`~dictdumper.xml.XML` class is an abstract
    base class for XML format dumpers.
-
-.. warning::
-
-   The :class:`~dictdumper.vuejs.VueJS` class is deprecated
-   due to errors in grammar.
 
 Indices and tables
 ==================

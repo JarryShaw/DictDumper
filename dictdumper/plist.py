@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
-"""dumper a PLIST file
+"""PLIST Dumper
+==================
 
 :mod:`dictdumper.plist` contains :class:`~dictdumper.plist.PLIST`
-only, which dumpers an Apple property list (PLIST) file. Usage
+only, which dumps an Apple property list (PLIST) file. Usage
 sample is described as below.
 
 .. code:: python
@@ -13,15 +13,12 @@ sample is described as below.
     ............
 
 """
-# Dumper for PLIST files
-# Write a macOS Property List file
-
 import base64
 import datetime
 import os
+from typing import Any, Literal, TextIO
 from xml.sax.saxutils import escape
 
-from dictdumper._types import bytes_type, str_type
 from dictdumper.xml import XML
 
 __all__ = ['PLIST']
@@ -41,15 +38,15 @@ _HEADER_END = '''\
 '''
 
 
-def encode_xml(value):
+def encode_xml(value: object) -> str:
     """Escape ``value`` for use as XML character data.
 
     Args:
-        value (Any): object to escape, converted to :obj:`str` beforehand
+        value: object to escape, converted to :obj:`str` beforehand
             should it not be one already
 
     Returns:
-        str: The escaped text, with ``&``, ``<`` and ``>`` replaced by the
+        The escaped text, with ``&``, ``<`` and ``>`` replaced by the
         corresponding XML entity references.
 
     Notes:
@@ -58,17 +55,17 @@ def encode_xml(value):
         be.
 
     """
-    return escape(value if isinstance(value, str_type) else str_type(value))
+    return escape(value if isinstance(value, str) else str(value))
 
 
-def _format_date(value):
+def _format_date(value: datetime.date) -> str:
     """Render ``value`` in the property list ``<date>`` format.
 
     Args:
-        value (Union[datetime.date, datetime.datetime]): date to render
+        value: date to render
 
     Returns:
-        str: The date as ``YYYY-MM-DDThh:mm:ssZ``.
+        The date as ``YYYY-MM-DDThh:mm:ssZ``.
 
     Notes:
         The format carries whole seconds only, so microseconds on ``value`` are
@@ -84,8 +81,8 @@ def _format_date(value):
         clock = (value.hour, value.minute, value.second)
     else:
         clock = (0, 0, 0)
-    return '{0:04d}-{1:02d}-{2:02d}T{3:02d}:{4:02d}:{5:02d}Z'.format(
-        value.year, value.month, value.day, *clock)
+    hour, minute, second = clock
+    return f'{value.year:04d}-{value.month:02d}-{value.day:02d}T{hour:02d}:{minute:02d}:{second:02d}Z'
 
 
 class PLIST(XML):
@@ -99,11 +96,11 @@ class PLIST(XML):
         ............
 
     Attributes:
-        _file (str): output file name
-        _sptr (int): indicates start of appending point (file pointer)
-        _tctr (int): tab level counter
-        _hsrt (str): start string (:data:`~dictdumper.plist._HEADER_START`)
-        _hend (str): end string (:data:`~dictdumper.plist._HEADER_END`)
+        _file: output file name
+        _sptr: indicates start of appending point (file pointer)
+        _tctr: tab level counter
+        _hsrt: start string (:data:`~dictdumper.plist._HEADER_START`)
+        _hend: end string (:data:`~dictdumper.plist._HEADER_END`)
 
     .. note::
 
@@ -123,26 +120,24 @@ class PLIST(XML):
             bool     ::=  "<true/>" | "<false/>"
 
     """
+
     ##########################################################################
     # Properties.
     ##########################################################################
 
     @property
-    def kind(self):
-        """File format of current dumper.
-
-        :rtype: Literal['plist']
-        """
+    def kind(self) -> Literal['plist']:
+        """File format of current dumper."""
         return 'plist'
 
     ##########################################################################
     # Type codes.
     ##########################################################################
 
-    #: Tuple[Tuple[type, str]]: Type codes.
+    #: Type codes.
     __type__ = (
         # string
-        (str_type, 'string'),
+        (str, 'string'),
 
         # bool
         (bool, 'bool'),
@@ -161,7 +156,7 @@ class PLIST(XML):
         (float, 'real'),
 
         # data
-        (bytes_type, 'data'),
+        (bytes, 'data'),
 
         # array
         (list, 'array'),
@@ -180,14 +175,14 @@ class PLIST(XML):
     # Utilities.
     ##########################################################################
 
-    def _encode_value(self, o):  # pylint: disable=unused-argument
+    def _encode_value(self, o: Any) -> Any:
         """Check content type for function call.
 
         Args:
-            o (Any): object to convert
+            o: object to convert
 
         Returns:
-            Any: the converted object
+            The converted object.
 
         See Also:
             The function is a direct wrapper for :meth:`~dictdumper.dumper.Dumper.object_hook`.
@@ -201,24 +196,24 @@ class PLIST(XML):
         if o is None:
             return self.make_object(o, 'None')
         if isinstance(o, bytearray):
-            return self.make_object(o, bytes_type(o))
+            return self.make_object(o, bytes(o))
         if isinstance(o, memoryview):
             return self.make_object(o, o.tobytes())
         if isinstance(o, (tuple, set, frozenset)):
             return self.make_object(o, list(o))
         return self.object_hook(o)
 
-    def _append_value(self, value, file, name):
+    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
         """Call this function to write contents.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            file (io.TextIOWrapper): output file
-            name (str): name of current content block
+            value: content to be dumped
+            file: output file
+            name: name of current content block
 
         """
         tabs = '\t' * self._tctr
-        keys = '{tabs}<key>{name}</key>\n'.format(tabs=tabs, name=encode_xml(name))
+        keys = f'{tabs}<key>{encode_xml(name)}</key>\n'
 
         file.seek(self._sptr, os.SEEK_SET)
         file.write(keys)
@@ -229,16 +224,16 @@ class PLIST(XML):
     # Functions.
     ##########################################################################
 
-    def _append_dict(self, value, file):
+    def _append_dict(self, value: dict[str, Any], file: TextIO) -> None:
         """Call this function to write dict contents.
 
         Args:
-            value (Dict[str, Any]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         tabs = '\t' * self._tctr
-        labs = '{tabs}<dict>\n'.format(tabs=tabs)
+        labs = f'{tabs}<dict>\n'
         file.write(labs)
         self._tctr += 1
 
@@ -247,7 +242,7 @@ class PLIST(XML):
                 continue
 
             tabs = '\t' * self._tctr
-            keys = '{tabs}<key>{item}</key>\n'.format(tabs=tabs, item=encode_xml(item))
+            keys = f'{tabs}<key>{encode_xml(item)}</key>\n'
             file.write(keys)
 
             enc_text = self._encode_value(text)
@@ -256,19 +251,19 @@ class PLIST(XML):
 
         self._tctr -= 1
         tabs = '\t' * self._tctr
-        labs = '{tabs}</dict>\n'.format(tabs=tabs)
+        labs = f'{tabs}</dict>\n'
         file.write(labs)
 
-    def _append_array(self, value, file):
+    def _append_array(self, value: list[Any], file: TextIO) -> None:
         """Call this function to write array contents.
 
         Args:
-            value (List[Any]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         tabs = '\t' * self._tctr
-        labs = '{tabs}<array>\n'.format(tabs=tabs)
+        labs = f'{tabs}<array>\n'
         file.write(labs)
         self._tctr += 1
 
@@ -282,28 +277,28 @@ class PLIST(XML):
 
         self._tctr -= 1
         tabs = '\t' * self._tctr
-        labs = '{tabs}</array>\n'.format(tabs=tabs)
+        labs = f'{tabs}</array>\n'
         file.write(labs)
 
-    def _append_string(self, value, file):
+    def _append_string(self, value: str, file: TextIO) -> None:
         """Call this function to write string contents.
 
         Args:
-            value (str): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         tabs = '\t' * self._tctr
         text = encode_xml(value)
-        labs = '{tabs}<string>{text}</string>\n'.format(tabs=tabs, text=text)
+        labs = f'{tabs}<string>{text}</string>\n'
         file.write(labs)
 
-    def _append_data(self, value, file):
+    def _append_data(self, value: bytes, file: TextIO) -> None:
         """Call this function to write data contents.
 
         Args:
-            value (bytes): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         # binascii.b2a_base64(value) -> plistlib.Data
@@ -311,15 +306,15 @@ class PLIST(XML):
 
         tabs = '\t' * self._tctr
         text = base64.b64encode(value).decode()
-        labs = '{tabs}<data>{text}</data>\n'.format(tabs=tabs, text=text)
+        labs = f'{tabs}<data>{text}</data>\n'
         file.write(labs)
 
-    def _append_date(self, value, file):
+    def _append_date(self, value: datetime.date, file: TextIO) -> None:
         """Call this function to write date contents.
 
         Args:
-            value (Union[datetime.date, datetime.datetime]): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         Notes:
             A property list ``<date>`` carries whole seconds only, so any
@@ -330,44 +325,42 @@ class PLIST(XML):
         """
         tabs = '\t' * self._tctr
         text = _format_date(value)
-        labs = '{tabs}<date>{text}</date>\n'.format(tabs=tabs, text=text)
+        labs = f'{tabs}<date>{text}</date>\n'
         file.write(labs)
 
-    def _append_integer(self, value, file):
+    def _append_integer(self, value: int, file: TextIO) -> None:
         """Call this function to write integer contents.
 
         Args:
-            value (int): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         tabs = '\t' * self._tctr
-        text = value
-        labs = '{tabs}<integer>{text}</integer>\n'.format(tabs=tabs, text=text)
+        labs = f'{tabs}<integer>{value}</integer>\n'
         file.write(labs)
 
-    def _append_real(self, value, file):
+    def _append_real(self, value: float, file: TextIO) -> None:
         """Call this function to write real contents.
 
         Args:
-            value (float): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         tabs = '\t' * self._tctr
-        text = value
-        labs = '{tabs}<real>{text}</real>\n'.format(tabs=tabs, text=text)
+        labs = f'{tabs}<real>{value}</real>\n'
         file.write(labs)
 
-    def _append_bool(self, value, file):
+    def _append_bool(self, value: bool, file: TextIO) -> None:
         """Call this function to write bool contents.
 
         Args:
-            value (bool): content to be dumped
-            file (io.TextIOWrapper): output file
+            value: content to be dumped
+            file: output file
 
         """
         tabs = '\t' * self._tctr
         text = '<true/>' if value else '<false/>'
-        labs = '{tabs}{text}\n'.format(tabs=tabs, text=text)
+        labs = f'{tabs}{text}\n'
         file.write(labs)

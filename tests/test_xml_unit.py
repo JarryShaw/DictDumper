@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The ``XML`` base dumper, through ``PLIST`` and a subclass defined here.
 
-``XML`` itself is never constructed (#135).
+``XML`` is abstract, so only its subclasses are constructed (#135).
 
 """
 
@@ -25,6 +25,27 @@ class Elements(dictdumper.XML):
         file.seek(self._sptr, os.SEEK_SET)
         attrs = ''.join(f' {key}={quoteattr(str(item))}' for key, item in value.items())
         file.write(f'<{name}{attrs}/>\n')
+
+
+class TestXMLIsAbstract(unittest.TestCase):
+    """``XML`` cannot be constructed until ``_append_value`` is defined (#135)."""
+
+    def setUp(self) -> None:
+        self.path = os.path.join(make_tempdir(self), 'out.xml')
+
+    def test_abstract_methods(self) -> None:
+        self.assertEqual(dictdumper.XML.__abstractmethods__, frozenset({'_append_value'}))
+
+    def test_xml_raises_and_writes_nothing(self) -> None:
+        with self.assertRaisesRegex(TypeError, "abstract class XML"):
+            dictdumper.XML(self.path)  # type: ignore[abstract]
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_subclass_without_append_value_raises(self) -> None:
+        bare = type('Bare', (dictdumper.XML,), {})
+        with self.assertRaisesRegex(TypeError, '_append_value'):
+            bare(self.path)
+        self.assertFalse(os.path.exists(self.path))
 
 
 class TestXMLSubclass(unittest.TestCase):
