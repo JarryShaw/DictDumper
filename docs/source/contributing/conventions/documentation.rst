@@ -98,6 +98,8 @@ draw.io optional rather than required. What each does well:
    :file:`docs/source/_static/diagrams/<name>.drawio` beside its exports
    :file:`<name>.svg` and :file:`<name>-dark.svg`, the twin drawing the same shapes in
    the dark colours on no backdrop, and re-export both after every edit to the source.
+   Fix both ends of every link with ``exitX``, ``exitY``, ``entryX`` and ``entryY``, as
+   the test matches each export's links to those ends and fails an auto-routed link.
    A page embeds each with an ``:alt:`` saying what it shows, as
    ``.. figure:: /_static/diagrams/<name>.svg`` with ``:figclass: only-light`` and the
    twin with ``:figclass: only-dark`` (``:class:`` on an ``.. image::``), so furo shows
