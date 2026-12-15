@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="drawio" type="device">
+  <diagram id="write-cycle" name="DictDumper write cycle">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" math="0" shadow="0" background="#FFFFFF" pageColor="#FFFFFF" pageWidth="640" pageHeight="680">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="init" value="a dumper is created on its file" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="80" y="20" width="280" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="header" value="_dump_header writes _hsrt,&#xa;marks _sptr and writes _hend" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="80" y="94" width="280" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="done" value="the file is a complete document" style="rounded=1;arcSize=50;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="182" width="280" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="next" value="a call passes one block" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="80" y="260" width="280" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="encode" value="the block is encoded in memory" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="80" y="334" width="280" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="seek" value="seek to _sptr, where _hend starts" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="80" y="408" width="280" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="write" value="write the block over _hend,&#xa;move _sptr to its end" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="80" y="482" width="280" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="tail" value="write _hend after the block" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="80" y="570" width="280" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="undo" value="the dumper is restored,&#xa;the error re-raised,&#xa;the file untouched" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="390" y="408" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="init-header" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="init" target="header">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="header-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="header" target="done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="done-next" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="done" target="next">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next-encode" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="next" target="encode">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="encode-seek" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="encode" target="seek">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seek-write" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="seek" target="write">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="write-tail" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="write" target="tail">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="encode-undo" value="raises" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" edge="1" parent="1" source="encode" target="undo">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="480" y="354" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="undo-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="undo" target="done">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="590" y="443" />
+              <mxPoint x="590" y="204" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tail-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1;endSize=8;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=13;fontStyle=2;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="tail" target="done">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="50" y="590" />
+              <mxPoint x="50" y="204" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

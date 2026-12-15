@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="572" height="622" viewBox="34 4 572 622" role="img" aria-labelledby="title">
+  <title id="title">DictDumper write cycle</title>
+  <rect x="34" y="4" width="572" height="622" fill="#FFFFFF"/>
+  <path d="M220 60 L220 86" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M220 148 L220 174" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M220 226 L220 252" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M220 300 L220 326" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M220 374 L220 400" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M220 448 L220 474" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M220 536 L220 562" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M360 354 L480 354 L480 400" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M570 443 L590 443 L590 204 L368 204" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <path d="M80 590 L50 590 L50 204 L72 204" fill="none" stroke="#333333" stroke-width="1.5"/>
+  <polygon points="220,94 224,86 216,86" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="220,182 224,174 216,174" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="220,260 224,252 216,252" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="220,334 224,326 216,326" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="220,408 224,400 216,400" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="220,482 224,474 216,474" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="220,570 224,562 216,562" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="480,408 484,400 476,400" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="360,204 368,200 368,208" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <polygon points="80,204 72,208 72,200" fill="#333333" stroke="#333333" stroke-width="1.5" stroke-linejoin="miter"/>
+  <text x="420" y="349.55" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#222222" font-style="italic">raises</text>
+  <rect x="80" y="20" width="280" height="40" rx="4.8" ry="4.8" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="44.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">a dumper is created on its file</text>
+  <rect x="80" y="94" width="280" height="54" rx="6.48" ry="6.48" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="117.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">_dump_header writes _hsrt,</text>
+  <text x="220" y="134.3" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">marks _sptr and writes _hend</text>
+  <rect x="80" y="182" width="280" height="44" rx="22" ry="22" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="208.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222" font-weight="bold">the file is a complete document</text>
+  <rect x="80" y="260" width="280" height="40" rx="4.8" ry="4.8" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="284.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">a call passes one block</text>
+  <rect x="80" y="334" width="280" height="40" rx="4.8" ry="4.8" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="358.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">the block is encoded in memory</text>
+  <rect x="80" y="408" width="280" height="40" rx="4.8" ry="4.8" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="432.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">seek to _sptr, where _hend starts</text>
+  <rect x="80" y="482" width="280" height="54" rx="6.48" ry="6.48" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="505.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">write the block over _hend,</text>
+  <text x="220" y="522.3" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">move _sptr to its end</text>
+  <rect x="80" y="570" width="280" height="40" rx="4.8" ry="4.8" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="220" y="594.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">write _hend after the block</text>
+  <rect x="390" y="408" width="180" height="70" rx="8.4" ry="8.4" fill="#FFFFFF" stroke="#333333" stroke-width="1.5"/>
+  <text x="480" y="431.1" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">the dumper is restored,</text>
+  <text x="480" y="447.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">the error re-raised,</text>
+  <text x="480" y="464.7" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#222222">the file untouched</text>
+</svg>
