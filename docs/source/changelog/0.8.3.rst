@@ -1,0 +1,11 @@
+0.8.3 -- 2020-06-01
+===================
+
+A licence change, and header options for subclasses. Includes ``0.8.2.post1``
+(2020-05-31).
+
+* **Changed** -- The licence is the BSD 3-Clause License, where it was the Mozilla
+  Public License 2.0 (``0.8.2.post1``).
+
+* **Changed** -- A dumper passes its constructor's keyword arguments to
+  ``_dump_header()``, so a subclass can write its header from them.

@@ -1,0 +1,26 @@
+0.8.0 -- 2020-01-31
+===================
+
+A rewrite of the extension points around subclassing, with values a format cannot
+hold written as typed objects, and the first release with a test suite and CI.
+
+* **Changed** -- A dumper is customised by subclassing: ``object_hook()`` converts a
+  value before it is written, ``default()`` names the writer for a type the dumper
+  has none for, and ``__type__`` maps each type to its writer. The ``object_hook``
+  keyword argument is gone, and a value no writer takes raises ``DumperError``, a
+  ``TypeError``, where it was written as a string. To migrate, override
+  ``object_hook()`` or ``default()`` in a subclass.
+
+* **Changed** -- A ``tuple``, ``set``, ``frozenset``, ``bytearray`` or
+  ``memoryview`` value is written as an object of its ``type`` name and its
+  ``value``, as are ``JSON``'s ``bytes``, with their ``hex``, and non-finite floats,
+  which JSON has no literal for, and ``PLIST``'s ``None``. ``JSON`` and ``Tree`` write
+  dates in ISO 8601, ``datetime.time`` included.
+
+* **Changed** -- The deprecated ``dictdumper.html.JavaScript`` becomes
+  ``dictdumper.vuejs.VueJS``, and ``Dumper`` and ``XML`` no longer warn that they are
+  deprecated. ``Tree`` writes no header line and no blank line before its first
+  block, as ``quiet`` did, and drops ``quiet``.
+
+* **Added** -- A dumper's ``filename`` property, and a call returns the dumper, so
+  calls chain.

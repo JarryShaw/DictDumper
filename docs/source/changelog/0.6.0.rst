@@ -1,0 +1,20 @@
+0.6.0 -- 2018-08-21
+===================
+
+A conversion hook for values a dumper cannot write, more container types, and
+``Tree`` fixes.
+
+* **Added** -- An ``object_hook`` keyword argument: a function each value passes
+  through before it is written. By default a value of a type the dumper does not
+  write is written as the string of its ``repr()``, where it was its ``str()``.
+
+* **Added** -- Every dumper writes ``bytearray`` and ``memoryview`` as bytes, and
+  ``range``, ``set`` and ``frozenset`` as arrays; ``Tree`` writes ``complex`` as a
+  number.
+
+* **Fixed** -- A date or time value in a ``dict`` is written, where 0.5.1 raised
+  ``AttributeError``.
+
+* **Fixed** -- ``Tree`` writes each item of a list by the item's own type, where it
+  wrote every item as a string, and an empty value as ``NIL`` alone, where an empty
+  string came out as ``NIL NULL``.

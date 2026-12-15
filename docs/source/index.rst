@@ -25,6 +25,13 @@ text. The file is a complete document after every block.
 
    dictdumper
 
+.. toctree::
+   :maxdepth: 1
+   :caption: Changelog
+   :hidden:
+
+   changelog
+
 About
 =====
 

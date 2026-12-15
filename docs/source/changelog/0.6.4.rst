@@ -1,0 +1,10 @@
+0.6.4 -- 2018-11-21
+===================
+
+Fixes for the ``Tree`` regressions of 0.6.3.
+
+* **Fixed** -- ``Tree`` no longer prints to standard output, nor raises
+  ``IndexError`` on an empty ``list`` or ``tuple`` value.
+
+* **Changed** -- ``Tree`` writes nothing after the key of an empty ``dict`` value,
+  where it wrote ``NIL``.

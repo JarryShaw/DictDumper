@@ -1,0 +1,13 @@
+0.8.1 -- 2020-02-01
+===================
+
+Python 2.7 support, and type matching by ``isinstance()``.
+
+* **Fixed** -- The package runs on Python 2.7, which ``python_requires`` has
+  admitted since 0.6.2; ``tox`` tests every supported version.
+
+* **Changed** -- ``__type__`` is a sequence of ``(type, writer)`` pairs matched with
+  ``isinstance()`` in order, so a subclass of a written type, such as an
+  ``OrderedDict``, takes its base's writer where it raised ``DumperError``. The
+  objects a dumper writes for a converted value keep their members in order,
+  ``type`` first.

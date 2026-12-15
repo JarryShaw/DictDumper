@@ -1,0 +1,7 @@
+0.6.1 -- 2018-08-21
+===================
+
+A ``PLIST`` fix.
+
+* **Fixed** -- ``PLIST`` writes ``<data>`` as Base64, as the property list format
+  requires, where it wrote hexadecimal.

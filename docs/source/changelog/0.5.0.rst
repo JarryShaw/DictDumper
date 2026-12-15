@@ -1,0 +1,13 @@
+0.5.0 -- 2018-06-29
+===================
+
+The first release importable as ``dictdumper``. It writes a ``dict`` to a file as a
+stream of named blocks, in JSON, Apple property list or tree-view text.
+
+Preceded by ``0.0.1.dev1`` (2018-06-25), the first upload of the ``dictdumper``
+distribution, whose package imported as ``jsformat``.
+
+* **Changed** -- The package imports as ``dictdumper``, where ``0.0.1.dev1``
+  shipped it as ``jsformat``; the code is otherwise unchanged. It carries the ``JSON``,
+  ``PLIST`` and ``Tree`` dumpers over the ``Dumper`` base class, and ``XML`` and
+  ``JavaScript``, a Vue.js page writer, as deprecated classes.
