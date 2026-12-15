@@ -19,21 +19,40 @@ Dumper class
 ------------
 
 .. autoclass:: dictdumper.formats.json.JSON
-   :members:
-   :undoc-members:
+   :no-members:
    :show-inheritance:
 
-   .. autoattribute:: dictdumper.formats.json.JSON.__type__
-   .. autoattribute:: dictdumper.formats.json.JSON._tctr
+   .. rubric:: Properties
 
-      Tab level counter.
+   .. autoproperty:: kind
 
-      :type: :obj:`int`
+   .. rubric:: Type Registry
 
-   .. autoattribute:: dictdumper.formats.json.JSON._hsrt
-   .. autoattribute:: dictdumper.formats.json.JSON._hend
+   .. autoattribute:: __type__
 
-   .. autoattribute:: dictdumper.formats.json.JSON._vctr
+   .. rubric:: Methods
+
+   .. automethod:: write_block
+
+   .. rubric:: Attributes
+
+   .. autoattribute:: _hsrt
+   .. autoattribute:: _hend
+   .. autoattribute:: _vctr
+
+   .. rubric:: Data Models
+
+   .. automethod:: __init__
+
+   .. rubric:: Functions
+
+   .. automethod:: _append_object
+   .. automethod:: _append_array
+   .. automethod:: _append_string
+   .. automethod:: _append_date
+   .. automethod:: _append_number
+   .. automethod:: _append_bool
+   .. automethod:: _append_null
 
 Internal utilities
 ------------------

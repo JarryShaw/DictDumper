@@ -11,9 +11,9 @@ Text Escaping
 
 :mod:`dictdumper.utilities.escape` escapes text for the formats that quote it.
 
+.. autodata:: dictdumper.utilities.escape.ESCAPE_DCT
+.. autodata:: dictdumper.utilities.escape.XML_FORBIDDEN
+
 .. autofunction:: dictdumper.utilities.escape.encode_string
 .. autofunction:: dictdumper.utilities.escape.encode_xml
 .. autofunction:: dictdumper.utilities.escape.escape_key
-
-.. autodata:: dictdumper.utilities.escape.ESCAPE_DCT
-.. autodata:: dictdumper.utilities.escape.XML_FORBIDDEN

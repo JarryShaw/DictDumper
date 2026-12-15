@@ -18,19 +18,36 @@ Dumper class
 ------------
 
 .. autoclass:: dictdumper.formats.plist.PLIST
-   :members:
-   :undoc-members:
+   :no-members:
    :show-inheritance:
 
-   .. autoattribute:: dictdumper.formats.plist.PLIST.__type__
-   .. autoattribute:: dictdumper.formats.plist.PLIST._tctr
+   .. rubric:: Properties
 
-      Tab level counter.
+   .. autoproperty:: kind
 
-      :type: :obj:`int`
+   .. rubric:: Type Registry
 
-   .. autoattribute:: dictdumper.formats.plist.PLIST._hsrt
-   .. autoattribute:: dictdumper.formats.plist.PLIST._hend
+   .. autoattribute:: __type__
+
+   .. rubric:: Methods
+
+   .. automethod:: write_block
+
+   .. rubric:: Attributes
+
+   .. autoattribute:: _hsrt
+   .. autoattribute:: _hend
+
+   .. rubric:: Functions
+
+   .. automethod:: _append_dict
+   .. automethod:: _append_array
+   .. automethod:: _append_string
+   .. automethod:: _append_data
+   .. automethod:: _append_date
+   .. automethod:: _append_integer
+   .. automethod:: _append_real
+   .. automethod:: _append_bool
 
 Internal utilities
 ------------------

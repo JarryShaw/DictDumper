@@ -19,13 +19,47 @@ Dumper class
 ------------
 
 .. autoclass:: dictdumper.dumper.Dumper
-   :members:
-   :undoc-members:
+   :no-members:
    :show-inheritance:
 
-   .. autoattribute:: dictdumper.dumper.Dumper.__type__
-   .. autoattribute:: dictdumper.dumper.Dumper._sptr
-   .. autoattribute:: dictdumper.dumper.Dumper._tctr
+   .. rubric:: Properties
 
-   .. autoattribute:: dictdumper.dumper.Dumper._hsrt
-   .. autoattribute:: dictdumper.dumper.Dumper._hend
+   .. autoproperty:: kind
+   .. autoproperty:: filename
+
+   .. rubric:: Type Registry
+
+   .. autoattribute:: __type__
+
+   .. rubric:: Methods
+
+   .. automethod:: register
+   .. automethod:: object_hook
+   .. automethod:: default
+   .. automethod:: make_object
+   .. automethod:: encode
+   .. automethod:: write
+   .. automethod:: write_block
+
+   .. rubric:: Attributes
+
+   .. autoattribute:: _file
+   .. autoattribute:: _sptr
+   .. autoattribute:: _tctr
+   .. autoattribute:: _hsrt
+   .. autoattribute:: _hend
+
+   .. rubric:: Data Models
+
+   .. automethod:: __init_subclass__
+   .. automethod:: __init__
+   .. automethod:: __call__
+
+   .. rubric:: Utilities
+
+   .. automethod:: _dump_header
+   .. automethod:: _append
+   .. automethod:: _restore
+   .. automethod:: _register
+   .. automethod:: _check_entry
+   .. automethod:: _lookup
