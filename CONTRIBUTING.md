@@ -14,15 +14,11 @@ resources to make it easier to get your contribution accepted.
 ```
 git clone https://github.com/<you>/DictDumper.git
 cd DictDumper
-pip install -e .
-python tests/test.py
+pip install -e . pytest
+python -m pytest tests
 ```
 
-`requires-python` is `>=3.8`; any CPython or PyPy at or above that works. There
-is no separate dev/test dependency group — the test suite (`tests/test.py`) is
-a plain `unittest` runner with no third-party dependencies of its own. `tox.ini`
-runs it across installed interpreters from `py38` to `py315` if you have more
-than one on `PATH`.
+The supported interpreters are the ones `requires-python` in `pyproject.toml` allows.
 
 To build the documentation locally:
 

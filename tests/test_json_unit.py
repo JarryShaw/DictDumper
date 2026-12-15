@@ -1,0 +1,205 @@
+# -*- coding: utf-8 -*-
+"""``JSON`` output, read back with ``json``.
+
+The golden files pin the exact text. Every other case loads the file and
+compares values, so it holds for any equivalent layout.
+
+"""
+
+import datetime
+import os
+import unittest
+
+import dictdumper
+from dictdumper.dumper import DumperError
+from tests._support import ROUND_TRIP, check_golden, load_json, make_tempdir, read_text
+
+#: Strings only JSON carries: control characters and non-ASCII text in the BMP.
+JSON_STRINGS = {
+    'controls': 'nul\x00 bs\b ff\f cr\r vt\x0b us\x1f del\x7f',
+    'latin': 'café',
+    'cjk': '中文',
+    'symbol': '☃',
+}
+
+
+class TestJSONFile(unittest.TestCase):
+    """The file a ``JSON`` dumper writes, call by call."""
+
+    def setUp(self) -> None:
+        self.path = os.path.join(make_tempdir(self), 'out.json')
+
+    def test_golden_files(self) -> None:
+        """Each call leaves the file equal to its golden file."""
+        check_golden(self, 'json')
+
+    def test_kind_and_filename(self) -> None:
+        dumper = dictdumper.JSON(self.path)
+        self.assertEqual(dumper.kind, 'json')
+        self.assertEqual(dumper.filename, self.path)
+
+    def test_new_file_is_an_empty_object(self) -> None:
+        dictdumper.JSON(self.path)
+        self.assertEqual(load_json(self.path), {})
+
+    def test_every_call_keeps_the_file_valid(self) -> None:
+        """Each call appends one member, and the file parses after every call."""
+        dumper = dictdumper.JSON(self.path)
+        expected = {}
+        for name, value in (('first', {'a': 1}), ('second', {}), ('third', {'b': [1, {'c': None}]})):
+            dumper(value, name=name)
+            expected[name] = value
+            with self.subTest(name=name):
+                report = load_json(self.path)
+                self.assertEqual(report, expected)
+                self.assertEqual(list(report), list(expected))
+
+    def test_call_returns_the_dumper(self) -> None:
+        dumper = dictdumper.JSON(self.path)
+        self.assertIs(dumper({'a': 1}, name='a')({'b': 2}, name='b'), dumper)
+        self.assertEqual(load_json(self.path), {'a': {'a': 1}, 'b': {'b': 2}})
+
+    def test_escape(self) -> None:
+        """Mapping keys and block names are escaped like string values (#121)."""
+        dumper = dictdumper.JSON(self.path)
+        dumper({
+            'quote"key': 'quote"value',
+            'back\\slash': 'back\\slash',
+            'amp&key': 'lt<gt>value',
+            'nested': {'tab\tkey': 'tab\tvalue'},
+        }, name='esc"ape')
+        dumper({b'\x20\x21\x22\x23': 'client random'}, name='bytes')
+
+        report = load_json(self.path)
+        self.assertEqual(sorted(report), ['bytes', 'esc"ape'])
+        self.assertEqual(report['esc"ape'], {
+            'quote"key': 'quote"value',
+            'back\\slash': 'back\\slash',
+            'amp&key': 'lt<gt>value',
+            'nested': {'tab\tkey': 'tab\tvalue'},
+        })
+        # a non-string key is written as its str(), here a bytes repr holding a quote
+        self.assertEqual(report['bytes'], {str(b'\x20\x21\x22\x23'): 'client random'})
+
+    def test_non_string_keys(self) -> None:
+        dictdumper.JSON(self.path)({1: 'int', 2.5: 'float', None: 'none'}, name='keys')
+        self.assertEqual(load_json(self.path), {'keys': {'1': 'int', '2.5': 'float', 'None': 'none'}})
+
+
+class TestJSONValues(unittest.TestCase):
+    """How each supported type is written."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    def dump(self, value: object) -> object:
+        """Dump ``{'v': value}`` to a fresh file and return what ``json`` reads back as ``v``."""
+        path = os.path.join(self.tmpdir, 'out.json')
+        dictdumper.JSON(path)({'v': value}, name='block')
+        return load_json(path)['block']['v']
+
+    def test_round_trip(self) -> None:
+        """Values JSON carries natively load back equal, with their types and key order."""
+        cases = dict(ROUND_TRIP, none=None, **JSON_STRINGS)
+        cases['none_in_containers'] = {'a': None, 'b': [None, 1, None]}
+        for case, value in cases.items():
+            with self.subTest(case=case):
+                loaded = self.dump(value)
+                self.assertEqual(loaded, value)
+                self.assertEqual(repr(loaded), repr(value))
+
+    def test_round_trip_in_one_block(self) -> None:
+        path = os.path.join(self.tmpdir, 'out.json')
+        dictdumper.JSON(path)(ROUND_TRIP, name='corpus')
+        loaded = load_json(path)['corpus']
+        self.assertEqual(loaded, ROUND_TRIP)
+        self.assertEqual(repr(loaded), repr(ROUND_TRIP))
+
+    def test_bool_is_not_a_number(self) -> None:
+        """``bool`` is matched before ``int``, its base class."""
+        path = os.path.join(self.tmpdir, 'out.json')
+        dictdumper.JSON(path)({'yes': True, 'no': False, 'list': [True, 1]}, name='flags')
+        text = read_text(path)
+        self.assertIn('"yes": true', text)
+        self.assertIn('"no": false', text)
+        self.assertIn('[ true, 1 ]', text)
+        self.assertIs(load_json(path)['flags']['yes'], True)
+
+    def test_subclasses_dispatch_as_their_base(self) -> None:
+        class Text(str):
+            pass
+
+        class Number(int):
+            pass
+
+        class Mapping(dict):
+            pass
+
+        class Sequence(list):
+            pass
+
+        self.assertEqual(self.dump(Text('text')), 'text')
+        self.assertEqual(self.dump(Number(7)), 7)
+        self.assertEqual(self.dump(Mapping(a=1)), {'a': 1})
+        self.assertEqual(self.dump(Sequence([1, 2])), [1, 2])
+
+    def test_empty_values(self) -> None:
+        for value, expected in (({}, {}), ([], []), ('', ''),
+                                (b'', {'type': 'bytes', 'value': '', 'hex': ''})):
+            with self.subTest(value=value):
+                self.assertEqual(self.dump(value), expected)
+
+    def test_bytes_like(self) -> None:
+        """Bytes-like values become a record of their type, text and hex digits."""
+        for value in (b'bytes', bytearray(b'bytes'), memoryview(b'bytes')):
+            with self.subTest(type=type(value).__name__):
+                self.assertEqual(self.dump(value), {
+                    'type': type(value).__name__,
+                    'value': 'bytes',
+                    'hex': '6279746573',
+                })
+
+    def test_undecodable_bytes(self) -> None:
+        """Bytes that are not UTF-8 keep their hex digits, and their text gets U+FFFD."""
+        self.assertEqual(self.dump(b'\xff\x00'), {'type': 'bytes', 'value': '\ufffd\x00', 'hex': 'ff00'})
+
+    def test_tuple_and_sets(self) -> None:
+        """Tuples and sets become a record of their type and items."""
+        for value in ((1, 'two'), {3}, frozenset({4}), ()):
+            with self.subTest(value=value):
+                self.assertEqual(self.dump(value), {'type': type(value).__name__, 'value': list(value)})
+
+    def test_nested_tuple(self) -> None:
+        self.assertEqual(self.dump((1, (2,))), {
+            'type': 'tuple',
+            'value': [1, {'type': 'tuple', 'value': [2]}],
+        })
+
+    def test_nan_and_infinity(self) -> None:
+        """Non-finite floats, which JSON has no literal for, become a record."""
+        for value, number in ((float('nan'), 'NaN'), (float('inf'), 'Infinity'), (float('-inf'), '-Infinity')):
+            with self.subTest(number=number):
+                record = {'type': 'float', 'value': None, 'number': number}
+                self.assertEqual(self.dump(value), record)
+                self.assertEqual(self.dump([value]), [record])
+
+    def test_dates(self) -> None:
+        """Dates and times are written as their ISO 8601 text."""
+        for value in (datetime.date(2020, 1, 31),
+                      datetime.datetime(2020, 1, 31, 20, 15, 10),
+                      datetime.datetime(2020, 1, 31, 20, 15, 10, 163010),
+                      datetime.datetime(2020, 1, 31, 20, 15, 10, tzinfo=datetime.timezone.utc),
+                      datetime.time(20, 15, 10, 163010)):
+            with self.subTest(value=value):
+                self.assertEqual(self.dump(value), value.isoformat())
+
+    def test_unsupported_types(self) -> None:
+        for value in (1 + 2j, object(), datetime.timedelta(seconds=1)):
+            with self.subTest(type=type(value).__name__):
+                with self.assertRaises(DumperError) as context:
+                    self.dump(value)
+                self.assertIn(type(value).__name__, str(context.exception))
+
+
+if __name__ == '__main__':
+    unittest.main()
