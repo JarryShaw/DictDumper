@@ -110,6 +110,15 @@ Each call rewrites the file's tail, so the file is a complete document after eve
 block:
 
 .. figure:: /_static/diagrams/write-cycle.svg
+   :figclass: only-light
+   :alt: Flowchart: _dump_header writes _hsrt, marks _sptr and writes _hend, leaving a
+         complete document. Each call encodes its block in memory, seeks to _sptr,
+         writes the block over _hend, moves _sptr to its end and writes _hend after it,
+         so the file is complete again. A block that raises while encoding restores the
+         dumper and leaves the file untouched.
+
+.. figure:: /_static/diagrams/write-cycle-dark.svg
+   :figclass: only-dark
    :alt: Flowchart: _dump_header writes _hsrt, marks _sptr and writes _hend, leaving a
          complete document. Each call encodes its block in memory, seeks to _sptr,
          writes the block over _hend, moves _sptr to its end and writes _hend after it,

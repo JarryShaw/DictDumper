@@ -91,14 +91,23 @@ draw.io optional rather than required. What each does well:
 *  **draw.io** lays a diagram out precisely and carries many components, dense
    cross-links and architecture views, and it renders where Mermaid does not: PyPI
    shows a Mermaid block in the README as code, so the README shows the class
-   hierarchy from its draw.io export. Commit the source as
-   :file:`docs/source/_static/diagrams/<name>.drawio` beside its SVG export
-   :file:`<name>.svg`, embed the SVG with an ``:alt:`` saying what it shows, as
-   ``.. figure:: /_static/diagrams/<name>.svg`` or ``.. image::``, and re-export it
-   after every edit to the source. A README image is an absolute raw URL on
-   ``develop``, since PyPI resolves no relative path and ``main`` gains a file only at
-   a release. :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
-   (:issue:`167`).
+   hierarchy from its draw.io export. It takes the styling of Mermaid's themes, so the
+   two kinds look alike, as the owner ruled on :issue:`246`: the source and its SVG
+   export in the ``default`` theme, and a dark twin in the ``dark`` one, which the
+   docs render under furo's dark mode. Commit the source as
+   :file:`docs/source/_static/diagrams/<name>.drawio` beside its exports
+   :file:`<name>.svg` and :file:`<name>-dark.svg`, the twin drawing the same shapes in
+   the dark colours on no backdrop, and re-export both after every edit to the source.
+   A page embeds each with an ``:alt:`` saying what it shows, as
+   ``.. figure:: /_static/diagrams/<name>.svg`` with ``:figclass: only-light`` and the
+   twin with ``:figclass: only-dark`` (``:class:`` on an ``.. image::``), so furo shows
+   one per mode. A README image is an absolute raw URL on ``develop``, since PyPI
+   resolves no relative path and ``main`` gains a file only at a release, and a
+   diagram there is a ``<picture>`` whose ``(prefers-color-scheme: dark)``
+   ``<source>`` is its twin: GitHub follows it, and PyPI drops it for the ``<img>``.
+   :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
+   (:issue:`167`), and fails on a cell or an export styled off its theme or a twin
+   missing, drawn apart or shown alone.
 
 **Every diagram is vertical**, of either kind, because a horizontal one renders too
 small to read. Vertical is judged on the render, which must come out taller than
