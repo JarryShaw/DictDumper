@@ -169,7 +169,7 @@ elif DOCS_VERSION_TYPE == 'tag':
     DOCS_BRANCH = 'main' if AUTOMATED_RELEASE.fullmatch(DOCS_GIT_IDENTIFIER) else 'develop'
 else:
     DOCS_BRANCH = 'main'
-#: The GitHub repository, which the footer and the sidebar link (#232).
+#: The GitHub repository, which the footer links and the edit button edits (#232).
 REPOSITORY = 'https://github.com/JarryShaw/DictDumper'
 
 # Theme options are theme-specific and customize the look and feel of a theme
@@ -209,14 +209,13 @@ html_theme_options = {
 }
 html_title = 'DictDumper'
 # furo's own sidebar list, from its ``theme.conf``, with the switch between the
-# documentation's versions under the brand (#231), then the repository's link (#232).
+# documentation's versions under the brand (#231).
 # Read the Docs' flyout, which it injects only into the pages it serves, is the switch
 # of the builds that predate it.
 html_sidebars = {
     '**': [
         'sidebar/brand.html',
         'sidebar/versions.html',
-        'sidebar/repository.html',
         'sidebar/search.html',
         'sidebar/scroll-start.html',
         'sidebar/navigation.html',
@@ -271,7 +270,7 @@ DOCS_SWITCH = [('stable', 'stable'), ('latest', 'latest (develop)'),
 #: Pages and Read the Docs' ``stable`` both serve ``main``'s build (#231).
 DOCS_STABLE = GITHUB_PAGES if READTHEDOCS else f'{READ_THE_DOCS}stable/'
 
-# What ``_templates/sidebar/versions.html`` and ``repository.html`` read (#231).
+# What ``_templates/sidebar/versions.html`` reads (#231).
 # Every key is a ``docs_*`` one: a ``READTHEDOCS`` or ``versions`` key would turn on
 # furo's own Read the Docs templates, whose context Read the Docs does not supply.
 html_context = {
@@ -281,7 +280,6 @@ html_context = {
     'docs_switch': DOCS_SWITCH,
     'docs_stable': DOCS_STABLE,
     'docs_on_read_the_docs': READTHEDOCS,
-    'docs_repository': REPOSITORY,
 }
 
 # Mermaid diagrams render at their natural size and shrink only to fit the page
