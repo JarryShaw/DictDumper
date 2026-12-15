@@ -34,20 +34,22 @@ Dumper class
 ------------
 
 .. autoclass:: dictdumper.formats.xml.XML
-   :members:
-   :undoc-members:
+   :no-members:
    :show-inheritance:
 
-   .. autoattribute:: dictdumper.formats.xml.XML.__type__
+   .. rubric:: Properties
 
-   .. autoattribute:: dictdumper.formats.xml.XML._tctr
+   .. autoproperty:: kind
 
-      Tab level counter.
+   .. rubric:: Methods
 
-      :type: :obj:`int`
+   .. automethod:: write_block
 
-   .. autoattribute:: dictdumper.formats.xml.XML._hsrt
-   .. autoattribute:: dictdumper.formats.xml.XML._hend
+   .. rubric:: Attributes
+
+   .. autoattribute:: __type__
+   .. autoattribute:: _hsrt
+   .. autoattribute:: _hend
 
 Internal utilities
 ------------------

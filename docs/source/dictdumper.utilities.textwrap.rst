@@ -12,7 +12,7 @@ Tree-View Indentation
 :mod:`dictdumper.utilities.textwrap` indents what a tree-view branch holds
 while it is written.
 
-.. autofunction:: dictdumper.utilities.textwrap.indent
-
 .. autodata:: dictdumper.utilities.textwrap.TEMP_BRANCH
 .. autodata:: dictdumper.utilities.textwrap.TEMP_SPACES
+
+.. autofunction:: dictdumper.utilities.textwrap.indent

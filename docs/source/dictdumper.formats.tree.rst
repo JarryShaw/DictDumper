@@ -26,22 +26,39 @@ Dumper class
 ------------
 
 .. autoclass:: dictdumper.formats.tree.Tree
-   :members:
-   :undoc-members:
+   :no-members:
    :show-inheritance:
 
-   .. autoattribute:: dictdumper.formats.tree.Tree.__type__
-   .. autoattribute:: dictdumper.formats.tree.Tree._tctr
+   .. rubric:: Properties
 
-      Tab level counter.
+   .. autoproperty:: kind
 
-      :type: :obj:`int`
+   .. rubric:: Type Registry
 
-   .. autoattribute:: dictdumper.formats.tree.Tree._hsrt
-   .. autoattribute:: dictdumper.formats.tree.Tree._hend
+   .. autoattribute:: __type__
 
-   .. autoattribute:: dictdumper.formats.tree.Tree._nctr
-   .. autoattribute:: dictdumper.formats.tree.Tree._bctx
+   .. rubric:: Methods
+
+   .. automethod:: check_newline
+   .. automethod:: write_block
+
+   .. rubric:: Attributes
+
+   .. autoattribute:: _nctr
+   .. autoattribute:: _bctx
+   .. autoattribute:: _hsrt
+   .. autoattribute:: _hend
+
+   .. rubric:: Functions
+
+   .. automethod:: _append_branch
+   .. automethod:: _append_array
+   .. automethod:: _append_string
+   .. automethod:: _append_bytes
+   .. automethod:: _append_date
+   .. automethod:: _append_number
+   .. automethod:: _append_bool
+   .. automethod:: _append_none
 
 Internal utilities
 ------------------
