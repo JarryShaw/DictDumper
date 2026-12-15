@@ -1,9 +1,9 @@
 test_1
   |-- foo -> -1
   |-- bar -> Hello, world!
-  |-- boo 
+  |-- boo
         |-- foo_again -> True
-        |-- bar_again 
+        |-- bar_again
         |     |-- type -> memoryview
         |     |-- value -> 62 79 74 65 73
         |     |-- text -> bytes

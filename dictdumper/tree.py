@@ -15,7 +15,6 @@ sample is described as below.
 """
 import contextlib
 import datetime
-import math
 import os
 import textwrap
 from typing import Any, Iterator, Literal, TextIO
@@ -161,22 +160,22 @@ class Tree(Dumper):
             value: value to check if new line is needed
 
         Returns:
-            If newline is needed.
+            If ``value`` is written on lines of its own.
 
         Notes:
             Newline is needed if
 
-            1. ``value`` is a :obj:`dict`
+            1. ``value`` is a non-empty :obj:`dict` or :obj:`list`
             2. ``value`` is string (:obj:`str`) and its length is greater than
-               32 distinct characters
+               40 characters, or it holds a newline
             3. ``value`` is bytestring (:obj:`bytes`) and the length of its hex
-               representation is greater than 40 distinct characters
+               representation is greater than 32 characters
 
         """
-        if isinstance(value, dict):
-            return True
+        if isinstance(value, (dict, list)):
+            return bool(value)
         if isinstance(value, str):
-            return len(value) > 40
+            return len(value) > 40 or '\n' in value
         if isinstance(value, bytes):
             return len(value.hex()) > 32
         return False
@@ -238,7 +237,9 @@ class Tree(Dumper):
         file.seek(self._sptr, os.SEEK_SET)
         if self._nctr > 0:
             file.write('\n')
-        file.write(name)  # type: ignore[arg-type]  # NOTE: None raises TypeError (#139).
+        file.write(str(name))
+        if not self.check_newline(value):
+            file.write(' ')
 
         self._bctx = []  # blank branch indent context
         self._append_branch(value, file)
@@ -259,17 +260,19 @@ class Tree(Dumper):
 
         """
         if not value:
-            file.write(' ')
             self._append_none(None, file)
             return
 
         vlen = len(value)
         for (vctr, (item, text)) in enumerate(value.items(), start=1):
             file.write('\n' + ''.join(self._bctx))
-            file.write(f'  |-- {item} ')
+            file.write(f'  |-- {item}')
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text = self._encode_value(text)
+                if not self.check_newline(enc_text):
+                    file.write(' ')
+
                 func = self._encode_func(enc_text)
                 func(enc_text, file)
 
@@ -282,7 +285,6 @@ class Tree(Dumper):
 
         """
         if not value:
-            file.write(' ')
             self._append_none(None, file)
             return
 
@@ -314,19 +316,26 @@ class Tree(Dumper):
 
         """
         if not value:
-            file.write(' ')
             self._append_none(None, file)
             return
 
-        if len(value) <= 40:
-            labs = f'-> {value}'
-        else:
-            labs = '\n' + ''.join(self._bctx) + '  |-'
+        if not self.check_newline(value):
+            file.write(f'-> {value}')
+            return
 
-            text_list = textwrap.wrap(value, 40)
-            labs += f'-> {text_list[0]}'
-            for text in text_list[1:]:
-                labs += '\n' + ''.join(self._bctx) + f'       {text}'
+        # NOTE: each line wraps on its own, dropping whitespace only at a wrap
+        # point; a whitespace-only line is cut into rows of 40 (#141, #163).
+        rows: list[str] = []
+        for line in value.split('\n'):
+            rows.extend(textwrap.wrap(line, 40, expand_tabs=False, replace_whitespace=False)
+                        or [line[i:i + 40] for i in range(0, len(line), 40)] or [''])
+
+        labs = ''
+        prefix = '  |--> '
+        for text in rows:
+            row = ''.join(self._bctx) + prefix
+            labs += '\n' + (row + text if text else row.rstrip())
+            prefix = '       '
         file.write(labs)
 
     def _append_bytes(self, value: bytes, file: TextIO) -> None:
@@ -338,7 +347,6 @@ class Tree(Dumper):
 
         """
         if not value:
-            file.write(' ')
             self._append_none(None, file)
             return
 
@@ -377,13 +385,12 @@ class Tree(Dumper):
             file: output file
 
         """
-        # NOTE: math.isnan raises TypeError on a complex (#140).
-        if math.isnan(value):  # type: ignore[arg-type]
-            labs = f"-> {str(value).replace('nan', 'NaN')}"
-        elif math.isinf(value):  # type: ignore[arg-type]
-            labs = f"-> {str(value).replace('inf', 'Infinity')}"
-        else:
-            labs = f'-> {value}'
+        text = str(value)
+        # NOTE: an int is never NaN or infinite, so it is not converted; a complex
+        # can be both, one per part (#140).
+        if isinstance(value, (float, complex)):
+            text = text.replace('nan', 'NaN').replace('inf', 'Infinity')
+        labs = f'-> {text}'
         file.write(labs)
 
     def _append_bool(self, value: bool, file: TextIO) -> None:

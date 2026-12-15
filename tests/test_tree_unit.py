@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 """``Tree`` output, compared as text.
 
-Every block is dumped with a ``name`` (#139). No case dumps a complex number
-(#140), a long string holding whitespace (#141), non-ASCII text, which is
-written in the locale encoding, or a list inside a list.
+No case dumps non-ASCII text, which is written in the locale encoding, or a
+list whose last item is written on lines of its own, which are not indented.
 
 """
 
@@ -59,6 +58,11 @@ class TestTreeFile(unittest.TestCase):
         self.assertIs(dumper({'a': 1}, name='a')({'b': 2}, name='b'), dumper)
         self.assertEqual(read_text(self.path), 'a\n  |-- a -> 1\n\nb\n  |-- b -> 2\n')
 
+    def test_name_omitted(self) -> None:
+        """A block without a ``name`` is titled ``None``, as in JSON and PLIST (#139)."""
+        dictdumper.Tree(self.path)({'a': 1})
+        self.assertEqual(read_text(self.path), 'None\n  |-- a -> 1\n')
+
 
 class TestTreeValues(unittest.TestCase):
     """How each supported type is written."""
@@ -100,42 +104,61 @@ class TestTreeValues(unittest.TestCase):
             'x\n'
             '  |-- s -> text\n'
             '  |-- i -> 7\n'
-            '  |-- m \n'
+            '  |-- m\n'
             '        |-- a -> 1\n'
         ))
 
     def test_nested_dicts(self) -> None:
         self.assertEqual(self.dump({'a': {'b': {'c': 1}, 'd': [2, 3]}, 'e': 4}), (
             'x\n'
-            '  |-- a \n'
-            '  |     |-- b \n'
+            '  |-- a\n'
+            '  |     |-- b\n'
             '  |     |     |-- c -> 1\n'
-            '  |     |-- d \n'
+            '  |     |-- d\n'
             '  |           |--> 2\n'
             '  |           |--> 3\n'
             '  |-- e -> 4\n'
         ))
 
     def test_empty_values(self) -> None:
-        """An empty dict, list, string or bytes is written as ``NIL``."""
-        text = self.dump({'dict': {}, 'list': [], 'str': '', 'bytes': b''})
-        for key in ('dict', 'list', 'str', 'bytes'):
-            with self.subTest(key=key):
-                self.assertRegex(text, re.compile(rf'^  \|-- {key} +-> NIL$', re.M))
+        """An empty dict, list, string or bytes is written as ``NIL``, one space after its key (#163)."""
+        self.assertEqual(self.dump({'dict': {}, 'list': [], 'str': '', 'bytes': b''}), (
+            'x\n'
+            '  |-- dict -> NIL\n'
+            '  |-- list -> NIL\n'
+            '  |-- str -> NIL\n'
+            '  |-- bytes -> NIL\n'
+        ))
+
+    def test_empty_values_in_a_list(self) -> None:
+        """An empty item of a list is ``NIL`` on the item's own line, a dict included (#164)."""
+        self.assertEqual(self.dump({'k': ['', [], b'', {}]}), (
+            'x\n'
+            '  |-- k\n'
+            '        |--> NIL\n'
+            '        |--> NIL\n'
+            '        |--> NIL\n'
+            '        |--> NIL\n'
+        ))
 
     def test_empty_block(self) -> None:
-        self.assertRegex(self.dump({}), r'^x +-> NIL\n$')
+        self.assertEqual(self.dump({}), 'x -> NIL\n')
+
+    def test_no_trailing_spaces(self) -> None:
+        """No line ends in a space when no value does (#163)."""
+        text = self.dump({'a': {'b': {'c': 1}, 'd': [{'e': 'f'}, [3], 2]}, 'g': {}, 'h': ['y' * 45, 'z']})
+        self.assertNotRegex(text, re.compile(r' $', re.M))
 
     def test_bytes_like(self) -> None:
         """``bytes`` is its hex digits; other bytes-like values become a branch adding their text."""
         self.assertEqual(self.dump({'b': b'ab', 'ba': bytearray(b'ab'), 'mv': memoryview(b'ab')}), (
             'x\n'
             '  |-- b -> 61 62\n'
-            '  |-- ba \n'
+            '  |-- ba\n'
             '  |     |-- type -> bytearray\n'
             '  |     |-- value -> 61 62\n'
             '  |     |-- text -> ab\n'
-            '  |-- mv \n'
+            '  |-- mv\n'
             '        |-- type -> memoryview\n'
             '        |-- value -> 61 62\n'
             '        |-- text -> ab\n'
@@ -147,9 +170,9 @@ class TestTreeValues(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.dump({'v': value}), (
                     'x\n'
-                    '  |-- v \n'
+                    '  |-- v\n'
                     f'        |-- type -> {type(value).__name__}\n'
-                    '        |-- value \n'
+                    '        |-- value\n'
                     '              |--> 1\n'
                     '              |--> 2\n'
                 ))
@@ -158,7 +181,7 @@ class TestTreeValues(unittest.TestCase):
         """A list item too long for one line, or a dict, starts on a line of its own."""
         self.assertEqual(self.dump({'l': ['y' * 45, b'z' * 20, {'a': 1}, 'short']}), (
             'x\n'
-            '  |-- l \n'
+            '  |-- l\n'
             '        |--> --\n'
             '        |     |--> yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n'
             '        |          yyyyy\n'
@@ -170,12 +193,81 @@ class TestTreeValues(unittest.TestCase):
             '        |--> short\n'
         ))
 
+    def test_lists_in_a_list(self) -> None:
+        """A non-empty list inside a list starts on a line of its own, as a dict does."""
+        self.assertEqual(self.dump({'l': [[1, 2], 3]}), (
+            'x\n'
+            '  |-- l\n'
+            '        |--> --\n'
+            '        |     |--> 1\n'
+            '        |     |--> 2\n'
+            '        |--> 3\n'
+        ))
+
+    def test_long_whitespace_string(self) -> None:
+        """A long string of spaces wraps into rows of spaces rather than failing (#141)."""
+        self.assertEqual(self.dump({'s': ' ' * 50}), (
+            'x\n'
+            '  |-- s\n'
+            f'        |--> {" " * 40}\n'
+            f'             {" " * 10}\n'
+        ))
+
+    def test_newlines_and_whitespace_kept(self) -> None:
+        """Each line of a string starts a row, keeping the whitespace inside it (#141)."""
+        value = {'s': 'line one\nline two ' + 'x' * 40, 't': 'a\tb\n\nc', 'l': ['d\ne', 'f']}
+        self.assertEqual(self.dump(value), (
+            'x\n'
+            '  |-- s\n'
+            '  |     |--> line one\n'
+            '  |          line two\n'
+            f'  |          {"x" * 40}\n'
+            '  |-- t\n'
+            '  |     |--> a\tb\n'
+            '  |\n'
+            '  |          c\n'
+            '  |-- l\n'
+            '        |--> --\n'
+            '        |     |--> d\n'
+            '        |          e\n'
+            '        |--> f\n'
+        ))
+
+    def test_wrapped_prose(self) -> None:
+        """A long string wraps between words, and no row ends in the space it wrapped at (#163)."""
+        text = self.dump({'k': 'word ' * 20, 'm': 'x' * 30 + ' ' + 'y' * 30})
+        self.assertNotRegex(text, re.compile(r' $', re.M))
+        self.assertEqual(text, (
+            'x\n'
+            '  |-- k\n'
+            f'  |     |--> {" ".join(["word"] * 8)}\n'
+            f'  |          {" ".join(["word"] * 8)}\n'
+            f'  |          {" ".join(["word"] * 4)}\n'
+            '  |-- m\n'
+            f'        |--> {"x" * 30}\n'
+            f'             {"y" * 30}\n'
+        ))
+
     def test_nan_and_infinity(self) -> None:
         self.assertEqual(self.dump({'nan': float('nan'), 'inf': float('inf'), 'ninf': float('-inf')}), (
             'x\n'
             '  |-- nan -> NaN\n'
             '  |-- inf -> Infinity\n'
             '  |-- ninf -> -Infinity\n'
+        ))
+
+    def test_complex_and_huge_numbers(self) -> None:
+        """A complex is written as its text, NaN and infinity spelt as for a float (#140).
+
+        An int is never converted to a float, so one too large for a float is
+        written in full.
+        """
+        nan, inf = float('nan'), float('inf')
+        self.assertEqual(self.dump({'c': 1 + 2j, 'z': complex(nan, -inf), 'i': 10 ** 400}), (
+            'x\n'
+            '  |-- c -> (1+2j)\n'
+            '  |-- z -> (NaN-Infinityj)\n'
+            f'  |-- i -> {10 ** 400}\n'
         ))
 
     def test_dates(self) -> None:
