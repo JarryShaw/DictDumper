@@ -9,7 +9,8 @@
 * no requirement carries a ``python_version`` marker that reads the same on every
   version from the floor up;
 * the conda recipe's ``python`` run requirement names the same floor;
-* the workflows test and build the supported tier and PyPy 3.12, and nothing else;
+* the workflows test and build the supported tier and PyPy 3.12, and nothing else,
+  as :file:`.github/python-versions.toml` lists them (#149);
 * the license is an SPDX expression with no license classifier, and setuptools is
   floored at the first release on PyPI that reads one, in the conda recipe too.
 
@@ -22,10 +23,7 @@ import re
 import tomllib
 import unittest
 
-try:
-    import yaml
-except ImportError:  # pragma: no cover
-    yaml = None
+from tests.project.test_python_versions import legs, matrix, python_versions
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -137,26 +135,32 @@ class LicenseMetadataTests(unittest.TestCase):
 
 
 class WorkflowMatrixTests(unittest.TestCase):
-    """The workflows test and build the tier the classifiers claim."""
+    """The workflows test and build the tier the classifiers claim, read from the version file."""
 
-    def load(self, name: str) -> dict:
-        path = ROOT / '.github' / 'workflows' / name
-        if not path.is_file():
+    def setUp(self) -> None:
+        if not (ROOT / '.github').is_dir():
             self.skipTest('.github/ is not shipped in the source distribution')
-        if yaml is None:  # pragma: no cover
-            self.skipTest('PyYAML, from the test extra, is not installed')
-        return yaml.safe_load(path.read_text(encoding='utf-8'))
 
     def assertMatrix(self, workflow: str, job: str, expected: tuple[str, ...]) -> None:
-        """``job``'s ``python-version`` axis, its ``include`` entries' too, is ``expected``."""
-        matrix = self.load(workflow)['jobs'][job]['strategy']['matrix']
-        self.assertEqual(tuple(matrix['python-version']), expected, f'{workflow}: {job}')
-        included = [entry['python-version'] for entry in matrix.get('include', []) if 'python-version' in entry]
+        """``job``'s ``python-version`` axis, as a push expands it, is ``expected``, its ``include`` entries' too."""
+        spec = matrix(workflow, job)
+        self.assertEqual(tuple(spec['python-version']), expected, f'{workflow}: {job}')
+        included = [entry['python-version'] for entry in spec.get('include', []) if 'python-version' in entry]
         self.assertEqual([version for version in included if version not in expected], [],
                          f'{workflow}: {job} includes a version off the matrix')
 
+    def test_the_version_file_lists_the_supported_tier_and_pypy(self) -> None:
+        data = python_versions.load()
+        self.assertEqual(tuple(python_versions.tier(data, 'cpython')), SUPPORTED)
+        self.assertEqual(tuple(python_versions.tier(data, 'pypy')), PYPY)
+
     def test_unit_tests_run_the_supported_tier_and_pypy(self) -> None:
         self.assertMatrix('unit-tests.yml', 'test', SUPPORTED + PYPY)
+        self.assertEqual(tuple(leg['python-version'] for leg in legs(matrix('unit-tests.yml', 'test'))),
+                         SUPPORTED + PYPY)
+
+    def test_compatibility_checks_the_supported_tier(self) -> None:
+        self.assertMatrix('python-compatibility.yml', 'compatibility', SUPPORTED)
 
     def test_wheels_are_built_for_the_supported_tier_and_pypy(self) -> None:
         self.assertMatrix('create-release.yml', 'pypi', SUPPORTED + PYPY)

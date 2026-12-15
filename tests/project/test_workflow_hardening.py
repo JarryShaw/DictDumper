@@ -1,0 +1,157 @@
+# -*- coding: utf-8 -*-
+"""#149: the ported workflows hold the least token they need and run nothing they are handed.
+
+* :class:`TestPermissions`: each declares top-level ``permissions:``, so no job
+  inherits the repository default. Unit Tests is a reusable workflow whose
+  callers grant ``contents: read``, so no job of it asks for more, and Coverage
+  Comment, the one that writes, grants nothing at the top and its job only
+  ``actions: read`` and ``pull-requests: write``.
+* :class:`TestUntrustedInput`: no ``run:`` splices an expression into its shell
+  text, which a branch name or an artifact could turn into code; values reach
+  scripts through ``env:``. No checkout keeps its token in the repository's git
+  config, and none runs on ``pull_request_target``. Coverage Comment checks out
+  nothing and renders its comment from the artifact's numbers alone.
+* :class:`TestConcurrencyAndCaps`: only a pull request's runs supersede each
+  other, and every job has a ``timeout-minutes``.
+
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from typing import TYPE_CHECKING
+
+from tests import _workflows
+from tests.project.test_actions_pinned import PINNED_WORKFLOWS
+
+if TYPE_CHECKING:
+    from typing import Any, Iterator
+
+#: Each ported workflow's top-level ``permissions``.
+TOP_LEVEL = {
+    'coverage-comment.yml': {},
+    'python-compatibility.yml': {'contents': 'read'},
+    'unit-tests.yml': {'contents': 'read'},
+}
+#: An expression, ``${{ ... }}``.
+EXPRESSION = re.compile(r'\$\{\{')
+#: The marker Coverage Comment finds its own comment by.
+MARKER = '<!-- dictdumper-coverage-report -->'
+
+
+def workflow(name: 'str') -> 'dict[str, Any]':
+    if not _workflows.WORKFLOWS.is_dir():
+        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+    return _workflows.load(name)
+
+
+def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
+    """``(workflow, job, step)`` for every step of the ported workflows, and of Create Release's ``python-versions``."""
+    for name in PINNED_WORKFLOWS:
+        for job_id, job in workflow(name)['jobs'].items():
+            for step in job.get('steps') or []:
+                yield name, job_id, step
+    for step in workflow('create-release.yml')['jobs']['python-versions']['steps']:
+        yield 'create-release.yml', 'python-versions', step
+
+
+class TestPermissions(unittest.TestCase):
+    """The token each job holds."""
+
+    def test_each_workflow_declares_them_at_the_top(self) -> None:
+        self.assertEqual(set(TOP_LEVEL), set(PINNED_WORKFLOWS))
+        for name, expected in TOP_LEVEL.items():
+            with self.subTest(workflow=name):
+                self.assertEqual(workflow(name)['permissions'], expected)
+
+    def test_no_job_of_the_test_workflows_writes(self) -> None:
+        """A called workflow can only narrow its caller's token, so a write scope here breaks every caller."""
+        for name in ('unit-tests.yml', 'python-compatibility.yml'):
+            for job_id, job in workflow(name)['jobs'].items():
+                with self.subTest(workflow=name, job=job_id):
+                    scopes = job.get('permissions', workflow(name)['permissions'])
+                    self.assertNotIn('write', dict(scopes).values())
+
+    def test_the_coverage_comment_job_writes_pull_requests_alone(self) -> None:
+        jobs = workflow('coverage-comment.yml')['jobs']
+        self.assertEqual(set(jobs), {'comment'})
+        self.assertEqual(jobs['comment']['permissions'], {'actions': 'read', 'pull-requests': 'write'})
+
+
+class TestUntrustedInput(unittest.TestCase):
+    """What a pull request supplies stays data."""
+
+    def test_no_run_splices_an_expression(self) -> None:
+        for name, job_id, step in all_steps():
+            if 'run' in step:
+                with self.subTest(workflow=name, job=job_id, step=step.get('name') or step['run'][:40]):
+                    self.assertIsNone(EXPRESSION.search(step['run']))
+
+    def test_no_checkout_persists_its_token(self) -> None:
+        found = 0
+        for name, job_id, step in all_steps():
+            if str(step.get('uses', '')).startswith('actions/checkout@'):
+                found += 1
+                with self.subTest(workflow=name, job=job_id):
+                    self.assertIs(step.get('with', {}).get('persist-credentials'), False)
+        self.assertTrue(found)
+
+    def test_none_runs_on_pull_request_target(self) -> None:
+        for name in PINNED_WORKFLOWS:
+            with self.subTest(workflow=name):
+                self.assertNotIn('pull_request_target', workflow(name)['on'])
+
+    def test_coverage_comment_runs_after_unit_tests_and_checks_out_nothing(self) -> None:
+        spec = workflow('coverage-comment.yml')
+        self.assertEqual(spec['on'], {'workflow_run': {'workflows': ['Unit Tests'], 'types': ['completed']}})
+        self.assertEqual(workflow('unit-tests.yml')['name'], 'Unit Tests')
+        (step,) = spec['jobs']['comment']['steps']
+        self.assertNotIn('uses', step)
+        self.assertEqual(spec['jobs']['comment']['if'], "${{ github.event.workflow_run.event == 'pull_request' "
+                                                        "&& github.event.workflow_run.conclusion != 'cancelled' }}")
+
+    def test_coverage_comment_takes_the_pr_from_the_api_and_edits_its_own_comment(self) -> None:
+        (step,) = workflow('coverage-comment.yml')['jobs']['comment']['steps']
+        run = step['run']
+        self.assertTrue(run.startswith('set -eu\n'))
+        self.assertIn('*[!0-9a-f]*|\'\') echo "::error::unexpected head sha"; exit 1 ;;', run)
+        self.assertIn('*[!0-9]*|\'\') echo "::notice::No open PR', run)
+        self.assertIn('gh run download "$RUN_ID" --repo "$REPO" --name coverage-summary', run)
+        # Once in the rendered body and once in the lookup that finds it again.
+        self.assertEqual(run.count(MARKER), 2)
+        self.assertIn('select(.user.login == "github-actions[bot]"', run)
+
+    def test_the_artifacts_reach_coverage_comment_by_name(self) -> None:
+        steps = workflow('unit-tests.yml')['jobs']['coverage']['steps']
+        uploads = {step['with']['name']: step['with']['path'] for step in steps
+                   if str(step.get('uses', '')).startswith('actions/upload-artifact@')}
+        self.assertEqual(uploads['coverage-summary'], 'coverage-comment/coverage-summary.json')
+        self.assertIn('coverage-html', uploads)
+
+
+class TestConcurrencyAndCaps(unittest.TestCase):
+    """Runs supersede each other only on a pull request, and no job runs uncapped."""
+
+    def test_only_a_pull_requests_runs_are_superseded(self) -> None:
+        """GitHub cancels a *pending* run whenever a newer one joins its group, so a push keys on its run."""
+        for name, prefix in (('unit-tests.yml', 'unit-tests-${{ github.workflow }}-'),
+                             ('python-compatibility.yml', 'python-compatibility-')):
+            with self.subTest(workflow=name):
+                self.assertEqual(workflow(name)['concurrency'], {
+                    'group': prefix + "${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+                    'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+                })
+        group = workflow('coverage-comment.yml')['concurrency']
+        self.assertIs(group['cancel-in-progress'], False)
+        self.assertTrue(group['group'].rstrip().endswith('github.event.workflow_run.id }}'))
+
+    def test_every_job_is_capped(self) -> None:
+        for name in PINNED_WORKFLOWS:
+            for job_id, job in workflow(name)['jobs'].items():
+                with self.subTest(workflow=name, job=job_id):
+                    self.assertIsInstance(job.get('timeout-minutes'), int)
+
+
+if __name__ == '__main__':
+    unittest.main()

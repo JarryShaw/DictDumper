@@ -1,86 +1,432 @@
 name: Unit Tests
 
-# Nothing ran the test suite in CI before this -- a pull request could break
-# dictdumper/ and nothing would say so until a release. This workflow is the
-# fix: it runs the test suite on every push and pull request to main and develop, across
-# the supported tier the classifiers in pyproject.toml claim (3.11-3.15) plus
-# PyPy 3.12, matching the install matrix create-release.yml publishes wheels for.
-
 on:
   push:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  workflow_call:
+    inputs:
+      gate-only:
+        description: >-
+          Run only the single-version gate job instead of the full matrix.
+          Callers that merely need a pass/fail verdict before shipping set
+          this to true: the full matrix already runs once per commit from
+          this workflow's own push and pull_request triggers, so running it
+          again per caller tests the same commit several times over.
+        type: boolean
+        required: false
+        default: false
 
-permissions: {}
+permissions:
+  contents: read
 
+# Only pull-request runs may be superseded. GitHub cancels a *pending* run
+# whenever a newer one joins its group -- `cancel-in-progress: false` protects
+# only a started one -- so a ref-keyed group on a branch would leave a pushed
+# commit with no tests at all. Other events key on the run id instead.
+#
+# Inside a called workflow `github.workflow` and `github.run_id` are the
+# caller's, so the literal `unit-tests-` prefix keeps a called run out of its
+# caller's group, where it would wait behind the caller and deadlock.
 concurrency:
-  group: unit-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: unit-tests-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The Python versions, from .github/python-versions.toml, for the matrix
+  # jobs' `fromJSON` and `gate`'s name. util/python_versions.py needs only the
+  # standard library, so the image's `python3` runs it. Runs on every path,
+  # `gate-only` included, with no write permission, since callers of this
+  # reusable workflow grant `contents: read`.
+  #
+  # The other single-interpreter jobs run the script in a step of their own:
+  # setup-python takes an empty `python-version` as "the Python on PATH", with
+  # only a warning, so the `!cancelled()` of `coverage` would otherwise need a
+  # check that this job succeeded.
+  python-versions:
+    name: Read the Python versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      latest: ${{ steps.read.outputs.latest }}
+      test: ${{ steps.read.outputs.test }}
+      test-latest: ${{ steps.read.outputs.test-latest }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/python-versions.toml
+            util/_actions.py
+            util/python_versions.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Read .github/python-versions.toml
+        id: read
+        run: python3 util/python_versions.py --github-output
+
+  # Which of a pull request's changed files are code, which decides whether the
+  # test legs run at all. util/classify_changes.py, which
+  # python-compatibility.yml's `changes` runs too, fails safe: anything it
+  # cannot classify is code.
+  #
+  # `test-only` is `true` on a diff of tests and docs alone, and `test` then
+  # runs its `latest` leg alone. On a docs-only diff (`code: false`) `test` and
+  # `coverage` skip by their own `if:`.
+  #
+  # Only this workflow's own `pull_request` run is classified; every other
+  # event reports `code: true`. A `workflow_call` sees the caller's
+  # `github.event_name` but also the caller's `github.workflow`, and no caller
+  # is named "Unit Tests". `fetch-depth: 2` gives the merge commit its first
+  # parent.
+  changes:
+    name: Classify changed files
+    if: ${{ inputs.gate-only != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+      test-only: ${{ steps.classify.outputs.test-only }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify the diff
+        id: classify
+        env:
+          OWN_PR: ${{ github.event_name == 'pull_request' && github.workflow == 'Unit Tests' }}
+        run: python3 util/classify_changes.py
+
   test:
+    # `github.event_name` is never 'workflow_call' inside a called workflow,
+    # whose github context is the caller's, so an input is the only reliable
+    # way for a reusable workflow to know how it was invoked.
     name: Python ${{ matrix.python-version }}
-    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
-    permissions:
-      contents: read
+    if: ${{ inputs.gate-only != true && needs.changes.outputs.code != 'false' }}
+    needs: [changes, python-versions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
-        python-version:
-          - "3.11"
-          - "3.12"
-          - "3.13"
-          - "3.14"
-          - "3.15"
-          - "pypy3.12"
+      # .github/python-versions.toml's CPython versions, then PyPy's, with
+      # `include` marking the `latest` leg `coverage: true`. A test-only pull
+      # request runs that leg alone, which with `project-tests` runs the whole
+      # suite.
+      matrix: ${{ fromJSON(needs.changes.outputs.test-only == 'true' && needs.python-versions.outputs.test-latest || needs.python-versions.outputs.test) }}
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
 
-      - name: Install
+      - name: Install package and test dependencies
         run: python -m pip install -e '.[test]'
 
-      - name: Run tests
+      # tests/project runs once, in `project-tests`. It imports no dictdumper,
+      # so the coverage leg loses nothing by leaving it out.
+      - name: Run unit tests
+        id: tests
+        env:
+          COVERAGE: ${{ matrix.coverage }}
+        run: |
+          set -- tests -p no:cacheprovider --ignore=tests/project
+          if [ "$COVERAGE" = "true" ]; then
+            python -m coverage run --parallel-mode -m pytest "$@"
+          else
+            python -m pytest "$@"
+          fi
+
+      # `!cancelled()`, so a failing test still hands on what it measured, with
+      # the tests step's outcome beside it, which `coverage` reports as partial.
+      - name: Record the tests' outcome
+        if: ${{ !cancelled() && matrix.coverage }}
+        env:
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+        run: printf '%s\n' "$TESTS_OUTCOME" > coverage-tests-outcome
+
+      # The data files are hidden ones, and `coverage` reads them in this run.
+      - name: Upload coverage data
+        if: ${{ !cancelled() && matrix.coverage }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data
+          path: |
+            .coverage.*
+            coverage-tests-outcome
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  # The coverage leg's data, reported as the number coverage-comment.yml posts,
+  # which reads this job's artifact since callers of this reusable workflow
+  # grant only `contents: read`. util/coverage_report.py fails, posting no
+  # number, unless the data arrived. `!cancelled()` so a failing test still
+  # reports what was measured, as partial. `required-checks` needs it.
+  coverage:
+    name: Coverage
+    needs: [changes, test]
+    if: ${{ !cancelled() && inputs.gate-only != true && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Python versions
+        id: python-versions
+        run: python3 util/python_versions.py --github-output
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.python-versions.outputs.latest }}
+
+      # The test extra's, which the coverage leg measured with.
+      - name: Install coverage
+        run: python -m pip install coverage
+
+      - name: Download coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-data
+          path: coverage-data
+
+      - name: Report coverage
+        env:
+          SHA: ${{ github.sha }}
+          PYTHON: ${{ steps.python-versions.outputs.latest }}
+        run: python util/coverage_report.py coverage-data
+
+      - name: Upload coverage HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-html
+          path: coverage-html/
+          retention-days: 30
+
+      - name: Upload coverage summary
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-summary
+          path: coverage-comment/coverage-summary.json
+          retention-days: 7
+
+  # The project pins, tests/project: they read the repository's text or drive
+  # a util/ script, so their run does not vary by interpreter, and one run on
+  # `latest` is every leg's answer. `test` leaves them out. They run on every
+  # diff, docs-only included, and `required-checks` needs this job; under
+  # `gate-only`, `gate`'s full suite runs them instead.
+  project-tests:
+    name: Project tests
+    if: ${{ inputs.gate-only != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Python versions
+        id: python-versions
+        run: python3 util/python_versions.py --github-output
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.python-versions.outputs.latest }}
+          cache: pip
+
+      - name: Install package and test dependencies
+        run: python -m pip install -e '.[test]'
+
+      - name: Run the project pins
+        run: python -m pytest tests/project -p no:cacheprovider
+
+  # The verdict a shipping workflow asks for: the full suite, tests/project
+  # included, on `latest`. Not the matrix, which already ran against this
+  # commit from this workflow's own push or pull_request trigger.
+  gate:
+    name: Gate (full suite, Python ${{ needs.python-versions.outputs.latest }})
+    if: ${{ inputs.gate-only == true }}
+    needs: [python-versions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ needs.python-versions.outputs.latest }}
+          cache: pip
+
+      - name: Install package and test dependencies
+        run: python -m pip install -e '.[test]'
+
+      - name: Run full test suite
         run: python -m pytest tests -p no:cacheprovider
 
+  # pycodestyle, which #155's Lint workflow replaces. `required-checks` needs
+  # it, so it gates through that context.
   lint:
     name: PEP 8 (pycodestyle)
+    if: ${{ inputs.gate-only != true }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 10
+
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.13"
+          persist-credentials: false
 
-      - name: Install
+      - name: Read the Python versions
+        id: python-versions
+        run: python3 util/python_versions.py --github-output
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.python-versions.outputs.latest }}
+
+      - name: Install pycodestyle
         run: python -m pip install pycodestyle
 
       - name: pycodestyle
         run: python -m pycodestyle --max-line-length=120 dictdumper/
 
+  # The Sphinx build, warnings as errors. `required-checks` needs it, so it
+  # gates through that context, on a docs-only diff too.
   docs:
     name: Docs build
+    if: ${{ inputs.gate-only != true }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 10
+
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.13"
+          persist-credentials: false
 
-      - name: Install
-        run: python -m pip install -e ".[docs]"
+      - name: Read the Python versions
+        id: python-versions
+        run: python3 util/python_versions.py --github-output
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.python-versions.outputs.latest }}
+
+      - name: Install package and docs dependencies
+        run: python -m pip install -e '.[docs]'
 
       - name: Build
-        run: python -m sphinx -b html -W doc/source /tmp/dictdumper-docs-build
+        run: python -m sphinx -b html -W doc/source "$RUNNER_TEMP/dictdumper-docs-build"
+
+  # The ruleset requires this job's `Required checks passed` and a `Compat
+  # Python` context per supported version, from the `compatibility` job in
+  # python-compatibility.yml. Rulesets match check names literally and support
+  # no wildcard, so this job aggregates the gating jobs its `needs:` lists
+  # rather than the ruleset naming each matrix leg. The `Compat` legs are
+  # required on their own because a job cannot `needs:` a job in another
+  # workflow file.
+  #
+  # `if: ${{ always() && inputs.gate-only != true }}` and the explicit per-job
+  # check below are both required, not decorative:
+  #
+  #   * Without `always()`, this job would be *skipped* the instant a job it
+  #     `needs:` failed, and GitHub counts a skipped required check as passing
+  #     ("Handling skipped but required checks"); its recommended fix is this
+  #     job's shape: "Use always() with needs for required checks that depend
+  #     on other jobs."
+  #   * `inputs.gate-only != true` mirrors the jobs this needs, which all skip
+  #     under `gate-only: true`, so this job would otherwise fail on every
+  #     gate-only call.
+  #   * The check prints each dependency's result, so a red run names the job.
+  #
+  # Deliberately NOT `needs: gate`: `gate` runs only under `gate-only: true`,
+  # so depending on it would skip this job on every ordinary run.
+  #
+  # The docs-only path. On a pull request whose diff touches nothing but
+  # doc/** and *.md files outside the code directories, `test` and `coverage`
+  # are skipped by their own `if:`, rather than by a workflow-level
+  # `paths-ignore`, which would leave this required context pending forever.
+  # So `skipped` is accepted for those two **only** when `changes` succeeded
+  # and said `code == 'false'`. On a test-only diff `test` runs its `latest`
+  # leg alone and must succeed, as must `coverage`. `project-tests`, `lint` and
+  # `docs` must succeed on every path, and every other combination fails this
+  # gate.
+  required-checks:
+    name: Required checks passed
+    needs: [changes, test, coverage, project-tests, lint, docs]
+    if: ${{ always() && inputs.gate-only != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check every required job succeeded
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          TEST_ONLY: ${{ needs.changes.outputs.test-only }}
+          TEST: ${{ needs.test.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+          PROJECT_TESTS: ${{ needs.project-tests.result }}
+          LINT: ${{ needs.lint.result }}
+          DOCS: ${{ needs.docs.result }}
+        run: |
+          set -eu
+          echo "changes: $CHANGES (code: '$CODE', test-only: '$TEST_ONLY')"
+          echo "test: $TEST"
+          echo "coverage: $COVERAGE"
+          echo "project-tests: $PROJECT_TESTS"
+          echo "lint: $LINT"
+          echo "docs: $DOCS"
+
+          failed=0
+          # A docs-only diff is never test-only too, so that pair is garbled.
+          if [ "$CHANGES" != "success" ] || { [ "$CODE" != "true" ] && [ "$CODE" != "false" ]; } \
+              || { [ "$TEST_ONLY" != "true" ] && [ "$TEST_ONLY" != "false" ]; } \
+              || { [ "$CODE" = "false" ] && [ "$TEST_ONLY" = "true" ]; }; then
+            echo "::error title=changes did not classify the diff::result was '$CHANGES', code was '$CODE' and test-only was '$TEST_ONLY'; without a classification nothing may be skipped."
+            CODE=true
+            failed=1
+          fi
+
+          # Docs-only (code == false): test and coverage may be skipped.
+          # Otherwise every job must have succeeded.
+          if [ "$CODE" = "false" ]; then
+            may_skip="test coverage"
+          else
+            may_skip=""
+          fi
+          for pair in "test=$TEST" "coverage=$COVERAGE" "project-tests=$PROJECT_TESTS" "lint=$LINT" "docs=$DOCS"; do
+            job="${pair%%=*}"
+            result="${pair#*=}"
+            case " $may_skip " in
+              *" $job "*) allowed="success skipped" ;;
+              *) allowed="success" ;;
+            esac
+            case " $allowed " in
+              *" $result "*) ;;
+              *) echo "::error title=$job did not succeed::result was '$result'; accepted here: $allowed (code: '$CODE', test-only: '$TEST_ONLY')."; failed=1 ;;
+            esac
+          done
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error title=Required checks did not all succeed::See the per-job lines above. A skipped dependency is a pass only on a docs-only diff, and a cancelled one never; see this job's own comment."
+            exit 1
+          fi
+          echo "All required jobs reported an accepted result."
