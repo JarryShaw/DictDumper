@@ -13,8 +13,9 @@
   token rules are :mod:`tests.project.test_actions_pinned`'s and
   :mod:`tests.project.test_workflow_hardening`'s.
 * :class:`TestTheConf` runs the statements of :file:`docs/source/conf.py` that
-  follow the host, and :class:`TestTheSwitch` renders the sidebar template with
-  each host's context, where Jinja2 is installed (#231, #232).
+  follow the host, and checks the sidebar against furo's own where furo is
+  installed (#244). :class:`TestTheSwitch` renders the sidebar template with each
+  host's context, where Jinja2 is installed (#231, #232).
 
 No test reads Read the Docs itself, whose versions are the project's settings. A
 test reading the workflow or :file:`docs/source/conf.py` skips in the source
@@ -25,6 +26,7 @@ distribution, which ships neither.
 from __future__ import annotations
 
 import ast
+import configparser
 import functools
 import html.parser
 import importlib.util
@@ -55,6 +57,8 @@ TEMPLATE = ROOT / 'docs' / 'source' / '_templates' / 'sidebar' / 'versions.html'
 #: Jinja2, which renders the sidebar templates: Sphinx's dependency, not the test extra's.
 HAS_JINJA2 = importlib.util.find_spec('jinja2') is not None
 NO_JINJA2 = 'Jinja2, which Sphinx installs, is not installed'
+#: furo, whose ``theme.conf`` lists its own sidebar.
+HAS_FURO = importlib.util.find_spec('furo') is not None
 PAGES = 'deploy-pages.yml'
 #: The site root GitHub Pages serves, a project site under ``/DictDumper/``.
 SITE = 'https://jarryshaw.github.io/DictDumper/'
@@ -194,8 +198,6 @@ HOSTS = (
 EDITED = {'Read the Docs latest': 'develop', 'Read the Docs rtd/<tag> branch': 'rtd/v0.8.5',
           'Read the Docs other branch': 'feature/x', 'Read the Docs pre-release tag': 'develop',
           'Read the Docs pull request': 'develop'}
-#: The repository the footer and the sidebar link (#232).
-REPOSITORY = 'https://github.com/JarryShaw/DictDumper'
 
 
 def stable(environ: 'dict[str, str]') -> 'str':
@@ -514,7 +516,7 @@ class TestTheConf(unittest.TestCase):
                 self.assertEqual(conf_settings(release, **environ)['html_context'], {
                     'docs_read_the_docs': f'{READ_THE_DOCS}en/', 'docs_version': version,
                     'docs_version_label': label, 'docs_switch': switch, 'docs_stable': stable(environ),
-                    'docs_on_read_the_docs': bool(environ), 'docs_repository': REPOSITORY})
+                    'docs_on_read_the_docs': bool(environ)})
 
     def test_the_edit_button_edits_the_builds_branch(self) -> None:
         """#232: :data:`EDITED`'s branch, and ``main`` for the rest."""
@@ -552,6 +554,19 @@ class TestTheConf(unittest.TestCase):
                 self.assertIn('versions.css', settings['html_css_files'])
         self.assertTrue(TEMPLATE.is_file())
         self.assertTrue((CONF.parent / '_static' / 'versions.css').is_file())
+
+    @unittest.skipUnless(HAS_FURO, 'furo is not installed')
+    def test_the_rest_is_furos_own_list(self) -> None:
+        """#244: under the switch, furo's ``theme.conf`` list, and nothing else."""
+        import furo  # pylint: disable=import-outside-toplevel
+        path = pathlib.Path(furo.__file__).parent / 'theme' / 'furo' / 'theme.conf'
+        theme = configparser.ConfigParser()
+        theme.read_string(path.read_text(encoding='utf-8'))
+        brand, *rest = (name.strip() for name in theme['theme']['sidebars'].split(','))
+        for host, environ, release, *_ in HOSTS:
+            with self.subTest(host=host):
+                self.assertEqual(conf_settings(release, **environ)['html_sidebars']['**'],
+                                 [brand, 'sidebar/versions.html', *rest])
 
 
 class Switch(html.parser.HTMLParser):
