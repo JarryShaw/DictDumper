@@ -1,0 +1,340 @@
+.. _maintenance-workflow:
+
+Maintenance Workflow
+====================
+
+.. important::
+
+   Between releases a **coordinator** session maintains the repository: it sweeps the
+   board, dispatches agents to do the work, verifies what they return, and, but for a
+   worker's own branch and pull request, alone writes to GitHub. DictDumper is run as
+   PyPCAPKit is (:issue:`126`). This page is that loop, as a brief another agent can
+   take over. The labels are on :ref:`process`, CI on :doc:`workflows` and the release
+   on :doc:`releasing`.
+
+Actors and Roles
+----------------
+
+.. mermaid::
+
+   flowchart TD
+       OWNER["Owner<br/>rules and merges"]
+       GH["GitHub<br/>issues, pull requests, labels"]
+       COORD["Coordinator<br/>main thread"]
+       WORKER["Worker<br/>one issue or a same-file group,<br/>one worktree"]
+       REVIEW["Reviewer<br/>another model, read-only"]
+       CI["GitHub Actions"]
+
+       OWNER -->|"comments, merges"| GH
+       GH -->|"every channel, every sweep"| COORD
+       COORD -->|"brief"| WORKER
+       WORKER -->|"branch push, pull request"| GH
+       WORKER -->|"report"| COORD
+       COORD -->|"head sha, claims to test"| REVIEW
+       REVIEW -->|"verdict"| COORD
+       COORD -->|"comments, labels, links"| GH
+       GH -->|"push and pull request events"| CI
+       CI -->|"check runs, reports"| GH
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 46 40
+
+   * - Actor
+     - Responsible for
+     - Never
+   * - Owner
+     - Rulings and merges, given in GitHub comments on the issue or pull request.
+       Merges, tags and releases are the owner's alone.
+     - Asked to decide in the session: a question goes on the item it concerns.
+   * - Coordinator
+     - The session's main thread. Runs the sweep below, dispatches, verifies every
+       agent claim before acting on it, and **alone** sets labels, links issues and
+       posts comments.
+     - Does the hands-on work itself, or merges, tags or releases.
+   * - Worker
+     - One issue, or issues editing the same files, in its own worktree, ending in one
+       commit pushed to its own branch, its pull request opened, and a report.
+     - Pushes anywhere but its own branch, labels, links, comments, edits the
+       changelog, or spawns agents of its own.
+   * - Reviewer
+     - A cross-review of one head on a model other than the author's, read-only,
+       returning a verdict.
+     - Edits, commits or pushes.
+   * - CI
+     - The workflows on :doc:`workflows`, read at job level.
+     - Settles readiness by itself: green is necessary, not sufficient.
+
+**One GitHub account posts everything.** The coordinator posts under the owner's
+login, so a comment from it may be either's. Every brief says so, and that labels are
+set by hand, so no agent reads them as automation. The coordinator tells the two apart
+by the ids of its own posts, which it records.
+
+The Board Sweep
+---------------
+
+Each sweep runs its reads before it reports: a report of *nothing changed* is honest
+only once that sweep's enumeration has returned.
+
+#. **Read every channel first**: the repository's issue and pull request comments of
+   the last day, and each open pull request's inline comments and review bodies. A
+   comment whose id is neither the coordinator's own nor already handled is unhandled,
+   whatever a watermark says; a watermark advanced to the coordinator's own post ids
+   has skipped rulings. On a ruling, run `The Decision Loop`_.
+#. **Enumerate, never remember.** List every pull request, with ``state`` and
+   ``mergedAt``, and every open issue of the milestone, on every sweep.
+#. **Labels.** Every open issue carries one state label, or the legal pair; an issue
+   with none is a gap to close. Re-check each ``blocked`` issue's condition, and on the
+   sweep it clears, swap the label and dispatch. Strip state and ``review:`` labels
+   from closed items.
+#. **A worker's new pull request**: check its base is ``develop``, its head sha, and
+   that its diff touches only the files its brief gave it; set its type label and
+   milestone; link each issue it closes (`Label State Machines`_); dispatch its
+   cross-review and set ``review: running``.
+#. **A verdict landed**: swap to ``review: good-to-go`` or ``review: needs-changes``.
+   **Read the head's checks at job level before calling it ready**: a red job means it
+   is not, whatever the verdict. ``NEEDS CHANGES`` goes back to the original worker,
+   which holds its context.
+#. **A merge into** ``develop`` (`After a Merge`_).
+#. **CI**: read ``develop``'s runs at job level, and fix a red ``develop`` on the same
+   sweep, through a pull request.
+#. **Dispatch the next wave** that the throttles allow (`Throttles and Guards`_).
+#. **Keep in step with PyPCAPKit** (`Following PyPCAPKit`_).
+
+Label State Machines
+--------------------
+
+The meanings, and the one legal pair of state labels, are on :ref:`process`; these
+are the sweep's moves.
+
+.. mermaid::
+
+   stateDiagram-v2
+       direction TB
+       state "pending" as P
+       state "wip" as W
+       state "blocked" as B
+       state "needs: decision" as D
+       [*] --> P : filed, nothing blocks it
+       [*] --> B : filed behind other work
+       P --> W : worker dispatched
+       W --> P : work abandoned, issue open
+       P --> B : deferred behind a checkable condition
+       B --> W : condition cleared, worker dispatched
+       B --> P : condition cleared, nobody dispatched
+       P --> D : question posted for the owner
+       D --> W : ruled, work dispatched
+       D --> P : ruled, accepted, unstarted
+       D --> B : ruled, deferred
+       W --> [*] : covering pull request merged, issue closed
+
+**A merge into** ``develop`` **closes nothing**, since GitHub acts on a closing keyword
+only in a pull request into the default branch, and links nothing either. So the
+coordinator links each issue a pull request closes when it opens, through the GraphQL
+``addCloseIssueReferences`` mutation, which is what the sidebar's Development section
+does, and reads the link back; once it merges, it closes each issue as completed with
+a comment naming the pull request. **An issue's own status is never set by hand**:
+where it drifts, the coordinator dispatches Project Status rather than correcting it.
+
+.. mermaid::
+
+   stateDiagram-v2
+       direction TB
+       state "review: pending" as RP
+       state "review: running" as RR
+       state "review: good-to-go" as RG
+       state "review: needs-changes" as RN
+       [*] --> RR : opened with its review dispatched
+       [*] --> RP : opened without one
+       RP --> RR : reviewer dispatched on this head
+       RR --> RG : GOOD TO GO
+       RR --> RN : NEEDS CHANGES
+       RR --> RP : head moved mid-review
+       RN --> RP : fix round pushed and verified
+       RG --> RP : new head, patch changed
+       RG --> [*] : owner merges
+
+The Pull Request Lifecycle
+--------------------------
+
+.. mermaid::
+
+   flowchart TD
+       I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
+       D --> W["Worker: one commit in its own worktree,<br/>new tests, a report"]
+       W --> Q{"Actions queue under 20?"}
+       Q -->|no| H["Worker reports held"] --> Q
+       Q -->|yes| P["Worker pushes its branch and opens the pull request<br/>into develop, from the repository template"]
+       P --> V{"Coordinator verifies the diff and the tests;<br/>do the new tests fail on develop?"}
+       V -->|no| FX
+       V -->|yes| R["Labels, milestone, issue links,<br/>a cross-review on another model<br/>review: running"]
+       P --> CI["CI runs"]
+       R --> VD{"Verdict"}
+       VD -->|NEEDS CHANGES| NC["review: needs-changes,<br/>its CI runs cancelled"]
+       NC --> FX["The original worker amends<br/>and pushes, queue under 40"]
+       FX --> R
+       VD -->|GOOD TO GO| GG["review: good-to-go"]
+       GG --> RDY{"Every job at the head green?"}
+       CI --> RDY
+       RDY -->|no| FX
+       RDY -->|yes| M["Reported ready; the owner merges"]
+       M --> PM["After a merge"]
+
+*  **Verifying a worker** means reading its diff with three dots against the merge
+   base, re-running its tests from inside its tree, and watching the new tests fail
+   on the base, as :ref:`test-coverage` asks.
+*  **The pull request** follows :file:`.github/PULL_REQUEST_TEMPLATE.md` verbatim,
+   ticking only what holds and exactly one commit type, and ends with a
+   ``Closes #N`` line per issue, which a pull request into ``develop`` keeps for the
+   reader rather than for GitHub.
+*  **A push to an existing branch** uses ``--force-with-lease``.
+*  **The verdict** is posted as its own short comment: the verdict, the head sha it
+   covers, and what most needs knowing. A reviewer's correction of an earlier number
+   is itself a claim, re-derived before it is relayed.
+
+The Decision Loop
+-----------------
+
+**The loop never blocks on the owner.** A question is posted on the issue or pull
+request it concerns -- never asked in the session -- and the work that does not
+depend on it carries on.
+
+.. mermaid::
+
+   ---
+   config:
+     sequence:
+       wrap: true
+       width: 110
+       actorMargin: 15
+   ---
+   sequenceDiagram
+       participant C as Coordinator
+       participant G as Issue or pull request
+       participant O as Owner
+       participant A as Agents
+       C->>G: what needs deciding, the options, a recommendation and its reason
+       C->>G: label needs: decision
+       Note over C,A: work that does not wait on the answer carries on
+       O->>G: ruling, often one line
+       C->>G: read on the next sweep
+       C->>G: paraphrase the ruling and reconcile it against the current state
+       C->>G: swap the label for pending, wip or blocked
+       C->>A: dispatch the work
+
+*  **A one-line ruling is not tentative**, when one proposal is in play; with two,
+   name both, recommend one and ask which.
+*  **Record a ruling paraphrased, never quoted** (:ref:`documentation`), on the item
+   it concerns: what it answers, what it leaves open, what it changes. A ruling given
+   in the session is recorded the same way, in the same turn, and a ruling that
+   settles a convention is written onto its conventions page in the change that
+   implements it.
+
+After a Merge
+-------------
+
+#. **Issues**: close each the pull request closes, as completed, naming the pull
+   request, and strip their state labels; unblock any whose condition was this merge,
+   and dispatch them on the same sweep.
+#. **Superseded runs**: cancel the queued and running push runs of Unit Tests, Python
+   Compatibility and CodeQL on every sha of ``develop`` or ``main`` older than its
+   head, whose results the head makes moot. The head is read afresh from the API in the
+   same script, since a stale local ``origin/develop`` would cancel the real head's
+   runs. **Never cancelled**: Project Status, Milestone, CI Reports, Create Release,
+   a head's own runs, and another pull request's runs, since a cancelled run leaves a
+   red mark on its commit. A cancelled Project Status run is repaired by one dispatch
+   of Project Status, which reconciles the whole board.
+#. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
+   under the fix-round queue threshold. Sync Develop's pull request from
+   ``sync/main`` is neither rebased nor updated: it merges with a merge commit, never
+   a squash, so ``develop`` keeps ``main``'s history (:doc:`workflows`).
+#. **The changelog fold**: the merged pull request's entry goes into the release's
+   central changelog pull request (:ref:`release-lines`).
+#. **Worktrees and branches**: the merged pull request's worktree is removed, and its
+   local branch deleted. The repository deletes a merged pull request's head branch
+   itself; the branch of one closed unmerged is deleted through the REST API, one
+   branch per call. ``main``, ``develop``, ``gh-pages``, ``stable`` and ``rtd/*`` are
+   never deleted, nor ``sync/main`` while its pull request is open.
+
+Throttles and Guards
+--------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 30 46
+
+   * - Guard
+     - Threshold
+     - Applies to
+   * - Actions queue, new work
+     - queued runs < 20
+     - opening a new pull request; finishing the open ones comes first
+   * - Actions queue, open work
+     - queued runs < 40
+     - a push to an existing pull request: a fix round or a rebase
+   * - Host load
+     - load, free memory and disk
+     - a dispatch wave, staggered or held when the host is tight
+   * - Prose budget
+     - comments of 8 lines or fewer, bodies of 15 or fewer
+     - every comment and pull request or issue body, as a recommendation rather than a
+       hard limit
+   * - Processes
+     - a known pid only
+     - never kill by pattern
+
+**A held push or dispatch is said on the item it concerns**, and retried first on the
+next sweep rather than dropped.
+
+Briefs
+------
+
+**A worker brief carries**: the conventions pages to read first and follow over its
+own inference, with unsettled questions brought back as options and a
+recommendation; the base to branch from; the issue, read in full; the test recipe, run
+from inside its worktree with ``dictdumper.__file__`` asserted to resolve there, and
+the new tests shown to fail on the base; the rules -- one commit on its own branch, a
+subject of ``type(scope): <issue title> (#N)``, the queue threshold before the push,
+the pull request from the template into ``develop``, and no label, link, comment,
+changelog edit or sub-agent; the files each parallel worker owns, which are off
+limits; and what to report.
+
+**A reviewer brief carries**: the head sha and the tree to read, read-only; a model
+other than the author's; the load-bearing claims, ranked, with an instruction to
+falsify rather than bless; and a report that opens with ``GOOD TO GO`` or
+``NEEDS CHANGES`` at the sha, with each claim marked confirmed, refuted or
+unverified.
+
+**Treat an agent's report of an action as a finding.** What a worker did beyond its
+brief is verified and owned by the coordinator, and the next brief repeats the rule.
+
+Following PyPCAPKit
+-------------------
+
+**The coordinator keeps DictDumper's process in step with PyPCAPKit's** from the
+session, never through a repository workflow, as the owner ruled. Each sweep compares
+PyPCAPKit's ``main`` with the commit last ported from; a change under its contributing
+pages, :file:`.github/`, :file:`util/`, :file:`tests/project/` or its
+``CONTRIBUTING.md`` is read, and what applies to DictDumper is ported. PyPCAPKit-only
+matter -- its protocols, vendor crawlers, engines and test tiers -- is not. A page or
+workflow already ported gets an issue of its own.
+
+Failure Modes and Their Guards
+------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 55 45
+
+   * - Failure
+     - Guard
+   * - A watermark moved to the coordinator's own post skipped rulings
+     - per-comment handled ids (`The Board Sweep`_)
+   * - A pull request merged with a red PyPy job (:issue:`181`)
+     - job-level checks before ready (`The Board Sweep`_)
+   * - Cancelled Project Status runs left the board stale
+     - never-cancelled list (`After a Merge`_)
+   * - Superseded runs held the queue above the push threshold
+     - superseded-run cancelling (`After a Merge`_)
+   * - A closing keyword into ``develop`` linked and closed nothing
+     - links and closes by hand (`Label State Machines`_)

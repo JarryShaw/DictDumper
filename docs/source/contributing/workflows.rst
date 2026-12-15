@@ -1,0 +1,380 @@
+GitHub Actions Workflows
+========================
+
+.. important::
+
+   The workflows under :file:`.github/workflows/` trigger each other, and no single
+   ``on:`` block shows what another workflow's completion starts. This page is the
+   repository-wide picture; the release pipeline, job by job, is on
+   :doc:`releasing`. Each workflow's header comment, and the docstring of the
+   :file:`util/` script it runs, is the authority on its details.
+
+At a Glance
+-----------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Workflow
+     - File
+     - ``push``
+     - ``pull_request``
+     - ``schedule``
+     - other
+   * - Unit Tests
+     - :file:`unit-tests.yml`
+     - ``main``, ``develop``
+     - ``main``, ``develop``
+     - --
+     - ``workflow_call``
+   * - Python Compatibility
+     - :file:`python-compatibility.yml`
+     - ``main``, ``develop``
+     - ``main``, ``develop``
+     - Sat 04:00
+     - --
+   * - Lint
+     - :file:`lint.yml`
+     - --
+     - ``main``, ``develop``
+     - Sat 06:00
+     - ``workflow_dispatch``
+   * - CodeQL
+     - :file:`codeql-analysis.yml`
+     - ``main``, ``develop``
+     - ``main``, ``develop``
+     - Sat 02:00
+     - --
+   * - GitHub Pages
+     - :file:`deploy-pages.yml`
+     - ``main``
+     - every branch
+     - Sat 02:00
+     - ``workflow_dispatch``
+   * - Coverage Comment
+     - :file:`coverage-comment.yml`
+     - --
+     - --
+     - --
+     - ``workflow_run`` of Unit Tests
+   * - CI Reports
+     - :file:`ci-reports.yml`
+     - --
+     - --
+     - --
+     - ``workflow_run`` of Unit Tests and Python Compatibility
+   * - Python Versions
+     - :file:`cron-python-versions.yml`
+     - --
+     - --
+     - Mon 05:41
+     - ``workflow_dispatch``
+   * - Milestone
+     - :file:`milestone.yml`
+     - --
+     - --
+     - --
+     - ``issues``, ``pull_request_target``, ``workflow_dispatch``
+   * - Project Status
+     - :file:`project-status.yml`
+     - --
+     - --
+     - daily 00:37
+     - ``issues``, ``pull_request_target``, ``workflow_dispatch``
+   * - Project Status on Release
+     - :file:`project-status-on-release.yml`
+     - --
+     - --
+     - --
+     - ``release``
+   * - Sync Develop
+     - :file:`sync-develop.yml`
+     - ``main``
+     - --
+     - --
+     - ``workflow_dispatch``
+   * - Stable Branch
+     - :file:`stable-branch.yml`
+     - ``main``
+     - --
+     - --
+     - ``workflow_dispatch``
+   * - Create Release
+     - :file:`create-release.yml`
+     - tags ``v*``
+     - --
+     - --
+     - --
+
+Every schedule runs on ``main``, the default branch, and the times are UTC. The test
+workflows run on both branches, since ``develop`` carries the next release
+(:ref:`process`).
+
+The Graph
+---------
+
+The runs one workflow starts in another. Thick arrows are ``workflow_run`` edges, a
+separate run started once the upstream run has completed; the solid one is a
+``workflow_dispatch`` raised through the API.
+
+.. mermaid::
+
+   flowchart TD
+       UT["Unit Tests"] ==>|"workflow_run"| CC["Coverage Comment"]
+       UT ==>|"workflow_run"| CR["CI Reports"]
+       PC["Python Compatibility"] ==>|"workflow_run"| CR
+       CC ~~~ PSR
+       CR ~~~ PSR
+       PSR["Project Status on Release"] -->|"workflow_dispatch"| PS["Project Status"]
+
+``workflow_run`` fires for every completion of the named workflow, whatever started
+it, and runs the default branch's copy of the downstream file. So each downstream job
+filters on the run's event itself: Coverage Comment acts on a ``pull_request`` run,
+and CI Reports on a ``push`` or ``schedule`` run, which has no pull request to
+comment on. Neither checks out or executes anything from the run's head.
+
+Concurrency
+-----------
+
+**Only pull-request runs may be superseded.** GitHub cancels a *pending* run whenever
+a newer one joins its group, whatever ``cancel-in-progress`` says, so a group shared
+by a branch's pushes would leave a pushed commit untested. The test, Lint and CodeQL
+workflows key a pull request's group on its ref and every other event's on its run
+id. No run that writes is cancelled in progress: Lint and CodeQL write only outside a
+pull request, the other workflows that write never cancel one, and Milestone and
+Project Status queue their runs per item with ``queue: max``.
+
+Light Pull Requests
+-------------------
+
+The ``changes`` job of Unit Tests and of Python Compatibility runs
+:file:`util/classify_changes.py` on the workflow's own pull request run, which fails
+safe: anything it cannot classify is code (:issue:`149`).
+
+*  **A docs-only diff** -- files under :file:`docs/` or ending in ``.md``, outside the
+   code directories -- skips ``test`` and ``coverage`` by their own ``if:``.
+*  **A test-only diff** runs ``test``'s ``latest`` leg alone, which measures coverage
+   as on any other diff.
+*  **On either**, each Compat leg runs by name and passes without checking, since
+   :file:`dictdumper/` is as on the base branch.
+
+CodeQL skips a pull request whose diff is only :file:`docs/`, :file:`tests/` or
+Markdown through ``paths-ignore``: no ruleset requires one of its checks, so a run
+that never starts holds nothing pending.
+
+Required Status Checks
+----------------------
+
+The ``main`` and ``develop`` rulesets require the same checks, on a branch up to date
+with its base: ``Required checks passed``, one ``Compat Python 3.N`` per supported
+CPython, and ``Lint``. ``develop``'s ruleset also requires a pull request; the
+maintenance deploy key and the admin role bypass both.
+
+*  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
+   ``changes``, ``test``, ``coverage``, ``project-tests`` and ``docs``, since a
+   ruleset matches check names literally and cannot name every matrix leg. It runs on
+   ``always()``, because GitHub counts a skipped required check as passing, and
+   accepts ``skipped`` from ``test`` and ``coverage`` only when ``changes`` succeeded
+   and called the diff docs-only.
+*  **The Compat legs are required one by one**, because a job cannot ``needs:`` a job
+   in another workflow file. A job-level ``if:`` would report a skipped matrix job
+   under its unexpanded name, which matches no required context, so a light diff
+   skips the legs' steps instead.
+*  ``Lint`` blocks on pycodestyle and actionlint; its bandit, mypy, vermin and pylint
+   steps are advisory, with ``continue-on-error``, and the workflow's header says how
+   a step is promoted (:issue:`155`).
+
+A change to :file:`.github/python-versions.toml` changes the Compat contexts, so the
+rulesets are edited by hand to match; Python Versions' pull request body lists the
+contexts to change.
+
+Coverage
+--------
+
+Coverage is measured in the ``latest`` leg of Unit Tests' ``test`` job, under
+``coverage run --parallel-mode``, leaving :file:`tests/project/` out since it imports
+no :mod:`dictdumper`. The ``coverage`` job combines the data with
+:file:`util/coverage_report.py`, which fails, posting no number, unless the data
+arrived, writes the total to the job summary, partial where the tests failed, and
+fails a total below the floor. On the workflow's own pull request run, its
+``Compare with the base`` step measures the base and fails a lower total
+(:issue:`150`, :ref:`test-coverage`).
+
+**Coverage Comment** posts the total on the pull request. Not from Unit Tests itself:
+that file is also a reusable workflow, a called workflow can only narrow its caller's
+token, and a ``pull-requests: write`` there would break every caller. So it runs on
+``workflow_run``, with a token of its own, which comments on a fork's pull request too.
+It treats the run's artifact as untrusted: it takes the pull request number from the
+API rather than the artifact, and renders its own Markdown from validated numbers.
+
+Project Pins
+------------
+
+:file:`tests/project/` holds the pins: tests that read the repository's own text --
+the workflows, the configuration, the documentation -- or drive a :file:`util/` script.
+Their answer does not vary by interpreter, so Unit Tests' ``project-tests`` job runs
+them once, on ``latest``, on every diff, docs-only included. A workflow pin parses the
+file through :file:`tests/_workflows.py`, which parses each text once per process and
+spells the ``on:`` key as ``'on'``, where PyYAML would read a boolean.
+
+``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
+the full suite, the pins included, on ``latest``. No workflow calls Unit Tests, so
+Create Release runs no tests (:doc:`releasing`).
+
+Workflow Scripts
+----------------
+
+Most steps run their logic from a :file:`util/` script, whose docstring names the
+step and which a test under :file:`tests/project/` drives. A script a job runs before
+any setup-python step, on the runner's own ``python3``, is standard library only.
+:file:`util/_actions.py` holds the plumbing they share: workflow commands,
+``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY`` writes. ``util/python_versions.py``
+gives every matrix and every single-interpreter job its version, from
+:file:`.github/python-versions.toml` (`Python Versions`_).
+
+CI Reports
+----------
+
+**A run with no pull request to comment on reports to Discussions**, in the
+``CI reports`` category, one thread per job, titled
+``<workflow file stem>: <job or report name>`` (:issue:`162`).
+:file:`util/discussion_report.py` posts it:
+
+*  **CI Reports** relays Unit Tests and Python Compatibility runs on a push or the
+   schedule. :file:`util/check_suite_report.py` writes the report from the run's check
+   suite, so neither workflow's own jobs gain a write scope.
+*  **CodeQL**'s ``discussion`` job posts the open code-scanning alerts by severity,
+   from :file:`util/codeql_report.py`, on ``main``'s push and scheduled runs
+   (:issue:`156`).
+*  **Python Versions**' ``discussion`` job posts its ``detect`` report.
+*  **Lint**'s ``discussion`` job posts the ``lint`` job's report, each linter's
+   verdict, to ``lint: weekly lint report`` on every run but a pull request's, as
+   ``scheduled``, and as ``warning`` where an advisory step failed (:issue:`193`).
+
+A scheduled run posts every time. A push run posts when it is not green, and once more
+when it turns green again, so later green runs stay silent. Reporting never turns a
+run red: a missing category or token, or a failed API call, is one warning.
+
+CodeQL
+------
+
+**CodeQL** scans the Python and the workflows on every push and pull request to
+``main`` and ``develop`` and every Saturday, with the configuration in
+:file:`.github/codeql/codeql-config.yml`, which leaves :file:`tests/` out of the
+database: it is not shipped, so an alert there is noise (:issue:`156`).
+
+Action Pins and Workflow Lint
+-----------------------------
+
+**Each action is pinned to a commit**, written ``uses: owner/repo@<sha> # vX.Y.Z``,
+since a tag is a reference its owner can move. :file:`tests/project/test_actions_pinned.py`
+holds the workflows it lists to that form, and Create Release's ``python-versions``
+job. GitHub Pages and the rest of Create Release run some actions by tag.
+
+**actionlint** checks every workflow in the ``lint`` job, after the Python linters
+so a finding skips none of them, running the image's shellcheck over each ``run:``
+block, and blocks a merge. Its ``-ignore`` flags hide
+the pinned release's false positives, each named in the step's
+comment.
+
+``pull_request_target``
+-----------------------
+
+**Milestone** and **Project Status** run on ``pull_request_target``, which runs the
+default branch's copy of a workflow with a write token on an event a fork can cause,
+so neither runs anything the pull request supplies (:issue:`157`). Both take only the
+item number from the payload and re-read the item through the API.
+
+*  **Milestone** writes with ``GITHUB_TOKEN``, scoped to ``issues: write`` and
+   ``pull-requests: write``. It checks out ``github.sha``, the base branch's tip under
+   that event, without persisted credentials, and reads the version from
+   :file:`dictdumper/__init__.py` as text, importing nothing.
+*  **Project Status** writes the board's Status field, and each open issue's own
+   status, with ``PROJECT_TOKEN``, a classic token with the
+   ``project`` and ``repo`` scopes, since ``GITHUB_TOKEN`` cannot write a user-owned
+   project. It never checks out the repository and has no ``uses:`` step: it fetches
+   :file:`util/project_status.py` and :file:`util/_actions.py` through the API at
+   ``github.sha``. Without the secret it skips with a notice. A nightly run reconciles
+   every open item and the recently closed ones.
+
+Both depend on the repository's Actions policy for ``pull_request_target``
+(:ref:`process`). **Project Status on Release** carries a published release there as
+a dispatch of Project Status on ``main``, holding ``actions: write`` alone, so the
+line the release starts moves at once rather than on the nightly run.
+:file:`tests/project/test_milestone.py`, :file:`tests/project/test_project_status.py`
+and :file:`tests/project/test_project_status_on_release.py` pin each of these.
+
+Python Versions
+---------------
+
+:file:`.github/python-versions.toml` declares every Python version CI runs, all of
+them blocking, and ``latest``, the newest supported CPython, which every
+single-interpreter job runs (:issue:`149`). :file:`tests/project/test_python_versions.py`
+holds the classifiers and the workflows to it.
+
+**Python Versions** proposes the edits (:issue:`162`). Every Monday, or on dispatch,
+its ``detect`` job runs :file:`util/update_python_versions.py`, which reads
+python.org's release cycle, PyPy's releases, setup-python's builds and the runner
+images, recomputes the versions by the rules in its docstring, rewrites the file and
+the prose that restates it, and runs the audit. Only when that changes something does
+``pr`` run: with the release App's token, it pushes ``bot/python-versions`` and opens
+or updates one pull request, whose body lists each change, why, and the ruleset
+contexts to edit by hand. It never pushes ``main`` or edits a ruleset.
+
+Sync Develop
+------------
+
+**Sync Develop** keeps ``develop`` level with ``main``, so a fix merged to the
+released line reaches the next release (:issue:`158`). On each push to ``main``, its
+``check`` job compares the two with a read-only token. Where ``develop`` lacks commits
+of ``main``, ``merge`` merges ``main`` into ``develop`` with a merge commit,
+``chore: merge main into develop``, and pushes it through the maintenance deploy key,
+which bypasses ``develop``'s ruleset, so no pull request opens. A push refused because
+``develop`` moved is merged afresh and retried once.
+
+**Only a merge that conflicts opens a pull request.** ``pr`` resets ``sync/main`` to
+``main``'s head, unless ``sync/main`` already holds it, so a resolution pushed there
+survives until ``main`` moves, and opens or updates the one pull request from it into
+``develop``, for a person to resolve. Its head is a mirror rather than ``main`` because
+"Update branch" merges a pull request's base into its head, which would write
+``develop`` into ``main``. It merges with a merge commit, never a squash, so
+``develop`` keeps ``main``'s history. :file:`util/sync_develop.py` holds the rule.
+
+Stable Branch
+-------------
+
+**Stable Branch** keeps the ``stable`` branch at ``main``'s head, since Read the Docs
+builds its ``stable`` version from a branch of that name where one exists, rather
+than from the newest release tag (:issue:`158`). On each push to ``main``, its
+``mirror`` job runs :file:`util/stable_branch.py` with the release App's token: it
+reads ``main``'s head afresh, so a re-run of an older push cannot move ``stable``
+back, then creates ``stable`` there or force-updates it. A ruleset on ``stable``
+restricts its creation, updates and deletion, with the release App as its only bypass
+actor, so a change meant for ``stable`` goes to ``main``.
+
+Deployment ``environment:``
+---------------------------
+
+The jobs holding the release App's key -- Python Versions' ``pr``, Sync Develop's
+``pr`` and Stable Branch's ``mirror`` -- declare ``environment: release-app``, and
+Sync Develop's ``merge`` declares ``conda-tag``, for the deploy key it pushes with.
+GitHub gives an environment's secrets only to a job that names it. Where the App is
+not configured, each of those jobs warns and skips its writes. Create Release
+declares none.
+
+.. _documentation-hosting:
+
+Documentation Hosting
+---------------------
+
+**GitHub Pages** serves ``main``'s build at https://jarryshaw.github.io/DictDumper/
+from the ``gh-pages`` branch. :file:`deploy-pages.yml` builds it with
+:file:`docs/requirements.txt` on every push to ``main``, every pull request, the
+Saturday schedule and a dispatch, and deploys every build but a pull request's.
+
+**Read the Docs** builds each version from the :file:`.readthedocs.yaml` in its own
+tree, installing as the Pages build does, and its ``stable`` from the ``stable``
+branch (`Stable Branch`_); :file:`docs/source/conf.py` takes the canonical URL from
+``READTHEDOCS_CANONICAL_URL``. The owner ruled on :issue:`126` that it builds the
+existing release tags too. :file:`tests/project/test_readthedocs_config.py` pins the
+configuration.

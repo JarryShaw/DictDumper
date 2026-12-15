@@ -1,0 +1,215 @@
+.. _documentation:
+
+Writing the Documentation
+-------------------------
+
+Rules for the documentation itself: the reStructuredText under :file:`docs/source/`,
+the :mod:`dictdumper` docstrings the API reference renders from, and the Markdown
+files outside it. As on :ref:`process`, every ruling is **paraphrased rather than
+quoted**.
+
+Concision
+~~~~~~~~~
+
+**Every page, docstring and comment is as short as it can be while staying
+accurate.** Cut restatement, hedging, narration, and any sentence that would survive
+deletion unnoticed; keep the specific fact, name and reference. Where the content is
+structure or a run of parallel items, a diagram (`Diagrams`_) or a table says it in
+less. This reaches the Markdown documents and every code comment too.
+
+**Cut timed context** -- when a thing changed and what it used to do -- everywhere but
+version-bounded prose: changelog entries, breaking-change and deprecation notes, and
+the version directives. **Keep a design decision**: where a reader would otherwise
+undo a deliberate choice, its reason is tightened rather than removed.
+
+Heading Case and Shape
+~~~~~~~~~~~~~~~~~~~~~~
+
+**Title Case, and short.** Sentence case is only for a heading that genuinely is a
+sentence, and a sentence should rarely be a title at all. Title Case is the
+conventional kind: ``a``, ``an``, ``the``, ``and``, ``or``, ``of``, ``in``, ``for``
+and ``to`` stay lowercase unless they lead, as in *Issue and Pull Request Labels*.
+
+**Casing is the easy half.** A correctly cased heading still breaks the rule if it is
+a clause. A **finite verb** makes a heading a sentence and earns a rewrite; a gerund or
+infinitive phrase is a noun phrase and needs only re-casing, so *Running the tests*
+becomes *Running the Tests*. A heading must also describe its section; check that on
+any rewrite.
+
+**A module docstring's** ``=`` **title underline runs six past the title**, as every
+module under :file:`dictdumper/` has it:
+
+.. code-block:: python
+
+   """Base Dumper
+   =================
+
+   """
+
+Renaming a Heading
+~~~~~~~~~~~~~~~~~~
+
+**Re-measure the underline against the new text.** A case flip usually keeps the
+length; a rewrite rarely does.
+
+**A heading is a link target, so a rename is a repository-wide sweep**, not a
+:file:`docs/source/` one: ``.rst`` prose, ``:ref:`` and ``:doc:`` link text, toctree
+entries, implicit ```Text`_`` references, :mod:`dictdumper` docstrings,
+:file:`tests/` and the Markdown files. **Derive the old headings from the pre-change
+file, not from the diff**, which drops any heading whose underline is outside the
+hunk.
+
+The Docs build job in :file:`.github/workflows/unit-tests.yml` runs Sphinx with
+``-W -n``, so a dead cross-reference in rendered text fails it. Nothing catches a
+stale name in a Markdown file, a test or a comment, nor the prose around a renamed
+heading, such as a following *it* left without its antecedent.
+
+Diagrams
+~~~~~~~~
+
+**Draw the structure, and keep the prose beside it short.** A pipeline, a hierarchy, a
+dispatch chain, a lifecycle or a decision procedure gets a diagram rather than ASCII
+art, even where its paragraph reads well, since a graph reads faster. Within these
+bounds:
+
+*  **A short sequence does not earn a graph.** Two steps read well as a sentence.
+*  **A rationale stays prose.** A diagram carries structure and sequence, not *why* a
+   choice was made.
+*  **Do not redraw a graph another page already has.**
+*  **Every node and edge traces to the code or to the page**, so `Accuracy`_ applies
+   to each.
+
+**Neither Mermaid nor draw.io is the default**: draw each diagram in whichever lays
+its shape out better, judged on the render. Ruled by the owner on :issue:`148`, with
+draw.io optional rather than required. What each does well:
+
+*  **Mermaid** sits inline in the source, diffs as text, and renders in GitHub issue
+   and pull request prose too. The flows on :doc:`../releasing`,
+   :doc:`../maintenance` and :doc:`../workflows` are Mermaid; the class hierarchy and
+   the write cycle on the :doc:`front page </index>` are draw.io.
+*  **draw.io** lays a diagram out precisely and carries many components, dense
+   cross-links and architecture views, and it renders where Mermaid does not: PyPI
+   shows a Mermaid block in the README as code. Commit the source as
+   :file:`docs/source/_static/diagrams/<name>.drawio` beside its SVG export
+   :file:`<name>.svg`, embed the SVG with an ``:alt:`` saying what it shows, as
+   ``.. figure:: /_static/diagrams/<name>.svg`` or ``.. image::``, and re-export it
+   after every edit to the source. A README image is an absolute raw URL on
+   ``develop``, since PyPI resolves no relative path and ``main`` gains a file only at
+   a release. :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
+   (:issue:`167`).
+
+**Every diagram is vertical**, of either kind, because a horizontal one renders too
+small to read. Vertical is judged on the render, which must come out taller than
+wide. Where a vertical layout runs wide or piles up its labels, regroup it, break its
+long labels or split it -- never turn it on its side. **In Mermaid**, that means:
+
+*  A flowchart is ``flowchart TD`` or ``flowchart TB``, and a subgraph inside one
+   stacks too, so it sets no horizontal ``direction`` of its own.
+*  A state diagram is ``stateDiagram-v2`` with ``direction TB``.
+*  A sequence diagram is allowed only while its participants are few, since they lay
+   out side by side; ``wrap: true``, ``width`` and ``actorMargin`` in its front matter
+   wrap its messages between narrow participants.
+*  A layout that runs wide stacks siblings with an invisible link (``A ~~~ B``),
+   groups nodes in subgraphs, breaks a long label with ``<br/>`` or lowers
+   ``nodeSpacing`` in the front matter.
+
+The rest of the Mermaid mechanics:
+
+*  **A diagram is a bare** ``.. mermaid::`` **with no directive options.** Leave the
+   sizing to :file:`docs/source/conf.py`: its ``mermaid_init_config`` turns
+   ``useMaxWidth`` off for flowchart, state and sequence diagrams, each of which reads
+   its own copy, so a diagram renders at its own size; a new diagram type needs its
+   own entry there.
+*  **Quote a node label whose text Mermaid would otherwise parse**, and leave a bare
+   identifier bare. A graph whose labels are prose quotes all of them.
+*  **Inside a quoted label**, ``<br/>`` breaks the line and a literal ``<`` or ``>`` is
+   ``&lt;`` or ``&gt;``. Mermaid reads label text as Markdown, so an underscore that
+   opens or closes a name is ``\_`` -- ``\_\_type\_\_`` -- or the name renders as
+   emphasis.
+*  **Write a** ``click`` **target relative to its page.** GitHub Pages serves the site
+   under ``/DictDumper/``, so a target starting with ``/`` resolves outside it.
+
+Toctree Captions
+~~~~~~~~~~~~~~~~
+
+**A caption renders wherever its own toctree renders.** A toctree in the **root**
+document renders into the global sidebar, so its caption is visible from every page;
+a **nested** toctree renders only in its own page's body. So the root toctrees in
+:file:`docs/source/index.rst` carry captions, and are ``:hidden:`` so that each
+caption does not render twice on the root page, in the body and in the sidebar; a
+nested toctree, as on :doc:`/dictdumper` or :doc:`index`, takes none.
+
+For the same reason, add no inline ``.. contents::``: ``furo`` already renders a
+sticky page-local table of contents on every page. The one in
+:file:`docs/source/index.rst` is commented out and stays so.
+
+Paraphrasing a Ruling
+~~~~~~~~~~~~~~~~~~~~~
+
+Write a ruling in your own words. **Do not quote the owner verbatim.** A quotation is
+pinned to the moment it was said, so it cannot be corrected when its subject moves,
+and a test asserting on it fails when the wording is tidied rather than when the claim
+stops being true. Say what was ruled and where, and leave the wording there.
+
+**Name the issue, not the pull request.** A pull request describes the day it merged;
+the issue, where the ruling was asked for and given, outlives the work. **Cite a ruling
+given in a pull request's review by the issue that pull request closes**, as
+``ruled in review of <PR> (:issue:`N`)``. The changelog and :file:`tests/` are
+exempt: a changelog entry cites its pull request so a reader can find the change, and
+a test often cites the pull request whose body holds the fact it pins.
+
+Accuracy
+~~~~~~~~
+
+**Verify a claim against the code it describes, never against another document.**
+Where prose and code disagree the code wins and the prose is fixed.
+
+**State no count.** A count of things in the codebase or the documentation drifts as
+soon as what it counts changes, so living prose words the claim without one -- *every
+dumper*, *the remaining entries*. Format quantities, code constants, versions and
+issue numbers are not counts, and a measurement that justifies a design choice stays,
+stated as a measurement. Released changelogs are a frozen record and keep theirs.
+
+**Treat** ``every``, ``all``, ``each`` **and** ``none`` **as a claim about members, and
+check the members one at a time.** A keyword search is not a sweep: take every cited
+repository path in each form it is written in -- slash path, dotted module, bare
+filename -- and re-check each against the diff since the merge base.
+
+Resolvable Targets
+~~~~~~~~~~~~~~~~~~
+
+**A** ``.. module::`` **target must name a file on disk.** A dangling one adds a
+module-index entry for a module that does not exist and a cross-reference target that
+resolves to nothing.
+
+**Under a** ``.. module::``, **a hand-written** ``.. data::`` **or** ``.. function::``
+**takes the bare name.** The module directive supplies the prefix, so a dotted name
+there registers the prefix twice.
+
+When something is removed, its documentation entry goes too: with a deprecation note
+where a user could have depended on it, deleted outright where it never shipped.
+
+Version Directives
+~~~~~~~~~~~~~~~~~~
+
+**One** ``versionadded`` **per version in a docstring or prose block**; same-version
+directives merge. **A body that only names the thing added and cites its issue or pull
+request is dropped**, leaving the bare tag, since the summary already names it. A body
+with content of its own stays, such as a move, a rename or a takeover.
+
+Format and Mechanics
+~~~~~~~~~~~~~~~~~~~~
+
+*  **reStructuredText under** :file:`docs/source/`, **Markdown outside it.** The
+   Markdown files at the repository root and the templates under :file:`.github/` are
+   Markdown because GitHub and PyPI render them rather than Sphinx.
+*  **Cite an issue or a pull request by role wherever Sphinx renders the text.** In an
+   ``.rst`` page, a docstring or a ``#:`` doc-comment an issue is ``:issue:`NNN```, a
+   pull request ``:pr:`NNN``` and a Discussion ``:discussion:`NNN```, by what the
+   number is: a bare ``#NNN`` renders as plain text there. The roles are
+   ``extlinks`` in :file:`docs/source/conf.py`, each rendering as ``#NNN``. A plain
+   ``#`` comment, a workflow's YAML comment, :file:`tests/` and any other unrendered
+   file keep ``#NNN``, which GitHub links. A link into another repository keeps its
+   URL.
+*  **Prose names the real defining module, not a re-export**: ``dictdumper.json.JSON``
+   rather than ``dictdumper.JSON``.
