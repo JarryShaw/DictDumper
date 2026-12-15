@@ -270,6 +270,16 @@ class TestFailedBlock(unittest.TestCase):
         self.assertEqual(record.seek(0, os.SEEK_END), 13)
         self.assertEqual(record.getvalue(), 'abc')
 
+    def test_record_writes_where_it_was_sought(self) -> None:
+        """A write after a seek back into the record overwrites from that position (#181)."""
+        record = dictdumper.dumper._Record(10)  # pylint: disable=protected-access
+        record.seek(10)
+        record.write('abc')
+        record.seek(11)
+        record.write('X')
+        self.assertEqual(record.tell(), 12)
+        self.assertEqual(record.getvalue(), 'aXc')
+
     def test_json_still_parses(self) -> None:
         """The reproduction from #144."""
         path = os.path.join(self.tmpdir, 'out.json')
