@@ -31,6 +31,10 @@ requirements:
   # that ``--python`` applies.
   run:
     - python >=3.11
+  # pypcapkit up to 1.11.2 declares no dictdumper, so an installed 1.0 shadows the
+  # one it vendors; its later builds constrain dictdumper <1 (PyPCAPKit#3732).
+  run_constrained:
+    - pypcapkit >1.11.2
 
 test:
  imports:
