@@ -373,6 +373,13 @@ class TestTheCommands(_Tree):
         self.origin = self.tmp / 'origin.git'
         self.git(self.tmp, 'init', '--quiet', '--bare', '-b', 'main', str(self.origin))
         self.git(self.root, 'init', '--quiet', '-b', 'main')
+        # No automatic maintenance in either, nor receive-pack's after a push to origin: a detached
+        # repack can outlive the test and race its cleanup (#192). test_git_repo_maintenance_off pins it.
+        for repo in (self.origin, self.root):
+            for key, value in (('maintenance.auto', 'false'), ('maintenance.autoDetach', 'false'),
+                               ('gc.auto', '0'), ('gc.autoDetach', 'false')):
+                self.git(repo, 'config', key, value)
+        self.git(self.origin, 'config', 'receive.autogc', 'false')
         self.git(self.root, 'remote', 'add', 'origin', str(self.origin))
         self.git(self.root, 'add', '-A')
         self.git(self.root, 'commit', '--quiet', '-m', 'the tree')
