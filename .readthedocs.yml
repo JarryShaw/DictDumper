@@ -1,24 +1,19 @@
-# .readthedocs.yml
-# Read the Docs configuration file
-# See https://docs.readthedocs.io/en/stable/config-file/v2.html for details
-
-# Required
+# Read the Docs builds the v0.8.2.post1 documentation from this branch: the
+# v0.8.2.post1 tag with this file rewritten for the current config format,
+# keeping that release's own docs toolchain (#159). Its pins need Python 3.9
+# or older, so it runs on 3.8, the newest the tag lists.
+# https://docs.readthedocs.com/platform/stable/config-file/v2.html
 version: 2
 
-# Build documentation in the docs/ directory with Sphinx
+build:
+  os: ubuntu-22.04
+  tools:
+    python: "3.8"
+
 sphinx:
   configuration: doc/source/conf.py
 
-# Build documentation with MkDocs
-#mkdocs:
-#  configuration: mkdocs.yml
-
-# Optionally build your docs in additional formats such as PDF and ePub
-formats: all
-
-# Optionally set the version of Python and requirements required to build your docs
 python:
-  version: 3.7
   install:
     - requirements: doc/requirements.txt
     - method: pip
