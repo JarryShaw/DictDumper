@@ -21,12 +21,11 @@ import dictdumper
 #: Directory holding the golden files, one subdirectory per format.
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
 
-#: Golden-file formats: fixture directory -> (dumper, extension, whether ``None`` is dumped).
+#: Golden-file formats: fixture directory -> (dumper, extension).
 GOLDEN_FORMATS = {
-    'json': (dictdumper.JSON, 'json', True),
-    # PLIST has no null, so its blocks leave the ``None`` out (#138).
-    'plist': (dictdumper.PLIST, 'plist', False),
-    'tree': (dictdumper.Tree, 'txt', True),
+    'json': (dictdumper.JSON, 'json'),
+    'plist': (dictdumper.PLIST, 'plist'),
+    'tree': (dictdumper.Tree, 'txt'),
 }
 
 #: Values JSON and PLIST both write natively, so each loads back equal to itself.
@@ -55,13 +54,8 @@ ROUND_TRIP = {
 }
 
 
-def golden_blocks(*, none: bool = True) -> 'list[tuple[str, dict]]':
-    """The ``(name, value)`` blocks the golden-file tests dump, in order.
-
-    Args:
-        none: keep the ``None`` value of the first block
-
-    """
+def golden_blocks() -> 'list[tuple[str, dict]]':
+    """The ``(name, value)`` blocks the golden-file tests dump, in order."""
     test_1 = {
         'foo': -1,
         'bar': 'Hello, world!',
@@ -71,8 +65,6 @@ def golden_blocks(*, none: bool = True) -> 'list[tuple[str, dict]]':
             'boo_again': None,
         },
     }
-    if not none:
-        del test_1['boo']['boo_again']
 
     test_2 = {
         'foo': [1, 2.0, 3],
@@ -131,7 +123,7 @@ def load_plist(path: str) -> object:
 
 def check_golden(test: unittest.TestCase, fmt: str) -> None:
     """Dump ``golden_blocks`` with ``fmt``, comparing the file to its golden file after every call."""
-    dumper_cls, ext, none = GOLDEN_FORMATS[fmt]
+    dumper_cls, ext = GOLDEN_FORMATS[fmt]
     tmpdir = make_tempdir(test)
 
     # A second dumper in the same process catches state kept on the class.
@@ -141,7 +133,7 @@ def check_golden(test: unittest.TestCase, fmt: str) -> None:
         with test.subTest(run=run, step=0):
             test.assertEqual(read_text(path), read_text(golden_path(fmt, 0)))
 
-        for step, (name, value) in enumerate(golden_blocks(none=none), start=1):
+        for step, (name, value) in enumerate(golden_blocks(), start=1):
             dumper(value, name=name)
             with test.subTest(run=run, step=step):
                 test.assertEqual(read_text(path), read_text(golden_path(fmt, step)))
@@ -149,13 +141,13 @@ def check_golden(test: unittest.TestCase, fmt: str) -> None:
 
 def regenerate() -> None:
     """Rewrite every golden file from the current dumpers."""
-    for fmt, (dumper_cls, ext, none) in GOLDEN_FORMATS.items():
+    for fmt, (dumper_cls, ext) in GOLDEN_FORMATS.items():
         os.makedirs(os.path.join(FIXTURES, fmt), exist_ok=True)
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, f'out.{ext}')
             dumper = dumper_cls(path)
             shutil.copyfile(path, golden_path(fmt, 0))
-            for step, (name, value) in enumerate(golden_blocks(none=none), start=1):
+            for step, (name, value) in enumerate(golden_blocks(), start=1):
                 dumper(value, name=name)
                 shutil.copyfile(path, golden_path(fmt, step))
 

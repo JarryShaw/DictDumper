@@ -16,6 +16,7 @@ sample is described as below.
 import base64
 import datetime
 import os
+import re
 from typing import Any, Literal, TextIO
 from xml.sax.saxutils import escape
 
@@ -36,6 +37,9 @@ _HEADER_END = '''\
 </dict>
 </plist>
 '''
+
+#: Control characters XML 1.0 forbids, which a ``<string>`` cannot carry.
+_XML_FORBIDDEN = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
 
 
 def encode_xml(value: object) -> str:
@@ -238,9 +242,6 @@ class PLIST(XML):
         self._tctr += 1
 
         for (item, text) in value.items():
-            if text is None:
-                continue
-
             tabs = '\t' * self._tctr
             keys = f'{tabs}<key>{encode_xml(item)}</key>\n'
             file.write(keys)
@@ -268,9 +269,6 @@ class PLIST(XML):
         self._tctr += 1
 
         for item in value:
-            if item is None:
-                continue
-
             enc_text = self._encode_value(item)
             func = self._encode_func(enc_text)
             func(enc_text, file)
@@ -287,7 +285,15 @@ class PLIST(XML):
             value: content to be dumped
             file: output file
 
+        Notes:
+            A string holding a control character XML 1.0 forbids is written as
+            ``<data>``, its UTF-8 encoding, since a ``<string>`` cannot carry it.
+
         """
+        if _XML_FORBIDDEN.search(value) is not None:
+            self._append_data(value.encode(), file)
+            return
+
         tabs = '\t' * self._tctr
         text = encode_xml(value)
         labs = f'{tabs}<string>{text}</string>\n'
