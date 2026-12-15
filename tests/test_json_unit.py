@@ -12,8 +12,8 @@ import os
 import unittest
 
 import dictdumper
-from dictdumper.dumper import DumperError
-from dictdumper.json import encode_string
+from dictdumper.utilities.escape import encode_string
+from dictdumper.utilities.exceptions import DumperError
 from tests._support import ROUND_TRIP, check_golden, load_json, make_tempdir, read_text
 
 #: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.

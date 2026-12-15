@@ -10,10 +10,7 @@ Table of Contents
 
    dictdumper.dumper
    dictdumper.formats
-   dictdumper.tree
-   dictdumper.xml
-   dictdumper.plist
-   dictdumper.json
+   dictdumper.utilities
 
 Module Contents
 ---------------

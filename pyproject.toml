@@ -58,9 +58,9 @@ changelog = "https://github.com/JarryShaw/DictDumper/releases"
 # Every built-in format, so the group lists them all; ``get_dumper`` resolves
 # these names without reading the group.
 [project.entry-points."dictdumper.formats"]
-json = "dictdumper.json:JSON"
-plist = "dictdumper.plist:PLIST"
-tree = "dictdumper.tree:Tree"
+json = "dictdumper.formats.json:JSON"
+plist = "dictdumper.formats.plist:PLIST"
+tree = "dictdumper.formats.tree:Tree"
 
 [project.optional-dependencies]
 docs = [

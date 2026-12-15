@@ -1,0 +1,111 @@
+"""Text Escaping
+===================
+
+:mod:`dictdumper.utilities.escape` escapes text for the formats that quote it:
+:func:`encode_string` for a JSON string, :func:`encode_xml` for XML character
+data, and :func:`escape_key` for a PLIST ``<key>``.
+
+"""
+import re
+import string
+from xml.sax.saxutils import escape  # nosec: B406 # escape() quotes text and parses no XML
+
+from dictdumper.utilities.warnings import warn
+
+__all__ = ['ESCAPE_DCT', 'XML_FORBIDDEN', 'encode_string', 'encode_xml', 'escape_key']
+
+#: Mapping for escaping special characters (c.f. ``json.encoder.ESCAPE_DCT``, which CPython does not document).
+ESCAPE_DCT = {
+    '\\': '\\\\',
+    '"': '\\"',
+    '\b': '\\b',
+    '\f': '\\f',
+    '\n': '\\n',
+    '\r': '\\r',
+    '\t': '\\t',
+    '\x0b': '\\u000b',
+}
+
+#: Code points outside the ``Char`` production of XML 1.0, which neither a
+#: ``<string>`` nor a ``<key>`` can carry: C0 controls but tab, line feed and
+#: carriage return, surrogates, U+FFFE and U+FFFF.
+XML_FORBIDDEN = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
+
+
+def encode_string(value: object) -> str:
+    """Escape ``value`` for use as the body of a JSON string.
+
+    Args:
+        value: object to escape, converted to :obj:`str` beforehand
+            should it not be one already
+
+    Returns:
+        The escaped text, *without* the enclosing quotation marks.
+
+    Notes:
+        Both mapping keys and string values are escaped through this function,
+        so that a key is always written exactly as the string beside it would
+        be. Characters outside :data:`string.printable` are emitted as ``\\uXXXX``
+        escape sequences, which keeps the output pure ASCII; one above U+FFFF
+        takes two, its UTF-16 surrogate pair, as :func:`json.dumps` writes it.
+
+    """
+    text = ''
+    for char in value if isinstance(value, str) else str(value):
+        if char in string.printable:
+            temp = ESCAPE_DCT.get(char, char)
+        elif (code := ord(char)) > 0xFFFF:
+            # NOTE: RFC 8259 section 7 escapes a non-BMP character as its UTF-16 surrogate pair (#137).
+            code -= 0x10000
+            temp = f'\\u{0xD800 | (code >> 10):04x}\\u{0xDC00 | (code & 0x3FF):04x}'
+        else:
+            temp = f'\\u{code:04x}'
+        text += temp
+    return text
+
+
+def encode_xml(value: object) -> str:
+    """Escape ``value`` for use as XML character data.
+
+    Args:
+        value: object to escape, converted to :obj:`str` beforehand
+            should it not be one already
+
+    Returns:
+        The escaped text, with ``&``, ``<`` and ``>`` replaced by the
+        corresponding XML entity references.
+
+    Notes:
+        Both mapping keys and string values are escaped through this function,
+        so that a key XML can carry is written exactly as the string beside it
+        would be.
+
+    """
+    return escape(value if isinstance(value, str) else str(value))
+
+
+def escape_key(value: object) -> str:
+    """Escape ``value`` for use as the text of a ``<key>``.
+
+    Args:
+        value: mapping key or block name, converted to :obj:`str` beforehand
+            should it not be one already
+
+    Returns:
+        The text :func:`encode_xml` returns, after each code point XML 1.0
+        forbids is replaced by its ``\\uXXXX`` escape.
+
+    Warns:
+        UnicodeWarning: ``value`` holds such a code point; the warning names
+            ``value`` and its escape.
+
+    Notes:
+        A ``<key>`` cannot be ``<data>``, so the key loads back spelt with the
+        escapes, and can collide with a key already spelt that way.
+
+    """
+    text = value if isinstance(value, str) else str(value)
+    safe, count = XML_FORBIDDEN.subn(lambda match: f'\\u{ord(match.group()):04x}', text)
+    if count:
+        warn(f'PLIST key {text!r} holds a code point XML 1.0 forbids, written as {safe!r}')
+    return encode_xml(safe)

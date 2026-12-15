@@ -1,7 +1,7 @@
 """JSON Dumper
 =================
 
-:mod:`dictdumper.json` contains :class:`~dictdumper.json.JSON`
+:mod:`dictdumper.formats.json` contains :class:`~dictdumper.formats.json.JSON`
 only, which dumps a JavaScript object notation (JSON) file.
 Usage sample is described as below.
 
@@ -16,10 +16,10 @@ Usage sample is described as below.
 import collections
 import datetime
 import math
-import string
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
+from dictdumper.utilities.escape import encode_string
 
 __all__ = ['JSON']
 
@@ -28,50 +28,6 @@ _HEADER_START = '{\n'
 
 #: JSON tail string.
 _HEADER_END = '\n}'
-
-#: Mapping for escaping special characters (c.f. :data:`json.encoder.ESCAPE_DCT`).
-ESCAPE_DCT = {
-    '\\': '\\\\',
-    '"': '\\"',
-    '\b': '\\b',
-    '\f': '\\f',
-    '\n': '\\n',
-    '\r': '\\r',
-    '\t': '\\t',
-    '\x0b': '\\u000b',
-}
-
-
-def encode_string(value: object) -> str:
-    """Escape ``value`` for use as the body of a JSON string.
-
-    Args:
-        value: object to escape, converted to :obj:`str` beforehand
-            should it not be one already
-
-    Returns:
-        The escaped text, *without* the enclosing quotation marks.
-
-    Notes:
-        Both mapping keys and string values are escaped through this function,
-        so that a key is always written exactly as the string beside it would
-        be. Characters outside :data:`string.printable` are emitted as ``\\uXXXX``
-        escape sequences, which keeps the output pure ASCII; one above U+FFFF
-        takes two, its UTF-16 surrogate pair, as :func:`json.dumps` writes it.
-
-    """
-    text = ''
-    for char in value if isinstance(value, str) else str(value):
-        if char in string.printable:
-            temp = ESCAPE_DCT.get(char, char)
-        elif (code := ord(char)) > 0xFFFF:
-            # NOTE: RFC 8259 section 7 escapes a non-BMP character as its UTF-16 surrogate pair (#137).
-            code -= 0x10000
-            temp = f'\\u{0xD800 | (code >> 10):04x}\\u{0xDC00 | (code & 0x3FF):04x}'
-        else:
-            temp = f'\\u{code:04x}'
-        text += temp
-    return text
 
 
 def _encode_bytes(o: bytes | bytearray | memoryview) -> dict[str, Any]:
@@ -103,8 +59,8 @@ class JSON(Dumper):
         _file: output file name
         _sptr: indicates start of appending point (file pointer)
         _tctr: tab level counter
-        _hsrt: :data:`~dictdumper.json._HEADER_START`
-        _hend: :data:`~dictdumper.json._HEADER_END`
+        _hsrt: :data:`~dictdumper.formats.json._HEADER_START`
+        _hend: :data:`~dictdumper.formats.json._HEADER_END`
         _vctr: value counter dict
 
     .. note::

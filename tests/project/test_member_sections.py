@@ -241,8 +241,8 @@ class TestMemberSections(unittest.TestCase):
         self.assertEqual(self.findings('order'), [], ' < '.join(MEANINGS))
 
     def test_the_scan_reaches_every_dumper(self) -> None:
-        for name in ('dictdumper.dumper.Dumper', 'dictdumper.json.JSON', 'dictdumper.plist.PLIST',
-                     'dictdumper.tree.Tree', 'dictdumper.xml.XML'):
+        for name in ('dictdumper.dumper.Dumper', 'dictdumper.formats.json.JSON', 'dictdumper.formats.plist.PLIST',
+                     'dictdumper.formats.tree.Tree', 'dictdumper.formats.xml.XML'):
             with self.subTest(name=name):
                 self.assertIn(name, self.found)
 

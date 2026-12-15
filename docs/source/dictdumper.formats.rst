@@ -3,9 +3,9 @@ Format Registry
 
 .. module:: dictdumper.formats
 
-:mod:`dictdumper.formats` finds a dumper by the name of its format: a built-in
-one, or one another distribution advertises under the ``dictdumper.formats``
-entry-point group.
+:mod:`dictdumper.formats` holds the built-in dumpers, a module each, and finds a
+dumper by the name of its format: a built-in one, or one another distribution
+advertises under the ``dictdumper.formats`` entry-point group.
 
 .. code:: toml
 
@@ -17,15 +17,20 @@ entry-point group.
    >>> from dictdumper import get_dumper
    >>> dumper = get_dumper('yaml')(file_name)
 
+Built-in formats
+----------------
+
+.. toctree::
+
+   dictdumper.formats.json
+   dictdumper.formats.plist
+   dictdumper.formats.tree
+   dictdumper.formats.xml
+
 Lookup
 ------
 
 .. autofunction:: dictdumper.formats.get_dumper
-
-.. autoexception:: dictdumper.formats.FormatError
-   :members:
-   :undoc-members:
-   :show-inheritance:
 
 Internal utilities
 ------------------

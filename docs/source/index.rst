@@ -55,14 +55,14 @@ class:
 
    * - Dumper
      - Writes
-   * - :class:`~dictdumper.json.JSON`
+   * - :class:`~dictdumper.formats.json.JSON`
      - JSON
-   * - :class:`~dictdumper.plist.PLIST`
+   * - :class:`~dictdumper.formats.plist.PLIST`
      - Apple property list, in its XML form
-   * - :class:`~dictdumper.tree.Tree`
+   * - :class:`~dictdumper.formats.tree.Tree`
      - tree-view text
-   * - :class:`~dictdumper.xml.XML`
-     - nothing itself: the base class of :class:`~dictdumper.plist.PLIST`, for
+   * - :class:`~dictdumper.formats.xml.XML`
+     - nothing itself: the base class of :class:`~dictdumper.formats.plist.PLIST`, for
        XML-based formats
    * - :class:`~dictdumper.dumper.Dumper`
      - nothing itself: the base class a new format subclasses

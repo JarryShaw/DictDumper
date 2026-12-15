@@ -1,9 +1,9 @@
 """Format Registry
 =====================
 
-:mod:`dictdumper.formats` finds a dumper by the name of its format: a built-in
-one, or one another distribution advertises under the ``dictdumper.formats``
-entry-point group.
+:mod:`dictdumper.formats` holds the built-in dumpers, a module each, and finds a
+dumper by the name of its format: a built-in one, or one another distribution
+advertises under the ``dictdumper.formats`` entry-point group.
 
 .. code:: toml
 
@@ -14,9 +14,10 @@ entry-point group.
 import importlib.metadata
 
 from dictdumper.dumper import Dumper
-from dictdumper.json import JSON
-from dictdumper.plist import PLIST
-from dictdumper.tree import Tree
+from dictdumper.formats.json import JSON
+from dictdumper.formats.plist import PLIST
+from dictdumper.formats.tree import Tree
+from dictdumper.utilities.exceptions import FormatError
 
 __all__ = ['get_dumper']
 
@@ -30,10 +31,6 @@ BUILTIN: dict[str, type[Dumper]] = {
     'plist': PLIST,
     'tree': Tree,
 }
-
-
-class FormatError(LookupError):
-    """No dumper is found for a format name."""
 
 
 def get_dumper(format: str) -> type[Dumper]:  # pylint: disable=redefined-builtin

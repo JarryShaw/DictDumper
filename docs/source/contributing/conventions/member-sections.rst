@@ -46,8 +46,8 @@ annotations, before the data models; and ``# Functions.``, the ``_append_<kind>`
 writers ``__type__`` names, last. A class leaves out a section it has nothing for.
 
 **No member sits above a class's first section comment.** A small helper class may
-take no section comments at all, as the in-memory record ``_Record`` in
-:mod:`dictdumper.dumper` does; these rules bind a class that has them.
+take no section comments at all, as the in-memory record
+:class:`~dictdumper.utilities.io.Record` does; these rules bind a class that has them.
 
 :file:`tests/project/test_member_sections.py` holds every class under
 :file:`dictdumper/` to these meanings and their order, and fails a method above

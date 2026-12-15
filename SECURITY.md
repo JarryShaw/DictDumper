@@ -76,6 +76,6 @@ Out of scope:
 - **Read the output with the format's own reader**, such as `json` or `plistlib`,
   rather than by matching its text.
 - **Expect failure.** A value of an unsupported type raises
-  `dictdumper.dumper.DumperError`, and deeply nested input can raise `RecursionError`.
-  Either leaves the file partway through the block, so it is no longer a complete
-  document.
+  `dictdumper.utilities.exceptions.DumperError`, and deeply nested input can raise
+  `RecursionError`. Either leaves the file partway through the block, so it is no
+  longer a complete document.

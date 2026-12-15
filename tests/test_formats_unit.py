@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 import dictdumper
+from dictdumper.utilities.exceptions import FormatError
 from tests._support import make_tempdir, read_text
 
 #: Source of a module defining a third-party format, and a name that is no dumper.
@@ -114,14 +115,14 @@ class TestAdvertisedFormats(unittest.TestCase):
         self.assertNotIn('dd_formats_plugin', sys.modules)
 
     def test_unknown_format_raises(self) -> None:
-        with self.assertRaisesRegex(formats().FormatError, "unknown format: 'nosuch'") as context:
+        with self.assertRaisesRegex(FormatError, "unknown format: 'nosuch'") as context:
             dictdumper.get_dumper('nosuch')
         self.assertIsInstance(context.exception, LookupError)
 
     def test_format_advertised_twice_raises(self) -> None:
         self.install('dd-first', lines='dd_formats_plugin:Lines')
         self.install('dd-second', lines='dd_formats_plugin:NotADumper')
-        with self.assertRaisesRegex(formats().FormatError,
+        with self.assertRaisesRegex(FormatError,
                                     "'lines' is advertised more than once: "
                                     'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper'):
             dictdumper.get_dumper('lines')

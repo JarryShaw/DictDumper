@@ -3,9 +3,9 @@
 
 .. note::
 
-    Do not use the :class:`~dictdumper.xml.XML` directly.
+    Do not use the :class:`~dictdumper.formats.xml.XML` directly.
 
-:mod:`dictdumper.xml` contains :class:`~dictdumper.xml.XML`
+:mod:`dictdumper.formats.xml` contains :class:`~dictdumper.formats.xml.XML`
 only, which dumps an extensible markup language (XML) format
 file. Usage sample is described as below.
 
@@ -59,8 +59,8 @@ class XML(Dumper):
         _file: output file name
         _sptr: indicates start of appending point (file pointer)
         _tctr: tab level counter
-        _hsrt: start string (:data:`~dictdumper.xml._HEADER_START`)
-        _hend: end string (:data:`~dictdumper.xml._HEADER_END`)
+        _hsrt: start string (:data:`~dictdumper.formats.xml._HEADER_START`)
+        _hend: end string (:data:`~dictdumper.formats.xml._HEADER_END`)
 
     """
 
