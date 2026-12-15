@@ -127,10 +127,17 @@ succeeded.
    one naming another commit fails the job and is never moved.
 *  ``pypi`` builds on each Python of the ``pypi`` matrix, every CPython and PyPy in
    :file:`.github/python-versions.toml`. :file:`util/wheel_rename.py` retags each
-   wheel for that interpreter, and only the ``latest`` leg keeps the source
-   distribution. It publishes to PyPI and TestPyPI by trusted publishing, skipping
+   wheel for that interpreter through ``wheel tags``, in its ``WHEEL`` file and
+   ``RECORD`` as well as its name, since PyPI refuses a wheel whose bytes another
+   leg's already has (:issue:`230`); only the ``latest`` leg keeps the source
+   distribution.
+   It publishes to PyPI and TestPyPI by trusted publishing, skipping
    files already there, a TestPyPI failure leaving the leg green, and attaches the
-   files to the release through :file:`util/release_upload.py`.
+   files to the release through :file:`util/release_upload.py`. After each upload,
+   :file:`util/index_listed.py` reads the index's simple API, retrying briefly for
+   its lag, and fails where it does not list each of the leg's files by name,
+   since skipping a file already there also passes a refused one; TestPyPI's
+   check leaves the leg green too.
 *  ``conda`` builds :file:`conda/dictdumper/` as build ``0``, through
    :file:`util/release_conda.py`, on macOS and Ubuntu for each CPython of the
    ``conda`` matrix. It uploads each leg to the ``jarryshaw`` channel under
