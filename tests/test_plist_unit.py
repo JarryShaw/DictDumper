@@ -2,8 +2,8 @@
 """``PLIST`` output, read back with ``plistlib``.
 
 The golden files pin the exact text. Every other case loads the file and
-compares values, so it holds for any equivalent layout. No case dumps ``None``
-(#138), or non-ASCII text, which is written in the locale encoding.
+compares values, so it holds for any equivalent layout. No case dumps non-ASCII
+text, which is written in the locale encoding.
 
 """
 
@@ -24,6 +24,12 @@ PLIST_VALUES = {
     'datetime': datetime.datetime(2020, 1, 31, 20, 15, 10),
     'datetime_in_list': [datetime.datetime(1999, 12, 31, 23, 59, 59)],
 }
+
+#: What ``None`` loads back as: PLIST has no null, so it is a typed record (#138).
+NONE_RECORD = {'type': 'NoneType', 'value': 'None'}
+
+#: Control characters XML 1.0 forbids: every C0 control but tab, line feed and carriage return.
+XML_FORBIDDEN = [chr(code) for code in range(0x20) if chr(code) not in '\t\n\r']
 
 
 class TestPLISTFile(unittest.TestCase):
@@ -172,6 +178,34 @@ class TestPLISTValues(unittest.TestCase):
             'type': 'tuple',
             'value': [1, {'type': 'tuple', 'value': [2]}],
         })
+
+    def test_none(self) -> None:
+        """``None`` is a typed record wherever it sits, never dropped (#138)."""
+        self.assertEqual(self.dump(None), NONE_RECORD)
+        self.assertEqual(self.dump({'a': None, 'b': [1, None, 2]}), {'a': NONE_RECORD, 'b': [1, NONE_RECORD, 2]})
+        self.assertEqual(self.dump([None]), [NONE_RECORD])
+        self.assertEqual(self.dump((None,)), {'type': 'tuple', 'value': [NONE_RECORD]})
+
+    def test_forbidden_control_characters_are_data(self) -> None:
+        """A string XML cannot carry is ``<data>`` holding its UTF-8 encoding (#138)."""
+        for char in XML_FORBIDDEN:
+            with self.subTest(char=char):
+                self.assertEqual(self.dump(f'a{char}b'), f'a{char}b'.encode())
+        self.assertEqual(self.dump(['ok', '\x0b']), ['ok', b'\x0b'])
+        self.assertEqual(self.dump({'k': 'tab\t\x00'}), {'k': b'tab\t\x00'})
+
+    def test_xml_legal_strings_stay_strings(self) -> None:
+        """Control characters XML allows keep a string a ``<string>``."""
+        path = os.path.join(self.tmpdir, 'out.plist')
+        dictdumper.PLIST(path)({'tab': 'a\tb', 'feed': 'a\nb', 'cr': 'a\rb', 'del': 'a\x7fb'}, name='legal')
+        with open(path, 'rb') as file:
+            raw = file.read()
+        self.assertNotIn(b'<data>', raw)
+        for value in (b'a\tb', b'a\nb', b'a\rb', b'a\x7fb'):
+            with self.subTest(value=value):
+                self.assertIn(b'<string>' + value + b'</string>', raw)
+        # an XML reader turns a carriage return into a line feed
+        self.assertEqual(load_plist(path)['legal'], {'tab': 'a\tb', 'feed': 'a\nb', 'cr': 'a\nb', 'del': 'a\x7fb'})
 
     def test_nan_and_infinity(self) -> None:
         """Non-finite floats are ``<real>`` values ``plistlib`` reads back."""

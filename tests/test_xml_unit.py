@@ -114,6 +114,15 @@ class TestPLISTAsXML(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertPlistDocument(keys)
 
+    def test_none_and_forbidden_characters_keep_the_file_well_formed(self) -> None:
+        """``None`` and control characters XML 1.0 forbids are encoded, not written raw (#138)."""
+        dumper = dictdumper.PLIST(self.path)
+        dumper({'none': None, 'list': [None, 'a\x00b'], 'vt': '\x0b', 'esc': '\x1b[0m'}, name='block')
+        self.assertPlistDocument(['block'])
+        self.assertNotRegex(read_text(self.path), '[\x00-\x08\x0b\x0c\x0e-\x1f]')
+        block = xml.etree.ElementTree.parse(self.path).getroot().find('dict/dict')
+        self.assertEqual([key.text for key in block.findall('key')], ['none', 'list', 'vt', 'esc'])
+
 
 if __name__ == '__main__':
     unittest.main()
