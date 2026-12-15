@@ -35,6 +35,8 @@ TOP_LEVEL = {
     'cron-python-versions.yml': {},
     'lint.yml': {'contents': 'read'},
     'python-compatibility.yml': {'contents': 'read'},
+    'stable-branch.yml': {},
+    'sync-develop.yml': {},
     'unit-tests.yml': {'contents': 'read'},
 }
 #: An expression, ``${{ ... }}``.

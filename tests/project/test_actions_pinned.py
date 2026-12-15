@@ -36,6 +36,8 @@ PINNED_WORKFLOWS = (
     'cron-python-versions.yml',
     'lint.yml',
     'python-compatibility.yml',
+    'stable-branch.yml',
+    'sync-develop.yml',
     'unit-tests.yml',
 )
 #: Every ``uses:`` key, quoted or not, with whatever follows it on the line.
