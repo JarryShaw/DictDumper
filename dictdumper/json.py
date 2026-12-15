@@ -57,15 +57,20 @@ def encode_string(value: object) -> str:
         Both mapping keys and string values are escaped through this function,
         so that a key is always written exactly as the string beside it would
         be. Characters outside :data:`string.printable` are emitted as ``\\uXXXX``
-        escape sequences, which keeps the output pure ASCII.
+        escape sequences, which keeps the output pure ASCII; one above U+FFFF
+        takes two, its UTF-16 surrogate pair, as :func:`json.dumps` writes it.
 
     """
     text = ''
     for char in value if isinstance(value, str) else str(value):
         if char in string.printable:
             temp = ESCAPE_DCT.get(char, char)
+        elif (code := ord(char)) > 0xFFFF:
+            # NOTE: RFC 8259 section 7 escapes a non-BMP character as its UTF-16 surrogate pair (#137).
+            code -= 0x10000
+            temp = f'\\u{0xD800 | (code >> 10):04x}\\u{0xDC00 | (code & 0x3FF):04x}'
         else:
-            temp = f'\\u{ord(char):04x}'
+            temp = f'\\u{code:04x}'
         text += temp
     return text
 

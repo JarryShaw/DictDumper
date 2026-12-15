@@ -7,19 +7,25 @@ compares values, so it holds for any equivalent layout.
 """
 
 import datetime
+import json
 import os
 import unittest
 
 import dictdumper
 from dictdumper.dumper import DumperError
+from dictdumper.json import encode_string
 from tests._support import ROUND_TRIP, check_golden, load_json, make_tempdir, read_text
 
-#: Strings only JSON carries: control characters and non-ASCII text in the BMP.
+#: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.
 JSON_STRINGS = {
     'controls': 'nul\x00 bs\b ff\f cr\r vt\x0b us\x1f del\x7f',
+    'separators': 'ls\u2028 ps\u2029',
+    'lone_surrogates': 'hi\ud800 hi\udbff lo\udc00 lo\udfff',
     'latin': 'café',
     'cjk': '中文',
     'symbol': '☃',
+    'bmp_last': '\uffff',
+    'astral': 'first\U00010000 emoji\U0001F600 last\U0010FFFF',
 }
 
 
@@ -84,6 +90,18 @@ class TestJSONFile(unittest.TestCase):
     def test_non_string_keys(self) -> None:
         dictdumper.JSON(self.path)({1: 'int', 2.5: 'float', None: 'none'}, name='keys')
         self.assertEqual(load_json(self.path), {'keys': {'1': 'int', '2.5': 'float', 'None': 'none'}})
+
+    def test_astral_text(self) -> None:
+        """Keys, values and block names above U+FFFF are written as surrogate pairs (#137)."""
+        value = {'\U0001F600': '\U0001F600', 'nested': {'key\U00010000': ['\U0010FFFF']}}
+        dictdumper.JSON(self.path)(value, name='name\U0001F600')
+
+        text = read_text(self.path)
+        self.assertTrue(text.isascii())
+        self.assertIn('"name\\ud83d\\ude00": ', text)
+        self.assertIn('"\\ud83d\\ude00": "\\ud83d\\ude00"', text)
+        self.assertIn('"key\\ud800\\udc00": [ "\\udbff\\udfff" ]', text)
+        self.assertEqual(load_json(self.path), {'name\U0001F600': value})
 
 
 class TestJSONValues(unittest.TestCase):
@@ -199,6 +217,18 @@ class TestJSONValues(unittest.TestCase):
                 with self.assertRaises(DumperError) as context:
                     self.dump(value)
                 self.assertIn(type(value).__name__, str(context.exception))
+
+
+class TestEncodeString(unittest.TestCase):
+    """``encode_string`` against ``json.dumps``, which escapes to ASCII by default."""
+
+    def test_every_code_point(self) -> None:
+        """Each plane is escaped exactly as ``json.dumps`` escapes it (#137)."""
+        for plane in range(0x11):
+            # U+0008 is left out: written as \u0008, where json.dumps writes \b.
+            text = ''.join(chr(code) for code in range(plane << 16, (plane + 1) << 16) if code != 0x08)
+            with self.subTest(plane=plane):
+                self.assertEqual(encode_string(text), json.dumps(text)[1:-1])
 
 
 if __name__ == '__main__':
