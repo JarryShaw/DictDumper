@@ -13,7 +13,7 @@ commit and comment together. A local ``./`` reference and a ``docker://`` image
 are not actions fetched by tag, so they are left alone.
 
 The check reads the raw text of :data:`PINNED_WORKFLOWS`, since YAML drops the
-comment, and the job Create Release reads the Python versions in.
+comment.
 
 """
 
@@ -111,13 +111,6 @@ class TestEveryActionIsPinned(unittest.TestCase):
         for action, found in pins.items():
             with self.subTest(action=action):
                 self.assertEqual(len(found), 1, found)
-
-    def test_create_release_reads_the_versions_with_a_pinned_checkout(self) -> None:
-        files()
-        for entry in _workflows.steps('create-release.yml', 'python-versions'):
-            if 'uses' in entry:
-                with self.subTest(uses=entry['uses']):
-                    self.assertTrue(_workflows.pinned(entry['uses'], entry['uses'].partition('@')[0]))
 
     def test_the_check_refuses_a_tag_a_branch_and_a_missing_comment(self) -> None:
         sha = '0' * 40

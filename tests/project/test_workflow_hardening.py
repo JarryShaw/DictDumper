@@ -67,13 +67,11 @@ def uncapped(jobs: 'dict[str, Any]') -> 'list[str]':
 
 
 def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
-    """``(workflow, job, step)`` for every step of the ported workflows, and of Create Release's ``python-versions``."""
+    """``(workflow, job, step)`` for every step of the ported workflows, each once."""
     for name in PINNED_WORKFLOWS:
         for job_id, job in workflow(name)['jobs'].items():
             for step in job.get('steps') or []:
                 yield name, job_id, step
-    for step in workflow('create-release.yml')['jobs']['python-versions']['steps']:
-        yield 'create-release.yml', 'python-versions', step
 
 
 class TestPermissions(unittest.TestCase):
