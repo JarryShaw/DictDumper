@@ -10,6 +10,7 @@ import array
 import collections
 import datetime
 import decimal
+import enum
 import os
 import re
 import types
@@ -112,6 +113,88 @@ class TestTreeValues(unittest.TestCase):
             '  |-- m\n'
             '        |-- a -> 1\n'
         ))
+
+    def test_enum_mixins_written_as_their_value(self) -> None:
+        """A member of an enum mixing in a str or a number is written as its value, as a StrEnum's is (#242)."""
+        class Text(str, enum.Enum):
+            B = 'b'
+
+        class Number(int, enum.Enum):
+            A = 1
+
+        class Real(float, enum.Enum):
+            A = 1.5
+            NAN = float('nan')
+
+        class Pair(complex, enum.Enum):
+            A = 1 + 2j
+
+        class Flags(enum.IntFlag):
+            A = 1
+            B = 2
+
+        members = (Text.B, enum.StrEnum('Name', {'B': 'b'}).B, Number.A, enum.IntEnum('Code', {'A': 1}).A,
+                   Flags.A | Flags.B, Real.A, Real.NAN, Pair.A)
+        for member in members:
+            with self.subTest(member=repr(member)):
+                self.assertEqual(self.dump({'v': member}), self.dump({'v': member.value}))
+        self.assertEqual(self.dump({'m': Text.B}), 'x\n  |-- m -> b\n')
+
+    def test_enum_mixin_keys_and_names(self) -> None:
+        """A mixin member as a key at any depth or a block name is written as its value; a bool key as before (#242)."""
+        class Text(str, enum.Enum):
+            B = 'b'
+
+        class Number(int, enum.Enum):
+            A = 1
+
+        class Real(float, enum.Enum):
+            A = 1.5
+
+        class Pair(complex, enum.Enum):
+            A = 1 + 2j
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dumper = dictdumper.Tree(path)
+        dumper({Number.A: 1, Real.A: 2, Pair.A: 3, False: 4, Text.B: {Number.A: Text.B}}, name=Text.B)
+        dumper({'k': 1}, name=Number.A)
+        self.assertEqual(read_text(path), (
+            'b\n'
+            '  |-- 1 -> 1\n'
+            '  |-- 1.5 -> 2\n'
+            '  |-- (1+2j) -> 3\n'
+            '  |-- False -> 4\n'
+            '  |-- b\n'
+            '        |-- 1 -> b\n'
+            '\n'
+            '1\n'
+            '  |-- k -> 1\n'
+        ))
+
+    def test_subclasses_written_as_their_base(self) -> None:
+        """A str or number subclass, as a value or a key, is written as its base type, not by its ``str()`` (#242)."""
+        class Text(str):
+            def __str__(self) -> str:
+                return 'other'
+
+        class Number(int):
+            def __str__(self) -> str:
+                return 'other'
+
+        self.assertEqual(self.dump({Text('s'): Text('text'), Number(8): Number(7)}), (
+            'x\n'
+            '  |-- s -> text\n'
+            '  |-- 8 -> 7\n'
+        ))
+
+    def test_number_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the number writer is written by its ``str()``."""
+        class Decimals(dictdumper.Tree):
+            __type__ = {decimal.Decimal: '_append_number'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Decimals(path)({'d': decimal.Decimal('1.5')}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
 
     def test_nested_dicts(self) -> None:
         self.assertEqual(self.dump({'a': {'b': {'c': 1}, 'd': [2, 3]}, 'e': 4}), (
