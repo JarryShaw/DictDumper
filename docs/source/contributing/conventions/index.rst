@@ -17,6 +17,8 @@ House Conventions
      reference, rather than any code at all;
    * :ref:`test-coverage` -- what the test suite has to prove;
    * :ref:`public-signatures` -- how a dumper takes its arguments;
+   * :ref:`registry` -- what writes a value: a dumper's ``__type__``, how an entry
+     is overridden, and the hooks beside it;
    * :ref:`member-sections` -- the section comments a class body is laid out
      under.
 
@@ -32,4 +34,5 @@ House Conventions
    documentation
    test-coverage
    public-signatures
+   registry
    member-sections
