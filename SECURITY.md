@@ -77,5 +77,8 @@ Out of scope:
   rather than by matching its text.
 - **Expect failure.** A value of an unsupported type raises
   `dictdumper.utilities.exceptions.DumperError`, and deeply nested input can raise
-  `RecursionError`. Either leaves the file partway through the block, so it is no
-  longer a complete document.
+  `RecursionError`. Either is raised before the file is opened, so the file stays as
+  it was after the last block that succeeded and the dumper can go on to the next
+  block. An `OSError` while writing, such as a full disk, can leave the file partway
+  through the block, and later blocks do not repair it: treat the file as incomplete
+  and write it again from a new dumper.
