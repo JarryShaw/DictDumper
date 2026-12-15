@@ -58,7 +58,9 @@ def _text(value: object) -> str:
 
     Returns:
         A :obj:`str`'s characters, as JSON and PLIST write them, a number's
-        :func:`repr` by its type, else ``str(value)``.
+        :func:`repr` by its type, else ``str(value)``; a lone surrogate, which
+        UTF-8 cannot encode, is spelt as its ``\\uXXXX`` escape, as JSON spells
+        it (:issue:`251`).
 
     Notes:
         A subclass's own ``str()`` may differ: an enum mixing in :obj:`str`,
@@ -68,8 +70,11 @@ def _text(value: object) -> str:
     """
     for type_, spell in _SPELLINGS:
         if isinstance(value, type_):
-            return spell(value)
-    return str(value)
+            text = spell(value)
+            break
+    else:
+        text = str(value)
+    return text.encode('utf-8', 'backslashreplace').decode('utf-8')
 
 
 class Tree(Dumper):
@@ -149,6 +154,10 @@ class Tree(Dumper):
        type, as a value, a key at any depth and a block name: a :obj:`str` by
        its characters, a number by its type's :func:`repr`. It was written by
        its own ``str()``, the member's name for an enum (:issue:`242`).
+
+       Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
+       escape, as JSON does, in a value, a key at any depth and a block name; it
+       raised :exc:`UnicodeEncodeError` (:issue:`251`).
 
     """
 
@@ -373,11 +382,13 @@ class Tree(Dumper):
             rows.extend(textwrap.wrap(line, 40, expand_tabs=False, replace_whitespace=False)
                         or [line[i:i + 40] for i in range(0, len(line), 40)] or [''])
 
+        # NOTE: rows are cut by characters, as check_newline counts them, and
+        # spelt after, so an escape is never cut (#251).
         labs = ''
         prefix = '  |--> '
         for text in rows:
             row = ''.join(self._bctx) + prefix
-            labs += '\n' + (row + text if text else row.rstrip())
+            labs += '\n' + (row + _text(text) if text else row.rstrip())
             prefix = '       '
         file.write(labs)
 

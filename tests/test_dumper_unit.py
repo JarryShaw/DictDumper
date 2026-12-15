@@ -278,8 +278,8 @@ class TestFailedBlock(unittest.TestCase):
             self.check(dumper_cls, ext, {'ok': 1, 'bad': 2.5} if dumper_cls is Lines else nested, DumperError)
 
     def test_unencodable_text(self) -> None:
-        """A lone surrogate has no UTF-8 encoding: ``Tree`` raises, ``JSON`` escapes it, ``PLIST`` writes ``<data>``."""
-        self.check(dictdumper.Tree, 'txt', {'ok': 1, 'outer': {'bad': '\udc80'}}, UnicodeEncodeError)
+        """``Lines`` writes a key as it is, so one holding a lone surrogate, which UTF-8 cannot encode, raises."""
+        self.check(Lines, 'lines', {'ok': 1, '\udc80': 1}, UnicodeEncodeError)
 
     def test_record_positions_count_from_the_append_point(self) -> None:
         """The in-memory record a block is encoded to takes and gives positions in the file's terms."""
