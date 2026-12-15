@@ -1,0 +1,447 @@
+# -*- coding: utf-8 -*-
+"""#160: the :file:`util/release_*.py` scripts, run as Create Release's steps run them.
+
+* :class:`TestReleaseTags` runs both commands of ``release_tags.py`` in a clone of
+  a scratch bare repository, standing in for ``origin``.
+* :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``.
+* :class:`TestReleaseConda` reads stand-in Anaconda replies and runs ``build``
+  against a stand-in ``conda``.
+* :class:`TestReleaseStatus` runs ``release_status.py`` over the shapes a run can
+  end in.
+
+Each repository sets git's automatic maintenance off, as
+:mod:`tests.project.test_git_repo_maintenance_off` requires. The workflow's side
+of each step is :mod:`tests.project.test_create_release`'s.
+
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import shutil
+import subprocess  # nosec: B404
+import sys
+import tempfile
+import unittest
+from typing import TYPE_CHECKING
+from unittest import mock
+
+if TYPE_CHECKING:
+    from types import ModuleType
+    from typing import Any, Optional
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+UTIL = ROOT / 'util'
+#: git's automatic maintenance off, in every repository, and receive-pack's in the bare one.
+MAINTENANCE = {'maintenance.auto': 'false', 'maintenance.autoDetach': 'false', 'gc.auto': '0',
+               'gc.autoDetach': 'false'}
+BARE = {**MAINTENANCE, 'receive.autogc': 'false'}
+
+
+def load(name: 'str') -> 'ModuleType':
+    """:file:`util/<name>.py`, which is a script and not a package, with :file:`util/` on :data:`sys.path`."""
+    spec = importlib.util.spec_from_file_location(name, UTIL / f'{name}.py')
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(UTIL))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(UTIL))
+    return module
+
+
+release_conda = load('release_conda')
+release_status = load('release_status')
+release_upload = load('release_upload')
+
+
+def outputs(path: 'pathlib.Path') -> 'dict[str, str]':
+    """The ``name=value`` and ``name<<EOF`` outputs in the ``$GITHUB_OUTPUT`` file at ``path``."""
+    found, lines = {}, iter(path.read_text(encoding='utf-8').splitlines()) if path.exists() else iter(())
+    for line in lines:
+        name, sep, value = line.partition('=')
+        if not sep:
+            name, _, delimiter = line.partition('<<')
+            value = '\n'.join(iter(lambda: next(lines), delimiter))
+        found[name] = value
+    return found
+
+
+class Scratch(unittest.TestCase):
+    """A scratch directory, and an environment isolated from the caller's git and ``PATH`` extras."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-160-')  # pylint: disable=consider-using-with
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        home = self.root / 'home'
+        home.mkdir()
+        self.output = self.root / 'output'
+        # Coverage's own variables pass through, so a coverage run follows the scripts.
+        self.env = {**{key: value for key, value in os.environ.items() if key.startswith('COVERAGE_')},
+                    'PATH': os.pathsep.join((str(self.bin), os.environ.get('PATH', ''))), 'HOME': str(home),
+                    'XDG_CONFIG_HOME': str(home / '.config'), 'GIT_CONFIG_NOSYSTEM': '1', 'LC_ALL': 'C',
+                    'GITHUB_OUTPUT': str(self.output), 'GITHUB_REPOSITORY': 'JarryShaw/DictDumper'}
+
+    def stub(self, name: 'str', source: 'str') -> 'None':
+        """Put a Python program named ``name`` first on ``PATH``."""
+        path = self.bin / name
+        path.write_text(f'#!{sys.executable}\n{source}', encoding='utf-8')
+        path.chmod(0o755)
+
+    def script(self, name: 'str', *args: 'str', cwd: 'Optional[pathlib.Path]' = None,
+               **env: 'str') -> 'subprocess.CompletedProcess[str]':
+        """Run ``python util/<name>.py args`` as a step runs it, ``env`` on top of :attr:`env`."""
+        return subprocess.run([sys.executable, str(UTIL / f'{name}.py'), *args], cwd=cwd or self.root,  # nosec
+                              env={**self.env, **env}, capture_output=True, text=True, check=False, timeout=120)
+
+
+class TestReleaseTags(Scratch):
+    """``check`` and ``conda`` in a clone, against a bare ``origin``."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        if shutil.which('git') is None:
+            raise unittest.SkipTest('git not found on PATH')
+        for name, value in (('user.name', 't'), ('user.email', 't@example.com'), *MAINTENANCE.items()):
+            self.git('config', '--global', name, value, cwd=self.root)
+        self.origin, self.clone = self.root / 'origin.git', self.root / 'clone'
+        self.git('init', '-q', '--bare', str(self.origin), cwd=self.root)
+        for name, value in BARE.items():
+            self.git('config', name, value, cwd=self.origin)
+        self.git('clone', '-q', str(self.origin), str(self.clone), cwd=self.root)
+        for name, value in MAINTENANCE.items():
+            self.git('config', name, value)
+        self.git('commit', '-q', '--allow-empty', '-m', 'one')
+        self.first = self.git('rev-parse', 'HEAD')
+        self.git('commit', '-q', '--allow-empty', '-m', 'two')
+        self.run_sha = self.git('rev-parse', 'HEAD')
+        self.git('push', '-q', 'origin', 'HEAD:refs/heads/main')
+
+    def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'str':
+        result = subprocess.run(['git', *args], cwd=cwd or self.clone, env=self.env, check=True,  # nosec: B603 B607
+                                capture_output=True, text=True, timeout=60)
+        return result.stdout.strip()
+
+    def tag_origin(self, tag: 'str', commit: 'str') -> 'None':
+        """Tag ``commit`` on ``origin`` alone, as a tag pushed from elsewhere."""
+        self.git('tag', '-m', tag, tag, commit, cwd=self.origin)
+
+    def remote_refs(self) -> 'dict[str, str]':
+        lines = self.git('for-each-ref', '--format=%(refname) %(objecttype) %(*objectname)%(objectname)',
+                         cwd=self.origin).splitlines()
+        return {ref: rest for ref, _, rest in (line.partition(' ') for line in lines)}
+
+    def tags(self, command: 'str', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+        return self.script('release_tags', command, cwd=self.clone, DICTDUMPER_RUN_SHA=self.run_sha, **env)
+
+    def test_check_passes_where_every_tag_names_the_run_commit(self) -> None:
+        self.tag_origin('v1.0.0', self.run_sha)
+        self.tag_origin('conda-1.0.0+0', self.run_sha)
+        result = self.tags('check', DICTDUMPER_TAGS='v1.0.0 conda-1.0.0+0')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [f'v1.0.0 -> {self.run_sha}', f'conda-1.0.0+0 -> {self.run_sha}'])
+
+    def test_check_refuses_a_tag_elsewhere_or_missing(self) -> None:
+        self.tag_origin('v1.0.0', self.run_sha)
+        self.tag_origin('v1.0.1', self.first)
+        for tags, refused, resolved in (('v1.0.1', 'v1.0.1', self.first), ('v1.0.0 v1.0.2', 'v1.0.2', 'no commit')):
+            with self.subTest(tags=tags):
+                result = self.tags('check', DICTDUMPER_TAGS=tags)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"::error title={refused} is not this run's commit::{refused} resolves to "
+                              f"'{resolved}', not {self.run_sha}", result.stdout)
+
+    def test_check_follows_a_tag_moved_on_origin(self) -> None:
+        """A local tag that ``origin`` has since moved is fetched over, as a moved release tag is."""
+        self.git('tag', 'v1.0.0', self.run_sha)
+        self.tag_origin('v1.0.0', self.first)
+        result = self.tags('check', DICTDUMPER_TAGS='v1.0.0')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"resolves to '{self.first}'", result.stdout)
+
+    def test_an_unresolvable_run_sha_ends_with_gits_status(self) -> None:
+        for command in ('check', 'conda'):
+            with self.subTest(command=command):
+                result = self.script('release_tags', command, cwd=self.clone, DICTDUMPER_RUN_SHA='f' * 40,
+                                     DICTDUMPER_TAGS='v1.0.0', DICTDUMPER_VERSION='1.0.0')
+                self.assertEqual(result.returncode, 128, result.stderr)
+
+    def test_a_missing_git_is_status_127(self) -> None:
+        result = self.tags('check', DICTDUMPER_TAGS='v1.0.0', PATH=str(self.bin))
+        self.assertEqual((result.returncode, result.stderr), (127, 'git: command not found\n'))
+
+    def test_conda_ends_with_a_refused_pushs_status(self) -> None:
+        self.tag_origin('v1.0.0', self.run_sha)
+        hook = self.origin / 'hooks' / 'pre-receive'
+        hook.write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
+        hook.chmod(0o755)
+        before = self.remote_refs()
+        result = self.tags('conda', DICTDUMPER_VERSION='1.0.0')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn('conda-1.0.0+0 ->', result.stdout)
+        self.assertEqual(self.remote_refs(), before)
+
+    def test_conda_tags_the_run_commit_and_pushes_no_branch(self) -> None:
+        self.tag_origin('v1.0.0', self.run_sha)
+        before = self.remote_refs()
+        result = self.tags('conda', DICTDUMPER_VERSION='1.0.0')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], f'conda-1.0.0+0 -> {self.run_sha}')
+        after = self.remote_refs()
+        self.assertEqual(set(after) - set(before), {'refs/tags/conda-1.0.0+0'})
+        self.assertEqual({ref: after[ref] for ref in before}, before)
+        self.assertEqual(after['refs/tags/conda-1.0.0+0'].split(' ')[0], 'tag')
+        self.assertEqual(self.git('rev-parse', 'conda-1.0.0+0^{commit}', cwd=self.origin), self.run_sha)
+
+    def test_conda_leaves_a_re_runs_tag_alone(self) -> None:
+        self.tag_origin('v1.0.0', self.run_sha)
+        self.tag_origin('conda-1.0.0+0', self.run_sha)
+        before = self.remote_refs()
+        result = self.tags('conda', DICTDUMPER_VERSION='1.0.0')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('::notice title=conda-1.0.0+0 already tagged::', result.stdout)
+        self.assertEqual(self.remote_refs(), before)
+
+    def test_conda_never_moves_a_tag_or_tags_another_release(self) -> None:
+        for tagged in ({'v1.0.0': 'first'}, {'v1.0.0': 'run', 'conda-1.0.0+0': 'first'}):
+            with self.subTest(tagged=tagged):
+                self.setUp()
+                for tag, which in tagged.items():
+                    self.tag_origin(tag, self.first if which == 'first' else self.run_sha)
+                before = self.remote_refs()
+                result = self.tags('conda', DICTDUMPER_VERSION='1.0.0')
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn('::error title=', result.stdout)
+                self.assertEqual(self.remote_refs(), before)
+
+
+#: A ``gh`` that logs its arguments, prints ``$GH_VIEW`` for ``release view``,
+#: and exits ``$GH_VIEW_STATUS`` or ``$GH_UPLOAD_STATUS``.
+FAKE_GH = '''\
+import os, sys
+with open(os.environ['GH_LOG'], 'a') as log:
+    log.write(' '.join(sys.argv[1:]) + '\\n')
+if sys.argv[1:3] == ['release', 'view']:
+    sys.stdout.write(os.environ.get('GH_VIEW', ''))
+    sys.exit(int(os.environ.get('GH_VIEW_STATUS', '0')))
+sys.exit(int(os.environ.get('GH_UPLOAD_STATUS', '0')))
+'''
+
+
+class TestReleaseUpload(Scratch):
+    """``release_upload.py`` against a stand-in ``gh``."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.stub('gh', FAKE_GH)
+        self.log = self.root / 'gh.log'
+        (self.root / 'dist').mkdir()
+        for name in ('dictdumper-1.0.0-cp315-none-any.whl', 'dictdumper-1.0.0.tar.gz', 'partial.whl'):
+            (self.root / 'dist' / name).write_text(name, encoding='utf-8')
+
+    def upload(self, assets: 'str', view: 'str' = '', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+        return self.script('release_upload', DICTDUMPER_RELEASE_TAG='v1.0.0', DICTDUMPER_ASSETS=assets,
+                           GH_LOG=str(self.log), GH_VIEW=view, **env)
+
+    def calls(self) -> 'list[str]':
+        return self.log.read_text(encoding='utf-8').splitlines()
+
+    def test_each_state_is_handled(self) -> None:
+        view = 'dictdumper-1.0.0.tar.gz\tuploaded\npartial.whl\tstarter\n'
+        result = self.upload('dist/*', view)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        repo = '--repo JarryShaw/DictDumper'
+        self.assertEqual(self.calls(), [
+            f'release view v1.0.0 {repo} --json assets --jq {release_upload.ASSETS_JQ}',
+            f'release upload v1.0.0 dist/dictdumper-1.0.0-cp315-none-any.whl {repo}',
+            f'release upload v1.0.0 dist/partial.whl {repo} --clobber',
+        ])
+        self.assertIn('::notice title=dictdumper-1.0.0.tar.gz already on v1.0.0::', result.stdout)
+        self.assertIn("::warning title=partial.whl uploaded again::v1.0.0 holds it in state 'starter'", result.stdout)
+        self.assertIn('dictdumper-1.0.0-cp315-none-any.whl -> v1.0.0', result.stdout)
+
+    def test_a_pattern_matching_nothing_is_an_error(self) -> None:
+        result = self.upload('dist/*.whl\nnowhere/*.tar.bz2')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("::error title=Nothing to upload::'nowhere/*.tar.bz2' matches no file", result.stdout)
+
+    def test_a_failing_gh_ends_with_its_status(self) -> None:
+        for env, calls in (({'GH_VIEW_STATUS': '1'}, 1), ({'GH_UPLOAD_STATUS': '4'}, 2)):
+            with self.subTest(env=env):
+                self.log.unlink(missing_ok=True)
+                result = self.upload('dist/*.whl', **env)
+                self.assertEqual(result.returncode, int(next(iter(env.values()))))
+                self.assertEqual(len(self.calls()), calls)
+
+    def test_no_gh_is_the_shells_127(self) -> None:
+        (self.bin / 'gh').unlink()
+        result = self.upload('dist/*', PATH=str(self.bin))
+        self.assertEqual(result.returncode, 127)
+        self.assertIn('gh: command not found', result.stderr)
+
+
+#: Anaconda's release record, cut to what the check reads.
+REPLY = {'distributions': [{'attrs': {'subdir': 'linux-64', 'build': 'py313_0'}},
+                           {'attrs': {'subdir': 'osx-arm64', 'build': 'py311_0'}}]}
+
+#: A ``conda`` that writes ``$CONDA_BUILT``, a path under ``--output-folder``, unless it fails with ``$CONDA_STATUS``.
+FAKE_CONDA = '''\
+import os, sys
+with open(os.environ['CONDA_LOG'], 'a') as log:
+    log.write(' '.join(sys.argv[1:]) + '\\n')
+status = int(os.environ.get('CONDA_STATUS', '0'))
+if not status and os.environ.get('CONDA_BUILT'):
+    out = sys.argv[sys.argv.index('--output-folder') + 1]
+    path = os.path.join(out, os.environ['CONDA_BUILT'])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, 'w').close()
+sys.exit(status)
+'''
+
+
+class TestReleaseConda(Scratch):
+    """``leg`` over stand-in replies, and ``build`` against a stand-in ``conda``."""
+
+    def test_the_build_string_prefix(self) -> None:
+        self.assertEqual([release_conda.py_tag(version) for version in ('3.11', '3.15', '3.13.1')],
+                         ['py311', 'py315', 'py313'])
+
+    def test_a_leg_is_published_only_for_its_platform_and_python(self) -> None:
+        for platform, tag, expected in (('linux-64', 'py313', True), ('osx-arm64', 'py311', True),
+                                        ('linux-64', 'py311', False), ('osx-arm64', 'py31', False)):
+            with self.subTest(platform=platform, tag=tag):
+                self.assertIs(release_conda.published(REPLY, platform, tag), expected)
+        for reply in (None, [], {'distributions': None}, {'distributions': [None, {'attrs': None}, {'attrs': {}}]}):
+            with self.subTest(reply=reply):
+                self.assertFalse(release_conda.published(reply, 'linux-64', 'py313'))
+
+    def leg(self, fetched: 'tuple[int, Any]', runner: 'str' = 'ubuntu-latest') -> 'tuple[int, str]':
+        env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_CONDA_OS': runner, 'DICTDUMPER_PYTHON_VERSION': '3.13',
+               'GITHUB_OUTPUT': str(self.output)}
+        printed = io.StringIO()
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
+                mock.patch.object(release_conda, 'fetch', return_value=fetched) as fetch:
+            status = release_conda.main(['leg'])
+        fetch.assert_called_once_with('https://api.anaconda.org/release/jarryshaw/dictdumper/1.0.0')
+        return status, printed.getvalue()
+
+    def test_leg_outputs_whether_anaconda_has_it(self) -> None:
+        for fetched, runner, exists in (((200, REPLY), 'ubuntu-latest', 'true'),
+                                        ((200, REPLY), 'macos-latest', 'false'),
+                                        ((404, None), 'ubuntu-latest', 'false'),
+                                        ((0, None), 'ubuntu-latest', 'false')):
+            with self.subTest(fetched=fetched[0], runner=runner):
+                self.output.unlink(missing_ok=True)
+                status, printed = self.leg(fetched, runner)
+                self.assertEqual(status, 0)
+                self.assertEqual(outputs(self.output), {'DICTDUMPER_LEG_EXISTS': exists})
+                self.assertEqual('::notice title=Conda leg already published::' in printed, exists == 'true')
+
+    def test_fetch_reads_a_reply_and_survives_a_failure(self) -> None:
+        reply = self.root / 'reply.json'
+        reply.write_text(json.dumps(REPLY), encoding='utf-8')
+        self.assertEqual(release_conda.fetch(reply.as_uri())[1], REPLY)
+        self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
+        refused = release_conda.urllib.error.HTTPError(release_conda.ANACONDA_URL, 404, 'Not Found', {}, None)
+        with mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=refused):
+            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (404, None))
+
+    def build(self, built: 'str', runner: 'str' = 'ubuntu-latest', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+        self.stub('conda', FAKE_CONDA)
+        return self.script('release_conda', 'build', DICTDUMPER_CONDA_OS=runner, DICTDUMPER_PYTHON_VERSION='3.13',
+                           CONDA_LOG=str(self.root / 'conda.log'), CONDA_BUILT=built, TMPDIR=str(self.root), **env)
+
+    def test_build_outputs_the_package_it_built(self) -> None:
+        result = self.build('linux-64/dictdumper-1.0.0-py313_0.tar.bz2')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        package = outputs(self.output)['packages']
+        self.assertTrue(package.endswith(os.path.join('linux-64', 'dictdumper-1.0.0-py313_0.tar.bz2')), package)
+        self.assertTrue(os.path.isfile(package))
+        out_dir = package.split(os.sep + 'linux-64' + os.sep)[0]
+        self.assertEqual((self.root / 'conda.log').read_text(encoding='utf-8').split(), [
+            'build', os.path.join('conda', 'dictdumper'), '--python', '3.13', '--package-format', '.tar.bz2',
+            '--no-anaconda-upload', '--output-folder', out_dir])
+
+    def test_build_refuses_no_package_or_another_platform(self) -> None:
+        for built, runner, title in (('', 'ubuntu-latest', 'No conda package built'),
+                                     ('osx-arm64/dictdumper-1.0.0-py313_0.tar.bz2', 'ubuntu-latest',
+                                      'Wrong platform on ubuntu-latest'),
+                                     ('linux-64/dictdumper-1.0.0-py313_0.conda', 'windows-latest',
+                                      'Wrong platform on windows-latest')):
+            with self.subTest(built=built, runner=runner):
+                result = self.build(built, runner)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'::error title={title}::', result.stdout)
+                self.assertNotIn('packages', outputs(self.output))
+
+    def test_a_failing_or_missing_conda_ends_with_its_status(self) -> None:
+        self.assertEqual(self.build('', CONDA_STATUS='3').returncode, 3)
+        (self.bin / 'conda').unlink()
+        result = self.script('release_conda', 'build', DICTDUMPER_CONDA_OS='ubuntu-latest',
+                             DICTDUMPER_PYTHON_VERSION='3.13', PATH=str(self.bin), TMPDIR=str(self.root))
+        self.assertEqual(result.returncode, 127)
+
+
+#: A run that released everything, which each case below changes.
+COMPLETE = {'DICTDUMPER_VERSION_CHECK': 'success', 'DICTDUMPER_UNIT_TESTS': 'success',
+            'DICTDUMPER_GITHUB_JOB': 'success', 'DICTDUMPER_TAG_JOB': 'success', 'DICTDUMPER_PYPI_JOB': 'success',
+            'DICTDUMPER_CONDA_JOB': 'success', 'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_DEV_RELEASE': 'false'}
+SKIPPED = {name: 'skipped'
+           for name in ('DICTDUMPER_GITHUB_JOB', 'DICTDUMPER_TAG_JOB', 'DICTDUMPER_PYPI_JOB', 'DICTDUMPER_CONDA_JOB')}
+#: ``(changes to COMPLETE, level, title, status)``, one per outcome the script reports.
+STATUS_CASES = (
+    ({}, 'notice', 'Release complete', 0),
+    ({'DICTDUMPER_VERSION_CHECK': 'failure', 'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED},
+     'warning', 'Release blocked before it could start', 0),
+    ({'DICTDUMPER_VERSION_CHECK': 'skipped', 'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED},
+     'warning', 'Release blocked before it could start', 0),
+    ({'DICTDUMPER_DEV_RELEASE': 'true', 'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED},
+     'notice', 'Nothing to release', 0),
+    ({'DICTDUMPER_UNIT_TESTS': 'failure', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
+    ({'DICTDUMPER_UNIT_TESTS': 'cancelled', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
+    ({**SKIPPED, 'DICTDUMPER_GITHUB_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
+    ({'DICTDUMPER_PYPI_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
+    ({'DICTDUMPER_TAG_JOB': 'cancelled', 'DICTDUMPER_CONDA_JOB': 'skipped'}, 'warning', 'Release did not complete', 0),
+    ({'DICTDUMPER_CONDA_JOB': 'skipped'}, 'error', 'Release skipped without a cause', 1),
+    ({'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED}, 'error', 'Release skipped without a cause', 1),
+)
+
+
+class TestReleaseStatus(Scratch):
+    """``release_status.py`` over each outcome, as the step's ``env:`` passes them."""
+
+    def test_each_outcome_is_one_annotation(self) -> None:
+        for changes, level, title, status in STATUS_CASES:
+            with self.subTest(changes=changes):
+                result = self.script('release_status', **{**COMPLETE, **changes})
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
+                self.assertTrue(result.stdout.startswith(f'::{level} title={title}::'), result.stdout)
+
+    def test_the_complete_notice_names_every_job(self) -> None:
+        result = self.script('release_status', **COMPLETE)
+        self.assertIn('github=success tag=success pypi=success conda=success', result.stdout)
+
+    def test_an_unset_variable_is_unbound(self) -> None:
+        for name in COMPLETE:
+            with self.subTest(name=name):
+                result = self.script('release_status',
+                                     **{key: value for key, value in COMPLETE.items() if key != name})
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr, f'{name}: unbound variable\n')
+
+    def test_every_publisher_of_the_workflow_is_read(self) -> None:
+        self.assertEqual([job for job, _ in release_status.PUBLISHERS], ['github', 'tag', 'pypi', 'conda'])
+
+
+if __name__ == '__main__':
+    unittest.main()
