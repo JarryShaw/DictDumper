@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#161: Dependabot opens the dependency updates, and PyUp opens none.
+"""#161: Dependabot opens the dependency updates.
 
 * :class:`TestTheEcosystems`: :file:`.github/dependabot.yml` watches ``pip`` over
   the root and :file:`docs`, each holding a manifest, and ``github-actions`` from
@@ -8,8 +8,8 @@
   ``github/codeql-action`` steps, since a later step refuses a configuration a
   different version wrote, and the group claims no other action.
   :class:`TestTheMatcher` checks the pattern matching it relies on.
-* :class:`TestPyUpOpensNoUpdates`: :file:`.pyup.yml` turns PyUp's update pull
-  requests off, and lists no requirements file that turns them back on.
+* :class:`TestPyUpKeepsNoConfig`: PyUp is disconnected (#127), so PyPCAPKit's
+  turned-off :file:`.pyup.yml` is not ported.
 
 """
 
@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 
 ROOT = _workflows.ROOT
 DEPENDABOT = ROOT / '.github' / 'dependabot.yml'
-PYUP = ROOT / '.pyup.yml'
 #: Every ecosystem configured.
 ECOSYSTEMS = ['github-actions', 'pip']
 #: What the ``pip`` entry watches: :file:`pyproject.toml` and the :file:`Pipfile`,
@@ -166,23 +165,12 @@ class TestTheMatcher(unittest.TestCase):
         self.assertEqual(grouped(f'{CODEQL}/init', [f'{CODEQL}/[a-z]*']), [])
 
 
-class TestPyUpOpensNoUpdates(unittest.TestCase):
+class TestPyUpKeepsNoConfig(unittest.TestCase):
 
-    def setUp(self) -> None:
+    def test_there_is_no_pyup_yml(self) -> None:
+        """Outside a checkout, an absent file proves nothing."""
         checkout()
-        self.assertTrue(PYUP.is_file(), 'without .pyup.yml, PyUp runs on its defaults')
-        self.config = _workflows.loads(PYUP.read_text(encoding='utf-8'))
-
-    def test_the_global_update_is_off(self) -> None:
-        self.assertIs(self.config.get('update'), False)
-
-    def test_no_requirements_file_overrides_it(self) -> None:
-        """A listed file takes its own ``update``, which defaults to ``all``."""
-        for item in self.config.get('requirements') or []:
-            with self.subTest(item=item):
-                self.assertIsInstance(item, dict)
-                (options,) = item.values()
-                self.assertIs(options.get('update'), False)
+        self.assertFalse((ROOT / '.pyup.yml').exists(), 'PyUp is disconnected (#127): drop its config')
 
 
 if __name__ == '__main__':
