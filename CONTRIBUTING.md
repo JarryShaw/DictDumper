@@ -24,7 +24,7 @@ To build the documentation locally:
 
 ```
 pip install -e ".[docs]"
-cd doc
+cd docs
 make html
 ```
 

@@ -302,8 +302,9 @@ jobs:
       - name: Run full test suite
         run: python -m pytest tests -p no:cacheprovider
 
-  # The Sphinx build, warnings as errors. `required-checks` needs it, so it
-  # gates through that context, on a docs-only diff too.
+  # The Sphinx build, nitpicky and with warnings as errors, on the pins Read the
+  # Docs and the Pages build install. `required-checks` needs it, so it gates
+  # through that context, on a docs-only diff too.
   docs:
     name: Docs build
     if: ${{ inputs.gate-only != true }}
@@ -324,10 +325,10 @@ jobs:
           python-version: ${{ steps.python-versions.outputs.latest }}
 
       - name: Install package and docs dependencies
-        run: python -m pip install -e '.[docs]'
+        run: python -m pip install -r docs/requirements.txt -e .
 
       - name: Build
-        run: python -m sphinx -b html -W doc/source "$RUNNER_TEMP/dictdumper-docs-build"
+        run: python -m sphinx -b html -W -n docs/source "$RUNNER_TEMP/dictdumper-docs-build"
 
   # The ruleset requires this job's `Required checks passed` and a `Compat
   # Python` context per supported version, from the `compatibility` job in
@@ -354,7 +355,7 @@ jobs:
   # so depending on it would skip this job on every ordinary run.
   #
   # The docs-only path. On a pull request whose diff touches nothing but
-  # doc/** and *.md files outside the code directories, `test` and `coverage`
+  # docs/** and *.md files outside the code directories, `test` and `coverage`
   # are skipped by their own `if:`, rather than by a workflow-level
   # `paths-ignore`, which would leave this required context pending forever.
   # So `skipped` is accepted for those two **only** when `changes` succeeded

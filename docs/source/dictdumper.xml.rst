@@ -32,10 +32,6 @@ Dumper class
 
    .. autoattribute:: dictdumper.xml.XML.__type__
 
-      Type codes.
-
-      :type: :obj:`Tuple[Tuple[type, str]]`
-
    .. autoattribute:: dictdumper.xml.XML._tctr
 
       Tab level counter.

@@ -55,7 +55,7 @@ __all__ = ['CODE_DIRS', 'DOCS_DIR', 'TEST_DIR', 'is_docs', 'is_test', 'kind', 'm
 #: Directories none of whose files is docs, a Markdown one included.
 CODE_DIRS = ('.github/', 'dictdumper/', 'tests/', 'util/')
 #: The Sphinx sources, every file of which is docs.
-DOCS_DIR = 'doc/'
+DOCS_DIR = 'docs/'
 #: The directory whose every file is a test, a Markdown one included.
 TEST_DIR = 'tests/'
 

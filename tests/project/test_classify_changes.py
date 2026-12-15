@@ -47,9 +47,9 @@ class TestKinds(unittest.TestCase):
         cases = {
             'README.md': 'docs',
             'CONTRIBUTING.md': 'docs',
-            'doc/source/index.rst': 'docs',
-            'doc/source/conf.py': 'docs',
-            'doc/Makefile': 'docs',
+            'docs/source/index.rst': 'docs',
+            'docs/source/conf.py': 'docs',
+            'docs/Makefile': 'docs',
             'tests/test_json_unit.py': 'test',
             'tests/fixtures/json/test_0.json': 'test',
             'tests/project/test_bump_version.py': 'test',
@@ -62,7 +62,7 @@ class TestKinds(unittest.TestCase):
             'pyproject.toml': 'code',
             'Makefile': 'code',
             'conda/dictdumper/meta.yaml': 'code',
-            'docs/index.rst': 'code',
+            'doc/index.rst': 'code',
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
@@ -91,7 +91,7 @@ class TestTheScript(unittest.TestCase):
                     'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid',
                     'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.invalid', 'LC_ALL': 'C'}
         self.git('init', '-q', str(self.repo), cwd=self.root)
-        for path in ('README.md', 'doc/index.rst', 'dictdumper/json.py', 'tests/test_json_unit.py'):
+        for path in ('README.md', 'docs/index.rst', 'dictdumper/json.py', 'tests/test_json_unit.py'):
             self.write(path, 'x\n')
         self.commit('base')
 
@@ -125,7 +125,7 @@ class TestTheScript(unittest.TestCase):
 
     def test_a_docs_only_diff(self) -> None:
         self.write('README.md', 'y\n')
-        self.write('doc/index.rst', 'y\n')
+        self.write('docs/index.rst', 'y\n')
         self.commit('docs')
         self.assertEqual(self.classify()[0], {'code': 'false', 'test-only': 'false'})
 
@@ -141,13 +141,13 @@ class TestTheScript(unittest.TestCase):
         self.commit('code')
         self.assertEqual(self.classify()[0], {'code': 'true', 'test-only': 'false'})
 
-    def test_moving_code_under_doc_is_code(self) -> None:
-        self.git('mv', 'dictdumper/json.py', 'doc/json.py')
+    def test_moving_code_under_docs_is_code(self) -> None:
+        self.git('mv', 'dictdumper/json.py', 'docs/json.py')
         self.commit('move')
         self.assertEqual(self.classify()[0], {'code': 'true', 'test-only': 'false'})
 
     def test_a_name_with_whitespace_is_one_path(self) -> None:
-        self.write('doc/a b\nc.rst', 'y\n')
+        self.write('docs/a b\nc.rst', 'y\n')
         self.commit('odd name')
         outputs, printed = self.classify()
         self.assertEqual(outputs, {'code': 'false', 'test-only': 'false'})

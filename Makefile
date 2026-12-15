@@ -11,7 +11,7 @@ SHELL  := $(shell command -v bash 2>/dev/null || echo /bin/bash)
 VERSION = $(shell cat dictdumper/__init__.py | grep "^__version__" | sed "s/__version__ = '\(.*\)'/\1/")
 
 # The Sphinx project, the one place its path is spelt.
-DOCS = doc
+DOCS = docs
 
 # The command prefix that puts the tools on PATH: pipenv locally, empty in CI
 # (`make pylint RUN=`), so CI runs these recipes rather than restating their
@@ -58,9 +58,8 @@ docs:
 docs-clean:
 	$(RUN) $(MAKE) -C $(DOCS) clean
 
-# The docs Makefile has no `livehtml` target, so this calls sphinx-autobuild directly.
 docs-autobuild:
-	$(RUN) sphinx-autobuild --watch dictdumper $(DOCS)/source $(DOCS)/build
+	SPHINXOPTS="--watch ../dictdumper" $(RUN) $(MAKE) -C $(DOCS) livehtml
 
 isort:
 	$(RUN) isort -l100 -pdictdumper --skip-glob '**/__init__.py' dictdumper

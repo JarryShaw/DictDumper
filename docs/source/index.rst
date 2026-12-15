@@ -1,0 +1,81 @@
+.. The root document carries the root ``toctree`` directives, which populate the
+   global sidebar on every page.
+
+===========================================
+DictDumper - Stream Formatted Output Dumper
+===========================================
+
+DictDumper is an open source Python library that writes :class:`dict` contents
+to a file as a stream of named blocks, in JSON, Apple property list or tree-view
+text. The file is a complete document after every block.
+
+.. important::
+
+   DictDumper requires **Python 3.11** or later. CI tests CPython 3.11 to 3.15 and
+   PyPy 3.12.
+
+.. .. contents::
+..    :depth: 2
+..    :local:
+
+.. toctree::
+   :maxdepth: 1
+   :caption: API Reference
+   :hidden:
+
+   dictdumper
+
+About
+=====
+
+:mod:`dictdumper` is the formatted output dumper of
+`PyPCAPKit <https://github.com/JarryShaw/PyPCAPKit>`__. Each format is a dumper
+class:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Dumper
+     - Writes
+   * - :class:`~dictdumper.json.JSON`
+     - JSON
+   * - :class:`~dictdumper.plist.PLIST`
+     - Apple property list, in its XML form
+   * - :class:`~dictdumper.tree.Tree`
+     - tree-view text
+   * - :class:`~dictdumper.xml.XML`
+     - nothing itself: the base class of :class:`~dictdumper.plist.PLIST`, for
+       XML-based formats
+   * - :class:`~dictdumper.dumper.Dumper`
+     - nothing itself: the base class a new format subclasses
+
+Installation
+============
+
+Install the current version from PyPI:
+
+.. code-block:: shell
+
+   pip install dictdumper
+
+Or the development version from the repository's ``develop`` branch (a plain
+clone is the released ``main``):
+
+.. code-block:: shell
+
+   git clone -b develop https://github.com/JarryShaw/DictDumper.git
+   cd DictDumper
+   pip install -e .
+
+From conda:
+
+.. code-block:: shell
+
+   conda install -c jarryshaw dictdumper
+
+Indices and Tables
+==================
+
+* :ref:`genindex`
+* :ref:`modindex`
+* :ref:`search`
