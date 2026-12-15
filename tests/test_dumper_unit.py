@@ -5,14 +5,18 @@
 
 """
 
+import contextlib
 import decimal
+import errno
 import os
+import signal
 import subprocess  # nosec: B404
 import sys
 import types
 import unittest
 import warnings
-from typing import Callable
+from typing import Callable, Iterator
+from unittest import mock
 
 import dictdumper
 from dictdumper.dumper import Dumper
@@ -290,6 +294,81 @@ class TestFailedBlock(unittest.TestCase):
         self.assertEqual(load_json(path), {})
 
 
+class TestFailedWrite(unittest.TestCase):
+    """A write that fails partway, as on a full disk, is cut back off the file, and the blocks after it read back clean (#224)."""
+
+    #: A block far longer than the room :func:`file_size_limit` leaves it.
+    BIG = {'big': 'Z' * 10000}
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    @staticmethod
+    def read(path: str) -> bytes:
+        with open(path, 'rb') as file:
+            return file.read()
+
+    def clean(self, dumper_cls: type, ext: str) -> bytes:
+        """The file a dump of the two small blocks alone writes."""
+        path = os.path.join(self.tmpdir, f'clean.{ext}')
+        dumper_cls(path)({'n': 1}, name='first')({'n': 2}, name='second')
+        if dumper_cls is dictdumper.JSON:
+            self.assertEqual(load_json(path), {'first': {'n': 1}, 'second': {'n': 2}})
+        if dumper_cls is dictdumper.PLIST:
+            self.assertEqual(load_plist(path), {'first': {'n': 1}, 'second': {'n': 2}})
+        return self.read(path)
+
+    def test_first_and_later_block(self) -> None:
+        for dumper_cls, ext in DUMPERS:
+            clean = self.clean(dumper_cls, ext)
+            for prior in (0, 1):
+                with self.subTest(dumper=dumper_cls.__name__, prior=prior):
+                    path = os.path.join(self.tmpdir, f'failed_{prior}.{ext}')
+                    dumper = dumper_cls(path)
+                    if prior:
+                        dumper({'n': 1}, name='first')
+                    before = self.read(path)
+                    with file_size_limit(self, len(before) + 1000), self.assertRaises(OSError) as context:
+                        dumper(self.BIG, name='big')
+                    self.assertEqual(context.exception.errno, errno.EFBIG)
+                    self.assertFalse(getattr(context.exception, '__notes__', None))
+                    self.assertEqual(self.read(path), before)
+                    if not prior:
+                        dumper({'n': 1}, name='first')
+                    dumper({'n': 2}, name='second')
+                    self.assertEqual(self.read(path), clean)
+
+    def test_restore_fails_too(self) -> None:
+        """The block's own error is raised, noting the failed restore, and the next block that succeeds repairs the file."""
+        real_open = open
+
+        def full_after_first(file: str, *args: object, **kwargs: object) -> object:
+            """Open ``file`` the first time; on a later call, raise as a full disk would."""
+            opened.append(file)
+            if len(opened) > 1:
+                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), file)
+            return real_open(file, *args, **kwargs)
+
+        for dumper_cls, ext in DUMPERS:
+            clean = self.clean(dumper_cls, ext)
+            with self.subTest(dumper=dumper_cls.__name__):
+                path = os.path.join(self.tmpdir, f'failed.{ext}')
+                dumper = dumper_cls(path)
+                dumper({'n': 1}, name='first')
+                before = self.read(path)
+                opened: list[str] = []
+                with file_size_limit(self, len(before) + 1000), \
+                        mock.patch('dictdumper.dumper.open', full_after_first, create=True), \
+                        self.assertRaises(OSError) as context:
+                    dumper(self.BIG, name='big')
+                self.assertEqual(context.exception.errno, errno.EFBIG)
+                self.assertEqual(len(context.exception.__notes__), 1)
+                self.assertIn(path, context.exception.__notes__[0])
+                self.assertGreater(len(self.read(path)), len(clean))
+                dumper({'n': 2}, name='second')
+                self.assertEqual(self.read(path), clean)
+
+
 class TestEncoding(unittest.TestCase):
     """Output is UTF-8 whatever the locale, as the PLIST and XML headers declare (#143)."""
 
@@ -552,7 +631,7 @@ class TestShippedDumpers(unittest.TestCase):
         self.assertEqual(load_json(path), {'a': {'m': 'marked'}})
 
     def test_own_registrations_are_silent(self) -> None:
-        """dictdumper registers its own entries through ``_register``, which leaves out the shipped-dumper warning."""
+        """``_register`` warns on a shipped dumper only for ``register``, which passes ``explicit``."""
         for cls in SHIPPED:
             with self.subTest(cls=cls.__name__):
                 marker = self.marker(cls)
@@ -727,6 +806,27 @@ class TestBooleans(unittest.TestCase):
 
     def test_tree(self) -> None:
         self.assertEqual(read_text(self.dump(dictdumper.Tree, 'txt')), 'x\n  |-- b -> True\n  |-- n -> int 1\n')
+
+
+@contextlib.contextmanager
+def file_size_limit(test: unittest.TestCase, size: int) -> Iterator[None]:
+    """Refuse writes past ``size`` bytes of a file, as a full disk would, with ``SIGXFSZ`` ignored so they raise."""
+    try:
+        import resource  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        test.skipTest('no resource module to limit the file size with')
+    if not hasattr(signal, 'SIGXFSZ'):
+        test.skipTest('no SIGXFSZ to ignore')
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    if hard != resource.RLIM_INFINITY and hard < size:
+        test.skipTest(f'the hard file size limit is below {size} bytes')
+    handler = signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+        signal.signal(signal.SIGXFSZ, handler)
 
 
 if __name__ == '__main__':

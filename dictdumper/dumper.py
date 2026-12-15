@@ -363,26 +363,30 @@ class Dumper(abc.ABC):
             The dumper itself, to support chain calling.
 
         Notes:
-            The block is encoded in memory before the file is opened, so a
-            block that raises leaves both the file and the dumper as they were.
+            The block is encoded in memory before the file is opened, and a
+            write that fails is cut back off the file, so a block that raises
+            leaves both the file and the dumper as they were. If cutting it back
+            fails too, the exception says so in a note, and the next block that
+            succeeds repairs the file.
 
         """
         # NOTE: containers are copied, since encoding mutates some in place,
         # e.g. JSON's value counters (#144).
         state = {key: copy.copy(val) if isinstance(val, (dict, list, set)) else val
                  for key, val in vars(self).items()}
+        opened = False
         try:
             record = Record(self._sptr)
             # NOTE: Record implements only the TextIO methods the dumpers call.
             self.write_block(value, cast(TextIO, record), name=name)
             with open(self._file, 'r+', encoding='utf-8') as file:
-                file.seek(self._sptr, os.SEEK_SET)
-                file.write(record.getvalue())
-                self._sptr = file.tell()
-                file.write(self._hend)
-        except BaseException:
+                opened = True
+                self._append(record.getvalue(), file)
+        except BaseException as exc:
             vars(self).clear()
             vars(self).update(state)
+            if opened:
+                self._restore(exc)
             raise
         return self
 
@@ -397,6 +401,34 @@ class Dumper(abc.ABC):
             self._sptr = file.tell()
             file.write(self._hend)
 
+    def _append(self, text: str, file: TextIO) -> None:
+        """Write ``text`` at the append point, then the tail, and end the file there.
+
+        Args:
+            text: encoded block
+            file: output file
+
+        """
+        file.seek(self._sptr, os.SEEK_SET)
+        file.write(text)
+        self._sptr = file.tell()
+        file.write(self._hend)
+        file.truncate()
+
+    def _restore(self, exc: BaseException) -> None:
+        """Cut the file back to how the last block that succeeded left it.
+
+        Args:
+            exc: what the failed block raised; a failure to restore is noted on
+                it rather than raised over it
+
+        """
+        try:
+            with open(self._file, 'r+', encoding='utf-8') as file:
+                self._append('', file)
+        except OSError as err:
+            exc.add_note(f'{self._file} was not restored ({err}); the next block that succeeds repairs it')
+
     @classmethod
     def _register(cls, type_: type, entry: Entry, *, explicit: bool = False) -> None:
         """Write ``entry`` for ``type_`` in this class's registry.
@@ -405,7 +437,8 @@ class Dumper(abc.ABC):
             type_: type to register
             entry: encoder, or name of the writer method
             explicit: whether :meth:`register` writes it, which warns on a class
-                dictdumper ships; dictdumper's own entries come through here
+                dictdumper ships; the shipped entries come in through the class
+                bodies, which :meth:`__init_subclass__` reads
 
         """
         cls._check_entry(type_, entry)

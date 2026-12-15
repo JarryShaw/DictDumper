@@ -80,5 +80,5 @@ Out of scope:
   `RecursionError`. Either is raised before the file is opened, so the file stays as
   it was after the last block that succeeded and the dumper can go on to the next
   block. An `OSError` while writing, such as a full disk, can leave the file partway
-  through the block, and later blocks do not repair it: treat the file as incomplete
-  and write it again from a new dumper.
+  through the block only when restoring it afterwards fails too; the error then says so
+  in a note, and the next block that succeeds repairs the file.
