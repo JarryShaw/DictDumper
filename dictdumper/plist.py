@@ -136,6 +136,32 @@ def _format_date(value: datetime.date) -> str:
     return f'{value.year:04d}-{value.month:02d}-{value.day:02d}T{hour:02d}:{minute:02d}:{second:02d}Z'
 
 
+def _encode_none(o: None) -> dict[str, Any]:
+    """Record ``None``, which a property list has no element for.
+
+    Args:
+        o: ``None``
+
+    Returns:
+        The :meth:`~dictdumper.dumper.Dumper.make_object` record.
+
+    """
+    return XML.make_object(o, 'None')
+
+
+def _encode_buffer(o: bytearray | memoryview) -> dict[str, Any]:
+    """Record ``o``'s type and its data, as :obj:`bytes`.
+
+    Args:
+        o: object to encode
+
+    Returns:
+        The :meth:`~dictdumper.dumper.Dumper.make_object` record.
+
+    """
+    return XML.make_object(o, bytes(o))
+
+
 class PLIST(XML):
     """Dump Apple property list (PLIST) format file.
 
@@ -182,80 +208,47 @@ class PLIST(XML):
         return 'plist'
 
     ##########################################################################
-    # Type codes.
+    # Type registry.
     ##########################################################################
 
-    #: Type codes.
-    __type__ = (
+    #: Entries this class registers, by type.
+    __type__ = {
         # string
-        (str, 'string'),
+        str: '_append_string',
 
-        # bool
-        (bool, 'bool'),
+        # bool, its own entry so that an int one never takes it
+        bool: '_append_bool',
 
         # dict
-        (dict, 'dict'),
+        dict: '_append_dict',
 
         # date
-        (datetime.date, 'date'),
-        (datetime.datetime, 'date'),
+        datetime.date: '_append_date',
 
         # integer
-        (int, 'integer'),
+        int: '_append_integer',
 
         # real
-        (float, 'real'),
+        float: '_append_real',
 
         # data
-        (bytes, 'data'),
+        bytes: '_append_data',
 
         # array
-        (list, 'array'),
-    )
+        list: '_append_array',
+
+        # records
+        type(None): _encode_none,
+        bytearray: _encode_buffer,
+        memoryview: _encode_buffer,
+    }
 
     ##########################################################################
-    # Attributes.
+    # Methods.
     ##########################################################################
 
-    #: PLIST head string.
-    _hsrt = _HEADER_START
-    #: PLIST tail string.
-    _hend = _HEADER_END
-
-    ##########################################################################
-    # Utilities.
-    ##########################################################################
-
-    def _encode_value(self, o: Any) -> Any:
-        """Check content type for function call.
-
-        Args:
-            o: object to convert
-
-        Returns:
-            The converted object.
-
-        See Also:
-            The function is a direct wrapper for :meth:`~dictdumper.dumper.Dumper.object_hook`.
-
-        Notes:
-            The function will by default converts :obj:`bytearray`, ``None``,
-            :obj:`memoryview`, :obj:`tuple`, :obj:`set`, :obj:`frozenset` to
-            PLIST serialisable data.
-
-        """
-        if o is None:
-            return self.make_object(o, 'None')
-        if isinstance(o, bytearray):
-            return self.make_object(o, bytes(o))
-        if isinstance(o, memoryview):
-            return self.make_object(o, o.tobytes())
-        if isinstance(o, (tuple, set, frozenset)):
-            return self.make_object(o, list(o))
-        return self.object_hook(o)
-
-    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
-        """Call this function to write contents.
+    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+        """Write a block.
 
         Args:
             value: content to be dumped
@@ -270,6 +263,15 @@ class PLIST(XML):
         file.write(keys)
 
         self._append_dict(value, file)
+
+    ##########################################################################
+    # Attributes.
+    ##########################################################################
+
+    #: PLIST head string.
+    _hsrt = _HEADER_START
+    #: PLIST tail string.
+    _hend = _HEADER_END
 
     ##########################################################################
     # Functions.
@@ -293,9 +295,7 @@ class PLIST(XML):
             keys = f'{tabs}<key>{_escape_key(item)}</key>\n'
             file.write(keys)
 
-            enc_text = self._encode_value(text)
-            func = self._encode_func(enc_text)
-            func(enc_text, file)
+            self.write(text, file)
 
         self._tctr -= 1
         tabs = '\t' * self._tctr
@@ -316,9 +316,7 @@ class PLIST(XML):
         self._tctr += 1
 
         for item in value:
-            enc_text = self._encode_value(item)
-            func = self._encode_func(enc_text)
-            func(enc_text, file)
+            self.write(item, file)
 
         self._tctr -= 1
         tabs = '\t' * self._tctr

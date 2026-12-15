@@ -58,6 +58,21 @@ def indent(ctx: list[str], branch: bool = True) -> Iterator[None]:
     ctx.pop()
 
 
+def _encode_buffer(o: bytearray | memoryview) -> dict[str, Any]:
+    """Record ``o``'s type, its data as :obj:`bytes`, and its text.
+
+    Args:
+        o: object to encode
+
+    Returns:
+        The :meth:`~dictdumper.dumper.Dumper.make_object` record, its text decoded
+        as UTF-8 with U+FFFD for what does not decode.
+
+    """
+    data = bytes(o)
+    return Dumper.make_object(o, data, text=data.decode(errors='replace'))
+
+
 class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
@@ -114,39 +129,42 @@ class Tree(Dumper):
         return 'txt'
 
     ##########################################################################
-    # Type codes.
+    # Type registry.
     ##########################################################################
 
-    #: Type codes.
-    __type__ = (
+    #: Entries this class registers, by type.
+    __type__ = {
         # string
-        (str, 'string'),
+        str: '_append_string',
 
-        # bool
-        (bool, 'bool'),
+        # bool, its own entry so that an int one never takes it
+        bool: '_append_bool',
 
         # branch
-        (dict, 'branch'),
+        dict: '_append_branch',
 
         # none
-        (type(None), 'none'),
+        type(None): '_append_none',
 
         # date
-        (datetime.date, 'date'),
-        (datetime.datetime, 'date'),
-        (datetime.time, 'date'),
+        datetime.date: '_append_date',
+        datetime.time: '_append_date',
 
         # number
-        (int, 'number'),
-        (float, 'number'),
-        (complex, 'number'),
+        int: '_append_number',
+        float: '_append_number',
+        complex: '_append_number',
 
         # bytes
-        (bytes, 'bytes'),
+        bytes: '_append_bytes',
 
         # array
-        (list, 'array'),
-    )
+        list: '_append_array',
+
+        # records
+        bytearray: _encode_buffer,
+        memoryview: _encode_buffer,
+    }
 
     ##########################################################################
     # Methods.
@@ -180,53 +198,8 @@ class Tree(Dumper):
             return len(value.hex()) > 32
         return False
 
-    ##########################################################################
-    # Attributes.
-    ##########################################################################
-
-    #: Branch number counter.
-    _nctr: int = 0
-    #: Blank branch (indentation) context record.
-    _bctx: list[str] = []
-
-    #: Tree-view head string.
-    _hsrt = _HEADER_START
-    #: Tree-view tail string.
-    _hend = _HEADER_END
-
-    ##########################################################################
-    # Utilities.
-    ##########################################################################
-
-    def _encode_value(self, o: Any) -> Any:
-        """Convert content for function call.
-
-        Args:
-            o: object to convert
-
-        Returns:
-            The converted object.
-
-        See Also:
-            The function is a direct wrapper for :meth:`~dictdumper.dumper.Dumper.object_hook`.
-
-        Notes:
-            The function will by default converts :obj:`bytearray`,
-            :obj:`memoryview`, :obj:`tuple`, :obj:`set`, :obj:`frozenset` to
-            tree-view represetable data.
-
-        """
-        if isinstance(o, bytearray):
-            return self.make_object(o, bytes(o), text=o.decode(errors='replace'))
-        if isinstance(o, memoryview):
-            tobytes = o.tobytes()
-            return self.make_object(o, tobytes, text=tobytes.decode(errors='replace'))
-        if isinstance(o, (tuple, set, frozenset)):
-            return self.make_object(o, list(o))
-        return self.object_hook(o)
-
-    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
-        """Call this function to write contents.
+    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+        """Write a block.
 
         Args:
             value: content to be dumped
@@ -246,6 +219,20 @@ class Tree(Dumper):
 
         self._nctr += 1
         file.write('\n')
+
+    ##########################################################################
+    # Attributes.
+    ##########################################################################
+
+    #: Branch number counter.
+    _nctr: int = 0
+    #: Blank branch (indentation) context record.
+    _bctx: list[str] = []
+
+    #: Tree-view head string.
+    _hsrt = _HEADER_START
+    #: Tree-view tail string.
+    _hend = _HEADER_END
 
     ##########################################################################
     # Functions.
@@ -269,12 +256,11 @@ class Tree(Dumper):
             file.write(f'  |-- {item}')
 
             with indent(self._bctx, branch=vctr != vlen):
-                enc_text = self._encode_value(text)
+                enc_text, writer = self.encode(text)
                 if not self.check_newline(enc_text):
                     file.write(' ')
 
-                func = self._encode_func(enc_text)
-                func(enc_text, file)
+                writer(enc_text, file)
 
     def _append_array(self, value: list[Any], file: TextIO) -> None:
         """Call this function to write array contents.
@@ -293,13 +279,12 @@ class Tree(Dumper):
             file.write('\n' + ''.join(self._bctx) + '  |-')
 
             with indent(self._bctx, branch=vctr != vlen):
-                enc_text = self._encode_value(item)
+                enc_text, writer = self.encode(item)
 
                 if self.check_newline(enc_text):
                     file.write('-> --')
 
-                func = self._encode_func(enc_text)
-                func(enc_text, file)
+                writer(enc_text, file)
 
     def _append_string(self, value: str, file: TextIO) -> None:
         """Call this function to write string contents.

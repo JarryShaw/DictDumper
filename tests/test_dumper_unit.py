@@ -9,7 +9,10 @@ import decimal
 import os
 import subprocess  # nosec: B404
 import sys
+import types
 import unittest
+import warnings
+from typing import Callable
 
 import dictdumper
 from dictdumper.dumper import Dumper, DumperError
@@ -17,13 +20,13 @@ from tests._support import load_json, load_plist, make_tempdir, read_text
 
 
 class Lines(Dumper):
-    """Writes each block as a ``name: key=value ...`` line between a head and a tail."""
+    """Writes each block as a ``name: key=value ...`` line between a head and a tail, through the public hooks alone."""
 
-    __type__ = (
-        (str, 'text'),
-        (bool, 'flag'),
-        (int, 'number'),
-    )
+    __type__ = {
+        str: 'write_text',
+        bool: 'write_flag',
+        int: 'write_number',
+    }
 
     _hsrt = 'BEGIN\n'
     _hend = 'END\n'
@@ -32,30 +35,21 @@ class Lines(Dumper):
     def kind(self) -> str:
         return 'lines'
 
-    def _append_value(self, value: dict, file, name: str) -> None:
-        file.seek(self._sptr, os.SEEK_SET)
+    def write_block(self, value: dict, file, *, name: str) -> None:
         file.write(f'{name}:')
         for key, item in value.items():
             file.write(f' {key}=')
-            encoded = self._encode_value(item)
-            self._encode_func(encoded)(encoded, file)
+            self.write(item, file)
         file.write('\n')
 
-    def _append_text(self, value: str, file) -> None:
+    def write_text(self, value: str, file) -> None:
         file.write(repr(value))
 
-    def _append_flag(self, value: bool, file) -> None:
+    def write_flag(self, value: bool, file) -> None:
         file.write('yes' if value else 'no')
 
-    def _append_number(self, value: int, file) -> None:
+    def write_number(self, value: int, file) -> None:
         file.write(str(int(value)))
-
-
-def to_text(o: object) -> object:
-    """An ``object_hook`` writing a ``Decimal`` as its text."""
-    if isinstance(o, decimal.Decimal):
-        return str(o)
-    return o
 
 
 class TestDumperSubclass(unittest.TestCase):
@@ -86,55 +80,53 @@ class TestDumperSubclass(unittest.TestCase):
         self.assertIs(dumper({'n': 1}, name='a')({'n': 2}, name='b'), dumper)
         self.assertEqual(read_text(self.path), 'BEGIN\na: n=1\nb: n=2\nEND\n')
 
-    def test_first_matching_type_code_wins(self) -> None:
-        """``__type__`` is searched in order, so a ``bool`` listed after ``int`` is a number."""
+    def test_most_specific_type_wins(self) -> None:
+        """A value takes its own type's entry before a base type's, whatever order ``__type__`` lists them in (#165)."""
         class NumbersFirst(Lines):
-            __type__ = (
-                (str, 'text'),
-                (int, 'number'),
-                (bool, 'flag'),
-            )
+            __type__ = {
+                int: 'write_number',
+                bool: 'write_flag',
+            }
 
         Lines(self.path)({'v': True}, name='a')
         self.assertEqual(read_text(self.path), 'BEGIN\na: v=yes\nEND\n')
         NumbersFirst(self.path)({'v': True}, name='a')
-        self.assertEqual(read_text(self.path), 'BEGIN\na: v=1\nEND\n')
+        self.assertEqual(read_text(self.path), 'BEGIN\na: v=yes\nEND\n')
 
     def test_unknown_type_raises(self) -> None:
         with self.assertRaises(DumperError) as context:
             Lines(self.path)({'v': 2.5}, name='a')
         self.assertIn('float', str(context.exception))
 
-    def test_default_names_a_type_code(self) -> None:
-        """``default`` is asked for the code of a type ``__type__`` does not list."""
-        class FloatsAsText(Lines):
-            def default(self, o: object) -> str:
-                if isinstance(o, float):
-                    return 'text'
-                return super().default(o)
+    def test_object_entry_takes_unknown_types(self) -> None:
+        """Registering ``object`` replaces the refusal of a type no other entry takes (#165)."""
+        class Fallback(Lines):
+            __type__ = {object: repr}
 
-        dumper = FloatsAsText(self.path)
-        dumper({'v': 2.5}, name='a')
-        self.assertEqual(read_text(self.path), 'BEGIN\na: v=2.5\nEND\n')
+        dumper = Fallback(self.path)
+        dumper({'v': 2.5, 'n': 1}, name='a')
+        self.assertEqual(read_text(self.path), "BEGIN\na: v='2.5' n=1\nEND\n")
         with self.assertRaises(DumperError):
-            dumper({'v': b'bytes'}, name='b')
+            Lines(self.path)({'v': 2.5}, name='a')
 
-    def test_object_hook_converts_before_dispatch(self) -> None:
-        class Hooked(Lines):
-            object_hook = staticmethod(to_text)
+    def test_writer_is_resolved_by_name(self) -> None:
+        """A subclass overriding a writer method changes the output without registering anything (#165)."""
+        class Shouting(Lines):
+            def write_text(self, value: str, file) -> None:
+                file.write(value.upper())
 
-        Hooked(self.path)({'v': decimal.Decimal('1.5')}, name='a')
-        self.assertEqual(read_text(self.path), "BEGIN\na: v='1.5'\nEND\n")
+        Shouting(self.path)({'v': 'quiet', 'n': 1}, name='a')
+        self.assertEqual(read_text(self.path), 'BEGIN\na: v=QUIET n=1\nEND\n')
 
 
 class TestDumperIsAbstract(unittest.TestCase):
-    """``Dumper`` cannot be constructed until ``kind`` and ``_append_value`` are defined (#135)."""
+    """``Dumper`` cannot be constructed until ``kind`` and ``write_block`` are defined (#135, #165)."""
 
     def setUp(self) -> None:
         self.path = os.path.join(make_tempdir(self), 'out.lines')
 
     def test_abstract_methods(self) -> None:
-        self.assertEqual(Dumper.__abstractmethods__, frozenset({'kind', '_append_value'}))
+        self.assertEqual(Dumper.__abstractmethods__, frozenset({'kind', 'write_block'}))
 
     def test_dumper_raises_and_writes_nothing(self) -> None:
         with self.assertRaisesRegex(TypeError, "abstract class Dumper"):
@@ -142,10 +134,10 @@ class TestDumperIsAbstract(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path))
 
     def test_each_abstract_method_is_required(self) -> None:
-        for missing in ('kind', '_append_value'):
+        for missing in ('kind', 'write_block'):
             with self.subTest(missing=missing):
                 partial = type('Partial', (Dumper,), {
-                    name: getattr(Lines, name) for name in ('kind', '_append_value') if name != missing
+                    name: getattr(Lines, name) for name in ('kind', 'write_block') if name != missing
                 })
                 with self.assertRaisesRegex(TypeError, missing):
                     partial(self.path)
@@ -163,6 +155,9 @@ class TestDumperHelpers(unittest.TestCase):
     def test_dumper_error_is_a_type_error(self) -> None:
         self.assertTrue(issubclass(DumperError, TypeError))
 
+    def test_registry_warning_is_a_user_warning(self) -> None:
+        self.assertTrue(issubclass(dictdumper.dumper.RegistryWarning, UserWarning))
+
     def test_make_object(self) -> None:
         """A record holds the type name, the value and any extra fields, in that order."""
         record = Dumper.make_object(b'x', 'x', hex='78', note='n')
@@ -178,6 +173,9 @@ class TestDumperHelpers(unittest.TestCase):
 
 #: Every concrete dumper here, with an extension for its output file.
 DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.PLIST, 'plist'), (dictdumper.Tree, 'txt'), (Lines, 'lines'))
+
+#: Every dumper dictdumper ships, abstract ones included.
+SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree)
 
 
 class TestClosedKeywords(unittest.TestCase):
@@ -313,16 +311,183 @@ class TestEncoding(unittest.TestCase):
         self.assertEqual(read_text(tree), 'na\u00efve\n  |-- k -> caf\u00e9\n')
 
 
-class TestObjectHook(unittest.TestCase):
-    """A subclass's ``object_hook`` reaches every built-in dumper."""
+class TestRegistry(unittest.TestCase):
+    """``register`` and ``__type__``: a registry per dumper, looked up along the value's MRO (#165)."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    def dump(self, dumper_cls: type, value: object, ext: str = 'lines') -> str:
+        """The text ``dumper_cls`` writes for ``{'v': value}`` alone."""
+        path = os.path.join(self.tmpdir, f'out.{ext}')
+        dumper_cls(path)({'v': value}, name='a')
+        return read_text(path)
+
+    def test_subclass_has_a_registry_of_its_own(self) -> None:
+        local = type('Local', (Lines,), {})
+        self.assertEqual(local.__type__, {})
+        local.register(decimal.Decimal, str)
+        self.assertEqual(local.__type__, {decimal.Decimal: str})
+        self.assertNotIn(decimal.Decimal, Lines.__type__)
+
+    def test_entry_reaches_subclasses_registered_later_or_earlier(self) -> None:
+        """A subclass sees its base's entries, including one registered after the subclass was defined."""
+        base = type('Base', (Lines,), {})
+        child = type('Child', (base,), {})
+        base.register(decimal.Decimal, str)
+        self.assertEqual(self.dump(child, decimal.Decimal('1.5')), "BEGIN\na: v='1.5'\nEND\n")
+        self.assertEqual(self.dump(base, decimal.Decimal('1.5')), "BEGIN\na: v='1.5'\nEND\n")
+        with self.assertRaises(DumperError):
+            self.dump(Lines, decimal.Decimal('1.5'))
+
+    def test_register_returns_the_encoder(self) -> None:
+        local = type('Local', (Lines,), {})
+        self.assertIs(local.register(decimal.Decimal, str), str)
+
+    def test_register_as_a_decorator(self) -> None:
+        local = type('Local', (Lines,), {})
+
+        @local.register(decimal.Decimal)
+        def encode(o: decimal.Decimal) -> str:
+            return f'D{o}'
+
+        self.assertEqual(encode(decimal.Decimal('2')), 'D2')
+        self.assertIs(local.__type__[decimal.Decimal], encode)
+        self.assertEqual(self.dump(local, decimal.Decimal('2')), "BEGIN\na: v='D2'\nEND\n")
+
+    def test_entry_takes_subtypes(self) -> None:
+        class Money(decimal.Decimal):
+            pass
+
+        local = type('Local', (Lines,), {})
+        local.register(decimal.Decimal, str)
+        self.assertEqual(self.dump(local, Money('3')), "BEGIN\na: v='3'\nEND\n")
+
+    def test_user_subtype_beats_a_built_in_base(self) -> None:
+        """An entry for a subtype of a built-in type wins over the built-in one, as first-match lookup never let it."""
+        class Flag(int):
+            pass
+
+        flags = type('Flags', (dictdumper.JSON,), {})
+        flags.register(Flag, lambda o: 'on' if o else 'off')
+        path = os.path.join(self.tmpdir, 'flags.json')
+        flags(path)({'f': Flag(1), 'n': 1, 'l': [Flag(0)]}, name='a')
+        self.assertEqual(load_json(path), {'a': {'f': 'on', 'n': 1, 'l': ['off']}})
+
+    def test_subclass_replaces_an_inherited_entry_silently(self) -> None:
+        """Subclassing is how an entry is overridden: silent, and the shipped dumper keeps its own (#165)."""
+        hexed = type('Hexed', (dictdumper.JSON,), {})
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            hexed.register(bytes, bytes.hex)
+        path = os.path.join(self.tmpdir, 'hexed.json')
+        hexed(path)({'b': b'hi'}, name='a')
+        self.assertEqual(load_json(path), {'a': {'b': '6869'}})
+        self.dump(dictdumper.JSON, b'hi', 'json')
+        self.assertEqual(load_json(os.path.join(self.tmpdir, 'out.json')),
+                         {'a': {'v': {'type': 'bytes', 'value': 'hi', 'hex': '6869'}}})
+
+        for base in SHIPPED:
+            with self.subTest(base=base.__name__):
+                local = type('Local', (base,), {})
+                inherited = dict(base.__type__)
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error')
+                    for type_ in (tuple, int):
+                        local.register(type_, repr)
+                self.assertEqual(local.__type__, {tuple: repr, int: repr})
+                self.assertEqual(base.__type__, inherited)
+
+    def test_replacing_its_own_entry_warns(self) -> None:
+        local = type('Local', (Lines,), {})
+        local.register(decimal.Decimal, str)
+        message = 'Local replaces its entry for Decimal'
+        with self.assertWarnsRegex(dictdumper.dumper.RegistryWarning, message) as context:
+            local.register(decimal.Decimal, repr)
+        self.assertEqual(context.filename, __file__)
+        self.assertIs(local.__type__[decimal.Decimal], repr)
+
+        with self.assertWarns(dictdumper.dumper.RegistryWarning) as context:
+            local.register(decimal.Decimal)(str)
+        self.assertEqual(context.filename, __file__)
+        self.assertIs(local.__type__[decimal.Decimal], str)
+
+    def test_encoders_chain_until_a_writer(self) -> None:
+        """An encoder's result is encoded in turn: here a ``tuple``, which ``Dumper`` records with its items."""
+        local = type('Local', (dictdumper.JSON,), {})
+        local.register(decimal.Decimal, lambda o: (str(o),))
+        path = os.path.join(self.tmpdir, 'chain.json')
+        local(path)({'d': decimal.Decimal('1.5')}, name='a')
+        self.assertEqual(load_json(path), {'a': {'d': {'type': 'tuple', 'value': ['1.5']}}})
+
+    def test_encode_returns_what_the_writer_gets(self) -> None:
+        dumper = dictdumper.JSON(os.path.join(self.tmpdir, 'encode.json'))
+        self.assertEqual(dumper.encode((1,)), ({'type': 'tuple', 'value': [1]}, dumper._append_object))
+        self.assertEqual(dumper.encode('text'), ('text', dumper._append_string))
+        with self.assertRaises(DumperError):
+            dumper.encode(object())
+
+    def test_encoder_returning_its_input_raises(self) -> None:
+        local = type('Local', (Lines,), {})
+        local.register(decimal.Decimal, lambda o: o)
+        path = os.path.join(self.tmpdir, 'same.lines')
+        dumper = local(path)
+        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Decimal -> Decimal$'):
+            dumper({'v': decimal.Decimal('1')}, name='a')
+        self.assertEqual(read_text(path), 'BEGIN\nEND\n')
+
+    def test_encoders_forming_a_cycle_raise(self) -> None:
+        """Encoders returning each other's types raise past the step cap, naming them, rather than without end."""
+        class Ping:
+            pass
+
+        class Pong:
+            pass
+
+        local = type('Local', (Lines,), {})
+        local.register(Ping, lambda o: Pong())
+        local.register(Pong, lambda o: Ping())
+        path = os.path.join(self.tmpdir, 'cycle.lines')
+        dumper = local(path)
+        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Ping -> Pong -> Ping$'):
+            dumper({'v': Ping()}, name='a')
+        self.assertEqual(read_text(path), 'BEGIN\nEND\n')
+
+    def test_invalid_registrations_raise(self) -> None:
+        local = type('Local', (Lines,), {})
+        for args, message in (((1, str), 'registers a type, not 1'),
+                              ((decimal.Decimal, 1), 'needs an encoder or a method name for Decimal, not 1'),
+                              ((decimal.Decimal, 'write_decimal'), "has no method 'write_decimal' to write Decimal")):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(TypeError, message):
+                    local.register(*args)
+                self.assertEqual(local.__type__, {})
+
+    def test_invalid_class_body_raises(self) -> None:
+        """A body's ``__type__`` is checked as ``register`` checks it, and the tuple form it replaces is refused."""
+        for body, message in (({decimal.Decimal: 'write_decimal'}, "has no method 'write_decimal'"),
+                              ({'str': 'write_text'}, "registers a type, not 'str'"),
+                              (((str, 'text'),), r'Bad\.__type__ maps types to entries, not a tuple')):
+            with self.subTest(body=body):
+                with self.assertRaisesRegex(TypeError, message):
+                    type('Bad', (Lines,), {'__type__': body})
+
+    def test_class_keywords_are_closed(self) -> None:
+        with self.assertRaisesRegex(TypeError, 'keyword'):
+            types.new_class('Bad', (Lines,), {'bogus': 1})
+
+
+class TestRegisteredEncoder(unittest.TestCase):
+    """An encoder registered on a subclass of a built-in dumper reaches every value it writes (#165)."""
 
     def setUp(self) -> None:
         self.tmpdir = make_tempdir(self)
 
     def dump(self, dumper_cls: type, ext: str) -> str:
-        hooked = type('Hooked', (dumper_cls,), {'object_hook': staticmethod(to_text)})
+        local = type('Local', (dumper_cls,), {})
+        local.register(decimal.Decimal, str)
         path = os.path.join(self.tmpdir, f'out.{ext}')
-        hooked(path)({'d': decimal.Decimal('1.5'), 'l': [decimal.Decimal('2')]}, name='x')
+        local(path)({'d': decimal.Decimal('1.5'), 'l': [decimal.Decimal('2')]}, name='x')
         return path
 
     def test_json(self) -> None:
@@ -339,11 +504,226 @@ class TestObjectHook(unittest.TestCase):
             '        |--> 2\n'
         ))
 
-    def test_without_a_hook_the_type_is_unsupported(self) -> None:
+    def test_built_in_dumper_is_untouched(self) -> None:
         for dumper_cls, ext in ((dictdumper.JSON, 'json'), (dictdumper.PLIST, 'plist'), (dictdumper.Tree, 'txt')):
+            self.dump(dumper_cls, ext)
             with self.subTest(dumper=dumper_cls.__name__):
                 with self.assertRaises(DumperError):
                     dumper_cls(os.path.join(self.tmpdir, f'raw.{ext}'))({'d': decimal.Decimal('1.5')}, name='x')
+
+
+class TestShippedDumpers(unittest.TestCase):
+    """Registering on a shipped dumper works but warns, pointing to a subclass; its own entries do not (#165)."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    def marker(self, cls: type) -> type:
+        """A type of the test's own, whose entry on ``cls`` goes when the test ends."""
+        marker = type('Marker', (), {})
+        self.addCleanup(cls.__type__.pop, marker, None)
+        return marker
+
+    def test_registering_on_a_shipped_dumper_warns(self) -> None:
+        for cls in SHIPPED:
+            with self.subTest(cls=cls.__name__):
+                marker = self.marker(cls)
+                with self.assertWarnsRegex(dictdumper.dumper.RegistryWarning,
+                                           f'^{cls.__name__} ships with dictdumper: register on a subclass') as context:
+                    cls.register(marker, repr)
+                self.assertEqual(context.filename, __file__)
+                self.assertIs(cls.__type__[marker], repr)
+
+        marker = self.marker(dictdumper.JSON)
+        with self.assertWarnsRegex(dictdumper.dumper.RegistryWarning, '^JSON ships with dictdumper') as context:
+            dictdumper.JSON.register(marker)(repr)
+        self.assertEqual(context.filename, __file__)
+
+    def test_registering_on_a_shipped_dumper_still_works(self) -> None:
+        marker = self.marker(dictdumper.JSON)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', dictdumper.dumper.RegistryWarning)
+            dictdumper.JSON.register(marker, lambda o: 'marked')
+        path = os.path.join(self.tmpdir, 'out.json')
+        dictdumper.JSON(path)({'m': marker()}, name='a')
+        self.assertEqual(load_json(path), {'a': {'m': 'marked'}})
+
+    def test_own_registrations_are_silent(self) -> None:
+        """dictdumper registers its own entries through ``_register``, which leaves out the shipped-dumper warning."""
+        for cls in SHIPPED:
+            with self.subTest(cls=cls.__name__):
+                marker = self.marker(cls)
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error')
+                    cls._register(marker, repr)  # pylint: disable=protected-access
+                self.assertIs(cls.__type__[marker], repr)
+
+
+def tag_ints(self: Dumper, o: object) -> object:
+    """An ``object_hook`` tagging each :obj:`int`, though not a :obj:`bool`, with the dumper's kind."""
+    return f'{self.kind}:{o}' if type(o) is int else o  # pylint: disable=unidiomatic-typecheck
+
+
+def counting(seen: list) -> Callable[[Dumper, object], object]:
+    """An ``object_hook`` recording in ``seen`` each value it is called on."""
+    def object_hook(self: Dumper, o: object) -> object:  # pylint: disable=unused-argument
+        seen.append(o)
+        return o
+    return object_hook
+
+
+class Step:
+    """A value ``default`` steps down a countdown, each step of the same type."""
+
+    def __init__(self, n: int) -> None:
+        self.n = n
+
+
+def step_down(self: Dumper, o: Step) -> object:  # pylint: disable=unused-argument
+    """A ``default`` turning ``Step(n)`` into ``Step(n - 1)``, and ``Step(0)`` into text."""
+    return Step(o.n - 1) if o.n else 'done'
+
+
+def fresh_type(self: Dumper, o: object) -> object:  # pylint: disable=unused-argument
+    """A ``default`` returning a value of a new type at each step, then text after 150 steps."""
+    n = getattr(o, 'n', -1) + 1
+    return type(f'T{n}', (), {'n': n})() if n < 150 else 'done'
+
+
+def tag_all(self: Dumper, o: object) -> object:
+    """A ``default`` writing what no entry takes as text, tagged with the dumper's kind."""
+    return f'{self.kind}:{o}'
+
+
+class TestHooks(unittest.TestCase):
+    """Per instance, ``object_hook`` converts each value before its lookup, ``default`` what no entry takes (#165)."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    def dump(self, dumper_cls: type, ext: str, value: dict, **hooks) -> str:
+        path = os.path.join(self.tmpdir, f'{"_".join(hooks)}.{ext}')
+        type('Local', (dumper_cls,), hooks)(path)(value, name='x')
+        return path
+
+    def test_object_hook_comes_before_the_registry(self) -> None:
+        value = {'n': 1, 'b': True, 'l': [2]}
+        self.assertEqual(load_json(self.dump(dictdumper.JSON, 'json', value, object_hook=tag_ints)),
+                         {'x': {'n': 'json:1', 'b': True, 'l': ['json:2']}})
+        self.assertEqual(load_plist(self.dump(dictdumper.PLIST, 'plist', value, object_hook=tag_ints)),
+                         {'x': {'n': 'plist:1', 'b': True, 'l': ['plist:2']}})
+        self.assertEqual(read_text(self.dump(dictdumper.Tree, 'txt', value, object_hook=tag_ints)),
+                         'x\n  |-- n -> txt:1\n  |-- b -> True\n  |-- l\n        |--> txt:2\n')
+        self.assertEqual(read_text(self.dump(Lines, 'lines', {'n': 1, 'b': True}, object_hook=tag_ints)),
+                         "BEGIN\nx: n='lines:1' b=yes\nEND\n")
+
+    def test_object_hook_runs_once_per_value(self) -> None:
+        """Not again on what an encoder returns, nor on an array item a format encodes before writing it."""
+        def double(self: Dumper, o: object) -> object:  # pylint: disable=unused-argument
+            return o * 2 if type(o) is int else o  # pylint: disable=unidiomatic-typecheck
+
+        value = {'d': decimal.Decimal('3'), 'n': 3, 'l': [3, {'n': 3}]}
+        paths = {}
+        for dumper_cls, ext in ((dictdumper.JSON, 'json'), (dictdumper.Tree, 'txt')):
+            local = type('Local', (dumper_cls,), {'object_hook': double})
+            local.register(decimal.Decimal, int)
+            paths[ext] = os.path.join(self.tmpdir, f'once.{ext}')
+            local(paths[ext])(value, name='x')
+        self.assertEqual(load_json(paths['json']), {'x': {'d': 3, 'n': 6, 'l': [6, {'n': 6}]}})
+        self.assertEqual(read_text(paths['txt']), (
+            'x\n'
+            '  |-- d -> 3\n'
+            '  |-- n -> 6\n'
+            '  |-- l\n'
+            '        |--> 6\n'
+            '        |--> --\n'
+            '              |-- n -> 6\n'
+        ))
+
+    def test_object_hook_runs_once_per_written_value(self) -> None:
+        """A counting hook is called as many times as there are values written, on each format (#165)."""
+        nested = {'n': 1, 's': 'x', 'l': [1, {'b': True}], 'd': {'f': 2.5}}
+        written = [1, 'x', [1, {'b': True}], 1, {'b': True}, True, {'f': 2.5}, 2.5]
+        flat = {'n': 1, 's': 'x', 'f': False}
+        for dumper_cls, ext, value, values in ((dictdumper.JSON, 'json', nested, written),
+                                               (dictdumper.PLIST, 'plist', nested, written),
+                                               (dictdumper.Tree, 'txt', nested, written),
+                                               (Lines, 'lines', flat, [1, 'x', False])):
+            with self.subTest(dumper=dumper_cls.__name__):
+                seen: list = []
+                self.dump(dumper_cls, ext, value, object_hook=counting(seen))
+                self.assertEqual(len(seen), len(values))
+                self.assertEqual(sorted(map(repr, seen)), sorted(map(repr, values)))
+
+    def test_default_takes_what_no_entry_takes(self) -> None:
+        value = {'d': decimal.Decimal('1.5'), 'l': [decimal.Decimal('2')]}
+        self.assertEqual(load_json(self.dump(dictdumper.JSON, 'json', value, default=tag_all)),
+                         {'x': {'d': 'json:1.5', 'l': ['json:2']}})
+        self.assertEqual(load_plist(self.dump(dictdumper.PLIST, 'plist', value, default=tag_all)),
+                         {'x': {'d': 'plist:1.5', 'l': ['plist:2']}})
+        self.assertEqual(read_text(self.dump(dictdumper.Tree, 'txt', value, default=tag_all)),
+                         'x\n  |-- d -> txt:1.5\n  |-- l\n        |--> txt:2\n')
+        self.assertEqual(read_text(self.dump(Lines, 'lines', {'d': decimal.Decimal('1.5')}, default=tag_all)),
+                         "BEGIN\nx: d='lines:1.5'\nEND\n")
+
+    def test_default_refuses_by_default(self) -> None:
+        dumper = Lines(os.path.join(self.tmpdir, 'refused.lines'))
+        with self.assertRaisesRegex(DumperError, '^unsupported content type: Decimal$'):
+            dumper.default(decimal.Decimal('1'))
+
+    def test_default_returning_its_input_raises(self) -> None:
+        local = type('Local', (Lines,), {'default': lambda self, o: o})
+        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Decimal -> Decimal$'):
+            local(os.path.join(self.tmpdir, 'same.lines'))({'v': decimal.Decimal('1')}, name='a')
+
+    def test_steps_of_the_same_type_end(self) -> None:
+        """A chain revisiting a type is no cycle while it ends within the step cap (#165)."""
+        local = type('Local', (Lines,), {'default': step_down})
+        limit = dictdumper.dumper._MAX_STEPS  # pylint: disable=protected-access
+        self.assertEqual(limit, 100)
+        for n in (2, limit - 1):
+            with self.subTest(n=n):
+                path = os.path.join(self.tmpdir, f'steps_{n}.lines')
+                local(path)({'v': Step(n)}, name='a')
+                self.assertEqual(read_text(path), "BEGIN\na: v='done'\nEND\n")
+        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Step -> Step$'):
+            local(os.path.join(self.tmpdir, 'past.lines'))({'v': Step(limit)}, name='a')
+
+    def test_steps_through_new_types_stop_at_the_cap(self) -> None:
+        """A chain that never revisits a type is still refused at the step cap, naming every type it passed."""
+        local = type('Local', (Lines,), {'default': fresh_type})
+        with self.assertRaises(DumperError) as context:
+            local(os.path.join(self.tmpdir, 'fresh.lines'))({'v': decimal.Decimal('1')}, name='a')
+        chain = str(context.exception).split(': ', 1)[1].split(' -> ')
+        self.assertEqual(chain, ['Decimal', *(f'T{n}' for n in range(99))])
+
+
+class TestBooleans(unittest.TestCase):
+    """Each format registers ``bool`` itself, so an ``int`` entry never takes a boolean (#165)."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+
+    def dump(self, dumper_cls: type, ext: str) -> str:
+        local = type('Local', (dumper_cls,), {})
+        local.register(int, lambda o: f'int {o}')
+        path = os.path.join(self.tmpdir, f'out.{ext}')
+        local(path)({'b': True, 'n': 1}, name='x')
+        return path
+
+    def test_each_format_registers_bool(self) -> None:
+        for cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree):
+            with self.subTest(cls=cls.__name__):
+                self.assertIn(bool, vars(cls)['__type__'])
+
+    def test_json(self) -> None:
+        self.assertEqual(load_json(self.dump(dictdumper.JSON, 'json')), {'x': {'b': True, 'n': 'int 1'}})
+
+    def test_plist(self) -> None:
+        self.assertEqual(load_plist(self.dump(dictdumper.PLIST, 'plist')), {'x': {'b': True, 'n': 'int 1'}})
+
+    def test_tree(self) -> None:
+        self.assertEqual(read_text(self.dump(dictdumper.Tree, 'txt')), 'x\n  |-- b -> True\n  |-- n -> int 1\n')
 
 
 if __name__ == '__main__':

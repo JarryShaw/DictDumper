@@ -16,7 +16,6 @@ Usage sample is described as below.
 import collections
 import datetime
 import math
-import os
 import string
 from typing import Any, Literal, TextIO
 
@@ -75,6 +74,21 @@ def encode_string(value: object) -> str:
     return text
 
 
+def _encode_bytes(o: bytes | bytearray | memoryview) -> dict[str, Any]:
+    """Record ``o``'s type, its text, and its hex digits.
+
+    Args:
+        o: object to encode
+
+    Returns:
+        The :meth:`~dictdumper.dumper.Dumper.make_object` record, its text decoded
+        as UTF-8 with U+FFFD for what does not decode.
+
+    """
+    data = bytes(o)
+    return Dumper.make_object(o, data.decode(errors='replace'), hex=data.hex())
+
+
 class JSON(Dumper):
     """Dump JavaScript object notation (JSON) format file.
 
@@ -119,35 +133,61 @@ class JSON(Dumper):
         return 'json'
 
     ##########################################################################
-    # Type codes.
+    # Type registry.
     ##########################################################################
 
-    #: Type codes.
-    __type__ = (
+    #: Entries this class registers, by type.
+    __type__ = {
         # string
-        (str, 'string'),
+        str: '_append_string',
 
         # date
-        (datetime.date, 'date'),
-        (datetime.datetime, 'date'),
-        (datetime.time, 'date'),
+        datetime.date: '_append_date',
+        datetime.time: '_append_date',
 
-        # bool
-        (bool, 'bool'),
+        # bool, its own entry so that an int one never takes it
+        bool: '_append_bool',
 
         # number
-        (int, 'number'),
-        (float, 'number'),
+        int: '_append_number',
+        float: '_append_number',
 
         # object
-        (dict, 'object'),
+        dict: '_append_object',
 
         # array
-        (list, 'array'),
+        list: '_append_array',
 
         # null
-        (type(None), 'null'),
-    )
+        type(None): '_append_null',
+
+        # records
+        bytes: _encode_bytes,
+        bytearray: _encode_bytes,
+        memoryview: _encode_bytes,
+    }
+
+    ##########################################################################
+    # Methods.
+    ##########################################################################
+
+    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+        """Write a block.
+
+        Args:
+            value: content to be dumped
+            file: output file
+            name: name of current content block
+
+        """
+        tabs = '\t' * self._tctr
+        cmma = ',\n' if self._vctr[self._tctr] else ''
+        keys = f'{cmma}{tabs}"{encode_string(name)}": '
+
+        file.write(keys)
+
+        self._vctr[self._tctr] += 1
+        self._append_object(value, file)
 
     ##########################################################################
     # Attributes.
@@ -176,56 +216,6 @@ class JSON(Dumper):
         self._vctr = collections.defaultdict(int)  # value counter dict
 
     ##########################################################################
-    # Utilities.
-    ##########################################################################
-
-    def _encode_value(self, o: Any) -> Any:
-        """Check content type for function call.
-
-        Args:
-            o: object to convert
-
-        Returns:
-            The converted object.
-
-        See Also:
-            The function is a direct wrapper for :meth:`~dictdumper.dumper.Dumper.object_hook`.
-
-        Notes:
-            The function will by default converts :obj:`bytearray`,
-            :obj:`memoryview`, :obj:`tuple`, :obj:`set`, :obj:`frozenset` to
-            JSON serialisable data.
-
-        """
-        if isinstance(o, (bytes, bytearray)):
-            return self.make_object(o, o.decode(errors='replace'), hex=o.hex())
-        if isinstance(o, memoryview):
-            tobytes = o.tobytes()
-            return self.make_object(o, tobytes.decode(errors='replace'), hex=tobytes.hex())
-        if isinstance(o, (tuple, set, frozenset)):
-            return self.make_object(o, list(o))
-        return self.object_hook(o)
-
-    def _append_value(self, value: dict[str, Any], file: TextIO, name: str | None) -> None:
-        """Call this function to write contents.
-
-        Args:
-            value: content to be dumped
-            file: output file
-            name: name of current content block
-
-        """
-        tabs = '\t' * self._tctr
-        cmma = ',\n' if self._vctr[self._tctr] else ''
-        keys = f'{cmma}{tabs}"{encode_string(name)}": '
-
-        file.seek(self._sptr, os.SEEK_SET)
-        file.write(keys)
-
-        self._vctr[self._tctr] += 1
-        self._append_object(value, file)
-
-    ##########################################################################
     # Functions.
     ##########################################################################
 
@@ -249,9 +239,7 @@ class JSON(Dumper):
 
             self._vctr[self._tctr] += 1
 
-            enc_text = self._encode_value(text)
-            func = self._encode_func(enc_text)
-            func(enc_text, file)
+            self.write(text, file)
 
         self._vctr[self._tctr] = 0
         self._tctr -= 1
@@ -267,12 +255,8 @@ class JSON(Dumper):
             file: output file
 
         """
-        val_list = [self._encode_value(item) for item in value]
-        mul_line = False
-        for item in val_list:
-            if isinstance(item, dict):
-                mul_line = True
-                break
+        encoded = [self.encode(item) for item in value]
+        mul_line = any(isinstance(item, dict) for item, _ in encoded)
 
         labs = '[\n' if mul_line else '[ '
         file.write(labs)
@@ -280,7 +264,7 @@ class JSON(Dumper):
         self._tctr += 1
 
         tabs = '\t' * self._tctr
-        for item in val_list:
+        for item, writer in encoded:
             if self._vctr[self._tctr]:
                 file.write(',\n' if mul_line else ', ')
             if mul_line:
@@ -288,8 +272,7 @@ class JSON(Dumper):
 
             self._vctr[self._tctr] += 1
 
-            func = self._encode_func(item)
-            func(item, file)
+            writer(item, file)
 
         self._vctr[self._tctr] = 0
         self._tctr -= 1

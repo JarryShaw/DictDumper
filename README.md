@@ -88,6 +88,25 @@ second
         |--> True
 ```
 
+A type a dumper does not write is registered on a subclass, which leaves the shipped dumper
+untouched; registering on `dictdumper.JSON` itself also works, but warns:
+
+```python
+import decimal
+
+class MyJSON(dictdumper.JSON):
+    pass
+
+@MyJSON.register(decimal.Decimal)
+def encode_decimal(o):
+    return str(o)
+
+MyJSON('out.json')({'price': decimal.Decimal('9.99')}, name='order')  # "price": "9.99"
+```
+
+A subclass may also override `object_hook`, which converts each value before its type is looked
+up, and `default`, which converts a value no registered type takes; both run per instance.
+
 ## Documentation
 
 Each dumper has a page in the [official documentation](https://jarryshaw.github.io/DictDumper/):

@@ -30,3 +30,8 @@ Internal utilities
    :members:
    :undoc-members:
    :show-inheritance:
+
+.. autoexception:: dictdumper.dumper.RegistryWarning
+   :members:
+   :undoc-members:
+   :show-inheritance:

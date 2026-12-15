@@ -21,29 +21,28 @@ XML_EMPTY = '<?xml version="1.0" encoding="UTF-8"?>\n<content>\n</content>\n'
 class Elements(dictdumper.XML):
     """Writes each block as one element, its items as attributes."""
 
-    def _append_value(self, value: dict, file, name: str) -> None:
-        file.seek(self._sptr, os.SEEK_SET)
+    def write_block(self, value: dict, file, *, name: str) -> None:
         attrs = ''.join(f' {key}={quoteattr(str(item))}' for key, item in value.items())
         file.write(f'<{name}{attrs}/>\n')
 
 
 class TestXMLIsAbstract(unittest.TestCase):
-    """``XML`` cannot be constructed until ``_append_value`` is defined (#135)."""
+    """``XML`` cannot be constructed until ``write_block`` is defined (#135, #165)."""
 
     def setUp(self) -> None:
         self.path = os.path.join(make_tempdir(self), 'out.xml')
 
     def test_abstract_methods(self) -> None:
-        self.assertEqual(dictdumper.XML.__abstractmethods__, frozenset({'_append_value'}))
+        self.assertEqual(dictdumper.XML.__abstractmethods__, frozenset({'write_block'}))
 
     def test_xml_raises_and_writes_nothing(self) -> None:
         with self.assertRaisesRegex(TypeError, "abstract class XML"):
             dictdumper.XML(self.path)  # type: ignore[abstract]
         self.assertFalse(os.path.exists(self.path))
 
-    def test_subclass_without_append_value_raises(self) -> None:
+    def test_subclass_without_write_block_raises(self) -> None:
         bare = type('Bare', (dictdumper.XML,), {})
-        with self.assertRaisesRegex(TypeError, '_append_value'):
+        with self.assertRaisesRegex(TypeError, 'write_block'):
             bare(self.path)
         self.assertFalse(os.path.exists(self.path))
 
