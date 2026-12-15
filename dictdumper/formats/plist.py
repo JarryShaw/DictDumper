@@ -16,7 +16,7 @@ sample is described as below.
 import base64
 import datetime
 import os
-from typing import Any, Literal, TextIO
+from typing import Any, Callable, Literal, TextIO
 
 from dictdumper.formats.xml import XML
 from dictdumper.toolkit.plist import encode_buffer, encode_none
@@ -38,6 +38,32 @@ _HEADER_END = '''\
 </dict>
 </plist>
 '''
+
+#: Each type's own spelling, which a subclass's ``str()`` may differ from;
+#: :obj:`bool` comes before :obj:`int`, its base.
+_SPELLINGS: tuple[tuple[type, Callable[[Any], str]], ...] = (
+    (bool, bool.__repr__), (str, str.__str__), (int, int.__repr__),
+    (float, float.__repr__), (complex, complex.__repr__),
+)
+
+
+def _text(value: object) -> str:
+    """The text PLIST writes for ``value`` as a number, a key or a block name.
+
+    Args:
+        value: object to write
+
+    Returns:
+        A :obj:`str`'s characters, a number's :func:`repr` by its type, which
+        :mod:`plistlib` reads back, else ``str(value)``.
+
+    Notes:
+        A subclass's own ``str()`` may differ: an enum mixing in :obj:`str`,
+        :obj:`int`, :obj:`float` or :obj:`complex` gives the member's name
+        (:issue:`248`).
+
+    """
+    return next((spell for kind, spell in _SPELLINGS if isinstance(value, kind)), str)(value)
 
 
 class PLIST(XML):
@@ -93,6 +119,12 @@ class PLIST(XML):
        Writes :class:`datetime.time`, :obj:`complex`, :class:`decimal.Decimal`
        and the other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
        holds a record for as that record (:issue:`151`).
+
+       Writes a subclass of :obj:`int` or :obj:`float`, such as a member of an
+       enum mixing one in, as its number: as a value, a key at any depth and a
+       block name, and a :obj:`complex` one as a key or a block name. It was
+       written by its own ``str()``, the member's name for an enum, which
+       :mod:`plistlib` cannot read as a value (:issue:`248`).
 
     """
 
@@ -157,7 +189,7 @@ class PLIST(XML):
 
         """
         tabs = '\t' * self._tctr
-        keys = f'{tabs}<key>{escape_key(name)}</key>\n'
+        keys = f'{tabs}<key>{escape_key(_text(name))}</key>\n'
 
         file.seek(self._sptr, os.SEEK_SET)
         file.write(keys)
@@ -192,7 +224,7 @@ class PLIST(XML):
 
         for (item, text) in value.items():
             tabs = '\t' * self._tctr
-            keys = f'{tabs}<key>{escape_key(item)}</key>\n'
+            keys = f'{tabs}<key>{escape_key(_text(item))}</key>\n'
             file.write(keys)
 
             self.write(text, file)
@@ -288,8 +320,9 @@ class PLIST(XML):
             file: output file
 
         """
+        text = _text(value)
         tabs = '\t' * self._tctr
-        labs = f'{tabs}<integer>{value}</integer>\n'
+        labs = f'{tabs}<integer>{text}</integer>\n'
         file.write(labs)
 
     def _append_real(self, value: float, file: TextIO) -> None:
@@ -300,8 +333,9 @@ class PLIST(XML):
             file: output file
 
         """
+        text = _text(value)
         tabs = '\t' * self._tctr
-        labs = f'{tabs}<real>{value}</real>\n'
+        labs = f'{tabs}<real>{text}</real>\n'
         file.write(labs)
 
     def _append_bool(self, value: bool, file: TextIO) -> None:

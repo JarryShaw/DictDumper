@@ -16,7 +16,7 @@ Usage sample is described as below.
 import collections
 import datetime
 import math
-from typing import Any, Literal, TextIO
+from typing import Any, Callable, Literal, TextIO
 
 from dictdumper.dumper import Dumper
 from dictdumper.toolkit.json import encode_bytes
@@ -29,6 +29,33 @@ _HEADER_START = '{\n'
 
 #: JSON tail string.
 _HEADER_END = '\n}'
+
+#: Each type's own spelling, which a subclass's ``str()`` may differ from;
+#: :obj:`bool` comes before :obj:`int`, its base.
+_SPELLINGS: tuple[tuple[type, Callable[[Any], str]], ...] = (
+    (bool, bool.__repr__), (str, str.__str__), (int, int.__repr__),
+    (float, float.__repr__), (complex, complex.__repr__),
+)
+
+
+def _text(value: object) -> str:
+    """The text JSON writes for ``value`` as a number, a key or a block name.
+
+    Args:
+        value: object to write
+
+    Returns:
+        A :obj:`str`'s characters, a number's :func:`repr` by its type, as
+        :func:`json.dumps` writes an :obj:`int` or a :obj:`float`, else
+        ``str(value)``.
+
+    Notes:
+        A subclass's own ``str()`` may differ: an enum mixing in :obj:`str`,
+        :obj:`int`, :obj:`float` or :obj:`complex` gives the member's name
+        (:issue:`248`).
+
+    """
+    return next((spell for kind, spell in _SPELLINGS if isinstance(value, kind)), str)(value)
 
 
 class JSON(Dumper):
@@ -83,6 +110,12 @@ class JSON(Dumper):
        Writes :obj:`complex`, :obj:`range`, :class:`decimal.Decimal` and the
        other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
        holds a record for as that record (:issue:`151`).
+
+       Writes a subclass of :obj:`int` or :obj:`float`, such as a member of an
+       enum mixing one in, as its number, as :func:`json.dumps` does: as a value,
+       a key at any depth and a block name, and a :obj:`complex` one as a key or
+       a block name. It was written by its own ``str()``, the member's name for an
+       enum (:issue:`248`).
 
     """
 
@@ -147,7 +180,7 @@ class JSON(Dumper):
         """
         tabs = '\t' * self._tctr
         cmma = ',\n' if self._vctr[self._tctr] else ''
-        keys = f'{cmma}{tabs}"{encode_string(name)}": '
+        keys = f'{cmma}{tabs}"{encode_string(_text(name))}": '
 
         file.write(keys)
 
@@ -199,7 +232,7 @@ class JSON(Dumper):
         for (item, text) in value.items():
             tabs = '\t' * self._tctr
             cmma = ',' if self._vctr[self._tctr] else ''
-            keys = f'{cmma}\n{tabs}"{encode_string(item)}": '
+            keys = f'{cmma}\n{tabs}"{encode_string(_text(item))}": '
             file.write(keys)
 
             self._vctr[self._tctr] += 1
@@ -280,14 +313,14 @@ class JSON(Dumper):
             file: output file
 
         """
+        labs = _text(value)
         if math.isnan(value):
-            text = self.make_object(value, None, number=str(value).replace('nan', 'NaN'))
+            text = self.make_object(value, None, number=labs.replace('nan', 'NaN'))
             self._append_object(text, file)
         elif math.isinf(value):
-            text = self.make_object(value, None, number=str(value).replace('inf', 'Infinity'))
+            text = self.make_object(value, None, number=labs.replace('inf', 'Infinity'))
             self._append_object(text, file)
         else:
-            labs = str(value)
             file.write(labs)
 
     def _append_bool(self, value: bool, file: TextIO) -> None:

@@ -81,6 +81,65 @@ class Perm(enum.Flag):
     WRITE = 2
 
 
+class Text(str, enum.Enum):
+    """An enumeration mixing in ``str``, whose ``str()`` is a member's name."""
+
+    B = 'b'
+
+
+class Number(int, enum.Enum):
+    """An enumeration mixing in ``int``, whose ``str()`` is a member's name."""
+
+    A = 1
+
+
+class Real(float, enum.Enum):
+    """An enumeration mixing in ``float``, whose ``str()`` is a member's name."""
+
+    A = 1.5
+    NAN = float('nan')
+    NEG_INF = float('-inf')
+
+
+class Pair(complex, enum.Enum):
+    """An enumeration mixing in ``complex``, whose ``str()`` is a member's name."""
+
+    A = 1 + 2j
+
+
+class Bits(enum.IntFlag):
+    """An ``int`` flag, whose combined members are ``int`` as well."""
+
+    A = 1
+    B = 2
+
+
+class Whole(int):
+    """An ``int`` whose own ``repr()``, and so ``str()``, is not its number."""
+
+    def __repr__(self) -> str:
+        return 'other'
+
+
+class Part(float):
+    """A ``float`` whose own ``str()`` is not its number."""
+
+    def __str__(self) -> str:
+        return 'other'
+
+
+#: Members JSON and PLIST write as their value, as values, keys and block names
+#: alike, since each is a ``str`` or a number (#248).
+MIXIN_MEMBERS = {
+    'str_mixin': Text.B,
+    'str_enum': enum.StrEnum('Name', {'B': 'b'}).B,
+    'int_mixin': Number.A,
+    'int_enum': enum.IntEnum('Code', {'A': 1}).A,
+    'int_flags': Bits.A | Bits.B,
+    'float_mixin': Real.A,
+}
+
+
 #: A named tuple, recorded as a tuple of its type.
 Point = collections.namedtuple('Point', 'x y')
 

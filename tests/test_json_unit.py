@@ -8,6 +8,7 @@ compares values, so it holds for any equivalent layout.
 
 import collections
 import datetime
+import decimal
 import json
 import os
 import unittest
@@ -15,8 +16,8 @@ import unittest
 import dictdumper
 from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, ROUND_TRIP, check_golden, keyless_zone, load_json, make_tempdir,
-                            read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, ROUND_TRIP, Pair, Part, Real, Whole, check_golden,
+                            keyless_zone, load_json, make_tempdir, read_text, rebuild)
 
 #: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.
 JSON_STRINGS = {
@@ -92,6 +93,19 @@ class TestJSONFile(unittest.TestCase):
     def test_non_string_keys(self) -> None:
         dictdumper.JSON(self.path)({1: 'int', 2.5: 'float', None: 'none'}, name='keys')
         self.assertEqual(load_json(self.path), {'keys': {'1': 'int', '2.5': 'float', 'None': 'none'}})
+
+    def test_mixin_keys_and_names(self) -> None:
+        """A str- or number-mixin member as a key or a block name is written as ``json.dumps`` writes it (#248)."""
+        for case, member in MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                (text,) = json.loads(json.dumps({member: 0}))
+                dictdumper.JSON(self.path)({member: {member: [{member: 0}]}}, name=member)
+                self.assertEqual(load_json(self.path), {text: {text: {text: [{text: 0}]}}})
+
+    def test_number_subclass_keys(self) -> None:
+        """A number subclass key, a complex-mixin member's included, is written as its number (#248)."""
+        dictdumper.JSON(self.path)({Whole(7): 'int', Part(2.5): 'float', Pair.A: 'pair', True: 'bool'}, name='keys')
+        self.assertEqual(load_json(self.path), {'keys': {'7': 'int', '2.5': 'float', '(1+2j)': 'pair', 'True': 'bool'}})
 
     def test_astral_text(self) -> None:
         """Keys, values and block names above U+FFFF are written as surrogate pairs (#137)."""
@@ -202,6 +216,34 @@ class TestJSONValues(unittest.TestCase):
                 record = {'type': 'float', 'value': None, 'number': number}
                 self.assertEqual(self.dump(value), record)
                 self.assertEqual(self.dump([value]), [record])
+
+    def test_mixin_values(self) -> None:
+        """A str- or number-mixin member is written as its value, as ``json.dumps`` writes it (#248)."""
+        path = os.path.join(self.tmpdir, 'out.json')
+        for case, member in MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                dictdumper.JSON(path)({'v': member}, name='block')
+                self.assertIn(f'"v": {json.dumps(member)}\n', read_text(path))
+                self.assertEqual(repr(load_json(path)['block']['v']), repr(member.value))
+
+    def test_non_finite_mixin_values(self) -> None:
+        """A float-mixin member that is NaN or infinite is a float's record, its number spelt as a float's (#248)."""
+        for member, number in ((Real.NAN, 'NaN'), (Real.NEG_INF, '-Infinity')):
+            with self.subTest(member=member.name):
+                self.assertEqual(self.dump(member), {'type': 'Real', 'value': None, 'number': number})
+
+    def test_number_subclass_values(self) -> None:
+        """A number subclass is written as its number, not by its own ``str()`` (#248)."""
+        self.assertEqual(repr(self.dump([Whole(7), Part(2.5)])), repr([7, 2.5]))
+
+    def test_number_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the number writer is written by its ``str()``."""
+        class Decimals(dictdumper.JSON):
+            __type__ = {decimal.Decimal: '_append_number'}
+
+        path = os.path.join(self.tmpdir, 'out.json')
+        Decimals(path)({'d': decimal.Decimal('1.5')}, name='block')
+        self.assertEqual(load_json(path), {'block': {'d': 1.5}})
 
     def test_dates(self) -> None:
         """Dates and times are written as their ISO 8601 text."""

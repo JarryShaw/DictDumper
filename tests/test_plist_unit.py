@@ -8,6 +8,8 @@ compares values, so it holds for any equivalent layout.
 
 import collections
 import datetime
+import decimal
+import fractions
 import math
 import os
 import plistlib
@@ -21,8 +23,8 @@ import warnings
 import dictdumper
 import dictdumper.utilities.escape
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, ROUND_TRIP, check_golden, keyless_zone, load_plist, make_tempdir,
-                            read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, ROUND_TRIP, Pair, Part, Real, Whole, check_golden,
+                            keyless_zone, load_plist, make_tempdir, read_text, rebuild)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -121,6 +123,20 @@ class TestPLISTFile(unittest.TestCase):
     def test_non_string_keys(self) -> None:
         dictdumper.PLIST(self.path)({1: 'int', 2.5: 'float'}, name='keys')
         self.assertEqual(load_plist(self.path), {'keys': {'1': 'int', '2.5': 'float'}})
+
+    def test_mixin_keys_and_names(self) -> None:
+        """A str- or number-mixin member as a ``<key>`` is written as its value, at any depth (#248)."""
+        for case, member in MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                text = str(member.value)
+                dictdumper.PLIST(self.path)({member: {member: [{member: 0}]}}, name=member)
+                self.assertEqual(load_plist(self.path), {text: {text: {text: [{text: 0}]}}})
+
+    def test_number_subclass_keys(self) -> None:
+        """A number subclass key, a complex-mixin member's included, is written as its number (#248)."""
+        dictdumper.PLIST(self.path)({Whole(7): 'int', Part(2.5): 'float', Pair.A: 'pair', True: 'bool'}, name='keys')
+        expected = {'7': 'int', '2.5': 'float', '(1+2j)': 'pair', 'True': 'bool'}
+        self.assertEqual(load_plist(self.path), {'keys': expected})
 
     def dump_warnings(self, value: dict, name: str) -> 'list[warnings.WarningMessage]':
         """Dump ``value`` as block ``name`` to a fresh file and return the warnings issued."""
@@ -293,6 +309,30 @@ class TestPLISTValues(unittest.TestCase):
         self.assertEqual(self.dump(float('inf')), float('inf'))
         self.assertEqual(self.dump(float('-inf')), float('-inf'))
         self.assertEqual(self.dump([float('inf')]), [float('inf')])
+
+    def test_mixin_values(self) -> None:
+        """A str- or number-mixin member is written as its value, which ``plistlib`` reads back (#248)."""
+        for case, member in MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                self.assertEqual(repr(self.dump(member)), repr(member.value))
+
+    def test_non_finite_mixin_values(self) -> None:
+        """A float-mixin member that is NaN or infinite is a ``<real>`` ``plistlib`` reads back (#248)."""
+        self.assertTrue(math.isnan(self.dump(Real.NAN)))
+        self.assertEqual(self.dump(Real.NEG_INF), float('-inf'))
+
+    def test_number_subclass_values(self) -> None:
+        """A number subclass is written as its number, not by its own ``str()`` (#248)."""
+        self.assertEqual(repr(self.dump([Whole(7), Part(2.5)])), repr([7, 2.5]))
+
+    def test_number_writers_take_other_types(self) -> None:
+        """A type a subclass registers to a number writer is written by its ``str()``."""
+        class Numbers(dictdumper.PLIST):
+            __type__ = {fractions.Fraction: '_append_integer', decimal.Decimal: '_append_real'}
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        Numbers(path)({'i': fractions.Fraction(7), 'r': decimal.Decimal('1.5')}, name='block')
+        self.assertEqual(load_plist(path), {'block': {'i': 7, 'r': 1.5}})
 
     def test_dates(self) -> None:
         """A ``<date>`` holds whole seconds, and a ``date`` is read back at midnight (#122)."""
