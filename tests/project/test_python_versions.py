@@ -275,6 +275,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
         })
 
     def test_the_command_line_writes_each_output_as_the_runner_reads_it(self) -> None:
+        checkout()
         output = self.tmp / 'github-output'
         status, printed = self.main('--github-output', github_output=str(output))
         self.assertEqual(status, 0, printed)
