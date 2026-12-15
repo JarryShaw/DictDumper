@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The coverage leg's report: gather its data, combine it, and summarise it (#149).
+"""The coverage leg's report: gather its data, combine it, summarise it, and gate on it (#149, #150).
 
 The coverage leg of :file:`.github/workflows/unit-tests.yml`'s ``test`` job, on
 ``latest``, runs the suite under ``coverage run --parallel-mode``, writes its tests
@@ -12,12 +12,18 @@ and runs ``python util/coverage_report.py <directory>`` in the checkout:
    summary and an ``::error`` annotation, and exits 1.
 2. :data:`COMMANDS`: ``coverage combine``, ``report``, ``html`` into
    ``coverage-html/`` and ``json`` into ``coverage.json``, reading
-   :file:`pyproject.toml`'s ``[tool.coverage.*]``. The first to fail ends the script
-   with its exit status.
+   :file:`pyproject.toml`'s ``[tool.coverage.*]``. A total below its ``fail_under``
+   floor makes each but ``combine`` exit :data:`FAIL_UNDER` after writing, so the
+   rest still run; any other failure ends the script with its exit status.
 3. :func:`summary`: writes ``coverage-comment/coverage-summary.json``, the numbers
-   coverage-comment.yml renders as a pull-request comment, and appends the
-   per-module table to ``$GITHUB_STEP_SUMMARY``. A total measured over failing tests
-   is marked partial; ``PYTHON`` and ``SHA`` name the version and the commit.
+   coverage-comment.yml renders as a pull-request comment, appends the per-module
+   table to ``$GITHUB_STEP_SUMMARY``, and sets the step output ``total``. A total
+   measured over failing tests is marked partial; ``PYTHON`` and ``SHA`` name the
+   version and the commit. A total below the floor then exits :data:`FAIL_UNDER`.
+
+On the job's own pull request, ``python util/coverage_report.py --base <checkout>``
+is the no-drop gate: :func:`base` measures the base's checkout and fails when
+``TOTAL``, the step output above, is below it.
 
 """
 
@@ -42,7 +48,8 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
 if TYPE_CHECKING:
     from typing import Optional, TextIO
 
-__all__ = ['COMMANDS', 'OUTCOME', 'SUMMARY', 'gather', 'main', 'module', 'summary']
+__all__ = ['BASE_COMMANDS', 'COMMANDS', 'DIGITS', 'FAIL_UNDER', 'OUTCOME', 'SUMMARY', 'TESTS',
+           'base', 'gather', 'main', 'module', 'summary']
 
 #: The file the coverage leg writes beside its data: its tests step's ``outcome``.
 OUTCOME = 'coverage-tests-outcome'
@@ -55,9 +62,28 @@ COMMANDS = (
     ('html', '-d', 'coverage-html'),
     ('json', '-o', 'coverage.json'),
 )
+#: coverage's exit status for a total below ``fail_under``.
+FAIL_UNDER = 2
+#: The decimals a total is reported, and compared with the base's, to.
+DIGITS = 2
+#: The pytest arguments the coverage leg's tests step measures.
+TESTS = ('tests', '-p', 'no:cacheprovider', '--ignore=tests/project')
+#: What :func:`base` runs in the base's checkout, as the coverage leg and this job do
+#: the head; its own ``fail_under`` is not the gate's to apply.
+BASE_COMMANDS = (
+    ('run', '--parallel-mode', '-m', 'pytest', *TESTS),
+    ('combine',),
+    ('json', '--fail-under=0', '-o', 'coverage.json'),
+)
 #: The per-file counts :func:`summary` adds up by module.
 KEYS = ('num_statements', 'missing_lines', 'num_branches', 'num_partial_branches',
         'covered_lines', 'covered_branches')
+
+
+def _coverage(*command: 'str', cwd: 'Optional[str]' = None) -> 'int':
+    """``python -m coverage`` with ``command``, in ``cwd``; its exit status."""
+    sys.stdout.flush()
+    return subprocess.run([sys.executable, '-m', 'coverage', *command], cwd=cwd, check=False).returncode  # nosec B603
 
 
 def _not_reported(why: 'str') -> 'int':
@@ -97,8 +123,8 @@ def _percent(counts: 'collections.Counter[str]') -> 'float':
     return 100.0 * (counts['covered_lines'] + counts['covered_branches']) / total if total else 100.0
 
 
-def summary(page: 'TextIO', tests: 'str') -> 'int':
-    """Write :data:`SUMMARY` from ``coverage.json``, and the table to ``page``; 0.
+def summary(page: 'TextIO', tests: 'str') -> 'float':
+    """Write :data:`SUMMARY` from ``coverage.json``, the table to ``page`` and the output ``total``; the total.
 
     ``tests`` is the tests' outcome, which marks a total measured over failing
     tests as partial.
@@ -110,8 +136,9 @@ def summary(page: 'TextIO', tests: 'str') -> 'int':
     for path, info in data['files'].items():
         modules[module(path)].update({name: info['summary'][name] for name in KEYS})
     rows = [[name, counts['num_statements'], counts['missing_lines'], counts['num_branches'],
-             counts['num_partial_branches'], round(_percent(counts), 2)] for name, counts in sorted(modules.items())]
-    total = round(data['totals']['percent_covered'], 2)
+             counts['num_partial_branches'], round(_percent(counts), DIGITS)]
+            for name, counts in sorted(modules.items())]
+    total = round(data['totals']['percent_covered'], DIGITS)
     os.makedirs(os.path.dirname(SUMMARY), exist_ok=True)
     with open(SUMMARY, 'w', encoding='utf-8') as file:
         json.dump({'total': total, 'tests': tests, 'modules': rows, 'python': os.environ['PYTHON']}, file)
@@ -125,24 +152,85 @@ def summary(page: 'TextIO', tests: 'str') -> 'int':
         print('| `{}` | {} | {} | {} | {} | {:.2f}% |'.format(*row), file=page)
     print(file=page)
     print('Per-file detail: the `coverage-html` artifact of this run.', file=page)
+    _actions.set_output('total', f'{total:.{DIGITS}f}', required=False)
+    return total
+
+
+def _not_compared(why: 'str') -> 'int':
+    """Say the total was not compared with the base's, and why; 1, so the gate fails closed."""
+    _actions.summary(f'**Coverage not compared with the base:** {why}.')
+    _actions.annotate('error', f'Coverage not compared with the base: {why}.')
+    return 1
+
+
+def base(checkout: 'str', total: 'float') -> 'int':
+    """Measure ``checkout``, the base's, by :data:`BASE_COMMANDS` and compare ``total`` with it; 1 if it dropped.
+
+    Both totals are compared as :func:`summary` reports them, to :data:`DIGITS`
+    decimals. Failing tests on the base leave a partial total, compared all the
+    same with a warning, so a fix to them is not blocked; no total at all fails.
+    ``BASE_SHA`` names the base.
+
+    """
+    sha = os.environ['BASE_SHA'][:9]
+    with _actions.group(f'Coverage of the base, {sha}'):
+        tests = _coverage(*BASE_COMMANDS[0], cwd=checkout)
+        for command in BASE_COMMANDS[1:]:
+            status = _coverage(*command, cwd=checkout)
+            if status:
+                return _not_compared(f'`coverage {command[0]}` exited {status} on the base, {sha}')
+    with open(os.path.join(checkout, 'coverage.json'), encoding='utf-8') as file:
+        data = json.load(file)
+    # NOTE: `coverage json` exits 0 when nothing ran, at 0% over the source's
+    # files or 100% over none, so a total with no line run is no total.
+    if not data['totals']['covered_lines']:
+        return _not_compared(f'nothing of the base, {sha}, was measured')
+    measured = round(data['totals']['percent_covered'], DIGITS)
+    partial = ''
+    if tests:
+        partial = ', partial as its tests failed'
+        _actions.annotate('warning', f'The base, {sha}, failed its tests, so its total is partial.')
+    against = f"the base's {measured:.{DIGITS}f}% (`{sha}`{partial})"
+    if total < measured:
+        _actions.summary(f'**Coverage dropped:** {total:.{DIGITS}f}%, below {against}.')
+        _actions.annotate('error', f"Coverage {total:.{DIGITS}f}% is below the base's {measured:.{DIGITS}f}% ({sha}).")
+        return 1
+    _actions.summary(f'**No coverage drop:** {total:.{DIGITS}f}% against {against}.')
     return 0
 
 
 def main(argv: 'Optional[list[str]]' = None) -> 'int':
-    """Gather ``part``, run :data:`COMMANDS` and write :func:`summary`; the exit status of the first to fail."""
+    """Report ``part``, or with ``--base`` compare ``TOTAL`` with the base; the exit status."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
-    parser.add_argument('part', help='the directory the coverage leg uploaded')
+    parser.add_argument('part', nargs='?', help='the directory the coverage leg uploaded')
+    parser.add_argument('--base', metavar='CHECKOUT', help="the base's checkout, to compare TOTAL with (#150)")
     args = parser.parse_args(argv)
+    if (args.part is None) == (args.base is None):
+        parser.error('give either PART or --base')
+    if args.base is not None:
+        try:
+            total = float(os.environ['TOTAL'])
+        except (KeyError, ValueError):
+            return _not_compared(f"TOTAL is {os.environ.get('TOTAL')!r}, not this pull request's total")
+        return base(args.base, total)
     status, tests = gather(args.part)
     if status:
         return status
+    below = False
     for command in COMMANDS:
-        sys.stdout.flush()
-        status = subprocess.run([sys.executable, '-m', 'coverage', *command], check=False).returncode  # nosec B603
-        if status:
+        status = _coverage(*command)
+        if status == FAIL_UNDER and command[0] != 'combine':
+            below = True
+        elif status:
             return status
     with _actions.open_summary() as page:
-        return summary(page, tests)
+        total = summary(page, tests)
+    if below:
+        _actions.summary('', f'**Coverage below the floor:** {total:.{DIGITS}f}% is under '
+                             "pyproject.toml's `fail_under`.")
+        _actions.annotate('error', f"Coverage {total:.{DIGITS}f}% is below pyproject.toml's fail_under.")
+        return FAIL_UNDER
+    return 0
 
 
 if __name__ == '__main__':

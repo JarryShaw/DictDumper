@@ -170,8 +170,10 @@ jobs:
   # The coverage leg's data, reported as the number coverage-comment.yml posts,
   # which reads this job's artifact since callers of this reusable workflow
   # grant only `contents: read`. util/coverage_report.py fails, posting no
-  # number, unless the data arrived. `!cancelled()` so a failing test still
-  # reports what was measured, as partial. `required-checks` needs it.
+  # number, unless the data arrived, and, once it is written, fails a total
+  # below pyproject.toml's `fail_under`. `!cancelled()` so a failing test still
+  # reports what was measured, as partial. `required-checks` needs it, so the
+  # floor and the no-drop gate below gate through it (#150).
   coverage:
     name: Coverage
     needs: [changes, test]
@@ -180,8 +182,11 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      # `fetch-depth: 2` gives the merge commit its first parent, the base
+      # `Compare with the base` measures.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Read the Python versions
@@ -203,6 +208,7 @@ jobs:
           path: coverage-data
 
       - name: Report coverage
+        id: report
         env:
           SHA: ${{ github.sha }}
           PYTHON: ${{ steps.python-versions.outputs.latest }}
@@ -223,6 +229,21 @@ jobs:
           name: coverage-summary
           path: coverage-comment/coverage-summary.json
           retention-days: 7
+
+      # The no-drop gate (#150), on this workflow's own pull request, by the
+      # test `changes` makes: the merge commit's first parent, the base, is
+      # measured as `test` measured the head, and a lower total fails. It reads
+      # no token or other run's artifact, so a fork's pull request is gated
+      # too, and it runs after a floor failure, so both verdicts show.
+      - name: Compare with the base
+        if: ${{ !cancelled() && steps.report.outputs.total != '' && github.event_name == 'pull_request' && github.workflow == 'Unit Tests' }}
+        env:
+          TOTAL: ${{ steps.report.outputs.total }}
+        run: |
+          base=$(git rev-parse HEAD^1)
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          python -m pip install -e "$RUNNER_TEMP/base[test]"
+          BASE_SHA="$base" python util/coverage_report.py --base "$RUNNER_TEMP/base"
 
   # The project pins, tests/project: they read the repository's text or drive
   # a util/ script, so their run does not vary by interpreter, and one run on
