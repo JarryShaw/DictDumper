@@ -46,4 +46,4 @@ from dictdumper.formats import get_dumper as get_dumper  # pylint: disable=unuse
 __all__ = ['JSON', 'PLIST', 'Tree']
 
 # version string
-__version__ = '0.8.5'
+__version__ = '1.0.0a1'
