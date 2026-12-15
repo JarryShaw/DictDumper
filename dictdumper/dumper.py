@@ -12,7 +12,7 @@ import collections
 import copy
 import io
 import os
-from typing import Any, Callable, ClassVar, Self, TextIO
+from typing import Any, Callable, ClassVar, Self, TextIO, cast
 
 __all__ = ['Dumper']
 
@@ -21,7 +21,7 @@ class DumperError(TypeError):
     """Unsupported content type."""
 
 
-class _Record(io.StringIO):
+class _Record:
     """In-memory stand-in for the output file while a block is encoded.
 
     Positions are offset by the append point, so the seek to
@@ -31,16 +31,24 @@ class _Record(io.StringIO):
     """
 
     def __init__(self, start: int) -> None:
-        super().__init__()
+        # NOTE: wrapped, not subclassed: PyPy's StringIO.tell calls self.seek,
+        # so an override of both applies the offset twice (#181).
+        self._text = io.StringIO()
         self._start = start
+
+    def write(self, s: str, /) -> int:
+        return self._text.write(s)
 
     def seek(self, pos: int, whence: int = os.SEEK_SET, /) -> int:
         if whence == os.SEEK_SET:
             pos -= self._start
-        return super().seek(pos, whence) + self._start
+        return self._text.seek(pos, whence) + self._start
 
     def tell(self) -> int:
-        return super().tell() + self._start
+        return self._text.tell() + self._start
+
+    def getvalue(self) -> str:
+        return self._text.getvalue()
 
 
 class Dumper(abc.ABC):
@@ -190,7 +198,8 @@ class Dumper(abc.ABC):
                  for key, val in vars(self).items()}
         try:
             record = _Record(self._sptr)
-            self._append_value(value, record, name)
+            # NOTE: _Record implements only the TextIO methods the dumpers call.
+            self._append_value(value, cast(TextIO, record), name)
             with open(self._file, 'r+', encoding='utf-8') as file:
                 file.seek(self._sptr, os.SEEK_SET)
                 file.write(record.getvalue())
