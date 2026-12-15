@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """``Tree`` output, compared as text.
 
-No case dumps non-ASCII text, which is written in the locale encoding, or a
-list whose last item is written on lines of its own, which are not indented.
+Non-ASCII output, UTF-8 under any locale, is checked by
+``tests.test_dumper_unit.TestEncoding``.
 
 """
 
@@ -202,6 +202,71 @@ class TestTreeValues(unittest.TestCase):
             '        |     |--> 1\n'
             '        |     |--> 2\n'
             '        |--> 3\n'
+        ))
+
+    def test_last_item_of_a_list(self) -> None:
+        """What a list's last item holds is indented under it, as under any other item (#173)."""
+        text = self.dump({
+            'd': [1, {'a': 1, 'b': 2}],
+            'l': [1, [2, 3]],
+            's': [1, 'word ' * 12 + '\n\nend'],
+            'b': [1, b'z' * 20],
+        })
+        self.assertNotRegex(text, re.compile(r' $', re.M))
+        self.assertEqual(text, (
+            'x\n'
+            '  |-- d\n'
+            '  |     |--> 1\n'
+            '  |     |--> --\n'
+            '  |           |-- a -> 1\n'
+            '  |           |-- b -> 2\n'
+            '  |-- l\n'
+            '  |     |--> 1\n'
+            '  |     |--> --\n'
+            '  |           |--> 2\n'
+            '  |           |--> 3\n'
+            '  |-- s\n'
+            '  |     |--> 1\n'
+            '  |     |--> --\n'
+            f'  |           |--> {" ".join(["word"] * 8)}\n'
+            f'  |                {" ".join(["word"] * 4)}\n'
+            '  |\n'
+            '  |                end\n'
+            '  |-- b\n'
+            '        |--> 1\n'
+            '        |--> --\n'
+            '              |--> 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a\n'
+            '                   7a 7a 7a 7a\n'
+        ))
+
+    def test_last_items_nested(self) -> None:
+        """Each level of last items indents once more, and the branches above it carry on (#173)."""
+        text = self.dump({
+            'k': [[1, {'a': 1}], 2],
+            'm': [1, [2, [3, {'a': 4, 'b': [5, 'word ' * 12]}]]],
+        })
+        self.assertNotRegex(text, re.compile(r' $', re.M))
+        self.assertEqual(text, (
+            'x\n'
+            '  |-- k\n'
+            '  |     |--> --\n'
+            '  |     |     |--> 1\n'
+            '  |     |     |--> --\n'
+            '  |     |           |-- a -> 1\n'
+            '  |     |--> 2\n'
+            '  |-- m\n'
+            '        |--> 1\n'
+            '        |--> --\n'
+            '              |--> 2\n'
+            '              |--> --\n'
+            '                    |--> 3\n'
+            '                    |--> --\n'
+            '                          |-- a -> 4\n'
+            '                          |-- b\n'
+            '                                |--> 5\n'
+            '                                |--> --\n'
+            f'                                      |--> {" ".join(["word"] * 8)}\n'
+            f'                                           {" ".join(["word"] * 4)}\n'
         ))
 
     def test_long_whitespace_string(self) -> None:
