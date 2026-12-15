@@ -35,6 +35,7 @@ TOP_LEVEL = {
     'ci-reports.yml': {},
     'codeql-analysis.yml': {},
     'coverage-comment.yml': {},
+    'create-release.yml': {},
     'cron-python-versions.yml': {},
     'deploy-pages.yml': {'contents': 'read'},
     'lint.yml': {},
