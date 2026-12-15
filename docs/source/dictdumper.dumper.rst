@@ -1,7 +1,7 @@
 Base Dumper
 ===========
 
-.. module:: dictdumper.dumpers
+.. module:: dictdumper.dumper
 
 :mod:`~dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper` only,
 which is an abstract base class for all dumpers, eg. :class:`~dictdumper.json.JSON`,
@@ -17,6 +17,7 @@ Dumper class
    :show-inheritance:
 
    .. autoattribute:: dictdumper.dumper.Dumper.__type__
+   .. autoattribute:: dictdumper.dumper.Dumper._sptr
    .. autoattribute:: dictdumper.dumper.Dumper._tctr
 
    .. autoattribute:: dictdumper.dumper.Dumper._hsrt

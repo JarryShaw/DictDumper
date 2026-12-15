@@ -32,14 +32,14 @@ jobs:
           set -x
 
           python -m pip install -U pip setuptools wheel
-          python -m pip install -r doc/requirements.txt
+          python -m pip install -r docs/requirements.txt
           python -m pip install -e .
 
-          rm -rf doc/build
-          make -C doc html
+          rm -rf docs/build
+          make -C docs html
 
           # disable Jekyll
-          touch doc/build/html/.nojekyll
+          touch docs/build/html/.nojekyll
 
       - name: Deploy 🚀
         uses: JamesIves/github-pages-deploy-action@v4
@@ -47,5 +47,5 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: gh-pages # The branch the action should deploy to.
-          folder: doc/build/html # The folder the action should deploy.
+          folder: docs/build/html # The folder the action should deploy.
           clean: true # Automatically remove deleted files from the deploy branch

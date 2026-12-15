@@ -29,7 +29,7 @@
     "vlen",
     "vuejs"
   ],
-  "esbonio.sphinx.confDir": "${workspaceFolder}/doc/source",
+  "esbonio.sphinx.confDir": "${workspaceFolder}/docs/source",
   "restructuredtext.preview.name": "sphinx",
   "esbonio.sphinx.forceFullBuild": false,
   "esbonio.sphinx.numJobs": 0,

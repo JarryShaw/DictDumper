@@ -32,12 +32,7 @@ Dumper class
    .. autoattribute:: dictdumper.json.JSON._hsrt
    .. autoattribute:: dictdumper.json.JSON._hend
 
-   .. attribute:: _vctr
-      :value: defaultdict(<class 'int'>, {})
-
-      Value counter dict.
-
-      :type: :obj:`DefaultDict[int, int]`
+   .. autoattribute:: dictdumper.json.JSON._vctr
 
 Internal utilities
 ------------------

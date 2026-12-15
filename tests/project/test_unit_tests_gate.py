@@ -29,6 +29,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests.project.test_classify_changes import classify_changes
 
 if TYPE_CHECKING:
     from typing import Any
@@ -41,7 +42,7 @@ UNGATED = ('python-versions', 'gate')
 #: Every job succeeded, on a code diff.
 GREEN = {'CHANGES': 'success', 'CODE': 'true', 'TEST_ONLY': 'false', **{name: 'success' for name in GATING.values()}}
 #: What a test outside :file:`tests/project` could read that a docs-only diff changes.
-DOCS_READ = re.compile(r'''\.md\b|['"]doc/|['"]doc['"]|README''')
+DOCS_READ = re.compile(r'''\.md\b|['"]docs/|['"]docs['"]|README''')
 
 
 def unit_tests() -> 'dict[str, Any]':
@@ -198,6 +199,12 @@ class TestTheWorkflowShape(unittest.TestCase):
             if DOCS_READ.search(path.read_text(encoding='utf-8')):
                 found.append(str(path.relative_to(ROOT)))
         self.assertEqual(found, [], 'a docs-only diff skips `test`: run these in `project-tests` instead')
+
+    def test_it_looks_for_the_docs_the_classifier_names(self) -> None:
+        """A move of the Sphinx sources has to move :data:`DOCS_READ` with ``DOCS_DIR``."""
+        for literal in (repr(classify_changes.DOCS_DIR), repr(classify_changes.DOCS_DIR.rstrip('/'))):
+            with self.subTest(literal=literal):
+                self.assertRegex(literal, DOCS_READ)
 
 
 if __name__ == '__main__':

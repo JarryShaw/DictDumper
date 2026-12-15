@@ -8,7 +8,7 @@ stream of named blocks, in JSON, Apple property list or tree-view text. The file
 complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/PyPCAPKit)
 uses it as its output dumper.
 
-![DictDumper](https://raw.githubusercontent.com/JarryShaw/DictDumper/main/doc/dictdumper.png)
+![DictDumper](https://raw.githubusercontent.com/JarryShaw/DictDumper/main/docs/dictdumper.png)
 
 Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 
