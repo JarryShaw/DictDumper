@@ -1,0 +1,10 @@
+# Read by `Initialize CodeQL` in codeql-analysis.yml, through its `config-file`
+# input.
+name: "DictDumper CodeQL config"
+
+# tests/ is not shipped, so an alert there, or one whose data flow starts there,
+# is noise, and its dismissal is lost whenever a pull request moves its line.
+# Python is not built, so an ignored path is left out of the database and cannot
+# be a flow source. Every query still runs over every other path.
+paths-ignore:
+  - tests

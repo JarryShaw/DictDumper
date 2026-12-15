@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 #: Each ported workflow's top-level ``permissions``.
 TOP_LEVEL = {
     'ci-reports.yml': {},
+    'codeql-analysis.yml': {},
     'coverage-comment.yml': {},
     'cron-python-versions.yml': {},
     'lint.yml': {'contents': 'read'},

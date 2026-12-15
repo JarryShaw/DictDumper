@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 #: them in the change that ports it.
 PINNED_WORKFLOWS = (
     'ci-reports.yml',
+    'codeql-analysis.yml',
     'coverage-comment.yml',
     'cron-python-versions.yml',
     'lint.yml',
