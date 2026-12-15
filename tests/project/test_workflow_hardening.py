@@ -38,6 +38,8 @@ TOP_LEVEL = {
     'milestone.yml': {},
     'project-status-on-release.yml': {},
     'python-compatibility.yml': {'contents': 'read'},
+    'stable-branch.yml': {},
+    'sync-develop.yml': {},
     'unit-tests.yml': {'contents': 'read'},
 }
 #: The ported workflows that run on ``pull_request_target``, each pinned by its own tests.

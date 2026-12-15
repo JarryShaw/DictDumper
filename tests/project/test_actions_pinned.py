@@ -38,6 +38,8 @@ PINNED_WORKFLOWS = (
     'milestone.yml',
     'project-status-on-release.yml',
     'python-compatibility.yml',
+    'stable-branch.yml',
+    'sync-develop.yml',
     'unit-tests.yml',
 )
 #: Every ``uses:`` key, quoted or not, with whatever follows it on the line.
