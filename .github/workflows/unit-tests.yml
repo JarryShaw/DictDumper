@@ -372,6 +372,39 @@ jobs:
           cd "$RUNNER_TEMP/sdist"
           python -m pytest tests -p no:cacheprovider -rs
 
+  # Checks CHANGELOG.md, which util/changelog_md.py generates from the newest
+  # entry under docs/source/changelog/, against what that entry renders to, so
+  # drift fails as a job of its own, with the diff (#194). It runs on every
+  # diff, docs-only included, since the entries are docs, and `required-checks`
+  # needs it. Under `gate-only`, `gate`'s full suite checks the same through
+  # tests/project/test_changelog_md.py.
+  changelog:
+    name: Changelog drift
+    if: ${{ inputs.gate-only != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Python versions
+        id: python-versions
+        run: python3 util/python_versions.py --github-output
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.python-versions.outputs.latest }}
+
+      # No install step: the script is standard library only.
+      - name: Check CHANGELOG.md is in step with its source entry
+        run: |
+          if ! python util/changelog_md.py --check; then
+            echo "::error title=CHANGELOG.md has drifted::CHANGELOG.md no longer matches the newest entry under docs/source/changelog/. Regenerate it with 'python util/changelog_md.py' and commit the result; the diff above shows what moved."
+            exit 1
+          fi
+
   # The ruleset requires this job's `Required checks passed` and a `Compat
   # Python` context per supported version, from the `compatibility` job in
   # python-compatibility.yml. Rulesets match check names literally and support
@@ -402,12 +435,12 @@ jobs:
   # `paths-ignore`, which would leave this required context pending forever.
   # So `skipped` is accepted for those two **only** when `changes` succeeded
   # and said `code == 'false'`. On a test-only diff `test` runs its `latest`
-  # leg alone and must succeed, as must `coverage`. `project-tests`, `docs` and
-  # `sdist-tests` must succeed on every path, and every other combination fails
-  # this gate.
+  # leg alone and must succeed, as must `coverage`. `project-tests`, `docs`,
+  # `sdist-tests` and `changelog` must succeed on every path, and every other
+  # combination fails this gate.
   required-checks:
     name: Required checks passed
-    needs: [changes, test, coverage, project-tests, docs, sdist-tests]
+    needs: [changes, test, coverage, project-tests, docs, sdist-tests, changelog]
     if: ${{ always() && inputs.gate-only != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -423,6 +456,7 @@ jobs:
           PROJECT_TESTS: ${{ needs.project-tests.result }}
           DOCS: ${{ needs.docs.result }}
           SDIST_TESTS: ${{ needs.sdist-tests.result }}
+          CHANGELOG: ${{ needs.changelog.result }}
         run: |
           set -eu
           echo "changes: $CHANGES (code: '$CODE', test-only: '$TEST_ONLY')"
@@ -431,6 +465,7 @@ jobs:
           echo "project-tests: $PROJECT_TESTS"
           echo "docs: $DOCS"
           echo "sdist-tests: $SDIST_TESTS"
+          echo "changelog: $CHANGELOG"
 
           failed=0
           # A docs-only diff is never test-only too, so that pair is garbled.
@@ -450,7 +485,7 @@ jobs:
             may_skip=""
           fi
           for pair in "test=$TEST" "coverage=$COVERAGE" "project-tests=$PROJECT_TESTS" "docs=$DOCS" \
-              "sdist-tests=$SDIST_TESTS"; do
+              "sdist-tests=$SDIST_TESTS" "changelog=$CHANGELOG"; do
             job="${pair%%=*}"
             result="${pair#*=}"
             case " $may_skip " in
