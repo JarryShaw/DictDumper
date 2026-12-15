@@ -1,0 +1,23 @@
+# ``version`` and ``date-released`` move with ``dictdumper.__version__``.
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+title: DictDumper
+abstract: >-
+  DictDumper is a stream formatted output dumper for Python: each call appends
+  one dict, as a named record, to a JSON, PLIST or tree-view text file.
+type: software
+authors:
+  - given-names: Jarry
+    family-names: Shaw
+    email: jarryshaw@icloud.com
+    alias: JarryShaw
+repository-code: https://github.com/JarryShaw/DictDumper
+url: https://jarryshaw.github.io/DictDumper/
+repository-artifact: https://pypi.org/project/dictdumper/
+license: BSD-3-Clause
+version: 0.8.5
+date-released: '2026-10-30'
+keywords:
+  - formatting
+  - dumper
+  - stream
