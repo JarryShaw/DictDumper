@@ -1,0 +1,214 @@
+# -*- coding: utf-8 -*-
+"""#230: :file:`util/index_listed.py` fails a ``pypi`` leg whose file the index does not list.
+
+* :class:`TestTheCheck` runs :func:`main` over a stand-in index, its
+  :func:`fetch` replaced and its waits skipped: a file listed, one listed only
+  after the index's lag, one never listed, an index that cannot be read, and a
+  re-run, whose file the index holds with other bytes.
+* :class:`TestFetch` reads the page, and a failure, through :mod:`urllib`.
+* :class:`TestTheSteps` holds the ``pypi`` job of
+  :file:`.github/workflows/create-release.yml` to a check after each upload. It
+  reads :file:`.github/`, which the source distribution does not ship, so it
+  skips there.
+
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import subprocess  # nosec: B404
+import sys
+import tempfile
+import unittest
+from typing import TYPE_CHECKING
+from unittest import mock
+
+from tests import _workflows
+
+if TYPE_CHECKING:
+    from types import ModuleType
+    from typing import Any
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+UTIL = ROOT / 'util'
+URL = 'https://pypi.org/simple/dictdumper/'
+WHEEL = 'dictdumper-1.0.0a1-cp314-none-any.whl'
+SDIST = 'dictdumper-1.0.0a1.tar.gz'
+
+
+def load(name: 'str') -> 'ModuleType':
+    """:file:`util/<name>.py`, which is a script and not a package, with :file:`util/` on :data:`sys.path`."""
+    spec = importlib.util.spec_from_file_location(name, UTIL / f'{name}.py')
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(UTIL))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(UTIL))
+    return module
+
+
+index_listed = load('index_listed')
+
+
+def page(*names: 'str') -> 'dict[str, Any]':
+    """The project's page as the simple API's JSON form gives it, listing ``names``."""
+    return {'meta': {'api-version': '1.4'}, 'name': 'dictdumper',
+            'files': [{'filename': name, 'hashes': {'sha256': '0f3a3b4cb34e034e'}} for name in names]}
+
+
+class TestTheCheck(unittest.TestCase):
+    """:func:`main` as the step runs it, over the replies ``fetch`` is given."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-230-')  # pylint: disable=consider-using-with
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        (self.root / 'dist').mkdir()
+        for name in (WHEEL, SDIST):
+            (self.root / 'dist' / name).write_bytes(name.encode())
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, cwd)
+
+    def check(self, *replies: 'tuple[int, Any]', files: 'str' = 'dist/*',
+              index: 'str' = 'https://pypi.org/simple/') -> 'tuple[int, str, list[str], int]':
+        """The exit status, the output, the URLs read and the waits, with ``fetch`` answering ``replies``."""
+        printed = io.StringIO()
+        env = {'DICTDUMPER_INDEX_URL': index, 'DICTDUMPER_FILES': files}
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
+                mock.patch.object(index_listed, 'fetch', side_effect=replies) as fetch, \
+                mock.patch.object(index_listed.time, 'sleep') as sleep:
+            status = index_listed.main([])
+        for call in sleep.call_args_list:
+            self.assertEqual(call, mock.call(index_listed.DELAY))
+        return status, printed.getvalue(), [call.args[0] for call in fetch.call_args_list], sleep.call_count
+
+    def test_files_listed_pass_at_the_first_read(self) -> None:
+        status, printed, urls, waits = self.check((200, page(SDIST, WHEEL)))
+        self.assertEqual((status, urls, waits), (0, [URL], 0))
+        self.assertEqual(printed.splitlines(), [f'{WHEEL} is on pypi.org', f'{SDIST} is on pypi.org'])
+
+    def test_a_file_never_listed_fails_after_every_read(self) -> None:
+        # The 3.14 leg of #230: PyPI holds the cp315 wheel's bytes, so it never lists cp314.
+        listing = (200, page('dictdumper-1.0.0a1-cp315-none-any.whl', SDIST))
+        status, printed, urls, waits = self.check(*[listing] * index_listed.ATTEMPTS)
+        self.assertEqual((status, urls, waits), (1, [URL] * index_listed.ATTEMPTS, index_listed.ATTEMPTS - 1))
+        self.assertIn(f'::error title={WHEEL} is not on pypi.org::{URL} does not list it after '
+                      f'{index_listed.ATTEMPTS} reads', printed)
+        self.assertIn(f'{SDIST} is on pypi.org', printed)
+        self.assertEqual(printed.count('::error'), 1)
+
+    def test_a_lagging_index_passes_once_it_lists_the_files(self) -> None:
+        replies = ((200, page()), (503, None), (200, page(WHEEL)), (200, page(WHEEL, SDIST)))
+        status, printed, urls, waits = self.check(*replies)
+        self.assertEqual((status, urls, waits), (0, [URL] * 4, 3))
+        self.assertIn(f'{URL}: HTTP 503, 2 of 2 files not listed (read 2 of {index_listed.ATTEMPTS})', printed)
+        self.assertIn(f'{URL}: HTTP 200, 1 of 2 files not listed (read 3 of {index_listed.ATTEMPTS})', printed)
+        self.assertNotIn('::error', printed)
+
+    def test_an_unreadable_index_leaves_the_files_unchecked(self) -> None:
+        status, printed, urls, _ = self.check(*[(0, None)] * index_listed.ATTEMPTS, files='dist/*.whl',
+                                              index='https://test.pypi.org/simple')
+        self.assertEqual((status, urls), (1, ['https://test.pypi.org/simple/dictdumper/'] * index_listed.ATTEMPTS))
+        self.assertIn(f'::error title={WHEEL} unchecked on test.pypi.org::https://test.pypi.org/simple/dictdumper/ '
+                      f'answered HTTP nothing to the last of {index_listed.ATTEMPTS} reads', printed)
+
+    def test_a_re_run_passes_on_the_files_already_there(self) -> None:
+        # The rebuild's bytes are not the earlier upload's, which skip-existing kept.
+        listing = page(WHEEL, SDIST)
+        rebuilt = hashlib.sha256((self.root / 'dist' / WHEEL).read_bytes()).hexdigest()
+        self.assertNotEqual(rebuilt, listing['files'][0]['hashes']['sha256'])
+        self.assertEqual(self.check((200, listing))[0], 0)
+
+    def test_nothing_to_check_fails_before_any_read(self) -> None:
+        for files, message in (('nowhere/*', "'nowhere/*' matches no file"), ('', 'DICTDUMPER_FILES names no file')):
+            with self.subTest(files=files):
+                status, printed, urls, _ = self.check(files=files)
+                self.assertEqual((status, urls), (1, []))
+                self.assertIn(f'::error title=Nothing to check::{message}', printed)
+
+    def test_only_file_names_are_read_from_the_page(self) -> None:
+        for reply in (None, [], {'files': None}, {'files': [None, {}, {'filename': 3}]}):
+            with self.subTest(reply=reply):
+                self.assertEqual(index_listed.listed(reply), set())
+        self.assertEqual(index_listed.listed(page(WHEEL)), {WHEEL})
+
+    def test_the_script_runs_as_the_step_runs_it(self) -> None:
+        result = subprocess.run([sys.executable, str(UTIL / 'index_listed.py'), '--help'],  # nosec: B603
+                                capture_output=True, text=True, check=False, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('usage: index_listed.py', result.stdout)
+
+
+class TestFetch(unittest.TestCase):
+    """:func:`fetch` through :mod:`urllib`."""
+
+    def test_it_asks_for_the_json_form_afresh(self) -> None:
+        reply = mock.MagicMock(status=200)
+        reply.__enter__.return_value = reply
+        reply.read.return_value = json.dumps(page(WHEEL)).encode()
+        with mock.patch.object(index_listed.urllib.request, 'urlopen', return_value=reply) as urlopen:
+            self.assertEqual(index_listed.fetch(URL), (200, page(WHEEL)))
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, URL)
+        self.assertEqual(request.get_header('Accept'), 'application/vnd.pypi.simple.v1+json')
+        self.assertEqual(request.get_header('Cache-control'), 'max-age=0')
+
+    def test_a_failure_reads_as_its_status_or_nothing(self) -> None:
+        refused = index_listed.urllib.error.HTTPError(URL, 404, 'Not Found', {}, None)
+        for error, expected in ((refused, (404, None)), (index_listed.urllib.error.URLError('down'), (0, None)),
+                                (TimeoutError(), (0, None))):
+            with self.subTest(error=type(error).__name__):
+                with mock.patch.object(index_listed.urllib.request, 'urlopen', side_effect=error):
+                    self.assertEqual(index_listed.fetch(URL), expected)
+        with tempfile.TemporaryDirectory(prefix='dictdumper-230-') as tmp:
+            garbled = pathlib.Path(tmp) / 'page'
+            garbled.write_text('<html>', encoding='utf-8')
+            self.assertEqual(index_listed.fetch(garbled.as_uri())[1], None)
+
+
+class TestTheSteps(unittest.TestCase):
+    """The checks in the ``pypi`` job: one after each upload, the TestPyPI one non-blocking as its upload is."""
+
+    def setUp(self) -> None:
+        if not _workflows.WORKFLOWS.is_dir():
+            raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+        self.steps = _workflows.load('create-release.yml')['jobs']['pypi']['steps']
+        self.names = [step.get('name') for step in self.steps]
+
+    def step(self, name: 'str') -> 'dict[str, Any]':
+        return self.steps[self.names.index(name)]
+
+    def test_each_upload_is_followed_by_its_check(self) -> None:
+        upload = self.step('Upload package to GitHub Release')
+        for publish, check, index in (('Publish to PyPI', "Check PyPI lists this leg's files",
+                                       'https://pypi.org/simple/'),
+                                      ('Publish package to TestPyPI', "Check TestPyPI lists this leg's files",
+                                       'https://test.pypi.org/simple/')):
+            with self.subTest(index=index):
+                self.assertEqual(self.names.index(check), self.names.index(publish) + 1)
+                self.assertIs(self.step(publish)['with']['skip-existing'], True)
+                step = self.step(check)
+                self.assertEqual(step['run'], 'python3 util/index_listed.py')
+                self.assertEqual(step['env'], {'DICTDUMPER_INDEX_URL': index,
+                                               'DICTDUMPER_FILES': upload['env']['DICTDUMPER_ASSETS']})
+
+    def test_only_the_pypi_check_fails_the_leg(self) -> None:
+        self.assertEqual(set(self.step("Check PyPI lists this leg's files")) - {'name', 'env', 'run'}, set())
+        testpypi = self.step('Publish package to TestPyPI')
+        check = self.step("Check TestPyPI lists this leg's files")
+        self.assertIs(testpypi['continue-on-error'], True)
+        self.assertIs(check['continue-on-error'], True)
+        self.assertEqual(check['if'], f"${{{{ steps.{testpypi['id']}.outcome == 'success' }}}}")
+
+
+if __name__ == '__main__':
+    unittest.main()
