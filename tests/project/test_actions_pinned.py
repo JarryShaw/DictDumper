@@ -35,6 +35,8 @@ PINNED_WORKFLOWS = (
     'coverage-comment.yml',
     'cron-python-versions.yml',
     'lint.yml',
+    'milestone.yml',
+    'project-status-on-release.yml',
     'python-compatibility.yml',
     'unit-tests.yml',
 )

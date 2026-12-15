@@ -171,8 +171,9 @@ jobs:
       #
       # Each `-ignore` hides a false positive the pinned actionlint does not
       # know yet: `concurrency.queue`, a documented key project-status.yml sets
-      # (rhysd/actionlint#657, fixed by rhysd/actionlint#654). Drop it once a
-      # release that knows it is pinned.
+      # (rhysd/actionlint#657, fixed by rhysd/actionlint#654), and the
+      # documented `status_changed` type of `issues`, which project-status.yml
+      # listens for (#157). Drop each once a release that knows it is pinned.
       - name: actionlint
         id: actionlint
         if: ${{ !cancelled() }}
@@ -190,7 +191,8 @@ jobs:
 
           set +e
           "$RUNNER_TEMP/actionlint" -oneline -no-color \
-            -ignore '^unexpected key "queue" for "concurrency" section\.' 2>&1 | tee actionlint.log
+            -ignore '^unexpected key "queue" for "concurrency" section\.' \
+            -ignore '^invalid activity type "status_changed" for "issues" Webhook event\.' 2>&1 | tee actionlint.log
           status=${PIPESTATUS[0]}
           set -e
 
