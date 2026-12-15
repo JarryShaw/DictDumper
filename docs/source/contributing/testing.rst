@@ -29,12 +29,16 @@ CI runs the suite in parts, in :file:`.github/workflows/unit-tests.yml`:
 *  **The unit tests**, :file:`tests/test_*_unit.py`, exercise :mod:`dictdumper`. The
    ``test`` job runs them on every supported Python, and its ``latest`` leg measures
    coverage (:ref:`test-coverage`).
-*  **The project pins**, :file:`tests/project/`, read the repository's own text -- the
-   workflows, the configuration, these pages -- or drive a :file:`util/` script, and
-   import no :mod:`dictdumper`. Their answer does not vary by interpreter, so the
-   ``Project tests`` job runs them once, on ``latest``. The workflow checks parse YAML
-   through :file:`tests/_workflows.py` and skip without PyYAML, which the ``test``
-   extra installs.
+*  **The project pins**, the modules under :file:`tests/project/` whose run does not
+   vary by interpreter, as they read the repository's own text -- the workflows, the
+   configuration, these pages -- or drive a :file:`util/` script. A module there that
+   imports :mod:`dictdumper`, or compares ``sys.version_info`` or
+   ``sys.implementation``, is no pin, as its answer can vary by interpreter, so the
+   ``test`` job runs it with the unit tests, on every Python and under coverage
+   (:issue:`252`). :file:`tests/_pins.py` decides, by the rule :ref:`project-pins`
+   gives. The ``Project tests`` job runs the pins once, on ``latest``, and the ``test``
+   job leaves them out. The workflow checks parse YAML through :file:`tests/_workflows.py`
+   and skip without PyYAML, which the ``test`` extra installs.
 
 Building the Documentation
 --------------------------

@@ -167,10 +167,10 @@ class TestTheWorkflowShape(unittest.TestCase):
                 self.assertEqual(self.jobs[job_id]['if'], '${{ inputs.gate-only != true }}')
 
     def test_project_tests_runs_what_test_leaves_out(self) -> None:
-        run = next(step['run'] for step in self.jobs['test']['steps'] if step.get('id') == 'tests')
-        self.assertIn('set -- tests -p no:cacheprovider --ignore=tests/project\n', run)
-        self.assertEqual(self.jobs['project-tests']['steps'][-1]['run'],
-                         'python -m pytest tests/project -p no:cacheprovider')
+        """Both ask :mod:`tests._pins`, as :file:`tests/project/test_project_pins.py` runs them (#252)."""
+        pins = self.jobs['project-tests']['steps'][-1]
+        self.assertEqual(self.jobs['project-tests']['needs'], ['changes'])
+        self.assertEqual(pins['env'], {'CODE': '${{ needs.changes.outputs.code }}'})
         self.assertEqual(self.jobs['gate']['steps'][-1]['run'], 'python -m pytest tests -p no:cacheprovider')
 
     def test_the_changes_job_classifies_this_workflows_own_pull_requests(self) -> None:
@@ -195,7 +195,9 @@ class TestTheWorkflowShape(unittest.TestCase):
     def test_no_unit_test_reads_what_a_docs_only_diff_changes(self) -> None:
         found = []
         for path in sorted((ROOT / 'tests').rglob('*.py')):
-            if (ROOT / 'tests' / 'project') in path.parents:
+            # NOTE: tests/_pins.py parses the Python under docs/ to classify the
+            # pins (#252); its tests are pins, which a docs-only diff runs.
+            if (ROOT / 'tests' / 'project') in path.parents or path == ROOT / 'tests' / '_pins.py':
                 continue
             if DOCS_READ.search(path.read_text(encoding='utf-8')):
                 found.append(str(path.relative_to(ROOT)))

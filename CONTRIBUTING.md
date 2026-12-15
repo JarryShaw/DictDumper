@@ -32,9 +32,11 @@ python -m pytest tests -q
 
 Check that `dictdumper` imports from your checkout
 (`python -c 'import dictdumper; print(dictdumper.__file__)'`), since an editable install of another
-checkout otherwise wins. The suite holds the unit tests, `tests/test_*_unit.py`, and the project
-pins under `tests/project/`, which read the repository's own text and import no `dictdumper`. CI
-runs both, and fails a pull request that lowers the coverage total.
+checkout otherwise wins. The suite holds the unit tests, `tests/test_*_unit.py`, and
+`tests/project/`, whose pins read the repository's own text and so run once. A module there that
+imports `dictdumper`, or compares `sys.version_info` or `sys.implementation`, is no pin: its answer
+can vary by interpreter, so CI runs it with the unit tests on every Python. `tests/_pins.py`
+decides. CI fails a pull request that lowers the coverage total.
 
 ## Changelog entries
 

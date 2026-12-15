@@ -132,14 +132,23 @@ jobs:
       - name: Install package and test dependencies
         run: python -m pip install -e '.[test]'
 
-      # tests/project runs once, in `project-tests`. It imports no dictdumper,
-      # so the coverage leg loses nothing by leaving it out.
+      # The project pins run once, in `project-tests`, so each leg passes each one
+      # tests/_pins.py's project_pin_paths() prints as an `--ignore`. The rest of
+      # tests/project may vary by interpreter, so it runs on every leg, and under
+      # coverage on this one (#252).
       - name: Run unit tests
         id: tests
         env:
           COVERAGE: ${{ matrix.coverage }}
         run: |
-          set -- tests -p no:cacheprovider --ignore=tests/project
+          if ! pins=$(python -c "from tests._pins import project_pin_paths; print(' '.join(project_pin_paths()))"); then
+            echo "::error title=Could not compute the project pins::tests._pins.project_pin_paths() failed -- see the traceback above."
+            exit 1
+          fi
+          set -- tests -p no:cacheprovider
+          for pin in $pins; do
+            set -- "$@" --ignore="$pin"
+          done
           if [ "$COVERAGE" = "true" ]; then
             python -m coverage run --parallel-mode -m pytest "$@"
           else
@@ -245,16 +254,18 @@ jobs:
           python -m pip install -e "$RUNNER_TEMP/base[test]"
           BASE_SHA="$base" python util/coverage_report.py --base "$RUNNER_TEMP/base"
 
-  # The project pins, tests/project: they read the repository's text or drive
-  # a util/ script, so their run does not vary by interpreter, and one run on
-  # `latest` is every leg's answer. `test` leaves them out. They run on every
-  # diff, docs-only included, and `required-checks` needs this job; under
-  # `gate-only`, `gate`'s full suite runs them instead. This job and `gate`
+  # The project pins: the tests/project modules whose run does not vary by
+  # interpreter, by tests/_pins.py's is_project_pin(), so one run on `latest` is
+  # every leg's answer, and `test` leaves them out (#252). `required-checks`
+  # needs this job; under `gate-only`, `gate`'s full suite runs them instead.
+  # On a docs-only diff, where `test` skips, it runs all of tests/project, so a
+  # module there that varies and reads the docs still runs. This job and `gate`
   # install the `docs` extra too, so the pins gated on Sphinx, furo and Jinja2
-  # run: tests/_dependency_gates.py fails a job reaching a gate whose
-  # dependency it does not install (#238).
+  # run: tests/_dependency_gates.py fails a job reaching a gate whose dependency
+  # it does not install (#238).
   project-tests:
     name: Project tests
+    needs: [changes]
     if: ${{ inputs.gate-only != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -277,7 +288,24 @@ jobs:
         run: python -m pip install -e '.[test,docs]'
 
       - name: Run the project pins
-        run: python -m pytest tests/project -p no:cacheprovider
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          if [ "$CODE" = "false" ]; then
+            set -- tests/project
+          elif ! pins=$(python -c "from tests._pins import project_pin_paths; print(' '.join(project_pin_paths()))"); then
+            echo "::error title=Could not compute the project pins::tests._pins.project_pin_paths() failed -- see the traceback above."
+            exit 1
+          elif [ -z "$pins" ]; then
+            echo "::error title=No project pins::tests._pins.project_pin_paths() returned nothing. Refusing to run pytest with no path, which would run the whole suite."
+            exit 1
+          else
+            set --
+            for pin in $pins; do
+              set -- "$@" "$pin"
+            done
+          fi
+          python -m pytest "$@" -p no:cacheprovider
 
   # The verdict a shipping workflow asks for: the full suite, tests/project
   # included, on `latest`. Not the matrix, which already ran against this
