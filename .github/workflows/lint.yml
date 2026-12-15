@@ -6,7 +6,8 @@ name: "Lint"
 # finding annotates the run without failing it. pycodestyle and actionlint block.
 # Promote an advisory step by deleting its `continue-on-error`, and move it below
 # the advisory steps, as a failed step skips every step after it. Each step's
-# verdict is in the run summary.
+# verdict is in the run summary, which the `discussion` job posts to Discussions
+# outside a pull request (#193).
 
 on:
   # No `push`: the pull request already linted the commit. The schedule covers
@@ -18,8 +19,8 @@ on:
     - cron: '0 6 * * 6'
   workflow_dispatch:
 
-permissions:
-  contents: read
+# No scopes by default. Each job declares the ones it needs.
+permissions: {}
 
 # Only pull-request runs may be superseded (see unit-tests.yml): a shared group
 # drops a *pending* run when a newer one joins, so other events key on the run id.
@@ -27,11 +28,20 @@ concurrency:
   group: lint-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# One Discussions category holds every report with no pull request to comment
+# on, one thread per job.
+env:
+  REPORT_CATEGORY: CI reports
+
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      status: ${{ steps.run-report.outputs.status }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,7 +68,8 @@ jobs:
 
       # Each step runs its Makefile target with `RUN=` emptying the `pipenv run`
       # prefix, so CI and a local `make pylint` cannot drift apart. `set +e` and
-      # `status=` keep the summary lines running under the default `bash -e`.
+      # `status=` keep the summary lines running under the default `bash -e`;
+      # each block also goes to lint-summary.md for the run report.
 
       - name: bandit
         id: bandit
@@ -74,7 +85,7 @@ jobs:
             echo '```'
             sed -n '/^Run metrics:/,$p' bandit.log || echo 'no run metrics in output'
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$RUNNER_TEMP/lint-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
           exit "$status"
 
@@ -92,7 +103,7 @@ jobs:
             echo '```'
             tail -n 1 mypy.log
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$RUNNER_TEMP/lint-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
           exit "$status"
 
@@ -113,7 +124,7 @@ jobs:
             grep -E '^(Minimum required versions|Incompatible versions|Target versions not met):' vermin.log \
               || echo 'no verdict in output'
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$RUNNER_TEMP/lint-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
           exit "$status"
 
@@ -135,7 +146,7 @@ jobs:
             echo '```'
             printf 'messages by class (C/E/R/W):\n%s\n' "${classes:-none}"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$RUNNER_TEMP/lint-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
           exit "$status"
 
@@ -154,14 +165,15 @@ jobs:
             echo '```'
             printf 'findings by code:\n%s\n' "${codes:-none}"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$RUNNER_TEMP/lint-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
           exit "$status"
 
       # actionlint checks every workflow, running the image's shellcheck over
       # each `run:` block. It blocks, and both rulesets require `Lint`, so a
-      # finding holds a merge. It runs last so a finding skips no other step, and
-      # on `!cancelled()` so a failed Python setup does not skip it.
+      # finding holds a merge. It runs after the other linters so a finding skips
+      # none of them, and on `!cancelled()` so a failed Python setup does not
+      # skip it.
       #
       # The image's shellcheck is not pinned, so a new runner image can flag
       # unchanged code; fix the script it flags.
@@ -204,6 +216,103 @@ jobs:
             printf 'findings by rule:\n%s\n' "${rules:-none}"
             printf 'shellcheck findings by code:\n%s\n' "${shellcheck:-none}"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$RUNNER_TEMP/lint-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
           exit "$status"
+
+      # The report the `discussion` job posts, never on a pull request, whose
+      # run has checks of its own. `status=warning` where an advisory step
+      # failed. Both report steps are `continue-on-error`, so a report never
+      # fails the run.
+      - name: Write the run report
+        id: run-report
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        env:
+          BANDIT: ${{ steps.bandit.outcome }}
+          MYPY: ${{ steps.mypy.outcome }}
+          VERMIN: ${{ steps.vermin.outcome }}
+          PYLINT: ${{ steps.pylint.outcome }}
+          PYCODESTYLE: ${{ steps.pycodestyle.outcome }}
+          ACTIONLINT: ${{ steps.actionlint.outcome }}
+        run: |
+          status=success
+          for outcome in "$BANDIT" "$MYPY" "$VERMIN" "$PYLINT"; do
+            if [ "$outcome" = failure ]; then
+              status=warning
+            fi
+          done
+          report="$RUNNER_TEMP/lint-report.md"
+          {
+            echo '### Lint'
+            echo
+            echo "- bandit, advisory: ${BANDIT:-not run}"
+            echo "- mypy, advisory: ${MYPY:-not run}"
+            echo "- vermin, advisory: ${VERMIN:-not run}"
+            echo "- pylint, advisory: ${PYLINT:-not run}"
+            echo "- pycodestyle, blocking: ${PYCODESTYLE:-not run}"
+            echo "- actionlint, blocking: ${ACTIONLINT:-not run}"
+            if [ -s "$RUNNER_TEMP/lint-summary.md" ]; then
+              echo
+              cat "$RUNNER_TEMP/lint-summary.md"
+            fi
+          } > "$report"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          cat "$report"
+
+      - name: Upload the run report
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lint-report
+          path: ${{ runner.temp }}/lint-report.md
+          retention-days: 14
+
+  # Posts `lint`'s report on every run but a pull request's, as `scheduled`:
+  # Lint has no push trigger, and a dispatch is a deliberate report. The only
+  # job holding `discussions: write`. It and its steps are `continue-on-error`,
+  # and util/discussion_report.py warns rather than failing.
+  discussion:
+    name: Post the lint report
+    needs: [ lint ]
+    if: ${{ always() && github.event_name != 'pull_request' && needs.lint.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      discussions: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            util/_actions.py
+            util/discussion_report.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # A run that never wrote a report uploaded none; the script then warns.
+      - name: Download the report
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lint-report
+          path: report
+
+      # A green `lint` whose advisory step failed reports `warning`.
+      - name: Post the report to Discussions
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          LINT_STATUS: ${{ needs.lint.outputs.status }}
+        run: |
+          status="$LINT_RESULT"
+          if [ "$LINT_RESULT" = success ] && [ -n "$LINT_STATUS" ]; then
+            status="$LINT_STATUS"
+          fi
+          python3 util/discussion_report.py --category "$REPORT_CATEGORY" \
+            --title 'lint: weekly lint report' --report report/lint-report.md \
+            --mode scheduled --status "$status"
