@@ -24,7 +24,7 @@ import textwrap
 import types
 import uuid
 import zoneinfo
-from typing import Any, Literal, TextIO
+from typing import Any, Callable, Literal, TextIO
 
 from dictdumper.dumper import Dumper
 from dictdumper.toolkit.tree import encode_buffer
@@ -37,6 +37,39 @@ __all__ = ['Tree']
 _HEADER_START = ''  # head
 #: Tree-view tail string.
 _HEADER_END = ''    # tail
+
+
+#: Each type's own spelling, which a subclass's ``str()`` may differ from;
+#: :obj:`bool` comes before :obj:`int`, its base.
+_SPELLINGS: tuple[tuple[type, Callable[[Any], str]], ...] = (
+    (bool, bool.__repr__),
+    (str, str.__str__),
+    (int, int.__repr__),
+    (float, float.__repr__),
+    (complex, complex.__repr__),
+)
+
+
+def _text(value: object) -> str:
+    """The text Tree writes for ``value`` as a string, a number, a key or a block name.
+
+    Args:
+        value: object to write
+
+    Returns:
+        A :obj:`str`'s characters, as JSON and PLIST write them, a number's
+        :func:`repr` by its type, else ``str(value)``.
+
+    Notes:
+        A subclass's own ``str()`` may differ: an enum mixing in :obj:`str`,
+        :obj:`int`, :obj:`float` or :obj:`complex` gives the member's name
+        (:issue:`242`).
+
+    """
+    for type_, spell in _SPELLINGS:
+        if isinstance(value, type_):
+            return spell(value)
+    return str(value)
 
 
 class Tree(Dumper):
@@ -110,6 +143,12 @@ class Tree(Dumper):
        record for by their :func:`repr`, as a string; one whose record holds
        items, such as a :class:`collections.deque`, is a branch of its record
        (:issue:`151`).
+
+       Writes a subclass of :obj:`str`, :obj:`int`, :obj:`float` or
+       :obj:`complex`, such as a member of an enum mixing one in, as its base
+       type, as a value, a key at any depth and a block name: a :obj:`str` by
+       its characters, a number by its type's :func:`repr`. It was written by
+       its own ``str()``, the member's name for an enum (:issue:`242`).
 
     """
 
@@ -235,7 +274,7 @@ class Tree(Dumper):
         file.seek(self._sptr, os.SEEK_SET)
         if self._nctr > 0:
             file.write('\n')
-        file.write(str(name))
+        file.write(_text(name))
         if not self.check_newline(value):
             file.write(' ')
 
@@ -278,7 +317,7 @@ class Tree(Dumper):
         vlen = len(value)
         for (vctr, (item, text)) in enumerate(value.items(), start=1):
             file.write('\n' + ''.join(self._bctx))
-            file.write(f'  |-- {item}')
+            file.write(f'  |-- {_text(item)}')
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(text)
@@ -324,7 +363,7 @@ class Tree(Dumper):
             return
 
         if not self.check_newline(value):
-            file.write(f'-> {value}')
+            file.write(f'-> {_text(value)}')
             return
 
         # NOTE: each line wraps on its own, dropping whitespace only at a wrap
@@ -389,7 +428,7 @@ class Tree(Dumper):
             file: output file
 
         """
-        text = str(value)
+        text = _text(value)
         # NOTE: an int is never NaN or infinite, so it is not converted; a complex
         # can be both, one per part (#140).
         if isinstance(value, (float, complex)):
