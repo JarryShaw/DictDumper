@@ -6,12 +6,13 @@ Release Process
    The **operational contract** for cutting a release: what a maintainer touches by
    hand, and what Create Release does on its own.
 
-   **The manual steps are the version bump and the tag.** The bump moves
-   ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
-   to match (`The Version Bump`_), and pushing the ``v*`` tag starts
-   :file:`.github/workflows/create-release.yml`. Everything after it -- the GitHub
-   Release, the PyPI, TestPyPI and Anaconda uploads, the ``conda-*`` tag -- the
-   workflow produces.
+   **The manual steps are the version bump, the tag and the approval.** The bump
+   moves ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
+   to match (`The Version Bump`_); pushing the ``v*`` tag starts
+   :file:`.github/workflows/create-release.yml`; and a reviewer of the
+   ``github-release`` environment approves the release once its test gate has passed.
+   Everything after that -- the GitHub Release, the PyPI, TestPyPI and Anaconda
+   uploads, the ``conda-*`` tag -- the workflow produces.
 
 .. _release-lines:
 
@@ -73,10 +74,18 @@ Starting a Release
 **Pushing a** ``v*`` **tag starts Create Release**, its one trigger. The tag chooses
 **which commit** to release, not which version: ``version_check`` reads
 ``__version__`` from the tagged tree, and every tag and release name downstream comes
-from its ``DICTDUMPER_VERSION`` output. So name the tag after the version.
+from its ``DICTDUMPER_VERSION`` output. So name the tag ``v<version>``: a run whose
+``v<version>`` tag is missing or names another commit fails in ``version_check``,
+before anything publishes.
 
-**Create Release runs no tests and waits for no approval**, so tag a commit whose
-Unit Tests and Python Compatibility runs on ``main`` are green.
+**A** ``.devN`` **version releases nothing**: ``python-versions``, ``version_check``
+and ``release_status`` run, every other job skips, and ``release_status`` reports
+*Nothing to release*.
+
+**The release test gate runs the full suite on** ``latest`` **alone**, so tag a commit
+whose Unit Tests and Python Compatibility runs on ``main`` are green. ``github`` asks
+for its approval only once the gate has passed, and every other publisher waits on
+``github``.
 
 The Release Pipeline
 --------------------
@@ -84,34 +93,120 @@ The Release Pipeline
 .. mermaid::
 
    flowchart TD
-       TAG["push: tag v*"] --> VC
-       TAG --> PV
-       VC["version_check<br/>reads dictdumper.\_\_version\_\_"]
-       PV["python-versions<br/>the pypi and conda matrices"]
-       VC --> GH["github<br/>the GitHub Release"]
-       VC --> TG["tag<br/>conda/build at 0,<br/>the conda-&lt;version&gt;+0 tag"]
+       TAG["push: tag v*"] --> PV["python-versions<br/>the pypi and conda matrices"]
+       PV --> VC["version_check<br/>reads dictdumper.\_\_version\_\_"]
+       VC --> UT["unit-tests, the release test gate<br/>Unit Tests with gate-only"]
+       UT --> GH["github, approved in github-release<br/>the GitHub Release"]
+       GH --> TG["tag<br/>the conda-&lt;version&gt;+0 tag"]
        GH --> PY["pypi, per Python<br/>PyPI, TestPyPI, release assets"]
-       PV --> PY
-       GH --> CD["conda, per platform and Python<br/>Anaconda"]
-       TG --> CD
-       PV --> CD
+       TG --> CD["conda, per platform and Python<br/>Anaconda, release assets"]
+       PY --> RS["release_status<br/>why the run did or did not release"]
+       CD --> RS
 
-A transitive reduction: ``pypi`` and ``conda`` also need ``version_check``, which
-``github`` already implies.
+A transitive reduction: each publisher also needs ``version_check`` and
+``unit-tests`` itself, ``pypi`` and ``conda`` need ``python-versions``, and
+``release_status`` needs every job but ``python-versions``. A ``.devN`` version skips
+``unit-tests`` and ``github``, and so every job after them. No job's ``if:`` calls a
+status-check function but ``release_status``'s ``!cancelled()``, so GitHub's implicit
+``success()`` holds each publisher until the gate and the approval have both
+succeeded.
 
-*  ``github`` writes the release notes with ``Bullrich/generate-release-changelog``,
-   and creates or updates the release ``DictDumper v<version>``, a pre-release where
-   the version is one.
-*  ``tag`` commits :file:`conda/build` reset to ``0``, a no-op after a bump, then cuts
-   ``conda-<version>+0``, force-pushing it so a retried run can recreate it.
-*  ``pypi`` builds from the ``v<version>`` tag on each Python of the ``pypi`` matrix,
-   every CPython and PyPy in :file:`.github/python-versions.toml`.
-   :file:`util/wheel_rename.py` retags each wheel for that interpreter, and only one
-   leg keeps the source distribution. It publishes to PyPI and TestPyPI by trusted
-   publishing, skipping files already there, and attaches the files to the release.
-*  ``conda`` builds :file:`conda/dictdumper/` from the ``conda-<version>+0`` tag on
-   macOS and Ubuntu for each CPython of the ``conda`` matrix, and uploads it to the
-   ``jarryshaw`` channel, labelled ``dev`` for a pre-release and ``main`` otherwise.
+*  ``version_check`` reads ``__version__`` through :file:`util/bump_version.py`'s
+   :mod:`ast` reader, and outputs it with whether it is a pre-release or a ``.devN``
+   release, and its Anaconda label: ``dev`` for a pre-release, ``main`` otherwise.
+*  ``unit-tests`` calls Unit Tests with ``gate-only: true``, which runs its ``gate``
+   job alone: the full suite on ``latest`` (:doc:`workflows`).
+*  ``github`` creates the release ``DictDumper v<version>`` on the ``v<version>``
+   tag, a pre-release where the version is one. Where :file:`CHANGELOG.md`'s heading
+   names this version, the entry leads the body; GitHub's generated notes follow,
+   filed under :file:`.github/release.yml`'s categories, and are the whole body
+   otherwise, with a warning. An undated entry, headed ``unreleased``, warns too.
+*  ``tag`` runs :file:`util/release_tags.py` ``conda``, which tags the run's commit
+   ``conda-<version>+0`` and pushes that tag alone through the maintenance deploy
+   key. A ``conda-<version>+0`` already naming the commit gets a notice and no push;
+   one naming another commit fails the job and is never moved.
+*  ``pypi`` builds on each Python of the ``pypi`` matrix, every CPython and PyPy in
+   :file:`.github/python-versions.toml`. :file:`util/wheel_rename.py` retags each
+   wheel for that interpreter, and only the ``latest`` leg keeps the source
+   distribution. It publishes to PyPI and TestPyPI by trusted publishing, skipping
+   files already there, a TestPyPI failure leaving the leg green, and attaches the
+   files to the release through :file:`util/release_upload.py`.
+*  ``conda`` builds :file:`conda/dictdumper/` as build ``0``, through
+   :file:`util/release_conda.py`, on macOS and Ubuntu for each CPython of the
+   ``conda`` matrix. It uploads each leg to the ``jarryshaw`` channel under
+   ``version_check``'s label, unless Anaconda already has it, and Ubuntu's legs attach
+   their files to the release, since each platform's file has the same name.
+*  ``release_status`` posts one annotation from those jobs' results, through
+   :file:`util/release_status.py`: the release complete, blocked before it started,
+   blocked by the test gate, not completed, or nothing to release. A skip it cannot
+   account for fails the run.
+
+One Commit per Release
+----------------------
+
+**Every job releases the commit the run was created for**, however long ``github``
+waits on its approval. Each checks out ``github.sha`` rather than a branch or the tag,
+and each publisher runs :file:`util/release_tags.py` before it publishes: ``github``
+and ``pypi`` check ``v<version>``, ``conda`` that and ``conda-<version>+0``, and
+``tag``'s ``conda`` command checks ``v<version>`` itself. The check fetches each tag
+from ``origin`` afresh, so a tag moved while the run waited fails the job rather than
+being published from. ``github`` checks before it creates the release because
+``action-gh-release`` creates it on the existing ``v<version>`` wherever that tag
+points.
+
+The Release App
+---------------
+
+**A release made with** ``GITHUB_TOKEN`` **starts no workflow**, so it would not fire
+the ``release`` event Project Status on Release listens for (:doc:`workflows`), and
+``GITHUB_TOKEN`` cannot be allowed to modify workflows, which GitHub requires of a
+token creating a release whose target changes a workflow file. So ``github``'s "Mint
+the release App's token" step mints a GitHub App token, with contents and workflows
+write, scoped to this repository and revoked when the job ends, and "Create Release"
+spends it. While ``vars.RELEASE_APP_CLIENT_ID`` is unset the step skips and
+``GITHUB_TOKEN`` is spent instead.
+
+One-time setup:
+
+#. A GitHub App with the **Contents** and **Workflows** repository permissions at
+   read and write, installed on this repository.
+#. The repository variable ``RELEASE_APP_CLIENT_ID``, the App's Client ID.
+#. The App's private key as the ``RELEASE_APP_PRIVATE_KEY`` secret of the
+   ``github-release`` environment, so no job reads it before the approval.
+
+A refused release, a 404 or a 403 "Resource not accessible by integration", is
+explained by "Explain a refused release" according to the token spent. For a final
+release, delete any draft ``v<version>`` the refused run left before re-running
+``github``: ``action-gh-release`` creates a final release as a draft and publishes it
+in the same step, and a re-run would reuse the draft.
+
+Environments and Credentials
+----------------------------
+
+Each publisher names an environment, so a credential stored there reaches that job
+alone. The release's approval is ``github-release``'s required reviewer, and no other
+environment needs one.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Job
+     - Environment
+     - Credential
+   * - ``github``
+     - ``github-release``
+     - ``RELEASE_APP_PRIVATE_KEY``, or ``GITHUB_TOKEN`` with ``contents: write``
+   * - ``tag``
+     - ``conda-tag``
+     - ``DICTDUMPER_ACTIONS_DEPLOY_KEY``, the maintenance deploy key, which pushes;
+       its ``GITHUB_TOKEN`` only reads
+   * - ``pypi``
+     - ``pypi``, the name PyPI's and TestPyPI's trusted publishers match
+     - an OIDC token, and ``GITHUB_TOKEN`` with ``contents: write`` for the assets
+   * - ``conda``
+     - ``anaconda``
+     - ``ANACONDA_TOKEN``, and ``GITHUB_TOKEN`` with ``contents: write`` for the
+       assets
 
 The Release's Documentation
 ---------------------------
@@ -126,9 +221,17 @@ Precautions
 
 **Recover a failed run by re-running its failed jobs**, not by deleting and
 re-pushing its tag: a push of a tag that already names the commit changes nothing and
-starts no run. ``pypi`` skips files PyPI already has, ``github`` updates the existing
-release, and ``tag`` recreates its tag.
+starts no run. Each job is safe to re-run:
 
-**A release is not read-only on the repository.** ``tag`` pushes with the
-``DICTDUMPER`` token, so a :file:`conda/build` that did not read ``0`` gains a commit,
-beside the ``conda-*`` tag every run cuts.
+*  ``github`` updates the release it made rather than making a second.
+*  ``tag`` leaves a ``conda-<version>+0`` that already names the commit.
+*  ``pypi`` skips the files PyPI and TestPyPI have, and ``conda`` the legs Anaconda
+   has.
+*  :file:`util/release_upload.py` leaves a release asset already ``uploaded``, since a
+   rebuild is not byte-identical, and replaces one in any other state.
+
+**One run per tag at a time**, never cancelled in progress, since a run part-way
+through its uploads has to finish them.
+
+**A release writes one ref.** ``tag`` pushes ``conda-<version>+0`` alone, and no job
+pushes a branch, so no ruleset needs a bypass for a release.
