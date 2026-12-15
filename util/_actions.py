@@ -1,20 +1,16 @@
 # -*- coding: utf-8 -*-
-"""The GitHub Actions plumbing the :file:`util/` scripts share (#2047).
+"""The GitHub Actions plumbing the :file:`util/` scripts share.
 
 Workflow commands, ``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY`` writes, the
 run that copies a command's output to the log and to a file, and a variable
-read as bytes on Windows too (#2120), written once here instead of in each
-script. A script that the steps run as ``python util/<script>.py`` has
-:file:`util/` first on :data:`sys.path`, so it imports this module as
-``_actions``; imported as ``util.<script>``, or loaded by path, from the
-repository root, it imports ``util._actions``.
+read as bytes on Windows too, written once here instead of in each script. A
+script that the steps run as ``python util/<script>.py`` has :file:`util/` first
+on :data:`sys.path`, so it imports this module as ``_actions``; imported as
+``util.<script>``, or loaded by path, from the repository root, it imports
+``util._actions``.
 
-The scripts run on the image's ``/usr/bin/python3``, or on a leg's own
-interpreter, which may be an end-of-life KTLO one, GraalPy or a free-threaded
-build, and :file:`util/pip_install.py` is the step that installs anything at
-all. So this module is standard library only and keeps to 3.8's syntax; a
-project test, :file:`tests/project/test_actions_helper_2047.py`, holds it to
-both.
+Some scripts run on the image's ``python3``, before any setup-python step, so
+this module is standard library only.
 
 The escaping is GitHub's, from the "Workflow commands for GitHub Actions"
 reference (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands)
@@ -24,12 +20,8 @@ escapes ``:`` and ``,`` as well.
 
 A step that sets ``JOB_SUMMARY_COPY`` to a file has :func:`summary` and
 :func:`open_summary` append what they write to that file too, the job's copy of
-its summary (#2030). GitHub serves no job summary through its API, so the jobs
-whose runs :file:`util/check_suite_report.py` reports upload the copy as an
-artifact for the report to fold in. Only a step that writes the summary sets it,
-never one that runs the test suite, whose tests write summaries of their own
-through this module; :file:`util/superseded.py`, which runs the suite, takes the
-copy's path as its ``--summary-copy`` option instead (#2078).
+its summary: GitHub serves no job summary through its API, so a report on a run
+has to read an uploaded copy.
 
 """
 
@@ -50,7 +42,7 @@ __all__ = ['LEVELS', 'SUMMARY_COPY', 'escape_data', 'escape_property', 'annotati
 
 #: The annotation commands, by level.
 LEVELS = ('error', 'warning', 'notice')
-#: The variable naming the job's copy of its summary (#2030).
+#: The variable naming the job's copy of its summary.
 SUMMARY_COPY = 'JOB_SUMMARY_COPY'
 
 
@@ -132,7 +124,7 @@ def set_output(name: 'str', value: 'str', *, required: 'bool' = True,
 
 
 class _Teed:
-    """The summary, open to append to, whose writes go to the job's copy of it too (#2030).
+    """The summary, open to append to, whose writes go to the job's copy of it too.
 
     The copy is best effort: once a write to it fails it is closed and left
     behind, and the summary is written all the same.
@@ -190,7 +182,7 @@ def open_summary(*, environ: 'Optional[Mapping[str, str]]' = None) -> 'IO[str]':
 
     """
     environ = os.environ if environ is None else environ
-    # Both are the caller's to close, as a plain summary file would be (#2030).
+    # Both are the caller's to close, as a plain summary file would be.
     page = open(environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8')  # pylint: disable=consider-using-with
     path = environ.get(SUMMARY_COPY)
     if not path:
@@ -267,6 +259,6 @@ def getenvb(name: 'str') -> 'bytes':
     """
     if os.supports_bytes_environ:
         return os.environb[name.encode()]
-    # #2120: Windows keeps its environment as text and has no os.environb, so
-    # reading it there raises AttributeError, as on the win-64 conda leg.
+    # Windows keeps its environment as text and has no os.environb, so
+    # reading it there raises AttributeError.
     return os.fsencode(os.environ[name])

@@ -9,6 +9,31 @@ on:
 name: Create Release
 
 jobs:
+  # The `pypi` and `conda` matrices, from .github/python-versions.toml, as
+  # unit-tests.yml's job of the same name reads them.
+  python-versions:
+    name: Read the Python versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      pypi: ${{ steps.read.outputs.pypi }}
+      conda: ${{ steps.read.outputs.conda }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/python-versions.toml
+            util/_actions.py
+            util/python_versions.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Read .github/python-versions.toml
+        id: read
+        run: python3 util/python_versions.py --github-output
+
   version_check:
     name: Check Version
     runs-on: ubuntu-latest
@@ -147,18 +172,11 @@ jobs:
   pypi:
     name: PyPI distribution for Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
-    needs: [ github, version_check ]
+    needs: [ github, version_check, python-versions ]
     if: ${{ startsWith(github.ref_name, 'v') || needs.version_check.outputs.DICTDUMPER_TAG_EXISTS == 'false' }}
     strategy:
       fail-fast: false
-      matrix:
-        python-version:
-          - "3.11"
-          - "3.12"
-          - "3.13"
-          - "3.14"
-          - "3.15"
-          - "pypy3.12"
+      matrix: ${{ fromJSON(needs.python-versions.outputs.pypi) }}
     permissions:
       contents: write
       id-token: write  # IMPORTANT: this permission is mandatory for trusted publishing
@@ -221,7 +239,7 @@ jobs:
   conda:
     name: Conda deployment of package for platform ${{ matrix.os }} with Python ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
-    needs: [ tag, github, version_check ]
+    needs: [ tag, github, version_check, python-versions ]
     if: ${{ startsWith(github.ref_name, 'v') || needs.version_check.outputs.DICTDUMPER_TAG_EXISTS == 'false' }}
     strategy:
       fail-fast: false
@@ -230,12 +248,7 @@ jobs:
           - macos-latest
           - ubuntu-latest
           # - windows-latest  # skip for now
-        python-version:
-          - "3.11"
-          - "3.12"
-          - "3.13"
-          - "3.14"
-          - "3.15"
+        python-version: ${{ fromJSON(needs.python-versions.outputs.conda) }}
     steps:
       - uses: actions/checkout@v4
         with:
