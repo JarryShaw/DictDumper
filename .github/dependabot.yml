@@ -3,7 +3,7 @@
 # Please see the documentation for all configuration options:
 # https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
 #
-# Dependabot replaces PyUp's update pull requests (#161); `.pyup.yml` turns those off.
+# Dependabot opens the dependency updates (#161); PyUp is disconnected (#127).
 # Every entry's `target-branch` is `develop`, which carries the next release;
 # `main` is the released line. tests/project/test_dependabot.py pins this file.
 

@@ -1,9 +1,0 @@
-# pyup.io config file
-# see https://pyup.io/docs/configuration/ for all available options
-#
-# Dependabot opens the dependency updates (#161, see .github/dependabot.yml), so
-# PyUp opens none. No `requirements:` list is kept: a file listed there takes its
-# own `update`, which defaults to `all` and would override this. Deleting the
-# file would not stop the bot either, as without it PyUp runs on its defaults.
-
-update: False
