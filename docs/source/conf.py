@@ -178,10 +178,15 @@ html_baseurl = ogp_site_url
 # reads its own copy, so a new type needs its own entry. ``startOnLoad`` repeats the
 # plugin's default, which this setting replaces wholesale. ``_static/mermaid.css``
 # centres a diagram narrower than the page, as the full-width box did.
+#
+# ``securityLevel`` repeats Mermaid's default. Its schema says ``'strict'`` disables
+# ``click``, but only a callback needs ``'loose'``: an ``href`` link still renders as
+# an SVG ``<a>``, which is how the front page's classes link to their entries.
 mermaid_width = 'fit-content'
 mermaid_height = 'auto'
 mermaid_init_config = {
     'startOnLoad': False,
+    'securityLevel': 'strict',
     'flowchart': {'useMaxWidth': False},
     'state': {'useMaxWidth': False},
     'sequence': {'useMaxWidth': False},

@@ -83,13 +83,15 @@ bounds:
 its shape out better, judged on the render. Ruled by the owner on :issue:`148`, with
 draw.io optional rather than required. What each does well:
 
-*  **Mermaid** sits inline in the source, diffs as text, and renders in GitHub issue
-   and pull request prose too. The flows on :doc:`../releasing`,
-   :doc:`../maintenance` and :doc:`../workflows` are Mermaid; the class hierarchy and
-   the write cycle on the :doc:`front page </index>` are draw.io.
+*  **Mermaid** sits inline in the source, diffs as text, renders in GitHub issue and
+   pull request prose too, and links a node to a page on the built site. The flows on
+   :doc:`../releasing`, :doc:`../maintenance` and :doc:`../workflows` are Mermaid, and
+   so is the class hierarchy on the :doc:`front page </index>`, so that each class
+   links to its API entry (:issue:`228`); the write cycle there is draw.io.
 *  **draw.io** lays a diagram out precisely and carries many components, dense
    cross-links and architecture views, and it renders where Mermaid does not: PyPI
-   shows a Mermaid block in the README as code. Commit the source as
+   shows a Mermaid block in the README as code, so the README shows the class
+   hierarchy from its draw.io export. Commit the source as
    :file:`docs/source/_static/diagrams/<name>.drawio` beside its SVG export
    :file:`<name>.svg`, embed the SVG with an ``:alt:`` saying what it shows, as
    ``.. figure:: /_static/diagrams/<name>.svg`` or ``.. image::``, and re-export it
@@ -103,7 +105,8 @@ small to read. Vertical is judged on the render, which must come out taller than
 wide. Where a vertical layout runs wide or piles up its labels, regroup it, break its
 long labels or split it -- never turn it on its side. **In Mermaid**, that means:
 
-*  A flowchart is ``flowchart TD`` or ``flowchart TB``, and a subgraph inside one
+*  A flowchart is ``flowchart TD`` or ``flowchart TB``, or ``flowchart BT`` where its
+   arrows point up, as a class hierarchy's point at each base. A subgraph inside one
    stacks too, so it sets no horizontal ``direction`` of its own.
 *  A state diagram is ``stateDiagram-v2`` with ``direction TB``.
 *  A sequence diagram is allowed only while its participants are few, since they lay
@@ -126,8 +129,16 @@ The rest of the Mermaid mechanics:
    ``&lt;`` or ``&gt;``. Mermaid reads label text as Markdown, so an underscore that
    opens or closes a name is ``\_`` -- ``\_\_type\_\_`` -- or the name renders as
    emphasis.
-*  **Write a** ``click`` **target relative to its page.** GitHub Pages serves the site
-   under ``/DictDumper/``, so a target starting with ``/`` resolves outside it.
+*  **A** ``click`` **is a link**, ``click <node> href "<page>.html#<anchor>"``, its
+   target relative to its page: GitHub Pages serves the site under ``/DictDumper/``,
+   so a target starting with ``/`` resolves outside it. A callback needs
+   ``securityLevel: 'loose'``; :file:`docs/source/conf.py` keeps ``'strict'``, under
+   which a link still renders. Sphinx's ``-n`` checks no target, so
+   :file:`tests/project/test_docs_mermaid_links_unit.py` checks that each names an
+   entry the build emits.
+*  **A diagram's text alternative** is its ``accTitle`` and ``accDescr``, which
+   Mermaid writes into the SVG as its title and description, since the directive
+   takes no ``:alt:``.
 
 Toctree Captions
 ~~~~~~~~~~~~~~~~
