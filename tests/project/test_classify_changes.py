@@ -91,6 +91,11 @@ class TestTheScript(unittest.TestCase):
                     'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid',
                     'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.invalid', 'LC_ALL': 'C'}
         self.git('init', '-q', str(self.repo), cwd=self.root)
+        # No automatic maintenance, whose detached repack can outlive the test and
+        # race its cleanup (#192); test_git_repo_maintenance_off pins it.
+        for key, value in (('maintenance.auto', 'false'), ('maintenance.autoDetach', 'false'),
+                           ('gc.auto', '0'), ('gc.autoDetach', 'false')):
+            self.git('config', key, value)
         for path in ('README.md', 'docs/index.rst', 'dictdumper/json.py', 'tests/test_json_unit.py'):
             self.write(path, 'x\n')
         self.commit('base')
