@@ -8,7 +8,10 @@ stream of named blocks, in JSON, Apple property list or tree-view text. The file
 complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/PyPCAPKit)
 uses it as its output dumper.
 
-![Class tree: the abstract Dumper is the base of JSON, Tree and the abstract XML, and XML is the base of PLIST](https://raw.githubusercontent.com/JarryShaw/DictDumper/develop/docs/source/_static/diagrams/hierarchy.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JarryShaw/DictDumper/develop/docs/source/_static/diagrams/hierarchy-dark.svg">
+  <img src="https://raw.githubusercontent.com/JarryShaw/DictDumper/develop/docs/source/_static/diagrams/hierarchy.svg" alt="Class tree: the abstract Dumper is the base of JSON, Tree and the abstract XML, and XML is the base of PLIST">
+</picture>
 
 Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 

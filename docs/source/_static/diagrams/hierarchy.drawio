@@ -1,50 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mxfile host="mcp-for-drawio-private" type="device">
   <diagram id="fc9cf674a7db" name="DictDumper class hierarchy">
-    <mxGraphModel dx="1326" dy="798" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" math="0" shadow="0" background="#FFFFFF" pageColor="#FFFFFF" pageWidth="360" pageHeight="420">
+    <mxGraphModel dx="1326" dy="798" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" math="0" shadow="0" background="#FFFFFF" pageColor="#FFFFFF" adaptiveColors="none" pageWidth="360" pageHeight="460">
       <root>
-        <mxCell id="0"></mxCell>
-        <mxCell id="1" parent="0"></mxCell>
-        <mxCell id="dumper" value="Dumper&#xa;(abstract)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=15;fontStyle=2;dashed=1;dashPattern=6 3;" vertex="1" parent="1">
-          <mxGeometry x="40" y="20" width="140" height="54" as="geometry" />
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="dumper" value="Dumper&#xa;(abstract)" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ECECFF;strokeColor=#9370DB;strokeWidth=1;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;fontStyle=2;dashed=1;dashPattern=6 3;fixDash=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="140" height="66" as="geometry" />
         </mxCell>
-        <mxCell id="json" value="JSON" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=15;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="120" y="114" width="120" height="40" as="geometry" />
+        <mxCell id="json" value="JSON" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ECECFF;strokeColor=#9370DB;strokeWidth=1;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="120" y="126" width="120" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="tree" value="Tree" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=15;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="120" y="184" width="120" height="40" as="geometry" />
+        <mxCell id="tree" value="Tree" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ECECFF;strokeColor=#9370DB;strokeWidth=1;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="120" y="202" width="120" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="xml" value="XML&#xa;(abstract)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=15;fontStyle=2;dashed=1;dashPattern=6 3;" vertex="1" parent="1">
-          <mxGeometry x="120" y="254" width="140" height="54" as="geometry" />
+        <mxCell id="xml" value="XML&#xa;(abstract)" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ECECFF;strokeColor=#9370DB;strokeWidth=1;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;fontStyle=2;dashed=1;dashPattern=6 3;fixDash=1;" vertex="1" parent="1">
+          <mxGeometry x="120" y="278" width="140" height="66" as="geometry" />
         </mxCell>
-        <mxCell id="plist" value="PLIST" style="rounded=1;arcSize=12;whiteSpace=wrap;html=0;fillColor=#FFFFFF;strokeColor=#333333;strokeWidth=1.5;fontColor=#222222;fontFamily=Helvetica;fontSize=15;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="200" y="348" width="120" height="40" as="geometry" />
+        <mxCell id="plist" value="PLIST" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ECECFF;strokeColor=#9370DB;strokeWidth=1;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="200" y="384" width="120" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="json-dumper" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=0;endSize=12;strokeColor=#333333;strokeWidth=1.5;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryDx=0;entryDy=0;entryY=1;entryX=0.2143;" edge="1" parent="1" source="json" target="dumper">
+        <mxCell id="json-dumper" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;endArrow=block;endFill=1;endSize=7;strokeColor=#333333;strokeWidth=1;labelBackgroundColor=#E8E8E8;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.2143;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="json" target="dumper">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="70" y="134" />
+              <mxPoint x="70" y="149" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="tree-dumper" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=0;endSize=12;strokeColor=#333333;strokeWidth=1.5;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryDx=0;entryDy=0;entryY=1;entryX=0.2143;" edge="1" parent="1" source="tree" target="dumper">
+        <mxCell id="tree-dumper" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;endArrow=block;endFill=1;endSize=7;strokeColor=#333333;strokeWidth=1;labelBackgroundColor=#E8E8E8;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.2143;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="tree" target="dumper">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="70" y="204" />
+              <mxPoint x="70" y="225" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="xml-dumper" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=0;endSize=12;strokeColor=#333333;strokeWidth=1.5;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryDx=0;entryDy=0;entryY=1;entryX=0.2143;" edge="1" parent="1" source="xml" target="dumper">
+        <mxCell id="xml-dumper" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;endArrow=block;endFill=1;endSize=7;strokeColor=#333333;strokeWidth=1;labelBackgroundColor=#E8E8E8;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.2143;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="xml" target="dumper">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="70" y="281" />
+              <mxPoint x="70" y="311" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="plist-xml" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=0;endSize=12;strokeColor=#333333;strokeWidth=1.5;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryDx=0;entryDy=0;entryY=1;entryX=0.2143;" edge="1" parent="1" source="plist" target="xml">
+        <mxCell id="plist-xml" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;endArrow=block;endFill=1;endSize=7;strokeColor=#333333;strokeWidth=1;labelBackgroundColor=#E8E8E8;fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.2143;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="plist" target="xml">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="150" y="368" />
+              <mxPoint x="150" y="407" />
             </Array>
           </mxGeometry>
         </mxCell>
