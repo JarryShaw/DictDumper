@@ -114,8 +114,10 @@ The Graph
 ---------
 
 The runs one workflow starts in another. Thick arrows are ``workflow_run`` edges, a
-separate run started once the upstream run has completed; the solid one is a
-``workflow_dispatch`` raised through the API.
+separate run started once the upstream run has completed. Solid ones are events a
+job raises through the API: a ``workflow_dispatch``, and the ``release`` Create
+Release publishes with the release App's token, which ``GITHUB_TOKEN``'s would not
+fire (`Create Release`_).
 
 .. mermaid::
 
@@ -123,9 +125,10 @@ separate run started once the upstream run has completed; the solid one is a
        UT["Unit Tests"] ==>|"workflow_run"| CC["Coverage Comment"]
        UT ==>|"workflow_run"| CR["CI Reports"]
        PC["Python Compatibility"] ==>|"workflow_run"| CR
-       CC ~~~ PSR
-       CR ~~~ PSR
-       PSR["Project Status on Release"] -->|"workflow_dispatch"| PS["Project Status"]
+       CC ~~~ REL
+       CR ~~~ REL
+       REL["Create Release"] -->|"release"| PSR["Project Status on Release"]
+       PSR -->|"workflow_dispatch"| PS["Project Status"]
 
 ``workflow_run`` fires for every completion of the named workflow, whatever started
 it, and runs the default branch's copy of the downstream file. So each downstream job
@@ -237,8 +240,9 @@ file through :file:`tests/_workflows.py`, which parses each text once per proces
 spells the ``on:`` key as ``'on'``, where PyYAML would read a boolean.
 
 ``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
-the full suite, the pins included, on ``latest``. No workflow calls Unit Tests, so
-Create Release runs no tests (:doc:`releasing`).
+the full suite, the pins included, on ``latest``. GitHub Pages calls it so on a
+scheduled or manual run, and Create Release as its release test gate
+(`Create Release`_).
 
 Workflow Scripts
 ----------------
@@ -287,8 +291,7 @@ Action Pins and Workflow Lint
 
 **Each action is pinned to a commit**, written ``uses: owner/repo@<sha> # vX.Y.Z``,
 since a tag is a reference its owner can move. :file:`tests/project/test_actions_pinned.py`
-holds the workflows it lists to that form, and Create Release's ``python-versions``
-job. GitHub Pages and the rest of Create Release run some actions by tag.
+holds every workflow that runs an action to that form.
 
 **actionlint** checks every workflow in the ``lint`` job, after the Python linters
 so a finding skips none of them, running the image's shellcheck over each ``run:``
@@ -371,15 +374,32 @@ back, then creates ``stable`` there or force-updates it. A ruleset on ``stable``
 restricts its creation, updates and deletion, with the release App as its only bypass
 actor, so a change meant for ``stable`` goes to ``main``.
 
+Create Release
+--------------
+
+**Create Release** publishes a release from a ``v*`` tag push, its one trigger; the
+pipeline, job by job, is on :doc:`releasing`. Its release test gate calls Unit Tests
+with ``gate-only`` (`Project Pins`_), and no job publishes before its ``github`` job
+is approved in the ``github-release`` environment. Every job checks out
+``github.sha``, and each publisher first checks that the tags it publishes under name
+that commit. ``tag``, declaring ``conda-tag``, pushes ``conda-<version>+0`` alone
+through the maintenance deploy key, and no job pushes a branch. ``pypi`` declares
+``pypi``, which PyPI's trusted publisher matches, and ``conda`` declares ``anaconda``.
+Spending the release App's token, ``github``'s release fires ``release``, which
+Project Status on Release listens for. One run per tag runs at a time, and none is
+cancelled in progress.
+
 Deployment ``environment:``
 ---------------------------
 
-The jobs holding the release App's key -- Python Versions' ``pr``, Sync Develop's
-``pr`` and Stable Branch's ``mirror`` -- declare ``environment: release-app``, and
-Sync Develop's ``merge`` declares ``conda-tag``, for the deploy key it pushes with.
-GitHub gives an environment's secrets only to a job that names it. Where the App is
-not configured, each of those jobs warns and skips its writes. Create Release
-declares none.
+The jobs holding the release App's key declare the environment it is stored in:
+Python Versions' ``pr``, Sync Develop's ``pr`` and Stable Branch's ``mirror`` declare
+``environment: release-app``, and Create Release's ``github`` declares
+``github-release``, so the key reaches it only once the release is approved. Sync
+Develop's ``merge`` and Create Release's ``tag`` declare ``conda-tag``, for the
+deploy key they push with. GitHub gives an environment's secrets only to a job that
+names it. Where the App is not configured, the ``release-app`` jobs warn and skip
+their writes, and ``github`` spends ``GITHUB_TOKEN`` (`Create Release`_).
 
 .. _documentation-hosting:
 
