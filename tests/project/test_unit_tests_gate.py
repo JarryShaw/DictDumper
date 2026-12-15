@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 ROOT = _workflows.ROOT
 #: The jobs the aggregate needs, and the step variable each one's result is read into.
 GATING = {'test': 'TEST', 'coverage': 'COVERAGE', 'project-tests': 'PROJECT_TESTS', 'docs': 'DOCS',
-          'sdist-tests': 'SDIST_TESTS'}
+          'sdist-tests': 'SDIST_TESTS', 'changelog': 'CHANGELOG'}
 #: The jobs the aggregate does not need: the one it reads no result of, and the one only ``gate-only`` runs.
 UNGATED = ('python-versions', 'gate')
 #: Every job succeeded, on a code diff.

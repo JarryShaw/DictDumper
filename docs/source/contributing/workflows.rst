@@ -171,11 +171,11 @@ CPython, and ``Lint``. ``develop``'s ruleset also requires a pull request; the
 maintenance deploy key and the admin role bypass both.
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
-   ``changes``, ``test``, ``coverage``, ``project-tests`` and ``docs``, since a
-   ruleset matches check names literally and cannot name every matrix leg. It runs on
-   ``always()``, because GitHub counts a skipped required check as passing, and
-   accepts ``skipped`` from ``test`` and ``coverage`` only when ``changes`` succeeded
-   and called the diff docs-only.
+   ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``
+   and ``changelog``, since a ruleset matches check names literally and cannot name
+   every matrix leg. It runs on ``always()``, because GitHub counts a skipped required
+   check as passing, and accepts ``skipped`` from ``test`` and ``coverage`` only when
+   ``changes`` succeeded and called the diff docs-only.
 *  **The Compat legs are required one by one**, because a job cannot ``needs:`` a job
    in another workflow file. A job-level ``if:`` would report a skipped matrix job
    under its unexpanded name, which matches no required context, so a light diff
@@ -206,6 +206,25 @@ token, and a ``pull-requests: write`` there would break every caller. So it runs
 ``workflow_run``, with a token of its own, which comments on a fork's pull request too.
 It treats the run's artifact as untrusted: it takes the pull request number from the
 API rather than the artifact, and renders its own Markdown from validated numbers.
+
+Sdist Tests
+-----------
+
+Unit Tests' ``sdist-tests`` job builds the sdist, extracts it outside the checkout,
+installs it with the ``test`` extra and runs :file:`tests/` from it, once, on
+``latest``, on every diff (:issue:`201`). A test reading a file the sdist leaves out,
+such as one under :file:`docs/` or :file:`.github/`, fails there unless it skips,
+naming the file, as :file:`MANIFEST.in` says it does.
+
+Changelog Drift
+---------------
+
+Unit Tests' ``changelog`` job, ``Changelog drift``, runs
+``python util/changelog_md.py --check``, which fails, printing the diff, when
+:file:`CHANGELOG.md` no longer matches what the newest entry under
+:file:`docs/source/changelog/` renders to (:issue:`194`). It runs on every diff,
+docs-only included. Under ``gate-only``, ``gate``'s full suite makes the same
+comparison through :file:`tests/project/test_changelog_md.py`.
 
 Project Pins
 ------------
