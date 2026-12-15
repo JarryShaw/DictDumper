@@ -2,18 +2,21 @@
 """``PLIST`` output, read back with ``plistlib``.
 
 The golden files pin the exact text. Every other case loads the file and
-compares values, so it holds for any equivalent layout. No case dumps non-ASCII
-text, which is written in the locale encoding.
+compares values, so it holds for any equivalent layout.
 
 """
 
 import datetime
 import math
 import os
+import plistlib
+import sys
 import unittest
+import warnings
 
 import dictdumper
 from dictdumper.dumper import DumperError
+from dictdumper.plist import _XML_FORBIDDEN
 from tests._support import ROUND_TRIP, check_golden, load_plist, make_tempdir, read_text
 
 #: Values only PLIST carries natively.
@@ -30,6 +33,14 @@ NONE_RECORD = {'type': 'NoneType', 'value': 'None'}
 
 #: Control characters XML 1.0 forbids: every C0 control but tab, line feed and carriage return.
 XML_FORBIDDEN = [chr(code) for code in range(0x20) if chr(code) not in '\t\n\r']
+
+#: The other code points XML 1.0 forbids, the surrogates by the ends of each half (#172).
+XML_FORBIDDEN_NON_CONTROL = ['\ud800', '\udbff', '\udc00', '\udfff', '\ufffe', '\uffff']
+
+
+def is_xml_char(code: int) -> bool:
+    """Whether the ``Char`` production of XML 1.0, section 2.2, admits code point ``code``."""
+    return code in (0x9, 0xA, 0xD) or 0x20 <= code <= 0xD7FF or 0xE000 <= code <= 0xFFFD or 0x10000 <= code <= 0x10FFFF
 
 
 class TestPLISTFile(unittest.TestCase):
@@ -93,6 +104,44 @@ class TestPLISTFile(unittest.TestCase):
     def test_non_string_keys(self) -> None:
         dictdumper.PLIST(self.path)({1: 'int', 2.5: 'float'}, name='keys')
         self.assertEqual(load_plist(self.path), {'keys': {'1': 'int', '2.5': 'float'}})
+
+    def dump_warnings(self, value: dict, name: str) -> 'list[warnings.WarningMessage]':
+        """Dump ``value`` as block ``name`` to a fresh file and return the warnings issued."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            dictdumper.PLIST(self.path)(value, name=name)
+        return caught
+
+    def test_forbidden_keys_are_escaped(self) -> None:
+        """A key or block name XML cannot carry is written with ``\\uXXXX`` escapes, warning for each (#172)."""
+        for char in XML_FORBIDDEN + XML_FORBIDDEN_NON_CONTROL:
+            escape = f'\\u{ord(char):04x}'
+            with self.subTest(char=char):
+                caught = self.dump_warnings({f'a{char}b': {'list': [{char: 1}]}}, name=f'block{char}')
+                self.assertEqual(load_plist(self.path), {f'block{escape}': {f'a{escape}b': {'list': [{escape: 1}]}}})
+                self.assertEqual(len(caught), 3)
+                for item, key in zip(caught, (f'block{char}', f'a{char}b', char)):
+                    self.assertIs(item.category, UnicodeWarning)
+                    self.assertIn(repr(key), str(item.message))
+                    self.assertIn(repr(key.replace(char, escape)), str(item.message))
+                    # attributed to the dump call, however deep the key
+                    self.assertEqual(item.filename, __file__)
+
+    def test_legal_keys_do_not_warn(self) -> None:
+        """Keys XML can carry are written as given, with no warning."""
+        keys = {'tab\t': 1, 'feed\n': 2, 'del\x7f': 3, 'bmp\ufffd': 4, 'astral\U0010ffff': 5}
+        self.assertEqual(self.dump_warnings(keys, name='private\ue000'), [])
+        self.assertEqual(load_plist(self.path), {'private\ue000': keys})
+
+    def test_escape_warning_as_error_keeps_the_file(self) -> None:
+        """Under an ``error`` filter the escape raises, and the file keeps its earlier blocks."""
+        dumper = dictdumper.PLIST(self.path)
+        dumper({'a': 1}, name='kept')
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', UnicodeWarning)
+            with self.assertRaises(UnicodeWarning):
+                dumper({'b\x00': 2}, name='dropped')
+        self.assertEqual(load_plist(self.path), {'kept': {'a': 1}})
 
 
 class TestPLISTValues(unittest.TestCase):
@@ -194,6 +243,20 @@ class TestPLISTValues(unittest.TestCase):
         self.assertEqual(self.dump(['ok', '\x0b']), ['ok', b'\x0b'])
         self.assertEqual(self.dump({'k': 'tab\t\x00'}), {'k': b'tab\t\x00'})
 
+    def test_forbidden_non_control_code_points_are_data(self) -> None:
+        """So is one holding U+FFFE, U+FFFF or a surrogate, encoded with ``surrogatepass`` (#172)."""
+        for char in XML_FORBIDDEN_NON_CONTROL:
+            with self.subTest(char=char):
+                self.assertEqual(self.dump(f'a{char}b'), f'a{char}b'.encode('utf-8', 'surrogatepass'))
+        self.assertEqual(self.dump('\x00\ud800'), b'\x00\xed\xa0\x80')
+        self.assertEqual(self.dump(['\ud83d\ude00']), [b'\xed\xa0\xbd\xed\xb8\x80'])
+
+    def test_neighbours_of_forbidden_code_points_stay_strings(self) -> None:
+        """Code points beside each forbidden range, and other non-ASCII text, load back as strings."""
+        for char in ('\x85', '\xe9', '\ud7ff', '\ue000', '\ufffd', '\U00010000', '\U0010ffff'):
+            with self.subTest(char=char):
+                self.assertEqual(self.dump(f'a{char}b'), f'a{char}b')
+
     def test_xml_legal_strings_stay_strings(self) -> None:
         """Control characters XML allows keep a string a ``<string>``."""
         path = os.path.join(self.tmpdir, 'out.plist')
@@ -233,6 +296,28 @@ class TestPLISTValues(unittest.TestCase):
                 with self.assertRaises(DumperError) as context:
                     self.dump(value)
                 self.assertIn(type(value).__name__, str(context.exception))
+
+
+class TestXMLForbidden(unittest.TestCase):
+    """``_XML_FORBIDDEN``, the code points neither a ``<string>`` nor a ``<key>`` can carry."""
+
+    def test_matches_xml_1_0(self) -> None:
+        """It is every code point the ``Char`` production of XML 1.0 excludes, and no other (#172)."""
+        every = ''.join(map(chr, range(sys.maxunicode + 1)))
+        self.assertEqual([ord(char) for char in _XML_FORBIDDEN.findall(every)],
+                         [code for code in range(sys.maxunicode + 1) if not is_xml_char(code)])
+
+    def test_c0_part_matches_plistlib(self) -> None:
+        """Among C0 controls it is what ``plistlib.dumps`` rejects on the running interpreter."""
+        for char in map(chr, range(0x20)):
+            with self.subTest(char=char):
+                try:
+                    plistlib.dumps({'v': char})
+                except ValueError:
+                    rejected = True
+                else:
+                    rejected = False
+                self.assertEqual(_XML_FORBIDDEN.search(char) is not None, rejected)
 
 
 if __name__ == '__main__':
