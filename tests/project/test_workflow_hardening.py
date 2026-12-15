@@ -36,7 +36,7 @@ TOP_LEVEL = {
     'codeql-analysis.yml': {},
     'coverage-comment.yml': {},
     'cron-python-versions.yml': {},
-    'deploy-pages.yml': {'contents': 'read'},
+    'deploy-pages.yml': {},
     'lint.yml': {},
     'milestone.yml': {},
     'project-status-on-release.yml': {},
