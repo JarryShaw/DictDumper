@@ -88,8 +88,9 @@ second
         |--> True
 ```
 
-A type a dumper does not write is registered on a subclass, which leaves the shipped dumper
-untouched; registering on `dictdumper.JSON` itself also works, but warns:
+How a dumper writes a type is registered on a subclass, which leaves the shipped dumper as it is;
+registering on `dictdumper.JSON` itself also works, but warns. Here a `Decimal` is written as its
+text rather than its built-in record:
 
 ```python
 import decimal
@@ -104,8 +105,13 @@ def encode_decimal(o):
 MyJSON('out.json')({'price': decimal.Decimal('9.99')}, name='order')  # "price": "9.99"
 ```
 
+The shipped encoders are public in `dictdumper.toolkit`, so a subclass can reuse one:
+`MyJSON.register(collections.UserList, dictdumper.toolkit.encode_items)` records a `UserList` as
+a `tuple` is recorded.
+
 A subclass may also override `object_hook`, which converts each value before its type is looked
-up, and `default`, which converts a value no registered type takes; both run per instance.
+up, and `default`, which converts a value no registered type takes, so none of the standard library
+types every dumper records; both run per instance.
 
 ## Documentation
 

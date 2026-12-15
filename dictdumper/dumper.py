@@ -8,12 +8,27 @@ and :class:`~dictdumper.formats.xml.XML`.
 
 """
 import abc
+import array
 import collections
 import copy
+import datetime
+import decimal
+import enum
+import fractions
+import ipaddress
 import os
+import pathlib
+import types
+import uuid
 import warnings
+import zoneinfo
 from typing import Any, Callable, ClassVar, Self, TextIO, TypeAlias, cast, overload
 
+from dictdumper.toolkit.dumper import (encode_array, encode_complex, encode_deque, encode_enum,
+                                       encode_items, encode_namespace, encode_span, encode_text,
+                                       encode_timedelta, encode_timezone, encode_zone)
+from dictdumper.utilities.encoding import format_chain
+from dictdumper.utilities.encoding import make_object as _make_object
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.io import Record
 from dictdumper.utilities.warnings import RegistryWarning
@@ -33,39 +48,6 @@ Writer: TypeAlias = Callable[[Any, TextIO], None]
 #: Steps of the encoders and :meth:`Dumper.default` a value may take before it
 #: is refused, so that a cycle among them ends.
 _MAX_STEPS = 100
-
-
-def _encode_items(o: tuple[Any, ...] | set[Any] | frozenset[Any]) -> dict[str, Any]:
-    """Record ``o``'s type and its items, as a :obj:`list`.
-
-    Args:
-        o: object to encode
-
-    Returns:
-        The :meth:`Dumper.make_object` record.
-
-    """
-    return Dumper.make_object(o, list(o))
-
-
-def _chain(passed: list[type]) -> str:
-    """Name the types an encoding passed through, up to the first that came back.
-
-    Args:
-        passed: the types, in the order the encoding passed through them
-
-    Returns:
-        Their names, joined by arrows.
-
-    """
-    names: list[str] = []
-    seen: set[type] = set()
-    for type_ in passed:
-        names.append(type_.__name__)
-        if type_ in seen:
-            break
-        seen.add(type_)
-    return ' -> '.join(names)
 
 
 class Dumper(abc.ABC):
@@ -90,7 +72,8 @@ class Dumper(abc.ABC):
       built-in dumper is left untouched.
     * :meth:`object_hook`, per instance, converts each value before its entry is
       looked up.
-    * :meth:`default`, per instance, converts a value no entry takes, and raises
+    * :meth:`default`, per instance, converts a value no entry takes, so never
+      one of the types :class:`Dumper` records, and raises
       :exc:`~dictdumper.utilities.exceptions.DumperError` unless overridden.
 
     An encoder gets no dumper instance, so the last two are the only per-instance
@@ -102,7 +85,7 @@ class Dumper(abc.ABC):
         ...     pass
         >>> @MyJSON.register(decimal.Decimal)
         ... def encode_decimal(o):
-        ...     return MyJSON.make_object(o, str(o))
+        ...     return str(o)  # its text, in place of the record
 
     A format subclasses :class:`Dumper`: it defines :attr:`kind` and
     :meth:`write_block`, maps each type it writes natively to its writer method
@@ -178,11 +161,41 @@ class Dumper(abc.ABC):
     #:
     #:    Maps each type to an entry, holding only those its own class registers,
     #:    and a value takes the entry of the first type in its MRO (:issue:`165`).
+    #:    On :class:`Dumper`, holds a :meth:`make_object` record for the built-in
+    #:    and common standard library types a format may have no native form for;
+    #:    a format with one overrides the record, and neither :meth:`default` nor
+    #:    an ``object`` entry sees them (:issue:`151`).
     __type__: ClassVar[dict[type, Entry]] = {
-        # records
-        tuple: _encode_items,
-        set: _encode_items,
-        frozenset: _encode_items,
+        # records of items
+        tuple: encode_items,
+        set: encode_items,
+        frozenset: encode_items,
+        collections.deque: encode_deque,
+        array.array: encode_array,
+        types.SimpleNamespace: encode_namespace,
+
+        # records of fields
+        complex: encode_complex,
+        range: encode_span,
+        slice: encode_span,
+        datetime.timedelta: encode_timedelta,
+        datetime.timezone: encode_timezone,
+        zoneinfo.ZoneInfo: encode_zone,
+        enum.Enum: encode_enum,
+
+        # records of text
+        types.EllipsisType: encode_text,
+        types.NotImplementedType: encode_text,
+        datetime.time: encode_text,
+        decimal.Decimal: encode_text,
+        fractions.Fraction: encode_text,
+        uuid.UUID: encode_text,
+        pathlib.PurePath: encode_text,
+        # an interface subclasses its address, so takes the address's entry
+        ipaddress.IPv4Address: encode_text,
+        ipaddress.IPv6Address: encode_text,
+        ipaddress.IPv4Network: encode_text,
+        ipaddress.IPv6Network: encode_text,
     }
 
     ##########################################################################
@@ -288,7 +301,10 @@ class Dumper(abc.ABC):
         .. versionchanged:: 1.0.0
 
            Returns a value to write in place of ``o``, where it returned the
-           code of a writer (:issue:`165`).
+           code of a writer (:issue:`165`). It no longer sees the types
+           :attr:`__type__` records on :class:`Dumper`, such as
+           :class:`decimal.Decimal`: register one on a subclass, or convert it
+           in :meth:`object_hook`, instead (:issue:`151`).
 
         """
         raise DumperError(f'unsupported content type: {type(o).__name__}')
@@ -305,6 +321,10 @@ class Dumper(abc.ABC):
         Returns:
             Information context of the conversion.
 
+        Notes:
+            It calls :func:`dictdumper.utilities.encoding.make_object`, which the
+            encoders of :mod:`dictdumper.toolkit` call too.
+
         .. versionadded:: 0.8.0
 
         .. versionchanged:: 0.8.1
@@ -312,12 +332,7 @@ class Dumper(abc.ABC):
            Returns an :class:`~collections.OrderedDict`, ``type`` first.
 
         """
-        obj: collections.OrderedDict[str, Any] = collections.OrderedDict()
-        obj['type'] = type(o).__name__
-        obj['value'] = value
-        for key, val in fields.items():
-            obj[key] = val
-        return obj
+        return _make_object(o, value, **fields)
 
     def encode(self, o: Any) -> tuple[Any, Writer]:
         """Convert ``o`` with its hooks and encoders until a writer takes it.
@@ -339,7 +354,7 @@ class Dumper(abc.ABC):
         passed: list[type] = []
         while not isinstance(entry := self._lookup(value), str):
             if len(passed) == _MAX_STEPS:
-                raise DumperError(f'encoding runs past {_MAX_STEPS} steps: {_chain(passed)}')
+                raise DumperError(f'encoding runs past {_MAX_STEPS} steps: {format_chain(passed)}')
             passed.append(type(value))
             value = self.default(value) if entry is None else entry(value)
         writer: Writer = getattr(self, entry)

@@ -6,6 +6,7 @@ compares values, so it holds for any equivalent layout.
 
 """
 
+import collections
 import datetime
 import json
 import os
@@ -14,7 +15,8 @@ import unittest
 import dictdumper
 from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import ROUND_TRIP, check_golden, load_json, make_tempdir, read_text
+from tests._support import (ATOMS, CONTAINERS, ROUND_TRIP, check_golden, keyless_zone, load_json, make_tempdir,
+                            read_text, rebuild)
 
 #: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.
 JSON_STRINGS = {
@@ -211,8 +213,62 @@ class TestJSONValues(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.dump(value), value.isoformat())
 
+    def test_records_round_trip(self) -> None:
+        """A type JSON has no form for is a record, which rebuilds it (#151)."""
+        for case, value in dict(ATOMS, **CONTAINERS).items():
+            with self.subTest(case=case):
+                rebuilt = rebuild(self.dump(value))
+                self.assertIs(type(rebuilt), type(value))
+                self.assertEqual(repr(rebuilt), repr(value))
+
+    def test_records(self) -> None:
+        """A record holds the value's type, its text or items, and the fields its text does not carry (#151)."""
+        offset = {'type': 'timedelta', 'value': '8:00:00', 'days': 0, 'seconds': 28800, 'microseconds': 0}
+        for case, record in (
+            ('complex', {'type': 'complex', 'value': '(1+2j)', 'real': 1.0, 'imag': 2.0}),
+            ('range', {'type': 'range', 'value': 'range(1, 10, 2)', 'start': 1, 'stop': 10, 'step': 2}),
+            ('open_slice', {'type': 'slice', 'value': 'slice(None, 5, None)', 'start': None, 'stop': 5, 'step': None}),
+            ('ellipsis', {'type': 'ellipsis', 'value': 'Ellipsis'}),
+            ('not_implemented', {'type': 'NotImplementedType', 'value': 'NotImplemented'}),
+            ('timedelta', {'type': 'timedelta', 'value': '-1 day, 0:00:02.000003',
+                           'days': -1, 'seconds': 2, 'microseconds': 3}),
+            ('timezone', {'type': 'timezone', 'value': 'UTC+08:00', 'offset': offset}),
+            ('zoneinfo', {'type': 'ZoneInfo', 'value': 'UTC'}),
+            ('enum', {'type': 'Color', 'value': 1, 'name': 'RED'}),
+            ('flag', {'type': 'Perm', 'value': 6, 'name': 'READ|WRITE'}),
+            ('decimal', {'type': 'Decimal', 'value': '1.50'}),
+            ('fraction', {'type': 'Fraction', 'value': '-1/3'}),
+            ('uuid', {'type': 'UUID', 'value': '00000000-0000-0000-0000-000000000001'}),
+            ('pure_windows_path', {'type': 'PureWindowsPath', 'value': 'C:\\a\\b'}),
+            ('ipv6_address', {'type': 'IPv6Address', 'value': 'fe80::1%eth0'}),
+            ('ipv4_interface', {'type': 'IPv4Interface', 'value': '192.0.2.1/24'}),
+            ('deque', {'type': 'deque', 'value': [1, 'two'], 'maxlen': 3}),
+            ('unbounded_deque', {'type': 'deque', 'value': [], 'maxlen': None}),
+            ('namedtuple', {'type': 'Point', 'value': [1, {'type': 'tuple', 'value': [2]}]}),
+            ('int_array', {'type': 'array', 'value': [1, -2], 'typecode': 'i'}),
+            ('namespace', {'type': 'SimpleNamespace', 'value': {'a': 1, 'b': [None]}}),
+        ):
+            value = dict(ATOMS, **CONTAINERS)[case]
+            with self.subTest(case=case):
+                self.assertEqual(self.dump(value), record)
+
+    def test_records_of_non_finite_floats(self) -> None:
+        """A field holding NaN or infinity is the float's own record (#151)."""
+        value = complex(float('nan'), float('-inf'))
+        self.assertEqual(self.dump(value), {
+            'type': 'complex', 'value': '(nan-infj)',
+            'real': {'type': 'float', 'value': None, 'number': 'NaN'},
+            'imag': {'type': 'float', 'value': None, 'number': '-Infinity'},
+        })
+        self.assertEqual(repr(rebuild(self.dump(value))), repr(value))
+
+    def test_keyless_zone(self) -> None:
+        """A zone read from a file has no key to record (#151)."""
+        self.assertEqual(self.dump(keyless_zone()), {'type': 'ZoneInfo', 'value': None})
+
     def test_unsupported_types(self) -> None:
-        for value in (1 + 2j, object(), datetime.timedelta(seconds=1)):
+        """A type no entry takes raises, naming it."""
+        for value in (object(), collections.ChainMap(), int):
             with self.subTest(type=type(value).__name__):
                 with self.assertRaises(DumperError) as context:
                     self.dump(value)

@@ -6,6 +6,7 @@ compares values, so it holds for any equivalent layout.
 
 """
 
+import collections
 import datetime
 import math
 import os
@@ -20,7 +21,8 @@ import warnings
 import dictdumper
 import dictdumper.utilities.escape
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import ROUND_TRIP, check_golden, load_plist, make_tempdir, read_text
+from tests._support import (ATOMS, CONTAINERS, ROUND_TRIP, check_golden, keyless_zone, load_plist, make_tempdir,
+                            read_text, rebuild)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -344,9 +346,31 @@ class TestPLISTValues(unittest.TestCase):
                 with self.assertRaises(OverflowError):
                     self.dump(value)
 
+    def test_records_round_trip(self) -> None:
+        """A type PLIST has no element for is a record, which rebuilds it, ``datetime.time`` included (#151)."""
+        cases = dict(ATOMS, **CONTAINERS)
+        cases.update(time=datetime.time(20, 15, 10, 163010, tzinfo=zone(8)),
+                     non_finite_complex=complex(float('nan'), float('-inf')))
+        for case, value in cases.items():
+            with self.subTest(case=case):
+                rebuilt = rebuild(self.dump(value))
+                self.assertIs(type(rebuilt), type(value))
+                self.assertEqual(repr(rebuilt), repr(value))
+
+    def test_records(self) -> None:
+        """A record's fields are elements of their own: ``None`` its record, and a float a ``<real>`` (#151)."""
+        self.assertEqual(self.dump(datetime.time(20, 15)), {'type': 'time', 'value': '20:15:00'})
+        self.assertEqual(self.dump(slice(None, 5)), {'type': 'slice', 'value': 'slice(None, 5, None)',
+                                                     'start': NONE_RECORD, 'stop': 5, 'step': NONE_RECORD})
+        self.assertEqual(self.dump(collections.deque()), {'type': 'deque', 'value': [], 'maxlen': NONE_RECORD})
+        record = self.dump(complex(float('nan'), float('-inf')))
+        self.assertTrue(math.isnan(record.pop('real')))
+        self.assertEqual(record, {'type': 'complex', 'value': '(nan-infj)', 'imag': float('-inf')})
+        self.assertEqual(self.dump(keyless_zone()), {'type': 'ZoneInfo', 'value': NONE_RECORD})
+
     def test_unsupported_types(self) -> None:
-        """Types PLIST has no element for, ``datetime.time`` among them, raise."""
-        for value in (datetime.time(20, 15), 1 + 2j, object()):
+        """A type no entry takes raises, naming it."""
+        for value in (object(), collections.ChainMap(), int):
             with self.subTest(type=type(value).__name__):
                 with self.assertRaises(DumperError) as context:
                     self.dump(value)

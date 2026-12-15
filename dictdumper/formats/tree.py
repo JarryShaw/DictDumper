@@ -14,11 +14,20 @@ sample is described as below.
 
 """
 import datetime
+import decimal
+import enum
+import fractions
+import ipaddress
 import os
+import pathlib
 import textwrap
+import types
+import uuid
+import zoneinfo
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
+from dictdumper.toolkit.tree import encode_buffer
 from dictdumper.utilities.textwrap import indent
 
 __all__ = ['Tree']
@@ -28,21 +37,6 @@ __all__ = ['Tree']
 _HEADER_START = ''  # head
 #: Tree-view tail string.
 _HEADER_END = ''    # tail
-
-
-def _encode_buffer(o: bytearray | memoryview) -> dict[str, Any]:
-    """Record ``o``'s type, its data as :obj:`bytes`, and its text.
-
-    Args:
-        o: object to encode
-
-    Returns:
-        The :meth:`~dictdumper.dumper.Dumper.make_object` record, its text decoded
-        as UTF-8 with U+FFFD for what does not decode.
-
-    """
-    data = bytes(o)
-    return Dumper.make_object(o, data, text=data.decode(errors='replace'))
 
 
 class Tree(Dumper):
@@ -109,6 +103,14 @@ class Tree(Dumper):
 
        ``quiet``, which 0.6.5 added to leave out the header line.
 
+    .. versionchanged:: 1.0.0
+
+       Writes :obj:`range`, :class:`decimal.Decimal` and the other types
+       :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds a
+       record for by their :func:`repr`, as a string; one whose record holds
+       items, such as a :class:`collections.deque`, is a branch of its record
+       (:issue:`151`).
+
     """
 
     ##########################################################################
@@ -154,8 +156,26 @@ class Tree(Dumper):
         list: '_append_array',
 
         # records
-        bytearray: _encode_buffer,
-        memoryview: _encode_buffer,
+        bytearray: encode_buffer,
+        memoryview: encode_buffer,
+
+        # repr, written as a string
+        range: repr,
+        slice: repr,
+        datetime.timedelta: repr,
+        datetime.timezone: repr,
+        zoneinfo.ZoneInfo: repr,
+        enum.Enum: repr,
+        types.EllipsisType: repr,
+        types.NotImplementedType: repr,
+        decimal.Decimal: repr,
+        fractions.Fraction: repr,
+        uuid.UUID: repr,
+        pathlib.PurePath: repr,
+        ipaddress.IPv4Address: repr,
+        ipaddress.IPv6Address: repr,
+        ipaddress.IPv4Network: repr,
+        ipaddress.IPv6Network: repr,
     }
 
     ##########################################################################
