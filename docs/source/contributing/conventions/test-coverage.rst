@@ -12,7 +12,7 @@ What a Dumper's Tests Assert
 Each format has a unit module of its own, :file:`tests/test_<format>_unit.py`, and
 the base classes theirs, :file:`tests/test_dumper_unit.py` and
 :file:`tests/test_xml_unit.py`, which construct a subclass defined in the test since
-:class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.xml.XML` are abstract.
+:class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.formats.xml.XML` are abstract.
 :mod:`dictdumper.formats`, the format registry, has :file:`tests/test_formats_unit.py`.
 
 *  **The golden files pin the exact text.** ``check_golden`` in

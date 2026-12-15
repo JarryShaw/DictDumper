@@ -4,9 +4,9 @@ Base Dumper
 .. module:: dictdumper.dumper
 
 :mod:`~dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper` only,
-which is an abstract base class for all dumpers, eg. :class:`~dictdumper.json.JSON`,
-:class:`~dictdumper.plist.PLIST`, :class:`~dictdumper.tree.Tree`, and
-:class:`~dictdumper.xml.XML`.
+which is an abstract base class for all dumpers, eg.
+:class:`~dictdumper.formats.json.JSON`, :class:`~dictdumper.formats.plist.PLIST`,
+:class:`~dictdumper.formats.tree.Tree`, and :class:`~dictdumper.formats.xml.XML`.
 
 Dumper class
 ------------
@@ -22,16 +22,3 @@ Dumper class
 
    .. autoattribute:: dictdumper.dumper.Dumper._hsrt
    .. autoattribute:: dictdumper.dumper.Dumper._hend
-
-Internal utilities
-------------------
-
-.. autoexception:: dictdumper.dumper.DumperError
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoexception:: dictdumper.dumper.RegistryWarning
-   :members:
-   :undoc-members:
-   :show-inheritance:

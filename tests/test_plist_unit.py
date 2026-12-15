@@ -15,8 +15,8 @@ import unittest
 import warnings
 
 import dictdumper
-from dictdumper.dumper import DumperError
-from dictdumper.plist import _XML_FORBIDDEN
+import dictdumper.utilities.escape
+from dictdumper.utilities.exceptions import DumperError
 from tests._support import ROUND_TRIP, check_golden, load_plist, make_tempdir, read_text
 
 #: Values only PLIST carries natively.
@@ -299,12 +299,12 @@ class TestPLISTValues(unittest.TestCase):
 
 
 class TestXMLForbidden(unittest.TestCase):
-    """``_XML_FORBIDDEN``, the code points neither a ``<string>`` nor a ``<key>`` can carry."""
+    """``escape.XML_FORBIDDEN``, the code points neither a ``<string>`` nor a ``<key>`` can carry."""
 
     def test_matches_xml_1_0(self) -> None:
         """It is every code point the ``Char`` production of XML 1.0 excludes, and no other (#172)."""
         every = ''.join(map(chr, range(sys.maxunicode + 1)))
-        self.assertEqual([ord(char) for char in _XML_FORBIDDEN.findall(every)],
+        self.assertEqual([ord(char) for char in dictdumper.utilities.escape.XML_FORBIDDEN.findall(every)],
                          [code for code in range(sys.maxunicode + 1) if not is_xml_char(code)])
 
     def test_c0_part_matches_plistlib(self) -> None:
@@ -317,7 +317,7 @@ class TestXMLForbidden(unittest.TestCase):
                     rejected = True
                 else:
                     rejected = False
-                self.assertEqual(_XML_FORBIDDEN.search(char) is not None, rejected)
+                self.assertEqual(dictdumper.utilities.escape.XML_FORBIDDEN.search(char) is not None, rejected)
 
 
 if __name__ == '__main__':

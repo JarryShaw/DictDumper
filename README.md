@@ -113,10 +113,10 @@ Each dumper has a page in the [official documentation](https://jarryshaw.github.
 
 | Dumper | Writes |
 |---|---|
-| [`JSON`](https://jarryshaw.github.io/DictDumper/dictdumper.json.html) | JSON |
-| [`PLIST`](https://jarryshaw.github.io/DictDumper/dictdumper.plist.html) | Apple property list, in its XML form |
-| [`Tree`](https://jarryshaw.github.io/DictDumper/dictdumper.tree.html) | Tree-view text |
-| [`XML`](https://jarryshaw.github.io/DictDumper/dictdumper.xml.html) | Nothing itself: the base class of `PLIST`, for XML-based formats |
+| [`JSON`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.json.html) | JSON |
+| [`PLIST`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.plist.html) | Apple property list, in its XML form |
+| [`Tree`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.tree.html) | Tree-view text |
+| [`XML`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.xml.html) | Nothing itself: the base class of `PLIST`, for XML-based formats |
 | [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper.dumper.html) | Nothing itself: the base class a new format subclasses |
 
 Release notes are on the [releases page](https://github.com/JarryShaw/DictDumper/releases);

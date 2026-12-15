@@ -211,5 +211,5 @@ Format and Mechanics
    ``#`` comment, a workflow's YAML comment, :file:`tests/` and any other unrendered
    file keep ``#NNN``, which GitHub links. A link into another repository keeps its
    URL.
-*  **Prose names the real defining module, not a re-export**: ``dictdumper.json.JSON``
-   rather than ``dictdumper.JSON``.
+*  **Prose names the real defining module, not a re-export**:
+   ``dictdumper.formats.json.JSON`` rather than ``dictdumper.JSON``.

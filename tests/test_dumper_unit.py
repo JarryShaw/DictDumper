@@ -15,7 +15,10 @@ import warnings
 from typing import Callable
 
 import dictdumper
-from dictdumper.dumper import Dumper, DumperError
+from dictdumper.dumper import Dumper
+from dictdumper.utilities.exceptions import DumperError
+from dictdumper.utilities.io import Record
+from dictdumper.utilities.warnings import RegistryWarning
 from tests._support import load_json, load_plist, make_tempdir, read_text
 
 
@@ -156,7 +159,7 @@ class TestDumperHelpers(unittest.TestCase):
         self.assertTrue(issubclass(DumperError, TypeError))
 
     def test_registry_warning_is_a_user_warning(self) -> None:
-        self.assertTrue(issubclass(dictdumper.dumper.RegistryWarning, UserWarning))
+        self.assertTrue(issubclass(RegistryWarning, UserWarning))
 
     def test_make_object(self) -> None:
         """A record holds the type name, the value and any extra fields, in that order."""
@@ -260,7 +263,7 @@ class TestFailedBlock(unittest.TestCase):
 
     def test_record_positions_count_from_the_append_point(self) -> None:
         """The in-memory record a block is encoded to takes and gives positions in the file's terms."""
-        record = dictdumper.dumper._Record(10)  # pylint: disable=protected-access
+        record = Record(10)
         self.assertEqual(record.seek(10), 10)
         record.write('abc')
         self.assertEqual(record.tell(), 13)
@@ -270,7 +273,7 @@ class TestFailedBlock(unittest.TestCase):
 
     def test_record_writes_where_it_was_sought(self) -> None:
         """A write after a seek back into the record overwrites from that position (#181)."""
-        record = dictdumper.dumper._Record(10)  # pylint: disable=protected-access
+        record = Record(10)
         record.seek(10)
         record.write('abc')
         record.seek(11)
@@ -402,12 +405,12 @@ class TestRegistry(unittest.TestCase):
         local = type('Local', (Lines,), {})
         local.register(decimal.Decimal, str)
         message = 'Local replaces its entry for Decimal'
-        with self.assertWarnsRegex(dictdumper.dumper.RegistryWarning, message) as context:
+        with self.assertWarnsRegex(RegistryWarning, message) as context:
             local.register(decimal.Decimal, repr)
         self.assertEqual(context.filename, __file__)
         self.assertIs(local.__type__[decimal.Decimal], repr)
 
-        with self.assertWarns(dictdumper.dumper.RegistryWarning) as context:
+        with self.assertWarns(RegistryWarning) as context:
             local.register(decimal.Decimal)(str)
         self.assertEqual(context.filename, __file__)
         self.assertIs(local.__type__[decimal.Decimal], str)
@@ -528,21 +531,21 @@ class TestShippedDumpers(unittest.TestCase):
         for cls in SHIPPED:
             with self.subTest(cls=cls.__name__):
                 marker = self.marker(cls)
-                with self.assertWarnsRegex(dictdumper.dumper.RegistryWarning,
+                with self.assertWarnsRegex(RegistryWarning,
                                            f'^{cls.__name__} ships with dictdumper: register on a subclass') as context:
                     cls.register(marker, repr)
                 self.assertEqual(context.filename, __file__)
                 self.assertIs(cls.__type__[marker], repr)
 
         marker = self.marker(dictdumper.JSON)
-        with self.assertWarnsRegex(dictdumper.dumper.RegistryWarning, '^JSON ships with dictdumper') as context:
+        with self.assertWarnsRegex(RegistryWarning, '^JSON ships with dictdumper') as context:
             dictdumper.JSON.register(marker)(repr)
         self.assertEqual(context.filename, __file__)
 
     def test_registering_on_a_shipped_dumper_still_works(self) -> None:
         marker = self.marker(dictdumper.JSON)
         with warnings.catch_warnings():
-            warnings.simplefilter('ignore', dictdumper.dumper.RegistryWarning)
+            warnings.simplefilter('ignore', RegistryWarning)
             dictdumper.JSON.register(marker, lambda o: 'marked')
         path = os.path.join(self.tmpdir, 'out.json')
         dictdumper.JSON(path)({'m': marker()}, name='a')

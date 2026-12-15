@@ -117,7 +117,7 @@ changing their code"**.
 
 **1.0.0 takes breaking changes**, ruled on :issue:`126`: the Python floor rises
 (:issue:`129`), ``VueJS``, deprecated since 0.8.0, is removed (:issue:`134`),
-:class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.xml.XML` become abstract
+:class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.formats.xml.XML` become abstract
 (:issue:`135`), every dumper takes a closed keyword set with ``name``
 keyword-only (:issue:`136`, :ref:`public-signatures`), and each dumper's
 ``__type__`` becomes a registry mapping a type to its encoder or writer

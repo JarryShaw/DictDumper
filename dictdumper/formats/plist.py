@@ -1,7 +1,7 @@
 """PLIST Dumper
 ==================
 
-:mod:`dictdumper.plist` contains :class:`~dictdumper.plist.PLIST`
+:mod:`dictdumper.formats.plist` contains :class:`~dictdumper.formats.plist.PLIST`
 only, which dumps an Apple property list (PLIST) file. Usage
 sample is described as below.
 
@@ -15,14 +15,12 @@ sample is described as below.
 """
 import base64
 import datetime
-import inspect
 import os
-import re
-import warnings
 from typing import Any, Literal, TextIO
-from xml.sax.saxutils import escape  # nosec: B406 # escape() quotes text and parses no XML
 
-from dictdumper.xml import XML
+from dictdumper.formats.xml import XML
+from dictdumper.utilities.datetime import format_date
+from dictdumper.utilities.escape import XML_FORBIDDEN, encode_xml, escape_key
 
 __all__ = ['PLIST']
 
@@ -39,101 +37,6 @@ _HEADER_END = '''\
 </dict>
 </plist>
 '''
-
-#: Code points outside the ``Char`` production of XML 1.0, which neither a
-#: ``<string>`` nor a ``<key>`` can carry: C0 controls but tab, line feed and
-#: carriage return, surrogates, U+FFFE and U+FFFF.
-_XML_FORBIDDEN = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
-
-
-def encode_xml(value: object) -> str:
-    """Escape ``value`` for use as XML character data.
-
-    Args:
-        value: object to escape, converted to :obj:`str` beforehand
-            should it not be one already
-
-    Returns:
-        The escaped text, with ``&``, ``<`` and ``>`` replaced by the
-        corresponding XML entity references.
-
-    Notes:
-        Both mapping keys and string values are escaped through this function,
-        so that a key XML can carry is written exactly as the string beside it
-        would be.
-
-    """
-    return escape(value if isinstance(value, str) else str(value))
-
-
-def _escape_key(value: object) -> str:
-    """Escape ``value`` for use as the text of a ``<key>``.
-
-    Args:
-        value: mapping key or block name, converted to :obj:`str` beforehand
-            should it not be one already
-
-    Returns:
-        The text :func:`encode_xml` returns, after each code point XML 1.0
-        forbids is replaced by its ``\\uXXXX`` escape.
-
-    Warns:
-        UnicodeWarning: ``value`` holds such a code point; the warning names
-            ``value`` and its escape.
-
-    Notes:
-        A ``<key>`` cannot be ``<data>``, so the key loads back spelt with the
-        escapes, and can collide with a key already spelt that way.
-
-    """
-    text = value if isinstance(value, str) else str(value)
-    safe, count = _XML_FORBIDDEN.subn(lambda match: f'\\u{ord(match.group()):04x}', text)
-    if count:
-        _warn(f'PLIST key {text!r} holds a code point XML 1.0 forbids, written as {safe!r}')
-    return encode_xml(safe)
-
-
-def _warn(message: str) -> None:
-    """Issue ``message`` as a :exc:`UnicodeWarning` from the first caller outside :mod:`dictdumper`.
-
-    Args:
-        message: warning message
-
-    Notes:
-        The call depth grows with nesting, so no fixed ``stacklevel`` fits.
-
-    """
-    level, frame = 1, inspect.currentframe()
-    while frame is not None and frame.f_globals.get('__name__', '').partition('.')[0] == 'dictdumper':
-        level, frame = level + 1, frame.f_back
-    warnings.warn(message, UnicodeWarning, stacklevel=level)
-
-
-def _format_date(value: datetime.date) -> str:
-    """Render ``value`` in the property list ``<date>`` format.
-
-    Args:
-        value: date to render
-
-    Returns:
-        The date as ``YYYY-MM-DDThh:mm:ssZ``.
-
-    Notes:
-        The format carries whole seconds only, so microseconds on ``value`` are
-        discarded; this is the same rendering :func:`plistlib.dump` produces.
-        A :obj:`datetime.date` has no time of day and is rendered at midnight.
-
-        The fields are formatted rather than passed through
-        :meth:`~datetime.date.strftime` because ``%Y`` is not guaranteed to be
-        zero padded, and the reader requires a four digit year.
-
-    """
-    if isinstance(value, datetime.datetime):
-        clock = (value.hour, value.minute, value.second)
-    else:
-        clock = (0, 0, 0)
-    hour, minute, second = clock
-    return f'{value.year:04d}-{value.month:02d}-{value.day:02d}T{hour:02d}:{minute:02d}:{second:02d}Z'
 
 
 def _encode_none(o: None) -> dict[str, Any]:
@@ -176,8 +79,8 @@ class PLIST(XML):
         _file: output file name
         _sptr: indicates start of appending point (file pointer)
         _tctr: tab level counter
-        _hsrt: start string (:data:`~dictdumper.plist._HEADER_START`)
-        _hend: end string (:data:`~dictdumper.plist._HEADER_END`)
+        _hsrt: start string (:data:`~dictdumper.formats.plist._HEADER_START`)
+        _hend: end string (:data:`~dictdumper.formats.plist._HEADER_END`)
 
     .. note::
 
@@ -257,7 +160,7 @@ class PLIST(XML):
 
         """
         tabs = '\t' * self._tctr
-        keys = f'{tabs}<key>{_escape_key(name)}</key>\n'
+        keys = f'{tabs}<key>{escape_key(name)}</key>\n'
 
         file.seek(self._sptr, os.SEEK_SET)
         file.write(keys)
@@ -292,7 +195,7 @@ class PLIST(XML):
 
         for (item, text) in value.items():
             tabs = '\t' * self._tctr
-            keys = f'{tabs}<key>{_escape_key(item)}</key>\n'
+            keys = f'{tabs}<key>{escape_key(item)}</key>\n'
             file.write(keys)
 
             self.write(text, file)
@@ -336,7 +239,7 @@ class PLIST(XML):
             it; a surrogate is encoded with the ``surrogatepass`` handler.
 
         """
-        if _XML_FORBIDDEN.search(value) is not None:
+        if XML_FORBIDDEN.search(value) is not None:
             self._append_data(value.encode('utf-8', 'surrogatepass'), file)
             return
 
@@ -376,7 +279,7 @@ class PLIST(XML):
 
         """
         tabs = '\t' * self._tctr
-        text = _format_date(value)
+        text = format_date(value)
         labs = f'{tabs}<date>{text}</date>\n'
         file.write(labs)
 

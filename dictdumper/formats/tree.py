@@ -1,7 +1,7 @@
 """Tree-View Dumper
 ======================
 
-:mod:`dictdumper.tree` contains :class:`~dictdumper.tree.Tree`
+:mod:`dictdumper.formats.tree` contains :class:`~dictdumper.formats.tree.Tree`
 only, which dumps a tree-view text (TXT) format file. Usage
 sample is described as below.
 
@@ -13,13 +13,13 @@ sample is described as below.
     ............
 
 """
-import contextlib
 import datetime
 import os
 import textwrap
-from typing import Any, Iterator, Literal, TextIO
+from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
+from dictdumper.utilities.textwrap import indent
 
 __all__ = ['Tree']
 
@@ -28,34 +28,6 @@ __all__ = ['Tree']
 _HEADER_START = ''  # head
 #: Tree-view tail string.
 _HEADER_END = ''    # tail
-
-# templates
-#: Branch template
-_TEMP_BRANCH = '  |   '  # branch
-#: Spaces template
-_TEMP_SPACES = '      '  # spaces
-
-
-@contextlib.contextmanager
-def indent(ctx: list[str], branch: bool = True) -> Iterator[None]:
-    """Indentation context.
-
-    Args:
-        ctx: indentation context
-        branch: if ``True`` push the branch template
-            (:data:`~dictdumper.tree._TEMP_BRANCH`) to the context, else push
-            the spaces template (:data:`~dictdumper.tree._TEMP_SPACES`)
-
-    Yields:
-        ``None``, while the template is pushed to the context.
-
-    """
-    if branch:
-        ctx.append(_TEMP_BRANCH)
-    else:
-        ctx.append(_TEMP_SPACES)
-    yield
-    ctx.pop()
 
 
 def _encode_buffer(o: bytearray | memoryview) -> dict[str, Any]:
@@ -88,8 +60,8 @@ class Tree(Dumper):
         _file: output file name
         _sptr: indicates start of appending point (file pointer)
         _tctr: tab level counter
-        _hsrt: start string (:data:`~dictdumper.tree._HEADER_START`)
-        _hend: end string (:data:`~dictdumper.tree._HEADER_END`)
+        _hsrt: start string (:data:`~dictdumper.formats.tree._HEADER_START`)
+        _hend: end string (:data:`~dictdumper.formats.tree._HEADER_END`)
         _bctx: blank branch (indentation) context record
         _nctr: branch number counter
 

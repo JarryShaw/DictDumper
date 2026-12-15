@@ -12,7 +12,7 @@ import re
 import unittest
 
 import dictdumper
-from dictdumper.dumper import DumperError
+from dictdumper.utilities.exceptions import DumperError
 from tests._support import check_golden, make_tempdir, read_text
 
 

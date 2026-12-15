@@ -2,18 +2,21 @@
 =================
 
 :mod:`dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper`, the
-abstract base class of every dumper: :class:`~dictdumper.json.JSON`,
-:class:`~dictdumper.plist.PLIST`, :class:`~dictdumper.tree.Tree` and
-:class:`~dictdumper.xml.XML`.
+abstract base class of every dumper: :class:`~dictdumper.formats.json.JSON`,
+:class:`~dictdumper.formats.plist.PLIST`, :class:`~dictdumper.formats.tree.Tree`
+and :class:`~dictdumper.formats.xml.XML`.
 
 """
 import abc
 import collections
 import copy
-import io
 import os
 import warnings
 from typing import Any, Callable, ClassVar, Self, TextIO, TypeAlias, cast, overload
+
+from dictdumper.utilities.exceptions import DumperError
+from dictdumper.utilities.io import Record
+from dictdumper.utilities.warnings import RegistryWarning
 
 __all__ = ['Dumper']
 
@@ -30,14 +33,6 @@ Writer: TypeAlias = Callable[[Any, TextIO], None]
 #: Steps of the encoders and :meth:`Dumper.default` a value may take before it
 #: is refused, so that a cycle among them ends.
 _MAX_STEPS = 100
-
-
-class DumperError(TypeError):
-    """Unsupported content type."""
-
-
-class RegistryWarning(UserWarning):
-    """A registration changes a dumper dictdumper ships, or replaces an entry of the same class."""
 
 
 def _encode_items(o: tuple[Any, ...] | set[Any] | frozenset[Any]) -> dict[str, Any]:
@@ -73,35 +68,6 @@ def _chain(passed: list[type]) -> str:
     return ' -> '.join(names)
 
 
-class _Record:
-    """In-memory stand-in for the output file while a block is encoded.
-
-    Positions are offset by the append point, so they read as positions in the
-    file, and the record starts at :attr:`Dumper._sptr`.
-
-    """
-
-    def __init__(self, start: int) -> None:
-        # NOTE: wrapped, not subclassed: PyPy's StringIO.tell calls self.seek,
-        # so an override of both applies the offset twice (#181).
-        self._text = io.StringIO()
-        self._start = start
-
-    def write(self, s: str, /) -> int:
-        return self._text.write(s)
-
-    def seek(self, pos: int, whence: int = os.SEEK_SET, /) -> int:
-        if whence == os.SEEK_SET:
-            pos -= self._start
-        return self._text.seek(pos, whence) + self._start
-
-    def tell(self) -> int:
-        return self._text.tell() + self._start
-
-    def getvalue(self) -> str:
-        return self._text.getvalue()
-
-
 class Dumper(abc.ABC):
     """Abstract base class of all dumpers.
 
@@ -119,12 +85,13 @@ class Dumper(abc.ABC):
       record. An entry reaches the subclasses of the dumper it is registered on,
       so registering on a built-in dumper, as ``JSON.register`` or
       ``Dumper.register``, changes it for the whole process and warns with
-      :exc:`RegistryWarning`. Register on a subclass instead: its entry
-      overrides its base's silently, and the built-in dumper is left untouched.
+      :exc:`~dictdumper.utilities.warnings.RegistryWarning`. Register on a
+      subclass instead: its entry overrides its base's silently, and the
+      built-in dumper is left untouched.
     * :meth:`object_hook`, per instance, converts each value before its entry is
       looked up.
     * :meth:`default`, per instance, converts a value no entry takes, and raises
-      :exc:`DumperError` unless overridden.
+      :exc:`~dictdumper.utilities.exceptions.DumperError` unless overridden.
 
     An encoder gets no dumper instance, so the last two are the only per-instance
     customisation.
@@ -405,8 +372,8 @@ class Dumper(abc.ABC):
         state = {key: copy.copy(val) if isinstance(val, (dict, list, set)) else val
                  for key, val in vars(self).items()}
         try:
-            record = _Record(self._sptr)
-            # NOTE: _Record implements only the TextIO methods the dumpers call.
+            record = Record(self._sptr)
+            # NOTE: Record implements only the TextIO methods the dumpers call.
             self.write_block(value, cast(TextIO, record), name=name)
             with open(self._file, 'r+', encoding='utf-8') as file:
                 file.seek(self._sptr, os.SEEK_SET)

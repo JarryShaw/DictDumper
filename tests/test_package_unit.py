@@ -1,8 +1,10 @@
 """The ``dictdumper`` package as a whole: what it exports, how it imports, its signatures, and that it ships typed."""
 
+import ast
 import importlib
 import importlib.resources
 import inspect
+import pkgutil
 import subprocess  # nosec: B404
 import sys
 import types
@@ -23,6 +25,78 @@ class TestVueJSRemoved(unittest.TestCase):
     def test_names_are_gone(self) -> None:
         self.assertFalse(hasattr(dictdumper, 'VueJS'))
         self.assertFalse(hasattr(dictdumper.dumper, 'deprecated'))
+
+
+class TestLayout(unittest.TestCase):
+    """The dumpers live in ``dictdumper.formats``, and what they share in ``dictdumper.utilities`` (#183)."""
+
+    #: Where each class and helper is defined, by module.
+    HOMES = {
+        'dictdumper.dumper': ('Dumper',),
+        'dictdumper.formats.json': ('JSON',),
+        'dictdumper.formats.plist': ('PLIST',),
+        'dictdumper.formats.tree': ('Tree',),
+        'dictdumper.formats.xml': ('XML',),
+        'dictdumper.utilities.datetime': ('format_date',),
+        'dictdumper.utilities.escape': ('encode_string', 'encode_xml', 'escape_key'),
+        'dictdumper.utilities.exceptions': ('DumperError', 'FormatError'),
+        'dictdumper.utilities.io': ('Record',),
+        'dictdumper.utilities.textwrap': ('indent',),
+        'dictdumper.utilities.warnings': ('RegistryWarning', 'warn'),
+    }
+
+    def test_each_name_is_defined_in_its_home(self) -> None:
+        for module, names in self.HOMES.items():
+            for name in names:
+                with self.subTest(name=f'{module}.{name}'):
+                    self.assertEqual(getattr(importlib.import_module(module), name).__module__, module)
+                    self.assertIn(name, importlib.import_module(module).__all__)
+
+    def test_utilities_export_every_name_they_define(self) -> None:
+        """A ``dictdumper.utilities`` module defines public names only, and lists each in ``__all__`` (#183)."""
+        for path in sorted(importlib.resources.files('dictdumper.utilities').iterdir()):
+            if path.name.endswith('.py') and path.name != '__init__.py':
+                defined = set()
+                for node in ast.parse(path.read_text(encoding='utf-8')).body:
+                    if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                        defined.add(node.name)
+                    elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                        defined.update(target.id for target in targets if isinstance(target, ast.Name))
+                defined.discard('__all__')
+                module = importlib.import_module(f'dictdumper.utilities.{path.name.removesuffix(".py")}')
+                with self.subTest(module=module.__name__):
+                    self.assertEqual(sorted(module.__all__), sorted(defined))
+
+    def test_flat_modules_are_gone(self) -> None:
+        """The modules 0.8.5 shipped the dumpers in are removed, with no alias (#183)."""
+        for name in ('json', 'plist', 'tree', 'xml'):
+            with self.subTest(module=f'dictdumper.{name}'):
+                with self.assertRaises(ModuleNotFoundError):
+                    importlib.import_module(f'dictdumper.{name}')
+                self.assertFalse(hasattr(dictdumper, name))
+
+    def test_each_module_imports_first_in_a_fresh_interpreter(self) -> None:
+        """No import cycle, whichever module a program imports first."""
+        found = sorted(info.name for info in pkgutil.walk_packages(dictdumper.__path__, 'dictdumper.'))
+        self.assertEqual(found, sorted({*self.HOMES, 'dictdumper.formats', 'dictdumper.utilities'}))
+        for name in ('dictdumper', *found):
+            with self.subTest(module=name):
+                result = subprocess.run([sys.executable, '-W', 'error', '-c', f'import {name}'],  # nosec
+                                        capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_utilities_import_nothing_else_of_the_package(self) -> None:
+        """``dictdumper.utilities`` sits below the dumpers, so it imports only itself from ``dictdumper``."""
+        for path in sorted(importlib.resources.files('dictdumper.utilities').iterdir()):
+            if path.name.endswith('.py'):
+                for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                    names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                             else [node.module or ''] if isinstance(node, ast.ImportFrom) else [])
+                    for name in names:
+                        if name.partition('.')[0] == 'dictdumper':
+                            with self.subTest(file=path.name, line=node.lineno):
+                                self.assertTrue(name.startswith('dictdumper.utilities.'), name)
 
 
 class TestImport(unittest.TestCase):

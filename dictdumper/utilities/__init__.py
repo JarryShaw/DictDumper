@@ -1,0 +1,18 @@
+"""Shared Utilities
+======================
+
+:mod:`dictdumper.utilities` holds what the dumpers share, and imports nothing
+from :mod:`dictdumper` outside itself (:issue:`183`):
+
+========================================= ==========================================
+Module                                    Holds
+========================================= ==========================================
+:mod:`~dictdumper.utilities.exceptions`   user-refined exceptions
+:mod:`~dictdumper.utilities.warnings`     user-refined warnings
+:mod:`~dictdumper.utilities.escape`       escaping text for JSON and XML
+:mod:`~dictdumper.utilities.datetime`     property list dates
+:mod:`~dictdumper.utilities.io`           the in-memory record of a block
+:mod:`~dictdumper.utilities.textwrap`     tree-view indentation
+========================================= ==========================================
+
+"""

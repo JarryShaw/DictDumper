@@ -298,7 +298,7 @@ class TestTheFindings(unittest.TestCase):
 
     def test_each_xml_sax_import_carries_a_justified_nosec(self) -> None:
         """bandit's B406 flags any ``xml.sax`` import, parser or not, so each says why it is safe."""
-        for path in sorted((ROOT / 'dictdumper').glob('*.py')):
+        for path in sorted((ROOT / 'dictdumper').rglob('*.py')):
             text = path.read_text(encoding='utf-8')
             lines = text.splitlines()
             for node in ast.walk(ast.parse(text)):
@@ -309,14 +309,14 @@ class TestTheFindings(unittest.TestCase):
                 else:
                     continue
                 if any(name == 'xml.sax' or name.startswith('xml.sax.') for name in names):
-                    with self.subTest(file=path.name, line=node.lineno):
+                    with self.subTest(file=path.relative_to(ROOT).as_posix(), line=node.lineno):
                         self.assertRegex(lines[node.lineno - 1], r'#\s*nosec: B406 # \S')
 
     def test_every_nosec_names_its_test_and_a_reason(self) -> None:
-        for path in sorted((ROOT / 'dictdumper').glob('*.py')):
+        for path in sorted((ROOT / 'dictdumper').rglob('*.py')):
             for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
                 if re.search(r'#\s*nosec\b', line):
-                    with self.subTest(file=path.name, line=number):
+                    with self.subTest(file=path.relative_to(ROOT).as_posix(), line=number):
                         self.assertRegex(line, NOSEC)
 
 
