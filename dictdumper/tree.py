@@ -292,13 +292,7 @@ class Tree(Dumper):
         for (vctr, item) in enumerate(value, start=1):
             file.write('\n' + ''.join(self._bctx) + '  |-')
 
-            ctx: contextlib.AbstractContextManager[None]
-            if vctr != vlen:
-                ctx = indent(self._bctx)
-            else:
-                ctx = contextlib.nullcontext()
-
-            with ctx:
+            with indent(self._bctx, branch=vctr != vlen):
                 enc_text = self._encode_value(item)
 
                 if self.check_newline(enc_text):
