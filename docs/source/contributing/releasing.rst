@@ -94,7 +94,7 @@ The Release Pipeline
 
    flowchart TD
        TAG["push: tag v*"] --> PV["python-versions<br/>the pypi and conda matrices"]
-       PV --> VC["version_check<br/>reads dictdumper.\_\_version\_\_"]
+       PV --> VC["version_check<br/>reads dictdumper.__version__"]
        VC --> UT["unit-tests, the release test gate<br/>Unit Tests with gate-only"]
        UT --> GH["github, approved in github-release<br/>the GitHub Release"]
        GH --> TG["tag<br/>the conda-&lt;version&gt;+0 tag"]
