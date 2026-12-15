@@ -47,10 +47,10 @@ At a Glance
      - --
    * - GitHub Pages
      - :file:`deploy-pages.yml`
-     - ``main``
-     - every branch
+     - --
+     - ``main``, ``develop``
      - Sat 02:00
-     - ``workflow_dispatch``
+     - ``workflow_run`` of Unit Tests, ``workflow_dispatch``
    * - Coverage Comment
      - :file:`coverage-comment.yml`
      - --
@@ -124,17 +124,21 @@ fire (`Create Release`_).
    flowchart TD
        UT["Unit Tests"] ==>|"workflow_run"| CC["Coverage Comment"]
        UT ==>|"workflow_run"| CR["CI Reports"]
+       UT ==>|"workflow_run"| GP["GitHub Pages"]
        PC["Python Compatibility"] ==>|"workflow_run"| CR
        CC ~~~ REL
        CR ~~~ REL
+       GP ~~~ REL
        REL["Create Release"] -->|"release"| PSR["Project Status on Release"]
        PSR -->|"workflow_dispatch"| PS["Project Status"]
 
 ``workflow_run`` fires for every completion of the named workflow, whatever started
 it, and runs the default branch's copy of the downstream file. So each downstream job
-filters on the run's event itself: Coverage Comment acts on a ``pull_request`` run,
-and CI Reports on a ``push`` or ``schedule`` run, which has no pull request to
-comment on. Neither checks out or executes anything from the run's head.
+filters on the run itself: Coverage Comment acts on a ``pull_request`` run, CI
+Reports on a ``push`` or ``schedule`` run, which has no pull request to comment on,
+and GitHub Pages on a green ``push`` run of ``main`` (`Documentation Hosting`_).
+Coverage Comment and CI Reports check out or execute nothing from the run's head,
+and GitHub Pages builds it only where it is ``main``'s tip.
 
 Concurrency
 -----------
@@ -273,6 +277,10 @@ CI Reports
 *  **Lint**'s ``discussion`` job posts the ``lint`` job's report, each linter's
    verdict, to ``lint: weekly lint report`` on every run but a pull request's, as
    ``scheduled``, and as ``warning`` where an advisory step failed (:issue:`193`).
+*  **GitHub Pages**' ``discussion`` job posts the gate's, the build's and the
+   publish's results to ``deploy-pages: documentation build report``: as ``push`` on
+   a ``workflow_run`` whose build ran, as ``scheduled`` on the schedule, and never on
+   a pull request or a dispatch (:issue:`203`).
 
 A scheduled run posts every time. A push run posts when it is not green, and once more
 when it turns green again, so later green runs stay silent. Reporting never turns a
@@ -408,8 +416,11 @@ Documentation Hosting
 
 **GitHub Pages** serves ``main``'s build at https://jarryshaw.github.io/DictDumper/
 from the ``gh-pages`` branch. :file:`deploy-pages.yml` builds it with
-:file:`docs/requirements.txt` on every push to ``main``, every pull request, the
-Saturday schedule and a dispatch, and deploys every build but a pull request's.
+:file:`docs/requirements.txt` after a green Unit Tests run on a push to ``main``
+(`The Graph`_), on a pull request into ``main`` or ``develop`` that changes more than
+:file:`tests/`, on the Saturday schedule and on a dispatch. ``publish-pages``
+deploys every build but a pull request's and a dispatch's; a dispatch keeps its site
+as the ``pages-html`` artifact.
 
 **Read the Docs** builds each version from the :file:`.readthedocs.yaml` in its own
 tree, installing as the Pages build does, and its ``stable`` from the ``stable``

@@ -63,6 +63,11 @@ Usage
    python util/changelog_md.py            # regenerate CHANGELOG.md
    python util/changelog_md.py --check    # exit non-zero, with a diff, if it has drifted
 
+Unit Tests' ``changelog`` job runs ``--check`` in its "Check CHANGELOG.md is in
+step with its source entry" step (#194). Create Release does not run it: its
+"Select release body" step leads the release body with the committed
+``CHANGELOG.md`` where its heading names the version being released.
+
 The script is standard library only.
 
 """

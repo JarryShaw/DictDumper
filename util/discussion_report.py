@@ -1,10 +1,16 @@
 # -*- coding: utf-8 -*-
 """Post a run's report to its job's thread in a Discussions category (#162).
 
-The ``Post the report to Discussions`` step of
-:file:`.github/workflows/cron-python-versions.yml` and of
-:file:`.github/workflows/ci-reports.yml` runs, from the checkout's root and on
-the runner's ``python3``::
+The ``Post the report to Discussions`` step of the ``discussion`` job runs it in
+each of these workflows:
+
+* CI Reports, :file:`.github/workflows/ci-reports.yml`;
+* CodeQL, :file:`.github/workflows/codeql-analysis.yml`;
+* Python Versions, :file:`.github/workflows/cron-python-versions.yml`;
+* GitHub Pages, :file:`.github/workflows/deploy-pages.yml`;
+* Lint, :file:`.github/workflows/lint.yml`.
+
+Each step runs, from the checkout's root and on the runner's ``python3``::
 
     python3 util/discussion_report.py --category NAME --title TITLE --report FILE \\
         --mode scheduled|push --status STATUS
