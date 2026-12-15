@@ -29,14 +29,14 @@ import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from tests.project import test_classify_changes, test_update_python_versions
+from tests.project import test_classify_changes, test_pages_versions, test_update_python_versions
 
 if TYPE_CHECKING:
     from types import ModuleType
     from typing import Any, Union
 
 #: The test modules that build git repositories.
-MODULES = (test_classify_changes, test_update_python_versions)
+MODULES = (test_classify_changes, test_pages_versions, test_update_python_versions)
 
 #: What every repository sets. ``maintenance.auto`` is what a commit or fetch
 #: consults before starting maintenance, ``gc.auto`` what its ``gc`` reads, and
@@ -141,6 +141,11 @@ class TestTheFixtures(unittest.TestCase):
 
     def test_the_classify_changes_fixtures(self) -> None:
         self.check(test_classify_changes)
+
+    def test_the_pages_versions_fixtures(self) -> None:
+        """Only :class:`TestTheScript` builds one, and not bare: the script reads its tags by ``ls-remote``."""
+        built, _ = self.check(test_pages_versions)
+        self.assertEqual(built, {'TestTheScript: repo/.git': False})
 
     def test_the_update_python_versions_fixtures(self) -> None:
         """Its ``origin`` is bare and takes a push, so ``receive.autogc`` is checked and receive-pack traced."""
