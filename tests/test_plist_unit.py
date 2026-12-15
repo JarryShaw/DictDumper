@@ -10,8 +10,11 @@ import datetime
 import math
 import os
 import plistlib
+import re
 import sys
+import time
 import unittest
+import unittest.mock
 import warnings
 
 import dictdumper
@@ -36,6 +39,18 @@ XML_FORBIDDEN = [chr(code) for code in range(0x20) if chr(code) not in '\t\n\r']
 
 #: The other code points XML 1.0 forbids, the surrogates by the ends of each half (#172).
 XML_FORBIDDEN_NON_CONTROL = ['\ud800', '\udbff', '\udc00', '\udfff', '\ufffe', '\uffff']
+
+
+def zone(hours: int, minutes: int = 0) -> datetime.timezone:
+    """The fixed zone ``hours`` and ``minutes`` from UTC, negative west of it."""
+    return datetime.timezone(datetime.timedelta(hours=hours, minutes=minutes))
+
+
+class NoOffset(datetime.tzinfo):
+    """A ``tzinfo`` giving no UTC offset, which leaves a ``datetime`` naive."""
+
+    def utcoffset(self, dt: datetime.datetime | None) -> None:
+        return None
 
 
 def is_xml_char(code: int) -> bool:
@@ -288,6 +303,46 @@ class TestPLISTValues(unittest.TestCase):
             'stamp': datetime.datetime(2020, 1, 31, 20, 15, 10),
             'day': datetime.datetime(2020, 1, 31, 0, 0),
         })
+
+    def dump_date(self, value: datetime.datetime) -> tuple[str, datetime.datetime]:
+        """Dump ``value``, returning its ``<date>`` text and the instant ``plistlib`` reads back."""
+        path = os.path.join(self.tmpdir, 'out.plist')
+        dictdumper.PLIST(path)({'v': value}, name='block')
+        text = re.findall(r'<date>(.*)</date>', read_text(path))[0]
+        if sys.version_info >= (3, 13):  # plistlib's aware_datetime is new in 3.13
+            with open(path, 'rb') as file:
+                read = plistlib.load(file, aware_datetime=True)['block']['v']
+        else:
+            read = load_plist(path)['block']['v'].replace(tzinfo=datetime.UTC)
+        return text, read
+
+    def test_aware_dates_are_written_in_utc(self) -> None:
+        """An aware ``datetime`` is converted to UTC before it is written (#206)."""
+        for text, value in (
+            ('2026-12-14T22:13:20Z', datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=zone(8))),
+            ('2027-01-01T02:15:00Z', datetime.datetime(2026, 12, 31, 22, 45, tzinfo=zone(-3, -30))),
+            ('2026-12-15T06:13:20Z', datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=datetime.UTC)),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(self.dump_date(value), (text, value))
+
+    def test_naive_dates_are_written_as_they_are(self) -> None:
+        """A naive ``datetime`` is written as it is, whatever the local zone, as ``plistlib`` reads it as UTC (#206)."""
+        if hasattr(time, 'tzset'):  # Unix only: a local zone of UTC+8
+            self.addCleanup(time.tzset)
+            self.enterContext(unittest.mock.patch.dict(os.environ, TZ='XYZ-8'))
+            time.tzset()
+        for value in (datetime.datetime(2026, 12, 15, 6, 13, 20),
+                      datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=NoOffset())):
+            with self.subTest(value=value):
+                self.assertEqual(self.dump_date(value), ('2026-12-15T06:13:20Z', value.replace(tzinfo=datetime.UTC)))
+
+    def test_aware_dates_outside_the_utc_years_raise(self) -> None:
+        """An aware ``datetime`` raises when its UTC year is out of range, rather than being misdated (#206)."""
+        for value in (datetime.datetime(1, 1, 1, tzinfo=zone(1)), datetime.datetime(9999, 12, 31, 23, tzinfo=zone(-1))):
+            with self.subTest(value=value):
+                with self.assertRaises(OverflowError):
+                    self.dump(value)
 
     def test_unsupported_types(self) -> None:
         """Types PLIST has no element for, ``datetime.time`` among them, raise."""
