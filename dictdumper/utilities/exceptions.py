@@ -10,7 +10,11 @@ __all__ = ['DumperError', 'FormatError']
 
 
 class DumperError(TypeError):
-    """Unsupported content type."""
+    """Unsupported content type.
+
+    .. versionadded:: 0.8.0
+
+    """
 
 
 class FormatError(LookupError):

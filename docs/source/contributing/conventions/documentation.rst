@@ -208,6 +208,14 @@ directives merge. **A body that only names the thing added and cites its issue o
 request is dropped**, leaving the bare tag, since the summary already names it. A body
 with content of its own stays, such as a move, a rename or a takeover.
 
+**A directive names a final or post release**, not a pre-release, which is a test
+release pip skips unless asked for it: a release with a page under
+:file:`docs/source/changelog/`, a post-release such a page names with its date, or the
+release in progress, and :file:`tests/project/test_docs_version_directives_unit.py` fails
+on any other (:issue:`227`). **An object keeps the first such release that shipped it,
+wherever it has moved since**, and each move is recorded once, on the page of the module
+it moved to, which carries no other ``versionadded`` for that release.
+
 Format and Mechanics
 ~~~~~~~~~~~~~~~~~~~~
 

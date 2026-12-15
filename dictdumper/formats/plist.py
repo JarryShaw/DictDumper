@@ -99,6 +99,20 @@ class PLIST(XML):
             real     ::=  "<real>" float "</real>"
             bool     ::=  "<true/>" | "<false/>"
 
+    .. versionadded:: 0.5.0
+
+    .. versionchanged:: 0.6.0
+
+       Writes :obj:`bytearray` and :obj:`memoryview` as data, and :obj:`range`,
+       :obj:`set` and :obj:`frozenset` as arrays.
+
+    .. versionchanged:: 0.8.0
+
+       Writes :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`, :obj:`set` and
+       :obj:`frozenset` as :meth:`~dictdumper.dumper.Dumper.make_object`
+       objects; a :obj:`range` raises
+       :exc:`~dictdumper.utilities.exceptions.DumperError`.
+
     """
 
     ##########################################################################
@@ -157,6 +171,8 @@ class PLIST(XML):
             value: content to be dumped
             file: output file
             name: name of current content block
+
+        .. versionadded:: 1.0.0
 
         """
         tabs = '\t' * self._tctr

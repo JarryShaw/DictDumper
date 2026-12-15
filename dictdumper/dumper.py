@@ -117,6 +117,19 @@ class Dumper(abc.ABC):
         _hsrt: start string (``_HEADER_START``)
         _hend: end string (``_HEADER_END``)
 
+    .. versionadded:: 0.5.0
+
+    .. versionchanged:: 0.8.0
+
+       A value no writer takes raises
+       :exc:`~dictdumper.utilities.exceptions.DumperError`, where it was written
+       as a string.
+
+    .. versionchanged:: 1.0.0
+
+       An :class:`abc.ABC`, so instantiating it raises :exc:`TypeError`
+       (:issue:`135`).
+
     """
 
     ##########################################################################
@@ -130,7 +143,11 @@ class Dumper(abc.ABC):
 
     @property
     def filename(self) -> str:
-        """Output file name."""
+        """Output file name.
+
+        .. versionadded:: 0.8.0
+
+        """
         return self._file
 
     ##########################################################################
@@ -141,6 +158,26 @@ class Dumper(abc.ABC):
     #: held, so a subclass overriding the method overrides the writer. A value
     #: no entry takes goes to :meth:`~dictdumper.dumper.Dumper.default`, and an
     #: entry for ``object`` takes them all.
+    #:
+    #: .. versionadded:: 0.6.0
+    #:
+    #:    On :class:`~dictdumper.formats.json.JSON`,
+    #:    :class:`~dictdumper.formats.plist.PLIST` and
+    #:    :class:`~dictdumper.formats.tree.Tree`, as the types each writes.
+    #:
+    #: .. versionchanged:: 0.8.0
+    #:
+    #:    Maps each type to the code of its writer, on every dumper.
+    #:
+    #: .. versionchanged:: 0.8.1
+    #:
+    #:    A tuple of ``(type, code)`` pairs; a value takes the first whose type it
+    #:    is an instance of.
+    #:
+    #: .. versionchanged:: 1.0.0
+    #:
+    #:    Maps each type to an entry, holding only those its own class registers,
+    #:    and a value takes the entry of the first type in its MRO (:issue:`165`).
     __type__: ClassVar[dict[type, Entry]] = {
         # records
         tuple: _encode_items,
@@ -187,6 +224,8 @@ class Dumper(abc.ABC):
             entry is overridden by registering on a subclass, which is silent
             and leaves the shipped dumper as it was.
 
+        .. versionadded:: 1.0.0
+
         """
         if encoder is None:
             def decorator(func: Encoder) -> Encoder:
@@ -208,6 +247,27 @@ class Dumper(abc.ABC):
         Returns:
             The value to write in place of ``o``; by default ``o`` itself.
 
+        .. versionadded:: 0.6.0
+
+           As a class method, which the ``object_hook`` keyword overrode per
+           instance.
+
+        .. versionchanged:: 0.8.0
+
+           An instance method, which a subclass overrides.
+
+        .. versionchanged:: 0.8.2
+
+           :class:`~dictdumper.formats.json.JSON`,
+           :class:`~dictdumper.formats.plist.PLIST` and
+           :class:`~dictdumper.formats.tree.Tree` call it on each value they do
+           not convert themselves; they had not, so an override took no effect.
+
+        .. versionchanged:: 1.0.0
+
+           Runs on each value before the dumper's own conversions
+           (:issue:`165`).
+
         """
         return o
 
@@ -223,6 +283,13 @@ class Dumper(abc.ABC):
         Raises:
             DumperError: unless a subclass overrides it
 
+        .. versionadded:: 0.8.0
+
+        .. versionchanged:: 1.0.0
+
+           Returns a value to write in place of ``o``, where it returned the
+           code of a writer (:issue:`165`).
+
         """
         raise DumperError(f'unsupported content type: {type(o).__name__}')
 
@@ -237,6 +304,12 @@ class Dumper(abc.ABC):
 
         Returns:
             Information context of the conversion.
+
+        .. versionadded:: 0.8.0
+
+        .. versionchanged:: 0.8.1
+
+           Returns an :class:`~collections.OrderedDict`, ``type`` first.
 
         """
         obj: collections.OrderedDict[str, Any] = collections.OrderedDict()
@@ -258,6 +331,8 @@ class Dumper(abc.ABC):
         Raises:
             DumperError: :meth:`default` refuses ``o``, or converting it takes
                 more steps than a value may
+
+        .. versionadded:: 1.0.0
 
         """
         value = self.object_hook(o)
@@ -281,6 +356,8 @@ class Dumper(abc.ABC):
             DumperError: :meth:`default` refuses ``o``, or converting it takes
                 more steps than a value may
 
+        .. versionadded:: 1.0.0
+
         """
         value, writer = self.encode(o)
         writer(value, file)
@@ -294,6 +371,10 @@ class Dumper(abc.ABC):
             file: text stream the block goes to, positioned where it starts;
                 it supports ``write``, ``seek`` and ``tell``
             name: name of current content block
+
+        .. versionadded:: 1.0.0
+
+           Replaces ``_append_value`` (:issue:`165`).
 
         """
 
@@ -327,6 +408,8 @@ class Dumper(abc.ABC):
             TypeError: the body's ``__type__`` is no :obj:`dict`, or holds an entry
                 :meth:`register` refuses
 
+        .. versionadded:: 1.0.0
+
         """
         super().__init_subclass__(**kwargs)
         declared = vars(cls).get('__type__', {})
@@ -348,6 +431,20 @@ class Dumper(abc.ABC):
             :meth:`__init__` and sets them on the instance before calling this,
             for :meth:`_dump_header` to read.
 
+        .. versionremoved:: 0.8.0
+
+           The ``object_hook`` keyword, which 0.6.0 added; override
+           :meth:`object_hook` instead.
+
+        .. versionchanged:: 0.8.3
+
+           Passes ``**kwargs`` on to :meth:`_dump_header`.
+
+        .. versionremoved:: 1.0.0
+
+           ``**kwargs``, so an unknown keyword raises :exc:`TypeError`
+           (:issue:`136`).
+
         """
         self._file = fname   # dump file name
         self._dump_header()  # initialise output file
@@ -368,6 +465,18 @@ class Dumper(abc.ABC):
             leaves both the file and the dumper as they were. If cutting it back
             fails too, the exception says so in a note, and the next block that
             succeeds repairs the file.
+
+        .. versionchanged:: 0.7.0.post1
+
+           ``name`` may be given positionally.
+
+        .. versionchanged:: 0.8.0
+
+           Returns the dumper, so calls chain.
+
+        .. versionchanged:: 1.0.0
+
+           ``name`` is keyword-only again (:issue:`136`).
 
         """
         # NOTE: containers are copied, since encoding mutates some in place,

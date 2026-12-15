@@ -15,6 +15,8 @@ from dictdumper.utilities.warnings import warn
 __all__ = ['ESCAPE_DCT', 'XML_FORBIDDEN', 'encode_string', 'encode_xml', 'escape_key']
 
 #: Mapping for escaping special characters (c.f. ``json.encoder.ESCAPE_DCT``, which CPython does not document).
+#:
+#: .. versionadded:: 0.8.4
 ESCAPE_DCT = {
     '\\': '\\\\',
     '"': '\\"',
@@ -49,6 +51,8 @@ def encode_string(value: object) -> str:
         escape sequences, which keeps the output pure ASCII; one above U+FFFF
         takes two, its UTF-16 surrogate pair, as :func:`json.dumps` writes it.
 
+    .. versionadded:: 0.8.5
+
     """
     text = ''
     for char in value if isinstance(value, str) else str(value):
@@ -79,6 +83,8 @@ def encode_xml(value: object) -> str:
         Both mapping keys and string values are escaped through this function,
         so that a key XML can carry is written exactly as the string beside it
         would be.
+
+    .. versionadded:: 0.8.5
 
     """
     return escape(value if isinstance(value, str) else str(value))

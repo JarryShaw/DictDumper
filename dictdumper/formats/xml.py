@@ -62,6 +62,16 @@ class XML(Dumper):
         _hsrt: start string (:data:`~dictdumper.formats.xml._HEADER_START`)
         _hend: end string (:data:`~dictdumper.formats.xml._HEADER_END`)
 
+    .. versionadded:: 0.5.0
+
+    .. versionchanged:: 0.8.0
+
+       No longer warns that it is deprecated when instantiated.
+
+    .. versionchanged:: 1.0.0
+
+       Abstract, so instantiating it raises :exc:`TypeError` (:issue:`135`).
+
     """
 
     ##########################################################################
@@ -86,11 +96,30 @@ class XML(Dumper):
             file: output file
             name: name of current content block
 
+        .. versionadded:: 1.0.0
+
         """
 
     ##########################################################################
     # Attributes.
     ##########################################################################
+
+    #: Entries this class registers, by type. It registers none;
+    #: :class:`~dictdumper.formats.plist.PLIST` registers the types it writes.
+    #:
+    #: .. versionadded:: 0.8.0
+    #:
+    #:    Inherited from :class:`~dictdumper.dumper.Dumper`, and empty.
+    #:
+    #: .. versionchanged:: 0.8.1
+    #:
+    #:    An empty tuple.
+    #:
+    #: .. versionchanged:: 1.0.0
+    #:
+    #:    Its own, still empty, and an entry registered on it applies to its
+    #:    subclasses (:issue:`165`).
+    __type__ = {}
 
     #: XML head string.
     _hsrt = _HEADER_START
