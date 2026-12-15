@@ -12,15 +12,7 @@ Tree-View Dumper
    ``dictdumper.tree``, with no alias (:issue:`183`).
 
 :mod:`dictdumper.formats.tree` contains :class:`~dictdumper.formats.tree.Tree`
-only, which dumps a tree-view text (TXT) format file. Usage
-sample is described as below.
-
-.. code:: python
-
-    >>> dumper = Tree(filename)
-    >>> dumper(content_dict_1, name=contentname_1)
-    >>> dumper(content_dict_2, name=contentname_2)
-    ............
+only, which dumps a tree-view text (TXT) format file; :doc:`/usage` has an example.
 
 Dumper class
 ------------

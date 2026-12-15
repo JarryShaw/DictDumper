@@ -12,15 +12,8 @@ JSON Dumper
    ``dictdumper.json``, with no alias (:issue:`183`).
 
 :mod:`dictdumper.formats.json` contains :class:`~dictdumper.formats.json.JSON`
-only, which dumps a JavaScript object notation (JSON) file.
-Usage sample is described as below.
-
-.. code:: python
-
-   >>> dumper = JSON(file_name)
-   >>> dumper(content_dict_1, name=content_name_1)
-   >>> dumper(content_dict_2, name=content_name_2)
-   ............
+only, which dumps a JavaScript object notation (JSON) file; :doc:`/usage` has an
+example.
 
 Dumper class
 ------------

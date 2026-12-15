@@ -12,8 +12,7 @@ PLIST Dumper
    ``dictdumper.plist``, with no alias (:issue:`183`).
 
 :mod:`dictdumper.formats.plist` contains :class:`~dictdumper.formats.plist.PLIST`
-only, which dumps an Apple property list (PLIST) file. Usage
-sample is described as below.
+only, which dumps an Apple property list (PLIST) file; :doc:`/usage` has an example.
 
 Dumper class
 ------------

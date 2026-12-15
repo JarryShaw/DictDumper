@@ -27,6 +27,15 @@ text. The file is a complete document after every block.
 
 .. toctree::
    :maxdepth: 1
+   :caption: Guides
+   :hidden:
+
+   usage
+   formats
+   ext
+
+.. toctree::
+   :maxdepth: 1
    :caption: Changelog
    :hidden:
 
