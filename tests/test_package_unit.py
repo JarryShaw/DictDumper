@@ -1,10 +1,12 @@
-"""The ``dictdumper`` package as a whole: what it exports, how it imports, and that it ships typed."""
+"""The ``dictdumper`` package as a whole: what it exports, how it imports, its signatures, and that it ships typed."""
 
 import importlib
 import importlib.resources
+import inspect
 import subprocess  # nosec: B404
 import sys
 import unittest
+from typing import Any, Callable
 
 import dictdumper
 import dictdumper.dumper
@@ -38,6 +40,43 @@ class TestImport(unittest.TestCase):
         for name in ('Dumper', 'XML', 'JSON', 'PLIST', 'Tree'):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(dictdumper, name))
+
+
+class TestSignatures(unittest.TestCase):
+    """Each public signature takes its input positionally and a closed keyword set after it (#136)."""
+
+    CLASSES = (dictdumper.Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree)
+
+    @staticmethod
+    def params(func: Callable[..., Any], skip: int = 1) -> list[tuple[str, object]]:
+        """Name and kind of each parameter of ``func``, past the first ``skip``."""
+        return [(param.name, param.kind) for param in list(inspect.signature(func).parameters.values())[skip:]]
+
+    def test_constructors_take_fname_alone(self) -> None:
+        fname = [('fname', inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+        for cls in self.CLASSES:
+            with self.subTest(cls=cls.__name__):
+                self.assertEqual(self.params(cls, skip=0), fname)
+                self.assertIs(cls.__new__, object.__new__)  # so `__init__` alone holds the keyword set
+                self.assertEqual(self.params(cls.__init__), fname)
+                self.assertEqual(self.params(cls._dump_header), [])  # pylint: disable=protected-access
+
+    def test_name_is_keyword_only(self) -> None:
+        for cls in self.CLASSES:
+            with self.subTest(cls=cls.__name__):
+                self.assertEqual(self.params(cls.__call__), [
+                    ('value', inspect.Parameter.POSITIONAL_OR_KEYWORD),
+                    ('name', inspect.Parameter.KEYWORD_ONLY),
+                ])
+                self.assertIsNone(inspect.signature(cls.__call__).parameters['name'].default)
+
+    def test_make_object_takes_any_field(self) -> None:
+        """Its keywords are the record's fields rather than options, so they stay open."""
+        self.assertEqual(self.params(dictdumper.Dumper.make_object, skip=0), [
+            ('o', inspect.Parameter.POSITIONAL_OR_KEYWORD),
+            ('value', inspect.Parameter.POSITIONAL_OR_KEYWORD),
+            ('fields', inspect.Parameter.VAR_KEYWORD),
+        ])
 
 
 class TestTyped(unittest.TestCase):

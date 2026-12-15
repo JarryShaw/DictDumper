@@ -165,15 +165,14 @@ class JSON(Dumper):
     # Data models.
     ##########################################################################
 
-    def __init__(self, fname: str, **kwargs: Any) -> None:
+    def __init__(self, fname: str) -> None:
         """Initialise dumper.
 
         Args:
             fname: output file name
-            **kwargs: addition keyword arguments for initialisation
 
         """
-        super().__init__(fname, **kwargs)
+        super().__init__(fname)
         self._vctr = collections.defaultdict(int)  # value counter dict
 
     ##########################################################################

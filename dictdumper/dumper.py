@@ -9,6 +9,8 @@ abstract base class of every dumper: :class:`~dictdumper.json.JSON`,
 """
 import abc
 import collections
+import copy
+import io
 import os
 from typing import Any, Callable, ClassVar, Self, TextIO
 
@@ -17,6 +19,28 @@ __all__ = ['Dumper']
 
 class DumperError(TypeError):
     """Unsupported content type."""
+
+
+class _Record(io.StringIO):
+    """In-memory stand-in for the output file while a block is encoded.
+
+    Positions are offset by the append point, so the seek to
+    :attr:`Dumper._sptr` that :meth:`Dumper._append_value` makes lands at the
+    start.
+
+    """
+
+    def __init__(self, start: int) -> None:
+        super().__init__()
+        self._start = start
+
+    def seek(self, pos: int, whence: int = os.SEEK_SET, /) -> int:
+        if whence == os.SEEK_SET:
+            pos -= self._start
+        return super().seek(pos, whence) + self._start
+
+    def tell(self) -> int:
+        return super().tell() + self._start
 
 
 class Dumper(abc.ABC):
@@ -64,13 +88,13 @@ class Dumper(abc.ABC):
     ##########################################################################
 
     @staticmethod
-    def make_object(o: Any, value: Any, **kwargs: Any) -> collections.OrderedDict[str, Any]:
+    def make_object(o: Any, value: Any, **fields: Any) -> collections.OrderedDict[str, Any]:
         """Create an object with conversion information.
 
         Args:
             o: object to convert
             value: converted value of ``o``
-            **kwargs: additional information for the conversion
+            **fields: additional information for the conversion
 
         Returns:
             Information context of the conversion.
@@ -79,7 +103,7 @@ class Dumper(abc.ABC):
         obj: collections.OrderedDict[str, Any] = collections.OrderedDict()
         obj['type'] = type(o).__name__
         obj['value'] = value
-        for key, val in kwargs.items():
+        for key, val in fields.items():
             obj[key] = val
         return obj
 
@@ -130,21 +154,22 @@ class Dumper(abc.ABC):
     # Data models.
     ##########################################################################
 
-    def __new__(cls, fname: str, **kwargs: Any) -> Self:  # pylint: disable=unused-argument
-        return super().__new__(cls)
-
-    def __init__(self, fname: str, **kwargs: Any) -> None:
+    def __init__(self, fname: str) -> None:
         """Initialise dumper.
 
         Args:
             fname: output file name
-            **kwargs: addition keyword arguments for initialisation
+
+        Notes:
+            A subclass taking keywords of its own declares them on its
+            :meth:`__init__` and sets them on the instance before calling this,
+            for :meth:`_dump_header` to read.
 
         """
-        self._file = fname           # dump file name
-        self._dump_header(**kwargs)  # initialise output file
+        self._file = fname   # dump file name
+        self._dump_header()  # initialise output file
 
-    def __call__(self, value: dict[str, Any], name: str | None = None) -> Self:
+    def __call__(self, value: dict[str, Any], *, name: str | None = None) -> Self:
         """Dump a new block.
 
         Args:
@@ -154,25 +179,36 @@ class Dumper(abc.ABC):
         Returns:
             The dumper itself, to support chain calling.
 
+        Notes:
+            The block is encoded in memory before the file is opened, so a
+            block that raises leaves both the file and the dumper as they were.
+
         """
-        with open(self._file, 'r+') as file:
-            self._append_value(value, file, name)
-            self._sptr = file.tell()
-            file.write(self._hend)
+        # NOTE: containers are copied, since encoding mutates some in place,
+        # e.g. JSON's value counters (#144).
+        state = {key: copy.copy(val) if isinstance(val, (dict, list, set)) else val
+                 for key, val in vars(self).items()}
+        try:
+            record = _Record(self._sptr)
+            self._append_value(value, record, name)
+            with open(self._file, 'r+', encoding='utf-8') as file:
+                file.seek(self._sptr, os.SEEK_SET)
+                file.write(record.getvalue())
+                self._sptr = file.tell()
+                file.write(self._hend)
+        except BaseException:
+            vars(self).clear()
+            vars(self).update(state)
+            raise
         return self
 
     ##########################################################################
     # Utilities.
     ##########################################################################
 
-    def _dump_header(self, **kwargs: Any) -> None:  # pylint: disable=unused-argument
-        """Initially dump file heads and tails.
-
-        Keyword Args:
-            **kwargs: Arbitrary keyword arguments.
-
-        """
-        with open(self._file, 'w') as file:
+    def _dump_header(self) -> None:
+        """Initially dump file heads and tails."""
+        with open(self._file, 'w', encoding='utf-8') as file:
             file.write(self._hsrt)
             self._sptr = file.tell()
             file.write(self._hend)
@@ -223,7 +259,7 @@ class Dumper(abc.ABC):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to; seek it to :attr:`_sptr` before writing
             name: name of current content block
 
         """
