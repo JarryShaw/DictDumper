@@ -14,6 +14,9 @@ The tests need the package and its ``test`` extra, and nothing else:
    python -m pip install -e '.[test]'
    python -m pytest tests -q
 
+The tests gated on Sphinx, furo or Jinja2 skip without the ``docs`` extra, so
+``pip install -e '.[test,docs]'`` runs them too, as the ``Project tests`` job does.
+
 ``make test`` runs pytest through ``pipenv run``, in the environment ``make setup``
 creates in :file:`.venv/`, whose :file:`Pipfile` carries the ``test`` extra too
 (:issue:`196`). **Assert that** :mod:`dictdumper` **imports from the tree

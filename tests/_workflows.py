@@ -12,7 +12,8 @@ so a test may edit what it gets without the next caller seeing the edit.
   implements, reads a plain ``on`` as the boolean :data:`True`, where GitHub reads
   the trigger key.
 * **Without PyYAML** (the ``test`` extra) every helper raises
-  :exc:`unittest.SkipTest`, so a test that needs one skips.
+  :exc:`unittest.SkipTest`, so a test that needs one skips. A test importing
+  PyYAML itself gates on :data:`HAS_YAML` instead.
 * **An action is pinned to a commit**, written ``uses: owner/repo@<sha> # vX.Y.Z``.
   A parsed ``uses`` holds only ``owner/repo@<sha>``, since YAML drops the comment,
   so :func:`pinned` checks the reference and :func:`versions` reads the comment
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import copy
 import functools
+import importlib.util
 import pathlib
 import re
 import unittest
@@ -45,13 +47,15 @@ if TYPE_CHECKING:
 
     PathLike = Union[str, 'os.PathLike[str]']
 
-__all__ = ['ROOT', 'WORKFLOWS', 'NO_YAML', 'PINNED', 'load', 'loads', 'job', 'steps', 'pinned', 'versions']
+__all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'load', 'loads', 'job', 'steps', 'pinned', 'versions']
 
 #: The repository root.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 #: Directory holding the workflow files. A relative name given to :func:`load` is
 #: read from here; an absolute path is read as it stands.
 WORKFLOWS = ROOT / '.github' / 'workflows'
+#: Whether PyYAML is installed, as a ``skipUnless`` gate :mod:`tests._dependency_gates` reads.
+HAS_YAML = importlib.util.find_spec('yaml') is not None
 #: Why a helper skips its caller where PyYAML is missing.
 NO_YAML = 'PyYAML, from the test extra, is not installed'
 #: How many distinct texts :func:`_parse` keeps: the workflow files and the

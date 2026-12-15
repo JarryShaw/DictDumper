@@ -28,6 +28,8 @@ from unittest import mock
 
 from packaging.version import Version
 
+from tests._workflows import HAS_YAML, NO_YAML
+
 if TYPE_CHECKING:
     from types import ModuleType
 
@@ -161,11 +163,9 @@ class CitationDateTests(unittest.TestCase):
 
         self.assertNotIn('date-released', rewritten)
 
+    @unittest.skipUnless(HAS_YAML, NO_YAML)
     def test_the_rewritten_fields_load_as_strings(self) -> None:
-        try:
-            import yaml  # pylint: disable=import-outside-toplevel
-        except ImportError:  # pragma: no cover
-            self.skipTest('PyYAML, from the test extra, is not installed')
+        import yaml  # pylint: disable=import-outside-toplevel
 
         loaded = yaml.safe_load(bump_version.plan_citation(FIXTURE, '0.8.5.post1', '2026-12-14'))
 
