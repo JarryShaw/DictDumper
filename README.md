@@ -115,7 +115,10 @@ types every dumper records; both run per instance.
 
 ## Documentation
 
-Each dumper has a page in the [official documentation](https://jarryshaw.github.io/DictDumper/):
+The [official documentation](https://jarryshaw.github.io/DictDumper/) covers
+[using the dumpers](https://jarryshaw.github.io/DictDumper/usage.html),
+[what each writes a type as](https://jarryshaw.github.io/DictDumper/formats.html) and
+[writing a dumper](https://jarryshaw.github.io/DictDumper/ext.html), and has a page per dumper:
 
 | Dumper | Writes |
 |---|---|
