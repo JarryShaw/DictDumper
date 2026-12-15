@@ -1,194 +1,105 @@
-# DictDumper
+# DictDumper -- Stream Formatted Output Dumper
 
-&emsp; The `dictdumper` project is an open source Python program works as a stream formatted output dumper for `dict`.
+> For technical and maintenance information, see the
+> **[Official Documentation](https://jarryshaw.github.io/DictDumper/)**.
 
-- [About](#about)
-    * `dictdumper.Dumper`
-    * `dictdumper.JSON`
-    * `dictdumper.PLIST`
-    * `dictdumper.Tree`
-    * `dictdumper.XML`
-    * `dictdumper.HTML`
-- [Installation](#installation)
-- [Usage](#usage)
+DictDumper is an open-source Python library that writes `dict` contents to a file as a
+stream of named blocks, in JSON, Apple property list or tree-view text. The file is a
+complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/PyPCAPKit)
+uses it as its output dumper.
 
----
+![DictDumper](https://raw.githubusercontent.com/JarryShaw/DictDumper/main/doc/dictdumper.png)
 
-### About
+Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 
-&emsp; Currently, it supports following formats --
+## Installation
 
- - `dictdumper.Dumper` -- abstract base class of all dumpers
- - `dictdumper.JSON` -- dump JavaScript object notation (`JSON`) format file
- - `dictdumper.PLIST` -- dump Apple property list (`PLIST`) format file
- - `dictdumper.Tree` -- dump tree-view text (`TXT`) format file
- - `dictdumper.XML` -- dump extensible markup language (`XML`) file (__base class__)
- - `dictdumper.HTML` -- dump JavaScript file under `Vue.js` framework (__DEPRECATED__)
-
-![](https://github.com/JarryShaw/dictdumper/blob/main/doc/dictdumper.png)
-
-&nbsp;
-
-### Installation:
-
-> Note that `dictdumper` supports Python __3.8__ and above
-
-```
+```shell
 pip install dictdumper
 ```
 
-&nbsp;
+Or from a clone of `develop` (a plain clone is the released `main`), for unreleased changes and
+development:
 
-### Usage
-
-&emsp; `dictdumper` is quite easy to use. After installation, importation, and initialisation, you can simple call the instance to dump contents.
-
-> Take `dictdumper.Tree` for example
-
-```python
-import dictdumper
-dumper = dictdumper.Tree('out.txt')
-test_1 = dict(
-    foo=-1,
-    bar='Hello, world!',
-    boo=dict(
-        foo_again=True,
-        bar_again=memoryview(b'bytes'),
-        boo_again=None,
-    ),
-)
-dumper(test_1, name='test_1')
+```shell
+git clone -b develop https://github.com/JarryShaw/DictDumper.git
+cd DictDumper
+pip install -e .
 ```
+
+From conda:
+
+```shell
+conda install -c jarryshaw dictdumper
 ```
-$ cat out.txt
-test_1
-  |-- foo -> -1
-  |-- bar -> Hello, world!
-  |-- boo
-        |-- foo_again -> True
-        |-- bar_again
-        |     |-- type -> memoryview
-        |     |-- value -> 62 79 74 65 73
-        |     |-- text -> bytes
-        |-- boo_again -> NIL
-```
+
+## Usage
+
+A dumper is created on an output file, and each call appends one block under its `name`:
+
 ```python
 import datetime
-test_2 = dict(
-    foo=[1, 2.0, 3],
-    bar=(1.0, bytearray(b'a long long bytes'), 3.0),
-    boo=dict(
-        foo_again=b'bytestring',
-        bar_again=datetime.datetime(2020, 1, 31, 20, 15, 10, 163010),
-        boo_again=float('-inf'),
-    ),
-)
-dumper(test_2, name='test_2')
+
+import dictdumper
+
+dumper = dictdumper.JSON('out.json')
+dumper({'foo': -1, 'bar': 'Hello, world!', 'boo': None}, name='first')
+dumper({'when': datetime.datetime(2020, 1, 31, 20, 15, 10),
+        'data': b'bytes',
+        'list': [1, 2.0, True]}, name='second')
 ```
+
+```shell
+$ cat out.json
+{
+	"first": {
+		"foo": -1,
+		"bar": "Hello, world!",
+		"boo": null
+	},
+	"second": {
+		"when": "2020-01-31T20:15:10",
+		"data": {
+			"type": "bytes",
+			"value": "bytes",
+			"hex": "6279746573"
+		},
+		"list": [ 1, 2.0, true ]
+	}
+}
 ```
+
+`json.load` reads the file after any call, not only the last. A call returns the dumper, so calls
+chain. The same two calls on `dictdumper.Tree('out.txt')` write a tree view instead:
+
+```shell
 $ cat out.txt
-test_1
+first
   |-- foo -> -1
   |-- bar -> Hello, world!
-  |-- boo
-        |-- foo_again -> True
-        |-- bar_again
-        |     |-- type -> memoryview
-        |     |-- value -> 62 79 74 65 73
-        |     |-- text -> bytes
-        |-- boo_again -> NIL
+  |-- boo -> NIL
 
-test_2
-  |-- foo
-  |     |--> 1
-  |     |--> 2.0
-  |     |--> 3
-  |-- bar
-  |     |-- type -> tuple
-  |     |-- value
-  |           |--> 1.0
-  |           |--> --
-  |           |     |-- type -> bytearray
-  |           |     |-- value
-  |           |     |     |--> 61 20 6c 6f 6e 67 20 6c 6f 6e 67 20 62 79 74 65
-  |           |     |          73
-  |           |     |-- text -> a long long bytes
-  |           |--> 3.0
-  |-- boo
-        |-- foo_again -> 62 79 74 65 73 74 72 69 6e 67
-        |-- bar_again -> 2020-01-31T20:15:10.163010
-        |-- boo_again -> -Infinity
+second
+  |-- when -> 2020-01-31T20:15:10
+  |-- data -> 62 79 74 65 73
+  |-- list
+        |--> 1
+        |--> 2.0
+        |--> True
 ```
-```python
-test_3 = dict(
-    foo="stringstringstringstringstringstringstringstringstringstring",
-    bar=[
-        "s1", False, "s3",
-    ],
-    boo=[
-        "s4", dict(s="5", j="5"), "s6"
-    ],
-    far=dict(
-        far_foo=["s1", "s2", "s3"],
-        far_var="s4",
-    ),
-    biu=float('nan'),
-)
-dumper(test_3, name='test_3')
-```
-```
-$ cat out.txt
-test_1
-  |-- foo -> -1
-  |-- bar -> Hello, world!
-  |-- boo
-        |-- foo_again -> True
-        |-- bar_again
-        |     |-- type -> memoryview
-        |     |-- value -> 62 79 74 65 73
-        |     |-- text -> bytes
-        |-- boo_again -> NIL
 
-test_2
-  |-- foo
-  |     |--> 1
-  |     |--> 2.0
-  |     |--> 3
-  |-- bar
-  |     |-- type -> tuple
-  |     |-- value
-  |           |--> 1.0
-  |           |--> --
-  |           |     |-- type -> bytearray
-  |           |     |-- value
-  |           |     |     |--> 61 20 6c 6f 6e 67 20 6c 6f 6e 67 20 62 79 74 65
-  |           |     |          73
-  |           |     |-- text -> a long long bytes
-  |           |--> 3.0
-  |-- boo
-        |-- foo_again -> 62 79 74 65 73 74 72 69 6e 67
-        |-- bar_again -> 2020-01-31T20:15:10.163010
-        |-- boo_again -> -Infinity
+## Documentation
 
-test_3
-  |-- foo
-  |     |--> stringstringstringstringstringstringstri
-  |          ngstringstringstring
-  |-- bar
-  |     |--> s1
-  |     |--> False
-  |     |--> s3
-  |-- boo
-  |     |--> s4
-  |     |--> --
-  |     |     |-- s -> 5
-  |     |     |-- j -> 5
-  |     |--> s6
-  |-- far
-  |     |-- far_foo
-  |     |     |--> s1
-  |     |     |--> s2
-  |     |     |--> s3
-  |     |-- far_var -> s4
-  |-- biu -> NaN
-```
+Each dumper has a page in the [official documentation](https://jarryshaw.github.io/DictDumper/):
+
+| Dumper | Writes |
+|---|---|
+| [`JSON`](https://jarryshaw.github.io/DictDumper/dictdumper.json.html) | JSON |
+| [`PLIST`](https://jarryshaw.github.io/DictDumper/dictdumper.plist.html) | Apple property list, in its XML form |
+| [`Tree`](https://jarryshaw.github.io/DictDumper/dictdumper.tree.html) | Tree-view text |
+| [`XML`](https://jarryshaw.github.io/DictDumper/dictdumper.xml.html) | Nothing itself: the base class of `PLIST`, for XML-based formats |
+| [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper.dumper.html) | Nothing itself: the base class a new format subclasses |
+
+Release notes are on the [releases page](https://github.com/JarryShaw/DictDumper/releases);
+contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md), and reporting a vulnerability
+is covered in [SECURITY.md](SECURITY.md).
