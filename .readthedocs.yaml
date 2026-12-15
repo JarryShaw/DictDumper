@@ -1,0 +1,19 @@
+# Read the Docs builds the v0.8.4.post4 documentation from this branch: the
+# v0.8.4.post4 tag plus this file, matched to that release's own docs
+# toolchain (#159).
+# https://docs.readthedocs.com/platform/stable/config-file/v2.html
+version: 2
+
+build:
+  os: ubuntu-24.04
+  tools:
+    python: "3.12"
+
+sphinx:
+  configuration: doc/source/conf.py
+
+python:
+  install:
+    - requirements: doc/requirements.txt
+    - method: pip
+      path: .
