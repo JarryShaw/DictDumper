@@ -196,7 +196,7 @@ class TestObjectHook(unittest.TestCase):
         self.assertEqual(read_text(self.dump(dictdumper.Tree, 'txt')), (
             'x\n'
             '  |-- d -> 1.5\n'
-            '  |-- l \n'
+            '  |-- l\n'
             '        |--> 2\n'
         ))
 
