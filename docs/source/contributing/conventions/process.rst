@@ -1,0 +1,205 @@
+.. _process:
+
+Running the Repository
+----------------------
+
+The rulings on running the repository -- which Pythons it supports, what the issue
+and pull request labels mean, and how the branches, milestones and project board are
+kept. Each is **paraphrased rather than quoted**; the issue named beside it holds the
+original wording.
+
+Supported Pythons
+~~~~~~~~~~~~~~~~~
+
+**DictDumper supports the Pythons that are not end-of-life, and no others**: for
+1.0.0, CPython 3.11 to 3.15 and PyPy 3.12. Code that keeps an older Python working
+is deleted, never maintained, and an older interpreter installs ``dictdumper<1``.
+Ruled on :issue:`126`.
+
+:file:`.github/python-versions.toml` lists the versions CI runs. Every one blocks,
+and there is no end-of-life tier, so a version leaves the file when its support
+ends; Python Versions proposes each change (:doc:`../workflows`).
+
+Issue and Pull Request Labels
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Almost every label is applied by hand**, so a label is generally a statement
+someone made rather than a value derived from the change. That matters most for the ``review:`` family
+below: such a label records that a verdict was given, not the evidence for it.
+
+One path is automated: **the issue templates** apply an issue-kind label from their
+front matter, before anyone reads the issue --
+:file:`.github/ISSUE_TEMPLATE/bug_report.md` carries ``labels: bug`` and
+:file:`.github/ISSUE_TEMPLATE/feature_request.md` carries ``labels: enhancement``. So
+``bug`` and ``enhancement`` on a template-opened issue are defaults rather than
+assessments.
+
+The groups below stack rather than compete: a pull request carries one from the
+first group and as many of the rest as apply. The repository also has GitHub's own
+defaults, ``duplicate``, ``invalid``, ``wontfix``, ``help wanted`` and
+``good first issue``. An issue closed as unnecessary takes ``invalid``, or the
+nearest that applies, rather than ``bug``, since it was not a defect.
+
+**Type -- what kind of change it is.** Each corresponds to the subject prefix of the
+commit (``CONTRIBUTING.md``), so the label and the message agree by construction:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Label
+     - Applies to
+   * - ``feat``
+     - a new capability
+   * - ``fix``
+     - a defect repaired
+   * - ``refactor``
+     - restructuring for its own sake -- neither a fix nor a new capability
+   * - ``perf``
+     - a performance improvement
+   * - ``docs``
+     - documentation only
+   * - ``test``
+     - tests added or corrected
+   * - ``ci``
+     - CI or workflow configuration
+   * - ``chore``
+     - tooling and repository hygiene, with no library behaviour change
+   * - ``release``
+     - version bumps and distribution rollups
+
+**Issue kind**, for issues rather than pull requests: ``design`` marks a pattern being
+decided rather than a defect or a request, alongside ``bug``, ``enhancement`` and
+``question``.
+
+**State -- what is happening to it now.** An open issue carries one of these, so its
+status is readable without opening it:
+
+*  ``pending`` -- accepted and unstarted: nobody is on it and nothing blocks it. The
+   default for a freshly filed issue, and what ``wip`` reverts to if the work is
+   abandoned without the issue being closed.
+*  ``wip`` -- in flight: a covering pull request is open, or an agent is on it.
+*  ``blocked`` -- waiting on one of these, which the last comment states as a
+   *checkable* condition, a command someone else can run and get an answer from:
+
+   *  **a release**: ``gh release view vX.Y.Z`` succeeds;
+   *  **another issue or pull request landing**: the issue closed as completed, or
+      the pull request merged;
+   *  **a third-party condition**, such as a dependent's release reaching PyPI.
+
+*  ``needs: decision`` -- waiting on the owner, and on nothing else.
+
+They are **mutually exclusive**, so moving between them is a swap rather than an
+addition. The one legal pair is ``wip`` with ``needs: decision``, when the bulk of an
+issue is being worked and one sub-question is held for the owner. ``pending`` exists
+because an unlabelled issue cannot tell *accepted but untouched* from *nobody has
+looked at the labels*; an open issue with no state label is a gap to close.
+
+**Review -- the cross-review verdict, at the current head.** Separate from CI, which
+has a status of its own. ``review: pending`` means no verdict **and nobody producing
+one** -- never reviewed, or the head moved since the last verdict;
+``review: running`` means a cross-review is in flight against this head;
+``review: good-to-go`` and ``review: needs-changes`` are the verdicts. All of them are
+keyed on the head, so a new push invalidates the label. ``review: running`` keeps a
+sweep from dispatching a second reviewer on top of one already at work.
+
+**Scope.** ``dependencies``, ``python`` and ``github_actions`` say which files a pull
+request updates. They are Dependabot's default labels on its own pull requests, and
+hand-applied on any other.
+
+The ``breaking`` Label
+~~~~~~~~~~~~~~~~~~~~~~
+
+``breaking`` is **additive** -- it goes on alongside the type label, never instead of
+it, and marks a change to public-facing behaviour or API. The question it answers is
+not "how big is this change" but **"can a caller observe the difference without
+changing their code"**.
+
+**1.0.0 takes breaking changes**, ruled on :issue:`126`: the Python floor rises
+(:issue:`129`), ``VueJS``, deprecated since 0.8.0, is removed (:issue:`134`),
+:class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.xml.XML` become abstract
+(:issue:`135`), every dumper takes a closed keyword set with ``name``
+keyword-only (:issue:`136`, :ref:`public-signatures`), and each dumper's
+``__type__`` becomes a registry mapping a type to its encoder or writer
+(:issue:`165`). A change to what a dumper
+writes for an input it already accepted is breaking too, as PLIST writing a
+``None`` rather than dropping it (:issue:`138`).
+
+When a pull request's prose and its label disagree, settle it on what a caller can
+observe, and fix whichever of the two is wrong.
+
+Branches
+~~~~~~~~
+
+``main`` is the released 0.8 line and the default branch, and ``develop`` carries
+1.0.0 (:issue:`126`). **A pull request targets** ``develop``, **except a fix for the
+released line**, which targets ``main``. Sync Develop merges ``main`` into
+``develop`` after every push to ``main`` (:issue:`158`, :doc:`../workflows`).
+
+**A pull request into** ``develop`` **is linked to its issues, and they are closed,
+by hand.** GitHub acts on a closing keyword only in a pull request into the default
+branch, so one into ``develop`` creates no link and closes nothing. Each issue is
+linked as the pull request opens and closed as completed once it merges
+(:doc:`../maintenance`).
+
+Milestones and the Project Board
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Milestones are release lines**, titled by minor version (``DictDumper v0.8``,
+``DictDumper v1.0``). A milestone collects the work of its line, its ``X.Y.0`` and
+the patch releases after it. Milestone sets each item's as it opens, reopens and
+closes, by the rule in :file:`util/milestone.py`'s docstring, and a manual run
+backfills the items without one (:issue:`157`, :doc:`../workflows`). It never creates
+a milestone: opening the next line's is a release step done by hand.
+
+**The scope issue is the line's plan**: ``release: X.Y.0 scope``, in the milestone,
+listing the owner's rulings for the line and its closing steps. 1.0.0's is
+:issue:`126`.
+
+**The project board records state that the labels drop.** The state labels are
+stripped when an item closes, so they say only what is live. The `DictDumper project
+<https://github.com/users/JarryShaw/projects/3>`__ keeps a *Status* per item that
+outlives the close. **The labels stay authoritative**: where Status and a label
+disagree, the label wins and Status is corrected. Project Status derives it on every
+label change, open, reopen and close, and nightly, first match winning
+(:issue:`157`):
+
+======================  ======================================================================
+Status                  When
+======================  ======================================================================
+*Done*                  the item is closed or merged
+*Needs decision*        it carries ``needs: decision``
+*Blocked*               it carries ``blocked``
+*In review*             it is an open pull request, or an issue linked to one ready for review
+*WIP*                   it carries ``wip``
+*Pending*               anything else open
+======================  ======================================================================
+
+**Each open issue's own status is derived the same way.** GitHub moves it on a linked
+pull request but never on a label or a milestone, so the same runs set it, first
+match winning:
+
+==============  ================================================================
+Issue status    When
+==============  ================================================================
+*In review*     a linked pull request is open and not a draft
+*In progress*   it carries ``wip``, or a linked pull request is an open draft
+*Todo*          it carries ``pending``, or its milestone has started
+*Backlog*       anything else open
+==============  ================================================================
+
+**A milestone has started** when it is open and every milestone below it, open or
+closed, has its ``vX.Y.0`` tag, so a closed line without its tag holds back every
+line above it (:issue:`128`). A closed issue's status is never written.
+``status_for`` and ``issue_status_for`` in :file:`util/project_status.py` apply the
+two tables, which its docstring repeats.
+
+**Milestone and Project Status depend on a repository Actions policy** allowing
+``pull_request_target`` for them (:issue:`127`): without it their runs on that event
+end ``startup_failure`` with no jobs. The policy lists the events it allows, so a
+trigger added to either file is blocked until the policy lists it too, and a published
+release reaches Project Status as a dispatch from Project Status on Release rather
+than as a ``release`` trigger.
+
+Link neither the board nor a milestone from docstrings, code comments or Markdown
+files: both are tracking metadata that changes as work moves.

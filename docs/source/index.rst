@@ -32,6 +32,17 @@ text. The file is a complete document after every block.
 
    changelog
 
+.. toctree::
+   :maxdepth: 1
+   :caption: Contributing
+   :hidden:
+
+   contributing/testing
+   contributing/conventions/index
+   contributing/releasing
+   contributing/workflows
+   contributing/maintenance
+
 About
 =====
 
