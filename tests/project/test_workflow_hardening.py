@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 #: Each ported workflow's top-level ``permissions``.
 TOP_LEVEL = {
     'coverage-comment.yml': {},
+    'lint.yml': {'contents': 'read'},
     'python-compatibility.yml': {'contents': 'read'},
     'unit-tests.yml': {'contents': 'read'},
 }

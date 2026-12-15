@@ -30,7 +30,12 @@ if TYPE_CHECKING:
 
 #: The workflows held to commit pins. A workflow ported from PyPCAPKit joins
 #: them in the change that ports it.
-PINNED_WORKFLOWS = ('coverage-comment.yml', 'python-compatibility.yml', 'unit-tests.yml')
+PINNED_WORKFLOWS = (
+    'coverage-comment.yml',
+    'lint.yml',
+    'python-compatibility.yml',
+    'unit-tests.yml',
+)
 #: Every ``uses:`` key, quoted or not, with whatever follows it on the line.
 USES = re.compile(r'''(?m)^\s*(?:-\s+)?uses:\s*(?P<ref>['"]?[^\s'"#]+['"]?)(?P<rest>.*)$''')
 #: What must follow a non-local reference's ``@``: a commit, then its version.
