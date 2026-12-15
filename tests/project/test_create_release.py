@@ -53,6 +53,18 @@ CHECKED = {
              'conda-${{ needs.version_check.outputs.DICTDUMPER_VERSION }}+0',
 }
 CHECK_STEP = "Check the release tags name this run's commit"
+#: Each job's ``needs``: what it reads, and for a publisher the gate and the approval.
+#: ``conda`` checks the ``conda-<version>+0`` that ``tag`` pushes, so it needs ``tag``.
+NEEDS = {
+    'python-versions': set(),
+    'version_check': {'python-versions'},
+    'unit-tests': {'version_check'},
+    'github': {'unit-tests', 'version_check'},
+    'tag': {'github', 'unit-tests', 'version_check'},
+    'pypi': {'github', 'python-versions', 'unit-tests', 'version_check'},
+    'conda': {'github', 'python-versions', 'tag', 'unit-tests', 'version_check'},
+    'release_status': {'version_check', 'unit-tests', 'github', 'tag', 'pypi', 'conda'},
+}
 #: The ``if:`` that skips a development release.
 NOT_DEV = "${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' }}"
 #: A status-check function, which overrides the implicit ``success()``.
@@ -101,6 +113,9 @@ class TestTheGates(unittest.TestCase):
                     self.assertIn('github', path)
                 for job in path - {'python-versions'}:
                     self.assertIsNone(STATUS_CHECK.search(str(spec[job].get('if', ''))), job)
+
+    def test_each_job_needs_what_it_reads(self) -> None:
+        self.assertEqual({job_id: set(needs(job)) for job_id, job in jobs().items()}, NEEDS)
 
     def test_only_github_waits_for_a_reviewer(self) -> None:
         spec = jobs()
