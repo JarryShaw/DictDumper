@@ -34,13 +34,17 @@ Dumper Class
 
    .. autoproperty:: kind
 
+   .. rubric:: Type Registry
+
+   .. autoattribute:: __type__
+      :no-value:
+
    .. rubric:: Methods
 
    .. automethod:: write_block
 
    .. rubric:: Attributes
 
-   .. autoattribute:: __type__
    .. autoattribute:: _hsrt
    .. autoattribute:: _hend
 

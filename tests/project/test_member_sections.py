@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""#148, #323: every class under :file:`dictdumper/` keeps the section comments' meanings and order.
+"""#148, #323, #336: every class under :file:`dictdumper/` keeps the section comments' meanings and order.
 
-:file:`docs/source/contributing/conventions/member-sections.rst` gives four section
+:file:`docs/source/contributing/conventions/member-sections.rst` gives section
 comments a meaning -- every ``@property`` under ``# Properties.``, public methods
 under ``# Methods.``, every dunder under ``# Data models.``, every other private
 method under ``# Utilities.`` -- in that order, and puts no member above a class's
-first section comment. A member under any other comment, a topic section such as
+first section comment. A method under any other comment, a topic section such as
 ``# Functions.``, keeps its place. Ported from PyPCAPKit's section-meanings pin.
 
 The page also places topic sections among the meanings (#148): ``# Type registry.``
@@ -16,11 +16,16 @@ names, and a topic section out of place is an ``order`` finding as a meaning out
 order is (#323); any other title is skipped. The page words each place as
 :func:`place` derives it from :data:`ORDER`, and its check fails where they differ.
 
+A name the class body binds has the one place the page gives it (#336):
+``__type__`` under ``# Type registry.``, and any other name an assignment or
+annotation binds under ``# Attributes.``. One anywhere else is misfiled.
+
 :func:`audit` reads a class from source, importing nothing it scans: a section
 comment is a ``# Title.`` line between two lines of ``#``, and a member is a
 ``def``, its decorators included, consecutive ones of one name -- a property and
-its setter -- being one member. The source distribution ships :file:`dictdumper/`
-but no :file:`docs/`, so there only the checks of the page skip.
+its setter -- being one member, or a name an assignment or annotation binds. The
+source distribution ships :file:`dictdumper/` but no :file:`docs/`, so there only
+the checks of the page skip.
 
 """
 
@@ -92,7 +97,7 @@ def kind(node: 'ast.FunctionDef | ast.AsyncFunctionDef') -> 'str':
 
 
 def members(node: 'ast.ClassDef') -> 'list[tuple[str, int, str]]':
-    """The ``def`` members of ``node`` in body order, as ``(name, first line, kind)``."""
+    """The members of ``node`` in body order, as ``(name, first line, the comment it belongs under)``."""
     found = []  # type: list[tuple[str, int, str]]
     for stmt in node.body:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -100,6 +105,11 @@ def members(node: 'ast.ClassDef') -> 'list[tuple[str, int, str]]':
                 continue
             first = min([stmt.lineno] + [decorator.lineno for decorator in stmt.decorator_list])
             found.append((stmt.name, first, kind(stmt)))
+        elif isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+            for target in stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]:
+                if isinstance(target, ast.Name):
+                    section = 'Type registry.' if target.id == '__type__' else 'Attributes.'
+                    found.append((target.id, stmt.lineno, section))
     return found
 
 
@@ -113,7 +123,10 @@ def audit(node: 'ast.ClassDef', lines: 'list[str]') -> 'dict[str, list[str]]':
         above = [title for number, title in sections if number < first]
         if not above:
             found['unfiled'].append(name)
-        elif above[-1] in MEANINGS and above[-1] != belongs:
+            continue
+        # A topic section keeps the methods it gathers, but a name the body binds has one place.
+        held = above[-1] in MEANINGS or belongs not in MEANINGS
+        if held and above[-1] != belongs:
             found['misfiled'].append(f'{name} is under # {above[-1]} but belongs under # {belongs}')
     seen = [title for _, title in sections if title in ORDER]
     if seen != sorted(set(seen), key=ORDER.index):
@@ -145,8 +158,9 @@ def banner(title: 'str') -> 'str':
 
 
 #: ``Sound`` files each kind under its comment, with a topic section; ``Misfiled``
-#: files each kind under another's comment, out of order; ``Misplaced`` has the
-#: meanings in order and every placed topic section out of place, beside a title
+#: files each kind under another's comment, out of order; ``Swapped`` binds
+#: ``__type__`` and an annotation each under the other's section; ``Misplaced`` has
+#: the meanings in order and every placed topic section out of place, beside a title
 #: :data:`ORDER` skips; ``Unfiled`` has members above its first comment; ``Plain``
 #: has no section comments.
 FIXTURE = textwrap.dedent('''\
@@ -192,6 +206,14 @@ FIXTURE = textwrap.dedent('''\
         def _other(self): ...
 
 
+    class Swapped:
+    {registry}
+        size: int
+
+    {attributes}
+        __type__ = ()
+
+
     class Misplaced:
     {functions}
         def _append_str(self): ...
@@ -235,7 +257,7 @@ FIXTURE = textwrap.dedent('''\
 
 
 class TestAudit(unittest.TestCase):
-    """The audit finds each misfiled kind, each member above the first comment and a section out of place."""
+    """The audit finds each misfiled kind and binding, a member above the first comment and a section out of place."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -257,6 +279,12 @@ class TestAudit(unittest.TestCase):
             '_other is under # Data models. but belongs under # Utilities.',
         ])
 
+    def test_each_binding_out_of_its_place_is_found(self) -> None:
+        self.assertEqual(self.found['Swapped'], {'misfiled': [
+            'size is under # Type registry. but belongs under # Attributes.',
+            '__type__ is under # Attributes. but belongs under # Type registry.',
+        ], 'unfiled': [], 'order': []})
+
     def test_an_order_out_of_place_is_found(self) -> None:
         self.assertEqual(self.found['Misfiled']['order'], ['Methods. < Properties. < Utilities. < Data models.'])
 
@@ -266,7 +294,7 @@ class TestAudit(unittest.TestCase):
         ]})
 
     def test_a_member_above_the_first_comment_is_found(self) -> None:
-        self.assertEqual(self.found['Unfiled']['unfiled'], ['__init__'])
+        self.assertEqual(self.found['Unfiled']['unfiled'], ['lead', '__init__'])
 
     def test_a_class_without_comments_is_not_audited(self) -> None:
         self.assertEqual(self.found['Plain'], {'misfiled': [], 'unfiled': [], 'order': []})

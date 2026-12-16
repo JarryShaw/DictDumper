@@ -29,6 +29,7 @@ Dumper Class
    .. rubric:: Type Registry
 
    .. autoattribute:: __type__
+      :no-value:
 
    .. rubric:: Methods
 

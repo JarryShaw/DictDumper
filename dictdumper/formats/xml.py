@@ -84,6 +84,27 @@ class XML(Dumper):
         return 'xml'
 
     ##########################################################################
+    # Type registry.
+    ##########################################################################
+
+    #: Entries this class registers, by type. It registers none;
+    #: :class:`~dictdumper.formats.plist.PLIST` registers the types it writes.
+    #:
+    #: .. versionadded:: 0.8.0
+    #:
+    #:    Inherited from :class:`~dictdumper.dumper.Dumper`, and empty.
+    #:
+    #: .. versionchanged:: 0.8.1
+    #:
+    #:    An empty tuple.
+    #:
+    #: .. versionchanged:: 1.0.0
+    #:
+    #:    Its own, still empty, and an entry registered on it applies to its
+    #:    subclasses (:issue:`165`).
+    __type__ = {}
+
+    ##########################################################################
     # Methods.
     ##########################################################################
 
@@ -103,23 +124,6 @@ class XML(Dumper):
     ##########################################################################
     # Attributes.
     ##########################################################################
-
-    #: Entries this class registers, by type. It registers none;
-    #: :class:`~dictdumper.formats.plist.PLIST` registers the types it writes.
-    #:
-    #: .. versionadded:: 0.8.0
-    #:
-    #:    Inherited from :class:`~dictdumper.dumper.Dumper`, and empty.
-    #:
-    #: .. versionchanged:: 0.8.1
-    #:
-    #:    An empty tuple.
-    #:
-    #: .. versionchanged:: 1.0.0
-    #:
-    #:    Its own, still empty, and an entry registered on it applies to its
-    #:    subclasses (:issue:`165`).
-    __type__ = {}
 
     #: XML head string.
     _hsrt = _HEADER_START
