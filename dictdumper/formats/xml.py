@@ -88,7 +88,7 @@ class XML(Dumper):
     ##########################################################################
 
     @abc.abstractmethod
-    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+    def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
         """Write a block.
 
         Args:

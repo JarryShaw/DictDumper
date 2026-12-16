@@ -231,6 +231,22 @@ class TestTyped(unittest.TestCase):
     def test_py_typed_marker(self) -> None:
         self.assertTrue(importlib.resources.files('dictdumper').joinpath('py.typed').is_file())
 
+    def test_blocks_take_any_key_and_name(self) -> None:
+        """``__call__`` and ``write_block`` take keys and a block name of any type, as the formats write them (#333).
+
+        The dict writer a format hands the block to takes its keys likewise.
+        """
+        for cls in TestSignatures.CLASSES:
+            for func in (cls.__call__, cls.write_block):
+                with self.subTest(cls=cls.__name__, func=func.__name__):
+                    params = inspect.signature(func).parameters
+                    self.assertEqual(params['value'].annotation, dict[Any, Any])
+                    self.assertIs(params['name'].annotation, object)
+            if (writer := vars(cls)['__type__'].get(dict)) is not None:
+                with self.subTest(cls=cls.__name__, func=writer):
+                    self.assertEqual(inspect.signature(getattr(cls, writer)).parameters['value'].annotation,
+                                     dict[Any, Any])
+
 
 if __name__ == '__main__':
     unittest.main()

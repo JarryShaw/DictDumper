@@ -122,7 +122,7 @@ A dumper writing each block as an HTML description list:
            bytes: bytes.hex,
        }
 
-       def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+       def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
            file.write(f'<h2>{html.escape(str(name))}</h2>\n')
            self._append_dict(value, file)
 

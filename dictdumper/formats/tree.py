@@ -132,12 +132,13 @@ class Tree(Dumper):
        :exc:`TypeError` (:issue:`140`).
 
        Writes a string holding a newline on rows of its own, each line
-       wrapping on its own, and keeps a long string's tabs and whitespace-only
-       lines, cutting such a line into rows of 40 characters. It wrote a short
-       string's newline raw, putting the next line at column 0. A long string's
-       newlines and tabs became spaces, a whitespace-only line in it was
-       dropped, and one of whitespace alone raised :exc:`IndexError`
-       (:issue:`141`).
+       wrapping on its own, and keeps each line's trailing whitespace and a
+       long string's tabs and whitespace-only lines, cutting a row past 40
+       characters into rows of 40. It wrote a short string's newline raw,
+       putting the next line at column 0. A long string's newlines and tabs
+       became spaces, a whitespace-only line in it and its trailing whitespace
+       were dropped, and one of whitespace alone raised :exc:`IndexError`
+       (:issue:`141`, :issue:`334`).
 
        Writes :obj:`range`, :class:`decimal.Decimal` and the other types
        :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds a
@@ -288,7 +289,7 @@ class Tree(Dumper):
             return len(value.hex()) > 32
         return False
 
-    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+    def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
         """Write a block.
 
         Args:
@@ -330,7 +331,7 @@ class Tree(Dumper):
     # Functions.
     ##########################################################################
 
-    def _append_branch(self, value: dict[str, Any], file: TextIO) -> None:
+    def _append_branch(self, value: dict[Any, Any], file: TextIO) -> None:
         """Call this function to write branch contents.
 
         Args:
@@ -394,12 +395,15 @@ class Tree(Dumper):
             file.write(f'-> {_text(value)}')
             return
 
-        # NOTE: each line wraps on its own, dropping whitespace only at a wrap
-        # point; a whitespace-only line is cut into rows of 40 (#141, #163).
+        # NOTE: each line wraps on its own and drops whitespace only at a wrap point (#141, #163), keeping
+        # its trailing whitespace, cut into rows of 40 as a whitespace-only line is (#334).
         rows: list[str] = []
         for line in value.split('\n'):
-            rows.extend(textwrap.wrap(line, 40, expand_tabs=False, replace_whitespace=False)
-                        or [line[i:i + 40] for i in range(0, len(line), 40)] or [''])
+            text = line.rstrip()
+            wrapped = textwrap.wrap(text, 40, expand_tabs=False, replace_whitespace=False)
+            last = (wrapped.pop() if wrapped else '') + line[len(text):]
+            rows.extend(wrapped)
+            rows.extend([last[i:i + 40] for i in range(0, len(last), 40)] or [''])
 
         # NOTE: rows are cut by characters, as check_newline counts them, and
         # spelt after, so an escape is never cut (#251).

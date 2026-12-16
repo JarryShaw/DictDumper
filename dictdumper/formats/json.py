@@ -160,7 +160,7 @@ class JSON(Dumper):
     # Methods.
     ##########################################################################
 
-    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+    def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
         """Write a block.
 
         Args:
@@ -210,7 +210,7 @@ class JSON(Dumper):
     # Functions.
     ##########################################################################
 
-    def _append_object(self, value: dict[str, Any], file: TextIO) -> None:
+    def _append_object(self, value: dict[Any, Any], file: TextIO) -> None:
         """Call this function to write object contents.
 
         Args:
