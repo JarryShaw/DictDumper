@@ -132,7 +132,5 @@ The [official documentation](https://jarryshaw.github.io/DictDumper/) covers
 | [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper.dumper.html) | Nothing itself: the base class a new format subclasses |
 
 Release notes are on the [releases page](https://github.com/JarryShaw/DictDumper/releases);
-contribution guidelines are in
-[CONTRIBUTING.md](https://github.com/JarryShaw/DictDumper/blob/develop/CONTRIBUTING.md), and
-reporting a vulnerability is covered in
-[SECURITY.md](https://github.com/JarryShaw/DictDumper/blob/develop/SECURITY.md).
+contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md), and reporting a vulnerability
+is covered in [SECURITY.md](SECURITY.md).

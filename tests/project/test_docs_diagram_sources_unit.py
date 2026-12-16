@@ -16,10 +16,12 @@ every edit to the source.
   release. The source distribution ships the README but not :file:`docs/`, so there the
   file goes unchecked. A diagram is a ``<picture>`` whose dark ``<source>`` is its dark
   twin: GitHub follows it, and PyPI drops the ``<source>`` and shows the ``<img>``.
-* :class:`ReadmeLinkTests` -- each README link is absolute, and one to a file of this
-  repository is on ``develop`` and names a file in the tree, for the same reasons; the
-  source distribution again leaves the file unchecked (#272). A fragment, ``#name``, is a
-  place on the page, not a path.
+* :class:`ReadmeLinkTests` -- each README link to a file of this repository is relative,
+  as PyPCAPKit's are, and names a file in the tree, which the source distribution again
+  leaves unchecked. A ``blob`` or ``tree`` link to the repository fails on any branch: one
+  naming ``develop`` would need remapping when ``develop`` merges into ``main``. PyPI
+  resolves no relative link, which the owner accepts (#290). A link to another site passes,
+  and so does a fragment, ``#name``, a place on the page rather than a path.
 * :class:`DiagramThemeTests` -- each diagram takes the docs' Mermaid theme, so the two
   kinds look alike (#246): each ``.drawio`` cell and its ``.svg`` in the ``default``
   theme, and the export's dark twin ``<name>-dark.svg`` in the ``dark`` one, drawing the
@@ -62,10 +64,8 @@ TWIN = '-dark'
 
 #: Where a README image is served from: this repository's ``develop``, raw.
 RAW = 'https://raw.githubusercontent.com/JarryShaw/DictDumper/develop/'
-#: Where a README link to a file of this repository points: its page on ``develop``.
-DEVELOP = 'https://github.com/JarryShaw/DictDumper/blob/develop/'
-#: A link to a file of this repository on any branch, capturing the branch and the path.
-BRANCH = re.compile(r'https://github\.com/JarryShaw/DictDumper/blob/(?P<ref>[^/?#]+)/(?P<path>[^?#]*)')
+#: A link to a file or a directory of this repository on GitHub, on any branch: its ``blob`` or ``tree`` page.
+GITHUB = re.compile(r'https?://github\.com/JarryShaw/DictDumper/(?:blob|tree)/')
 
 #: A Markdown image, capturing its alt text and its URL.
 IMAGE = re.compile(r'!\[(?P<alt>[^\]]*)\]\((?P<url>[^)\s]+)\)')
@@ -279,16 +279,15 @@ def _readme_links(text: 'str') -> 'list[str]':
 
 
 def _readme_link_faults(text: 'str', root: 'pathlib.Path', *, tree: 'bool' = True) -> 'list[str]':
-    """Each link in ``text`` that is relative, or to a file of this repository off ``develop`` or, with
-    ``tree``, naming no file under ``root``."""
+    """Each link in ``text`` to a :data:`GITHUB` page of this repository and, with ``tree``, each relative one
+    naming no file under ``root``."""
     faults = []
     for url in _readme_links(text):
-        parts, branch = urllib.parse.urlsplit(url), BRANCH.match(url)
-        if not (parts.scheme or parts.netloc or url.startswith('#')):
-            faults.append(f'{url}: not an absolute URL')
-        elif branch is not None and branch['ref'] != 'develop':
-            faults.append(f'{url}: not on develop ({DEVELOP})')
-        elif branch is not None and tree and not (root / branch['path']).is_file():
+        parts = urllib.parse.urlsplit(url)
+        relative = not (parts.scheme or parts.netloc or url.startswith('#'))
+        if GITHUB.match(url):
+            faults.append(f'{url}: names a branch, so link it relatively')
+        elif relative and tree and not (root / urllib.parse.unquote(parts.path)).is_file():
             faults.append(f'{url}: names no file in the tree')
     return faults
 
@@ -830,32 +829,36 @@ class ReadmeImageTests(unittest.TestCase):
 
 
 class ReadmeLinkTests(unittest.TestCase):
-    """Each README link resolves on GitHub and on PyPI alike (#272)."""
+    """Each README link to a file of this repository is relative and names a file in the tree (#290)."""
 
     def test_the_readme_has_a_link(self) -> 'None':
         """A README whose links the parser misses would pass the check below vacuously."""
         self.assertTrue(_readme_links(README.read_text(encoding='utf-8')), 'README.md has no link')
 
-    def test_every_readme_link_is_absolute(self) -> 'None':
-        """PyPI resolves no relative path, and ``main`` lacks a file until it is released."""
+    def test_every_readme_link_to_a_repository_file_is_relative(self) -> 'None':
+        """A link naming ``develop`` would need remapping when ``develop`` merges into ``main``."""
         text = README.read_text(encoding='utf-8')
         self.assertEqual(_readme_link_faults(text, ROOT, tree=SOURCE_DIR.is_dir()), [])
 
     def test_the_check_reports_each_fault(self) -> 'None':
-        """A relative path, a ``main`` link and a missing file are each named, in Markdown and in an ``<a>``;
-        a fragment, another site and an image pass, and without the tree only the file goes unchecked."""
+        """A ``blob`` or ``tree`` link to this repository, on any branch, and a relative link naming no file are
+        each named, in Markdown and in an ``<a>``; a fragment, another site, the releases page and an image pass,
+        and without the tree only the branch links stand."""
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch)
             (root / 'HERE.md').write_text('', encoding='utf-8')
-            main = DEVELOP.replace('/develop/', '/main/')
-            text = (f'[Here]({DEVELOP}HERE.md#a) [Relative](HERE.md "Title") [Main]({main}HERE.md) '
-                    f'[Gone]({DEVELOP}GONE.md) [Page](#usage) [Site](https://example.com/a.md) ![Image](a.svg) '
-                    f'[![Badge]({RAW}a.svg)](badge.md) <a name="top"></a> <a href="docs/">Docs</a>')
-            faults = ['HERE.md: not an absolute URL', f'{main}HERE.md: not on develop ({DEVELOP})',
-                      f'{DEVELOP}GONE.md: names no file in the tree', 'badge.md: not an absolute URL',
-                      'docs/: not an absolute URL']
-            self.assertEqual(_readme_link_faults(text, root), faults)
-            self.assertEqual(_readme_link_faults(text, root, tree=False), faults[:2] + faults[3:])
+            github = 'https://github.com/JarryShaw/DictDumper'
+            text = (f'[Here](HERE.md#a) [Titled](HERE.md "Title") [Gone](GONE.md) '
+                    f'[Develop]({github}/blob/develop/HERE.md) [Main]({github}/blob/main/HERE.md) '
+                    f'[Directory]({github}/tree/develop/docs) [Releases]({github}/releases) [Page](#usage) '
+                    f'[Site](https://example.com/a.md) ![Image](a.svg) [![Badge]({RAW}a.svg)](GONE.md) '
+                    f'<a name="top"></a> <a href="docs/">Docs</a>')
+            branches = [f'{github}/{page}: names a branch, so link it relatively'
+                        for page in ('blob/develop/HERE.md', 'blob/main/HERE.md', 'tree/develop/docs')]
+            self.assertEqual(_readme_link_faults(text, root), [
+                'GONE.md: names no file in the tree', *branches, 'GONE.md: names no file in the tree',
+                'docs/: names no file in the tree'])
+            self.assertEqual(_readme_link_faults(text, root, tree=False), branches)
 
 
 class DiagramThemeTests(unittest.TestCase):

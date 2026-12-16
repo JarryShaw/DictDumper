@@ -109,10 +109,12 @@ draw.io optional rather than required. What each does well:
    ``<source>`` is its twin: GitHub follows it, and PyPI drops it for the ``<img>``.
    :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
    (:issue:`167`), and fails on a cell or an export styled off its theme or a twin
-   missing, drawn apart or shown alone. A README link to a repository file is an
-   absolute ``blob/develop`` URL too, since PyPI resolves no relative path, and
-   :file:`tests/project/test_docs_diagram_sources_unit.py` fails on a relative link,
-   one off ``develop`` and one naming no file (:issue:`272`).
+   missing, drawn apart or shown alone. Unlike an image, a README link to a repository
+   file is relative, as PyPCAPKit's are, so that none names a branch to remap when
+   ``develop`` merges into ``main``; PyPI resolves none of them, which the owner
+   accepts (:issue:`290`). :file:`tests/project/test_docs_diagram_sources_unit.py`
+   fails on a ``blob`` or ``tree`` link to the repository, whatever its branch, and on
+   a relative link naming no file.
 
 **Every diagram is vertical**, of either kind, because a horizontal one renders too
 small to read. Vertical is judged on the render, which must come out taller than
