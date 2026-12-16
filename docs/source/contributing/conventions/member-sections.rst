@@ -39,17 +39,18 @@ comments:
    * - ``# Utilities.``
      - every other private method
 
-They run in that order. **A topic section keeps what it gathers**, and sits
-where its members are read: ``# Type registry.``, the dumper's ``__type__``, after
-the properties; ``# Attributes.``, the class attributes and the instance
-annotations, before the data models; and ``# Functions.``, the ``_append_<kind>``
-writers ``__type__`` names, last. A class leaves out a section it has nothing for.
+They run in that order. **A topic section keeps what it gathers.** It sits where
+its members are read (:issue:`148`): ``# Type registry.``, the dumper's
+``__type__``, between ``# Properties.`` and ``# Methods.``; ``# Attributes.``, the
+class attributes and the instance annotations, between ``# Methods.`` and
+``# Data models.``; and ``# Functions.``, the ``_append_<kind>`` writers
+``__type__`` names, last. A class leaves out a section it has nothing for.
 
 **No member sits above a class's first section comment.** A small helper class may
 take no section comments at all, as the in-memory record
 :class:`~dictdumper.utilities.io.Record` does; these rules bind a class that has them.
 
 :file:`tests/project/test_member_sections.py` holds every class under
-:file:`dictdumper/` to these meanings and their order, and fails a method above
-the first comment. An API page titles a class's members by these sections
-(:ref:`documentation-member-lists`).
+:file:`dictdumper/` to these meanings and their order, with the topic sections in
+their places, and fails a method above the first comment. An API page titles a
+class's members by these sections (:ref:`documentation-member-lists`).
