@@ -199,13 +199,14 @@ Coverage
 --------
 
 Coverage is measured in the ``latest`` leg of Unit Tests' ``test`` job, under
-``coverage run --parallel-mode``, leaving :file:`tests/project/` out since it imports
-no :mod:`dictdumper`. The ``coverage`` job combines the data with
+``coverage run --parallel-mode``, over the suite less the project pins (`Project
+Pins`_). The ``coverage`` job combines the data with
 :file:`util/coverage_report.py`, which fails, posting no number, unless the data
 arrived, writes the total to the job summary, partial where the tests failed, and
 fails a total below the floor. On the workflow's own pull request run, its
-``Compare with the base`` step measures the base and fails a lower total
-(:issue:`150`, :ref:`test-coverage`).
+``Compare with the base`` step measures the base, less the pins the base's own
+:file:`tests/_pins.py` names, and fails a lower total (:issue:`150`,
+:ref:`test-coverage`).
 
 **Coverage Comment** posts the total on the pull request. Not from Unit Tests itself:
 that file is also a reusable workflow, a called workflow can only narrow its caller's
@@ -234,15 +235,33 @@ Unit Tests' ``changelog`` job, ``Changelog drift``, runs
 docs-only included. Under ``gate-only``, ``gate``'s full suite makes the same
 comparison through :file:`tests/project/test_changelog_md.py`.
 
+.. _project-pins:
+
 Project Pins
 ------------
 
-:file:`tests/project/` holds the pins: tests that read the repository's own text --
-the workflows, the configuration, the documentation -- or drive a :file:`util/` script.
-Their answer does not vary by interpreter, so Unit Tests' ``project-tests`` job runs
-them once, on ``latest``, on every diff, docs-only included. A workflow pin parses the
-file through :file:`tests/_workflows.py`, which parses each text once per process and
-spells the ``on:`` key as ``'on'``, where PyYAML would read a boolean.
+The *project pins* run once (:issue:`252`, PyPCAPKit's rule): the modules under
+:file:`tests/project/` whose run does not vary by interpreter, as they read the
+repository's own text -- the workflows, the configuration, the documentation -- or
+drive a :file:`util/` script. ``is_project_pin()`` in :file:`tests/_pins.py` decides,
+by the AST of each module and of the repository code it runs: a module is a pin
+unless it, a module it takes names from, or a file it runs by path imports
+:mod:`dictdumper`, or compares ``sys.version_info`` or ``sys.implementation``. A
+computed import, or a ``.py`` name computed for a loader or a child process, counts
+as importing it, and so does a file that does not parse. A test whose answer can vary
+by interpreter runs on every interpreter, so the rest of :file:`tests/project/` runs
+in Unit Tests' ``test`` job, with the unit tests, under coverage on ``latest``.
+
+``project-tests`` runs the pins on ``latest``, on every diff but a docs-only one,
+where ``test`` skips and it runs all of :file:`tests/project/`, and
+``required-checks`` needs it. Each ``test`` leg passes each pin as an ``--ignore``.
+Both ask ``project_pin_paths()`` at run time, so no workflow lists the pins, and fail
+when it cannot answer, ``project-tests`` on an empty answer too, rather than run the
+whole suite. :file:`tests/project/test_project_pins.py`, itself a pin, runs both steps
+to check what each does with the answer, and checks that each pin, given an import of
+:mod:`dictdumper` or a comparison of the interpreter, is no pin. A workflow pin parses
+the file through :file:`tests/_workflows.py`, which parses each text once per process
+and spells the ``on:`` key as ``'on'``, where PyYAML would read a boolean.
 
 ``project-tests`` and ``gate`` install the ``docs`` extra beside ``test``, so the pins
 gated on Sphinx, furo or Jinja2 run (:issue:`238`). A test skipped for a dependency

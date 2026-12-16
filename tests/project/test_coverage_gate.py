@@ -5,7 +5,8 @@
   reads it, and :file:`util/coverage_report.py` still writes the summary the comment
   renders when a total is under it, then fails.
 * :class:`TestTheBaseGate`: ``coverage_report.py --base`` measures a scratch base
-  checkout as the coverage leg measures the head and compares ``TOTAL`` with it.
+  checkout as the coverage leg measures the head, less the project pins its own
+  :file:`tests/_pins.py` prints (#252), and compares ``TOTAL`` with it.
 * :class:`TestTheGateInTheWorkflow`: the ``coverage`` job runs it on its own pull
   request against the merge commit's first parent, with the leg's own pytest
   arguments.
@@ -201,6 +202,25 @@ class TestTheBaseGate(_Scratch):
                 self.assertEqual(status, 1, output)
                 self.assertIn(f"::error::Coverage not compared with the base: TOTAL is {total!r}", output)
 
+    def test_a_base_with_a_classifier_measures_the_modules_that_vary(self) -> None:
+        """#252: of :file:`tests/project`, only the pins the base's :file:`tests/_pins.py` prints are left out."""
+        self.write({'tests/__init__.py': '', 'tests/project/__init__.py': '',
+                    'tests/_pins.py': (ROOT / 'tests' / '_pins.py').read_text(encoding='utf-8'),
+                    'tests/project/test_varies.py': ('import dictdumper\n\n\ndef test_other():\n'
+                                                     '    assert dictdumper.pick(False) == 2\n')}, self.base)
+        status, output = self.compare('100.00')
+        self.assertEqual(status, 0, output)
+        self.assertNotIn('::warning', output)  # the failing pin was left out
+        self.assertIn("**No coverage drop:** 100.00% against the base's 100.00%",
+                      self.page.read_text(encoding='utf-8'))
+
+    def test_a_base_whose_pins_cannot_be_computed_fails_closed(self) -> None:
+        self.write({'tests/_pins.py': 'raise SystemExit(3)\n'}, self.base)
+        status, output = self.compare('100.00')
+        self.assertEqual(status, 1, output)
+        self.assertIn(f'::error::Coverage not compared with the base: the project pins of the base, '
+                      f'{SHA[::-1][:9]}, could not be computed.', output)
+
     def test_it_takes_either_a_part_or_a_base(self) -> None:
         for argv in ((), ('coverage-data', '--base', str(self.base))):
             with self.subTest(argv=argv):
@@ -238,11 +258,12 @@ class TestTheGateInTheWorkflow(unittest.TestCase):
 
     def test_the_base_is_measured_as_the_coverage_leg_measures_the_head(self) -> None:
         run = next(step['run'] for step in _workflows.steps('unit-tests.yml', 'test') if step.get('id') == 'tests')
-        (arguments,) = [line.strip() for line in run.splitlines() if line.strip().startswith('set -- ')]
         self.assertIn('python -m coverage run --parallel-mode -m pytest "$@"', run)
         module = script()
-        self.assertEqual(tuple(shlex.split(arguments)[2:]), module.TESTS)
-        self.assertEqual(module.BASE_COMMANDS[0], ('run', '--parallel-mode', '-m', 'pytest', *module.TESTS))
+        self.assertIn(f'\nset -- {shlex.join(module.TESTS)}\n', run)
+        self.assertIn(f'pins=$(python -c "{module.PINS}")', run)
+        self.assertIn('set -- "$@" --ignore="$pin"\n', run)
+        self.assertEqual(module.BASE_COMMANDS[0], ('run', '--parallel-mode', '-m', 'pytest'))
 
 
 if __name__ == '__main__':

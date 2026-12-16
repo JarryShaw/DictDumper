@@ -34,8 +34,8 @@ from tests._workflows import HAS_YAML, NO_YAML
 
 #: What :func:`~tests._dependency_gates.pytest_jobs` reads off the workflow.
 JOBS = {
-    'test': Job('test', ('test',), ('tests',), ('tests/project',)),
-    'project-tests': Job('project-tests', ('test', 'docs'), ('tests/project',)),
+    'test': Job('test', ('test',), ('tests',), (), 'ignored'),
+    'project-tests': Job('project-tests', ('test', 'docs'), ('tests/project',), (), 'run'),
     'gate': Job('gate', ('test', 'docs'), ('tests',)),
     'sdist-tests': Job('sdist-tests', ('test',), ('tests',)),
 }
@@ -474,18 +474,24 @@ class DependencyGateSelectionTests(unittest.TestCase):
         for option in ('-k switch', '--deselect tests/project/test_bump_version.py',
                        'tests/project/test_bump_version.py::CitationDateTests'):
             with self.subTest(option=option):
-                doctored = doctored_workflow(self, 'python -m pytest tests/project -p',
-                                             f'python -m pytest tests/project {option} -p')
+                doctored = doctored_workflow(self, 'set -- tests/project\n', f'set -- tests/project {option}\n')
                 with self.assertRaisesRegex(AssertionError, "'project-tests' job selects tests with"):
                     _dependency_gates.pytest_jobs(doctored)
 
     def test_each_job_reaches_what_it_collects(self) -> None:
-        """An ignored path is a path, not a prefix: ``tests/projector`` is not under ``tests/project``."""
+        """An ignored path is a path, not a prefix: ``tests/projector`` is not under ``tests/project``.
+
+        ``test`` leaves out the project pins alone, and ``project-tests`` runs all of
+        :file:`tests/project` on a docs-only diff (#252).
+
+        """
         cases = {
             ('test', 'tests/test_json_unit.py'): True,
             ('test', 'tests/projector/test_x.py'): True,
             ('test', 'tests/project/test_bump_version.py'): False,
+            ('test', 'tests/project/test_milestone.py'): True,
             ('project-tests', 'tests/project/test_bump_version.py'): True,
+            ('project-tests', 'tests/project/test_milestone.py'): True,
             ('project-tests', 'tests/test_json_unit.py'): False,
             ('gate', 'tests/project/test_bump_version.py'): True,
             ('gate', 'tests/test_json_unit.py'): True,

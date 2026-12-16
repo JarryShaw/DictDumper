@@ -17,7 +17,7 @@ fails instead, from a chain derived link by link:
    another module resolves through the import.
 3. **Which jobs reach it and what they install**, from :func:`pytest_jobs`: each
    job of :data:`WORKFLOW` that runs pytest, with the extras of its install line and
-   the paths it selects.
+   the paths it selects, the project pins :mod:`tests._pins` prints among them.
 
 :data:`MODULE_PROVIDERS` is the one hand-written link, since an import name and the
 distribution shipping it differ (``yaml`` is PyYAML's); which extra carries a
@@ -35,6 +35,7 @@ import functools
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
+from tests import _pins
 from tests._workflows import ROOT, WORKFLOWS
 
 if TYPE_CHECKING:
@@ -151,6 +152,9 @@ class Job(NamedTuple):
     paths: 'tuple[str, ...]'
     #: The paths it leaves out with ``--ignore``.
     ignored: 'tuple[str, ...]' = ()
+    #: What it does with the project pins :func:`tests._pins.project_pin_paths`
+    #: prints: ``'run'`` runs them, ``'ignored'`` leaves each out, ``''`` asks for none.
+    pins: 'str' = ''
 
 
 class Gap(NamedTuple):
@@ -624,19 +628,32 @@ def job_sections(text: 'str') -> 'dict[str, str]':
             for match in re.finditer(r'(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)', body.group(1))}
 
 
-def _selection(name: 'str', step: 'str') -> 'tuple[tuple[str, ...], tuple[str, ...]]':
-    """The paths the ``run:`` script of a pytest step collects, and those it ignores."""
+def _selection(name: 'str', step: 'str') -> 'tuple[tuple[str, ...], tuple[str, ...], str]':
+    """The paths the ``run:`` script of a pytest step collects, those it ignores, and
+    what it does with the project pins, as :class:`Job` holds them.
+
+    A step that asks :mod:`tests._pins` for the pins leaves each out where it passes
+    a computed ``--ignore``, and runs them otherwise. An ``echo`` line selects nothing.
+
+    """
     paths = []  # type: list[str]
     ignored = []  # type: list[str]
-    for token in step.partition('run:')[2].split():
+    computed = False
+    script = step.partition('run:')[2].splitlines()
+    for token in ' '.join(line for line in script if not line.lstrip().startswith('echo ')).split():
         token = token.strip('\'"')
         if token in ('-k', '--deselect') or '::' in token:
             raise AssertionError(f'the {name!r} job selects tests with {token!r}, which this guard cannot read')
         if SELECTED.fullmatch(token):
             paths.append(token)
         elif (ignore := IGNORED.fullmatch(token)) is not None:
-            ignored.append(ignore.group(1))
-    return tuple(dict.fromkeys(paths)) or ('tests',), tuple(dict.fromkeys(ignored))
+            if '$' in ignore.group(1):
+                computed = True
+            else:
+                ignored.append(ignore.group(1))
+    pins = ('ignored' if computed else 'run') if 'project_pin_paths' in step else ''
+    default = () if pins == 'run' else ('tests',)
+    return tuple(dict.fromkeys(paths)) or default, tuple(dict.fromkeys(ignored)), pins
 
 
 def pytest_jobs(workflow: 'Optional[pathlib.Path]' = None) -> 'tuple[Job, ...]':
@@ -673,8 +690,12 @@ def _under(module: 'str', roots: 'tuple[str, ...]') -> 'bool':
 
 
 def job_reaches(job: 'Job', gate: 'Gate') -> 'bool':
-    """Whether ``job`` collects the tests ``gate`` guards: under a path it selects, and none it ignores."""
-    return _under(gate.module, job.paths) and not _under(gate.module, job.ignored)
+    """Whether ``job`` collects the tests ``gate`` guards: under a path it selects, and none it
+    ignores, or a project pin it runs."""
+    pin = bool(job.pins) and _pins.is_project_pin(gate.module)
+    if pin and job.pins == 'run':
+        return True
+    return _under(gate.module, job.paths) and not _under(gate.module, job.ignored) and not pin
 
 
 def dependency_gate_gaps(workflow: 'Optional[pathlib.Path]' = None) -> 'tuple[Gap, ...]':

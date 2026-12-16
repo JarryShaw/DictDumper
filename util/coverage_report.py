@@ -22,7 +22,8 @@ and runs ``python util/coverage_report.py <directory>`` in the checkout:
    version and the commit. A total below the floor then exits :data:`FAIL_UNDER`.
 
 On the job's own pull request, ``python util/coverage_report.py --base <checkout>``
-is the no-drop gate: :func:`base` measures the base's checkout and fails when
+is the no-drop gate: :func:`base` measures the base's checkout, less the project
+pins its own :file:`tests/_pins.py` prints (:func:`selection`), and fails when
 ``TOTAL``, the step output above, is below it.
 
 """
@@ -48,8 +49,8 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
 if TYPE_CHECKING:
     from typing import Optional, TextIO
 
-__all__ = ['BASE_COMMANDS', 'COMMANDS', 'DIGITS', 'FAIL_UNDER', 'OUTCOME', 'SUMMARY', 'TESTS',
-           'base', 'gather', 'main', 'module', 'summary']
+__all__ = ['BASE_COMMANDS', 'COMMANDS', 'DIGITS', 'FAIL_UNDER', 'OUTCOME', 'PINS', 'SUMMARY', 'TESTS',
+           'base', 'gather', 'main', 'module', 'selection', 'summary']
 
 #: The file the coverage leg writes beside its data: its tests step's ``outcome``.
 OUTCOME = 'coverage-tests-outcome'
@@ -66,12 +67,17 @@ COMMANDS = (
 FAIL_UNDER = 2
 #: The decimals a total is reported, and compared with the base's, to.
 DIGITS = 2
-#: The pytest arguments the coverage leg's tests step measures.
-TESTS = ('tests', '-p', 'no:cacheprovider', '--ignore=tests/project')
+#: The pytest arguments the coverage leg's tests step measures, before it leaves out
+#: each project pin.
+TESTS = ('tests', '-p', 'no:cacheprovider')
+#: The script that prints the project pins, run as ``python -c`` in a checkout, as
+#: the coverage leg runs it (#252).
+PINS = "from tests._pins import project_pin_paths; print(' '.join(project_pin_paths()))"
 #: What :func:`base` runs in the base's checkout, as the coverage leg and this job do
-#: the head; its own ``fail_under`` is not the gate's to apply.
+#: the head, the first with the base's :func:`selection`; its own ``fail_under`` is
+#: not the gate's to apply.
 BASE_COMMANDS = (
-    ('run', '--parallel-mode', '-m', 'pytest', *TESTS),
+    ('run', '--parallel-mode', '-m', 'pytest'),
     ('combine',),
     ('json', '--fail-under=0', '-o', 'coverage.json'),
 )
@@ -163,6 +169,23 @@ def _not_compared(why: 'str') -> 'int':
     return 1
 
 
+def selection(checkout: 'str') -> 'tuple[str, ...]':
+    """:data:`TESTS`, less each project pin :data:`PINS` prints in ``checkout``.
+
+    A checkout without :file:`tests/_pins.py` leaves out all of :file:`tests/project`,
+    which is what its own coverage leg measured without.
+
+    Raises:
+        subprocess.CalledProcessError: :data:`PINS` failed in ``checkout``.
+
+    """
+    if not os.path.isfile(os.path.join(checkout, 'tests', '_pins.py')):
+        return (*TESTS, '--ignore=tests/project')
+    pins = subprocess.run([sys.executable, '-c', PINS], cwd=checkout, capture_output=True, text=True,  # nosec B603
+                          check=True).stdout.split()
+    return (*TESTS, *(f'--ignore={pin}' for pin in pins))
+
+
 def base(checkout: 'str', total: 'float') -> 'int':
     """Measure ``checkout``, the base's, by :data:`BASE_COMMANDS` and compare ``total`` with it; 1 if it dropped.
 
@@ -174,7 +197,12 @@ def base(checkout: 'str', total: 'float') -> 'int':
     """
     sha = os.environ['BASE_SHA'][:9]
     with _actions.group(f'Coverage of the base, {sha}'):
-        tests = _coverage(*BASE_COMMANDS[0], cwd=checkout)
+        try:
+            selected = selection(checkout)
+        except subprocess.CalledProcessError as error:
+            print(error.stderr, end='')
+            return _not_compared(f'the project pins of the base, {sha}, could not be computed')
+        tests = _coverage(*BASE_COMMANDS[0], *selected, cwd=checkout)
         for command in BASE_COMMANDS[1:]:
             status = _coverage(*command, cwd=checkout)
             if status:
