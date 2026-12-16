@@ -24,20 +24,22 @@ Actors and Roles
        OWNER["Owner<br/>rules and merges"]
        GH["GitHub<br/>issues, pull requests, labels"]
        COORD["Coordinator<br/>main thread"]
-       WORKER["Worker<br/>one issue or a same-file group,<br/>one worktree"]
+       WORKER["Worker<br/>one issue or<br/>a same-file group,<br/>one worktree"]
        REVIEW["Reviewer<br/>another model, read-only"]
        CI["GitHub Actions"]
 
        OWNER -->|"comments, merges"| GH
-       GH -->|"every channel, every sweep"| COORD
+       GH -->|"every channel,<br/>every sweep"| COORD
        COORD -->|"brief"| WORKER
-       WORKER -->|"branch push, pull request"| GH
+       WORKER -->|"branch push,<br/>pull request"| GH
        WORKER -->|"report"| COORD
-       COORD -->|"head sha, claims to test"| REVIEW
+       COORD -->|"head sha,<br/>claims to test"| REVIEW
        REVIEW -->|"verdict"| COORD
-       COORD -->|"comments, labels, links"| GH
-       GH -->|"push and pull request events"| CI
-       CI -->|"check runs, reports"| GH
+       COORD -->|"comments,<br/>labels, links"| GH
+       GH -->|"push and pull<br/>request events"| CI
+       CI -->|"check runs,<br/>reports"| GH
+       CI ~~~ COORD
+       REVIEW ~~~ WORKER
 
 .. list-table::
    :header-rows: 1
@@ -121,18 +123,18 @@ are the sweep's moves.
        state "wip" as W
        state "blocked" as B
        state "needs: decision" as D
-       [*] --> P : filed, nothing blocks it
-       [*] --> B : filed behind other work
-       P --> W : worker dispatched
-       W --> P : work abandoned, issue open
-       P --> B : deferred behind a checkable condition
-       B --> W : condition cleared, worker dispatched
-       B --> P : condition cleared, nobody dispatched
-       P --> D : question posted for the owner
-       D --> W : ruled, work dispatched
-       D --> P : ruled, accepted, unstarted
-       D --> B : ruled, deferred
-       W --> [*] : covering pull request merged, issue closed
+       [*] --> P : filed, nothing<br/>blocks it
+       [*] --> B : filed behind<br/>other work
+       P --> W : worker<br/>dispatched
+       W --> P : work<br/>abandoned,<br/>issue open
+       P --> B : deferred<br/>behind a<br/>checkable<br/>condition
+       B --> W : condition<br/>cleared, worker<br/>dispatched
+       B --> P : condition<br/>cleared,<br/>nobody<br/>dispatched
+       P --> D : question<br/>posted for<br/>the owner
+       D --> W : ruled, work<br/>dispatched
+       D --> P : ruled,<br/>accepted,<br/>unstarted
+       D --> B : ruled,<br/>deferred
+       W --> [*] : covering pull request<br/>merged, issue closed
 
 **A merge into** ``develop`` **closes nothing**, since GitHub acts on a closing keyword
 only in a pull request into the default branch, and links nothing either. So the
@@ -153,15 +155,15 @@ where it drifts, the coordinator dispatches Project Status rather than correctin
        state "review: running" as RR
        state "review: good-to-go" as RG
        state "review: needs-changes" as RN
-       [*] --> RR : opened with its review dispatched
-       [*] --> RP : opened without one
-       RP --> RR : reviewer dispatched on this head
-       RR --> RG : GOOD TO GO
-       RR --> RN : NEEDS CHANGES
-       RR --> RP : head moved mid-review
-       RN --> RP : fix round pushed and verified
-       RG --> RP : new head, patch changed
-       RG --> [*] : owner merges
+       [*] --> RR : opened<br/>with its<br/>review<br/>dispatched
+       [*] --> RP : opened<br/>without<br/>one
+       RP --> RR : reviewer<br/>dispatched<br/>on this<br/>head
+       RR --> RG : GOOD<br/>TO GO
+       RR --> RN : NEEDS<br/>CHANGES
+       RR --> RP : head<br/>moved<br/>mid-review
+       RN --> RP : fix round<br/>pushed<br/>and<br/>verified
+       RG --> RP : new head,<br/>patch<br/>changed
+       RG --> [*] : owner<br/>merges
 
 The Pull Request Lifecycle
 --------------------------
@@ -169,27 +171,36 @@ The Pull Request Lifecycle
 .. mermaid::
 
    flowchart TD
-       accTitle: Pull request lifecycle
-       accDescr: Flowchart: a worker is dispatched on a pending issue, commits in its own worktree and, once the Actions queue is under 20, opens a pull request into develop, where CI runs. The coordinator verifies it, labels and links it and dispatches a cross-review, and new tests that do not fail on develop, a NEEDS CHANGES verdict or a red job send it back to the original worker to amend and push under a queue of 40, then back to cross-review, until GOOD TO GO with every job green is reported ready and the owner merges.
+       accTitle: Pull request lifecycle, issue to cross-review
+       accDescr: Flowchart: a worker is dispatched on a pending issue, commits in its own worktree and, once the Actions queue is under 20, opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that do not fail on develop send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
 
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
-       D --> W["Worker: one commit in its own worktree,<br/>new tests, a report"]
-       W --> Q{"Actions queue under 20?"}
+       D --> W["Worker: one commit<br/>in its own worktree,<br/>new tests, a report"]
+       W --> Q{"Actions queue<br/>under 20?"}
        Q -->|no| H["Worker reports held"] --> Q
-       Q -->|yes| P["Worker pushes its branch and opens the pull request<br/>into develop, from the repository template"]
-       P --> V{"Coordinator verifies the diff and the tests;<br/>do the new tests fail on develop?"}
-       V -->|no| FX
-       V -->|yes| R["Labels, milestone, issue links,<br/>a cross-review on another model<br/>review: running"]
+       Q -->|yes| P["Worker pushes<br/>its branch and<br/>opens the pull request<br/>into develop, from<br/>the repository template"]
+       P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on develop?"}
+       V -->|no| FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
+       V -->|yes| R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"]
        P --> CI["CI runs"]
-       R --> VD{"Verdict"}
+
+From the cross-review to the merge:
+
+.. mermaid::
+
+   flowchart TD
+       accTitle: Pull request lifecycle, cross-review to merge
+       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict or a red job sends the pull request back to the original worker to amend and push under a queue of 40, then back to cross-review, until GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
+
+       R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"] --> VD{"Verdict"}
        VD -->|NEEDS CHANGES| NC["review: needs-changes,<br/>its CI runs cancelled"]
-       NC --> FX["The original worker amends<br/>and pushes, queue under 40"]
+       NC --> FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
        FX --> R
        VD -->|GOOD TO GO| GG["review: good-to-go"]
-       GG --> RDY{"Every job at the head green?"}
-       CI --> RDY
+       GG --> RDY{"Every job<br/>at the head green?"}
+       CI["CI runs"] --> RDY
        RDY -->|no| FX
-       RDY -->|yes| M["Reported ready; the owner merges"]
+       RDY -->|yes| M["Reported ready;<br/>the owner merges"]
        M --> PM["After a merge"]
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
