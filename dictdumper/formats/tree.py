@@ -24,10 +24,11 @@ import textwrap
 import types
 import uuid
 import zoneinfo
-from typing import Any, Callable, Literal, TextIO
+from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
 from dictdumper.toolkit.tree import encode_buffer
+from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import indent
 
 __all__ = ['Tree']
@@ -39,17 +40,6 @@ _HEADER_START = ''  # head
 _HEADER_END = ''    # tail
 
 
-#: Each type's own spelling, which a subclass's ``str()`` may differ from;
-#: :obj:`bool` comes before :obj:`int`, its base.
-_SPELLINGS: tuple[tuple[type, Callable[[Any], str]], ...] = (
-    (bool, bool.__repr__),
-    (str, str.__str__),
-    (int, int.__repr__),
-    (float, float.__repr__),
-    (complex, complex.__repr__),
-)
-
-
 def _text(value: object) -> str:
     """The text Tree writes for ``value`` as a string, a number, a key or a block name.
 
@@ -57,24 +47,12 @@ def _text(value: object) -> str:
         value: object to write
 
     Returns:
-        A :obj:`str`'s characters, as JSON and PLIST write them, a number's
-        :func:`repr` by its type, else ``str(value)``; a lone surrogate, which
-        UTF-8 cannot encode, is spelt as its ``\\uXXXX`` escape, as JSON spells
-        it (:issue:`251`).
-
-    Notes:
-        A subclass's own ``str()`` may differ: an enum mixing in :obj:`str`,
-        :obj:`int`, :obj:`float` or :obj:`complex` gives the member's name
-        (:issue:`242`).
+        The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``,
+        a lone surrogate, which UTF-8 cannot encode, spelt as its ``\\uXXXX``
+        escape, as JSON spells it (:issue:`251`).
 
     """
-    for type_, spell in _SPELLINGS:
-        if isinstance(value, type_):
-            text = spell(value)
-            break
-    else:
-        text = str(value)
-    return text.encode('utf-8', 'backslashreplace').decode('utf-8')
+    return spell(value).encode('utf-8', 'backslashreplace').decode('utf-8')
 
 
 class Tree(Dumper):
@@ -158,6 +136,12 @@ class Tree(Dumper):
        Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
        escape, as JSON does, in a value, a key at any depth and a block name; it
        raised :exc:`UnicodeEncodeError` (:issue:`251`).
+
+       Writes a key or a block name that is a member of an enum mixing in
+       another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
+       as that type's ``str()`` gives it: ``0:00:01`` for a
+       :class:`datetime.timedelta` one. It was written as the member's name
+       (:issue:`256`).
 
     """
 

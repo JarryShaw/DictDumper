@@ -19,7 +19,8 @@ import uuid
 
 import dictdumper
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import ATOMS, Color, check_golden, make_tempdir, read_text
+from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
+                            read_text)
 
 
 class TestTreeFile(unittest.TestCase):
@@ -170,6 +171,22 @@ class TestTreeValues(unittest.TestCase):
             '1\n'
             '  |-- k -> 1\n'
         ))
+
+    def test_type_mixin_keys_and_names(self) -> None:
+        """A member mixing in a type that is no str or number is a key or block name as its type's ``str()`` (#256)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for case, (member, text) in TYPE_MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                dictdumper.Tree(path)({member: {member: 0}}, name=member)
+                self.assertEqual(read_text(path), f'{text}\n  |-- {text}\n        |-- {text} -> 0\n')
+
+    def test_own_text_keys_and_names(self) -> None:
+        """A plain member, one whose mixin has no ``__str__``, and another subclass keep their ``str()`` (#256)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for case, (key, text) in OWN_TEXT_KEYS.items():
+            with self.subTest(case=case):
+                dictdumper.Tree(path)({key: 0}, name=key)
+                self.assertEqual(read_text(path), f'{text}\n  |-- {text} -> 0\n')
 
     def test_subclasses_written_as_their_base(self) -> None:
         """A str or number subclass, as a value or a key, is written as its base type, not by its ``str()`` (#242)."""

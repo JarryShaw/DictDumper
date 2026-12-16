@@ -17,8 +17,9 @@ import unittest
 import dictdumper
 from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, ROUND_TRIP, Pair, Part, Real, Whole, check_golden,
-                            keyless_zone, load_json, make_tempdir, read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount,
+                            Odd, OddPair, Pair, Part, Place, Real, Span, Whole, check_golden, keyless_zone, load_json,
+                            make_tempdir, read_text, rebuild)
 
 #: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.
 JSON_STRINGS = {
@@ -107,6 +108,20 @@ class TestJSONFile(unittest.TestCase):
         """A number subclass key, a complex-mixin member's included, is written as its number (#248)."""
         dictdumper.JSON(self.path)({Whole(7): 'int', Part(2.5): 'float', Pair.A: 'pair', True: 'bool'}, name='keys')
         self.assertEqual(load_json(self.path), {'keys': {'7': 'int', '2.5': 'float', '(1+2j)': 'pair', 'True': 'bool'}})
+
+    def test_type_mixin_keys_and_names(self) -> None:
+        """A member mixing in a type that is no str or number is a key or block name as its type's ``str()`` (#256)."""
+        for case, (member, text) in TYPE_MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                dictdumper.JSON(self.path)({member: {member: [{member: 0}]}}, name=member)
+                self.assertEqual(load_json(self.path), {text: {text: {text: [{text: 0}]}}})
+
+    def test_own_text_keys_and_names(self) -> None:
+        """A plain member, one whose mixin has no ``__str__``, and another subclass keep their ``str()`` (#256)."""
+        for case, (key, text) in OWN_TEXT_KEYS.items():
+            with self.subTest(case=case):
+                dictdumper.JSON(self.path)({key: 0}, name=key)
+                self.assertEqual(load_json(self.path), {text: {text: 0}})
 
     def test_astral_text(self) -> None:
         """Keys, values and block names above U+FFFF are written as surrogate pairs (#137)."""
@@ -250,6 +265,19 @@ class TestJSONValues(unittest.TestCase):
                 self.assertIn(f'"v": {json.dumps(value)},', read_text(path))
                 text = str(int(value))
                 self.assertEqual(load_json(path), {text: {text: {'v': int(value), 'a': [int(value)]}}})
+
+    def test_type_mixin_records(self) -> None:
+        """A member mixing in a recorded type is its type's record, its ``value`` its type's ``str()`` (#256)."""
+        self.assertEqual(self.dump(Span.A), {'type': 'Span', 'value': '0:00:01', 'days': 0, 'seconds': 1,
+                                             'microseconds': 0})
+        self.assertEqual(self.dump(Amount.A), {'type': 'Amount', 'value': '1.50'})
+        self.assertEqual(self.dump(Place.A), {'type': 'Place', 'value': '/a'})
+        self.assertEqual(self.dump(Pair.A), {'type': 'Pair', 'value': '(1+2j)', 'real': 1.0, 'imag': 2.0})
+
+    def test_subclass_records_keep_their_str(self) -> None:
+        """A recorded subclass that is no member keeps its own ``str()`` as its record's ``value`` (#256)."""
+        self.assertEqual(self.dump(Odd('1.5')), {'type': 'Odd', 'value': 'other'})
+        self.assertEqual(self.dump(OddPair(1, 2)), {'type': 'OddPair', 'value': 'other', 'real': 1.0, 'imag': 2.0})
 
     def test_number_writer_takes_other_types(self) -> None:
         """A type a subclass registers to the number writer is written by its ``str()``."""

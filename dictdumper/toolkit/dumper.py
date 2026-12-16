@@ -16,6 +16,7 @@ import zoneinfo
 from typing import Any
 
 from dictdumper.utilities.encoding import make_object
+from dictdumper.utilities.spelling import spell
 
 __all__ = [
     'encode_array', 'encode_complex', 'encode_deque', 'encode_enum', 'encode_items', 'encode_namespace',
@@ -37,16 +38,17 @@ def encode_items(o: tuple[Any, ...] | set[Any] | frozenset[Any]) -> dict[str, An
 
 
 def encode_text(o: Any) -> dict[str, Any]:
-    """Record ``o``'s type and ``str(o)``, which rebuilds it.
+    """Record ``o``'s type and its text, which rebuilds it.
 
     Args:
         o: object to encode
 
     Returns:
-        The :func:`~dictdumper.utilities.encoding.make_object` record.
+        The :func:`~dictdumper.utilities.encoding.make_object` record, its text as
+        :func:`~dictdumper.utilities.spelling.spell` gives it.
 
     """
-    return make_object(o, str(o))
+    return make_object(o, spell(o))
 
 
 def encode_complex(o: complex) -> dict[str, Any]:
@@ -56,10 +58,12 @@ def encode_complex(o: complex) -> dict[str, Any]:
         o: object to encode
 
     Returns:
-        The :func:`~dictdumper.utilities.encoding.make_object` record, with ``real`` and ``imag``.
+        The :func:`~dictdumper.utilities.encoding.make_object` record, with ``real`` and ``imag``, its
+        text ``str(o)``, or an enum member's as :func:`~dictdumper.utilities.spelling.spell` gives it.
 
     """
-    return make_object(o, str(o), real=o.real, imag=o.imag)
+    # NOTE: only a member is spelt as a complex; another subclass keeps its own str() (#256).
+    return make_object(o, spell(o) if isinstance(o, enum.Enum) else str(o), real=o.real, imag=o.imag)
 
 
 def encode_span(o: range | slice) -> dict[str, Any]:
@@ -84,10 +88,10 @@ def encode_timedelta(o: datetime.timedelta) -> dict[str, Any]:
 
     Returns:
         The :func:`~dictdumper.utilities.encoding.make_object` record, with ``days``, ``seconds`` and
-        ``microseconds``.
+        ``microseconds``, its text as :func:`~dictdumper.utilities.spelling.spell` gives it.
 
     """
-    return make_object(o, str(o), days=o.days, seconds=o.seconds, microseconds=o.microseconds)
+    return make_object(o, spell(o), days=o.days, seconds=o.seconds, microseconds=o.microseconds)
 
 
 def encode_timezone(o: datetime.timezone) -> dict[str, Any]:

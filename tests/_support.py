@@ -140,6 +140,99 @@ MIXIN_MEMBERS = {
 }
 
 
+class Octets(bytes, enum.Enum):
+    """An enumeration mixing in ``bytes``, whose ``str()`` is a member's name."""
+
+    A = b'ab'
+
+
+class Day(datetime.date, enum.Enum):
+    """An enumeration mixing in ``date``, whose ``str()`` is a member's name."""
+
+    A = (2024, 1, 2)
+
+
+class Moment(datetime.datetime, enum.Enum):
+    """An enumeration mixing in ``datetime``, whose ``str()`` is a member's name."""
+
+    A = (2024, 1, 2, 3, 4, 5)
+
+
+class Clock(datetime.time, enum.Enum):
+    """An enumeration mixing in ``time``, whose ``str()`` is a member's name."""
+
+    A = (1, 2, 3)
+
+
+class Amount(decimal.Decimal, enum.Enum):
+    """An enumeration mixing in ``Decimal``, whose ``str()`` is a member's name."""
+
+    A = '1.50'
+
+
+class Span(datetime.timedelta, enum.Enum):
+    """An enumeration mixing in ``timedelta``, whose ``str()`` is a member's name."""
+
+    A = (0, 1)
+
+
+class Place(pathlib.PurePosixPath, enum.Enum):
+    """An enumeration mixing in ``PurePosixPath``, whose ``str()`` is a member's name."""
+
+    A = '/a'
+
+
+#: Members of an enum mixing in a type that is no ``str`` or number, each with
+#: the text its type's ``str()`` gives, which every format writes for it as a key
+#: and a block name, and a record holds as its ``value`` (#256).
+TYPE_MIXIN_MEMBERS = {
+    'bytes_mixin': (Octets.A, "b'ab'"),
+    'date_mixin': (Day.A, '2024-01-02'),
+    'datetime_mixin': (Moment.A, '2024-01-02 03:04:05'),
+    'time_mixin': (Clock.A, '01:02:03'),
+    'decimal_mixin': (Amount.A, '1.50'),
+    'timedelta_mixin': (Span.A, '0:00:01'),
+    'path_mixin': (Place.A, '/a'),
+}
+
+
+class Box:
+    """A type an enumeration can mix in, with no ``__str__`` of its own."""
+
+    def __new__(cls, *args: object) -> 'Box':
+        return object.__new__(cls)
+
+
+class Boxed(Box, enum.Enum):
+    """An enumeration mixing in ``Box``, whose ``str()`` is a member's name."""
+
+    A = 1
+
+
+class Odd(decimal.Decimal):
+    """A ``Decimal`` whose own ``str()`` is not its number."""
+
+    def __str__(self) -> str:
+        return 'other'
+
+
+class OddPair(complex):
+    """A ``complex`` whose own ``str()`` is not its number."""
+
+    def __str__(self) -> str:
+        return 'other'
+
+
+#: Keys every format writes by their own ``str()``: a member of an enum mixing
+#: in nothing, or a type with no ``__str__``, and a subclass that is no member
+#: and no ``str`` or number (#256).
+OWN_TEXT_KEYS = {
+    'plain_enum': (Color.RED, 'Color.RED'),
+    'box_mixin': (Boxed.A, 'Boxed.A'),
+    'decimal_subclass': (Odd('1.5'), 'other'),
+}
+
+
 #: A named tuple, recorded as a tuple of its type.
 Point = collections.namedtuple('Point', 'x y')
 
