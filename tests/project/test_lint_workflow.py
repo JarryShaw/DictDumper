@@ -158,6 +158,7 @@ class TestTheLinters(unittest.TestCase):
         self.assertEqual(steps[start:steps.index(ACTIONLINT) + 1], [*ADVISORY, *BLOCKING, ACTIONLINT])
 
     def test_only_the_advisory_steps_continue_on_error(self) -> None:
+        lint()  # skips the test, not each subtest, without .github/
         for name in ADVISORY:
             with self.subTest(step=name):
                 self.assertIs(named(name).get('continue-on-error'), True)
@@ -166,6 +167,7 @@ class TestTheLinters(unittest.TestCase):
                 self.assertNotIn('continue-on-error', named(name))
 
     def test_each_runs_its_makefile_target_and_exits_with_its_status(self) -> None:
+        lint()  # skips the test, not each subtest, without .github/
         text = makefile()
         phony = text.partition('.PHONY:')[2].splitlines()[0].split()
         for name, target in {**ADVISORY, **BLOCKING}.items():

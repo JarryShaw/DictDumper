@@ -50,7 +50,7 @@ RELEASE = re.compile(r'v(?P<release>\d+(?:\.\d+)*)(?:(?P<pre>a|b|rc)(?P<pre_n>\d
 #: does not hang on Read the Docs' API; a tag whose build fails joins the set, and
 #: one whose rebuild succeeds leaves it.
 UNBUILT = frozenset()  # type: frozenset[str]
-#: The two files, at the build's root.
+#: The files, at the build's root.
 VERSIONS = 'versions.json'
 NOT_FOUND = '404.html'
 #: The page GitHub Pages serves for a missing path. ``$base_js`` is the site's path,

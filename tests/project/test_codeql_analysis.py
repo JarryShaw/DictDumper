@@ -9,8 +9,8 @@
 * :class:`TestTheJob`: ``analyze`` scans the commit it checked out, with no
   ``git checkout HEAD^2`` step, which CodeQL warns is no longer necessary, in
   every language CodeQL detects; only a pull request's runs supersede each other;
-  and the three ``github/codeql-action`` steps share one release, since a later
-  step refuses a configuration a different version wrote.
+  and the ``github/codeql-action`` steps share one release, since a later step
+  refuses a configuration a different version wrote.
 * :class:`TestTheConfig`: ``Initialize CodeQL`` reads
   :file:`.github/codeql/codeql-config.yml`, which ignores :file:`tests` and sets
   nothing else, so every query runs over every other path.

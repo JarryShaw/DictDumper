@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """#160: the :file:`util/release_*.py` scripts, run as Create Release's steps run them.
 
-* :class:`TestReleaseTags` runs both commands of ``release_tags.py`` in a clone of
+* :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of
   a scratch bare repository, standing in for ``origin``.
 * :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``.
 * :class:`TestReleaseConda` reads stand-in Anaconda replies and runs ``build``

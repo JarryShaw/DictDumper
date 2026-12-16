@@ -3,7 +3,7 @@
 
 :file:`.github/workflows/create-release.yml`'s ``conda`` job builds
 :file:`conda/dictdumper/` once per leg, a runner and a Python, and runs this
-script from the checkout's root in two forms, with ``DICTDUMPER_CONDA_OS``, the
+script from the checkout's root in these forms, with ``DICTDUMPER_CONDA_OS``, the
 leg's ``runs-on``, and ``DICTDUMPER_PYTHON_VERSION``, its Python:
 
 ``python3 util/release_conda.py leg``

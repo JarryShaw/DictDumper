@@ -7,9 +7,9 @@
   page governs name it.
 * :class:`TestRootToctree` -- the root document's *Contributing* toctree lists every
   page under :file:`docs/source/contributing/` that no other toctree lists.
-* :class:`TestStatusTables` -- the two status tables on :file:`process.rst` are the
-  ones :file:`util/project_status.py`'s docstring holds, which its own tests hold to
-  the code, so neither copy goes stale alone.
+* :class:`TestStatusTables` -- the status tables on :file:`process.rst` are the ones
+  :file:`util/project_status.py`'s docstring holds, which its own tests hold to the
+  code, so neither copy goes stale alone.
 
 The Docs build runs ``-W -n``, which already fails a dangling reference; these
 check what a build does not. The source distribution ships no :file:`docs/`, so

@@ -159,8 +159,8 @@ class ConversionRuleTests(ChangelogTreeMixin):
         self.assertNotIn(':rfc:', markdown)
 
     def test_rule_2_rfc_anchor_titles_follow_sphinx(self) -> None:
-        # As ``sphinx.roles._format_rfc_target``: three prefixes are titled as
-        # words, any other anchor is shown as written.
+        # As ``sphinx.roles._format_rfc_target``: the prefixes in ``_RFC_ANCHORS``
+        # are titled as words, any other anchor is shown as written.
         base = 'https://datatracker.ietf.org/doc/html/rfc'
         cases = {
             '8259#section-7': f'[RFC 8259 Section 7]({base}8259#section-7)',

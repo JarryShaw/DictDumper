@@ -175,6 +175,7 @@ class TestTheJob(unittest.TestCase):
         return holds(discussion()['if'], context)
 
     def test_it_runs_after_a_push_or_the_schedule_but_never_a_pull_request(self) -> None:
+        discussion()  # skips the test, not each subtest, without .github/
         for event, ref in (('push', 'refs/heads/main'), ('schedule', 'refs/heads/main'),
                            ('pull_request', 'refs/pull/156/merge')):
             for result in RESULTS:

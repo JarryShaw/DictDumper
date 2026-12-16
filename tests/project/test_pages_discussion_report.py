@@ -68,6 +68,9 @@ def runs(event: 'str', gate: 'str', build: 'str', run: 'Optional[dict[str, str]]
 class TestTheJob(unittest.TestCase):
     """``discussion`` after ``gate``, ``deploy-pages`` and ``publish-pages``."""
 
+    def setUp(self) -> None:
+        workflow()  # skips the test, not each subtest, without .github/
+
     def test_only_the_posting_job_writes_discussions(self) -> None:
         spec = workflow()
         self.assertEqual(spec['permissions'], {})
@@ -141,6 +144,9 @@ class TestTheJob(unittest.TestCase):
 @unittest.skipIf(not BASH, 'needs bash and a POSIX shell')
 class TestThePostStep(unittest.TestCase):
     """``Post the report to Discussions``, with a stand-in ``python3``."""
+
+    def setUp(self) -> None:
+        workflow()  # skips the test, not each subtest, without .github/
 
     def post(self, mode: 'str', gate: 'str', build: 'str', publish: 'str') -> 'tuple[list[str], str]':
         """The script's arguments, and the report the step wrote."""
