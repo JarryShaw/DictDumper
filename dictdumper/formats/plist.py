@@ -16,12 +16,13 @@ sample is described as below.
 import base64
 import datetime
 import os
-from typing import Any, Callable, Literal, TextIO
+from typing import Any, Literal, TextIO
 
 from dictdumper.formats.xml import XML
 from dictdumper.toolkit.plist import encode_buffer, encode_none
 from dictdumper.utilities.datetime import format_date
 from dictdumper.utilities.escape import XML_FORBIDDEN, encode_xml, escape_key
+from dictdumper.utilities.spelling import spell
 
 __all__ = ['PLIST']
 
@@ -38,32 +39,6 @@ _HEADER_END = '''\
 </dict>
 </plist>
 '''
-
-#: Each type's own spelling, which a subclass's ``str()`` may differ from;
-#: :obj:`bool` comes before :obj:`int`, its base.
-_SPELLINGS: tuple[tuple[type, Callable[[Any], str]], ...] = (
-    (bool, bool.__repr__), (str, str.__str__), (int, int.__repr__),
-    (float, float.__repr__), (complex, complex.__repr__),
-)
-
-
-def _text(value: object) -> str:
-    """The text PLIST writes for ``value`` as a number, a key or a block name.
-
-    Args:
-        value: object to write
-
-    Returns:
-        A :obj:`str`'s characters, a number's :func:`repr` by its type, which
-        :mod:`plistlib` reads back, else ``str(value)``.
-
-    Notes:
-        A subclass's own ``str()`` may differ: an enum mixing in :obj:`str`,
-        :obj:`int`, :obj:`float` or :obj:`complex` gives the member's name
-        (:issue:`248`).
-
-    """
-    return next((spell for kind, spell in _SPELLINGS if isinstance(value, kind)), str)(value)
 
 
 class PLIST(XML):
@@ -125,6 +100,12 @@ class PLIST(XML):
        block name, and a :obj:`complex` one as a key or a block name. It was
        written by its own ``str()``, the member's name for an enum, which
        :mod:`plistlib` cannot read as a value (:issue:`248`).
+
+       Writes a key or a block name that is a member of an enum mixing in
+       another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
+       as that type's ``str()`` gives it: ``0:00:01`` for a
+       :class:`datetime.timedelta` one. It was written as the member's name
+       (:issue:`256`).
 
     """
 
@@ -189,7 +170,7 @@ class PLIST(XML):
 
         """
         tabs = '\t' * self._tctr
-        keys = f'{tabs}<key>{escape_key(_text(name))}</key>\n'
+        keys = f'{tabs}<key>{escape_key(spell(name))}</key>\n'
 
         file.seek(self._sptr, os.SEEK_SET)
         file.write(keys)
@@ -224,7 +205,7 @@ class PLIST(XML):
 
         for (item, text) in value.items():
             tabs = '\t' * self._tctr
-            keys = f'{tabs}<key>{escape_key(_text(item))}</key>\n'
+            keys = f'{tabs}<key>{escape_key(spell(item))}</key>\n'
             file.write(keys)
 
             self.write(text, file)
@@ -320,7 +301,7 @@ class PLIST(XML):
             file: output file
 
         """
-        text = _text(value)
+        text = spell(value)
         tabs = '\t' * self._tctr
         labs = f'{tabs}<integer>{text}</integer>\n'
         file.write(labs)
@@ -333,7 +314,7 @@ class PLIST(XML):
             file: output file
 
         """
-        text = _text(value)
+        text = spell(value)
         tabs = '\t' * self._tctr
         labs = f'{tabs}<real>{text}</real>\n'
         file.write(labs)

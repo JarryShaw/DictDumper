@@ -16,11 +16,12 @@ Usage sample is described as below.
 import collections
 import datetime
 import math
-from typing import Any, Callable, Literal, TextIO
+from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
 from dictdumper.toolkit.json import encode_bytes
 from dictdumper.utilities.escape import encode_string
+from dictdumper.utilities.spelling import spell
 
 __all__ = ['JSON']
 
@@ -29,33 +30,6 @@ _HEADER_START = '{\n'
 
 #: JSON tail string.
 _HEADER_END = '\n}'
-
-#: Each type's own spelling, which a subclass's ``str()`` may differ from;
-#: :obj:`bool` comes before :obj:`int`, its base.
-_SPELLINGS: tuple[tuple[type, Callable[[Any], str]], ...] = (
-    (bool, bool.__repr__), (str, str.__str__), (int, int.__repr__),
-    (float, float.__repr__), (complex, complex.__repr__),
-)
-
-
-def _text(value: object) -> str:
-    """The text JSON writes for ``value`` as a number, a key or a block name.
-
-    Args:
-        value: object to write
-
-    Returns:
-        A :obj:`str`'s characters, a number's :func:`repr` by its type, as
-        :func:`json.dumps` writes an :obj:`int` or a :obj:`float`, else
-        ``str(value)``.
-
-    Notes:
-        A subclass's own ``str()`` may differ: an enum mixing in :obj:`str`,
-        :obj:`int`, :obj:`float` or :obj:`complex` gives the member's name
-        (:issue:`248`).
-
-    """
-    return next((spell for kind, spell in _SPELLINGS if isinstance(value, kind)), str)(value)
 
 
 class JSON(Dumper):
@@ -120,6 +94,12 @@ class JSON(Dumper):
        Writes an :obj:`int` too large for a :obj:`float` by its digits, as
        :func:`json.dumps` does; it raised :exc:`OverflowError` (:issue:`255`).
 
+       Writes a key or a block name that is a member of an enum mixing in
+       another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
+       as that type's ``str()`` gives it: ``0:00:01`` for a
+       :class:`datetime.timedelta` one. It was written as the member's name
+       (:issue:`256`).
+
     """
 
     ##########################################################################
@@ -183,7 +163,7 @@ class JSON(Dumper):
         """
         tabs = '\t' * self._tctr
         cmma = ',\n' if self._vctr[self._tctr] else ''
-        keys = f'{cmma}{tabs}"{encode_string(_text(name))}": '
+        keys = f'{cmma}{tabs}"{encode_string(spell(name))}": '
 
         file.write(keys)
 
@@ -235,7 +215,7 @@ class JSON(Dumper):
         for (item, text) in value.items():
             tabs = '\t' * self._tctr
             cmma = ',' if self._vctr[self._tctr] else ''
-            keys = f'{cmma}\n{tabs}"{encode_string(_text(item))}": '
+            keys = f'{cmma}\n{tabs}"{encode_string(spell(item))}": '
             file.write(keys)
 
             self._vctr[self._tctr] += 1
@@ -316,7 +296,7 @@ class JSON(Dumper):
             file: output file
 
         """
-        labs = _text(value)
+        labs = spell(value)
         # NOTE: an int is always finite, and one too large for a float overflows math.isfinite (#255).
         if isinstance(value, int) or math.isfinite(value):
             file.write(labs)

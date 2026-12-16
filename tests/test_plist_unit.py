@@ -23,8 +23,9 @@ import warnings
 import dictdumper
 import dictdumper.utilities.escape
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, ROUND_TRIP, Pair, Part, Real, Whole, check_golden,
-                            keyless_zone, load_plist, make_tempdir, read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount,
+                            Clock, Odd, OddPair, Pair, Part, Place, Real, Span, Whole, check_golden, keyless_zone,
+                            load_plist, make_tempdir, read_text, rebuild)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -137,6 +138,20 @@ class TestPLISTFile(unittest.TestCase):
         dictdumper.PLIST(self.path)({Whole(7): 'int', Part(2.5): 'float', Pair.A: 'pair', True: 'bool'}, name='keys')
         expected = {'7': 'int', '2.5': 'float', '(1+2j)': 'pair', 'True': 'bool'}
         self.assertEqual(load_plist(self.path), {'keys': expected})
+
+    def test_type_mixin_keys_and_names(self) -> None:
+        """A member mixing in a type that is no str or number is a ``<key>`` as its type's ``str()`` (#256)."""
+        for case, (member, text) in TYPE_MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                dictdumper.PLIST(self.path)({member: {member: [{member: 0}]}}, name=member)
+                self.assertEqual(load_plist(self.path), {text: {text: {text: [{text: 0}]}}})
+
+    def test_own_text_keys_and_names(self) -> None:
+        """A plain member, one whose mixin has no ``__str__``, and another subclass keep their ``str()`` (#256)."""
+        for case, (key, text) in OWN_TEXT_KEYS.items():
+            with self.subTest(case=case):
+                dictdumper.PLIST(self.path)({key: 0}, name=key)
+                self.assertEqual(load_plist(self.path), {text: {text: 0}})
 
     def dump_warnings(self, value: dict, name: str) -> 'list[warnings.WarningMessage]':
         """Dump ``value`` as block ``name`` to a fresh file and return the warnings issued."""
@@ -324,6 +339,20 @@ class TestPLISTValues(unittest.TestCase):
     def test_number_subclass_values(self) -> None:
         """A number subclass is written as its number, not by its own ``str()`` (#248)."""
         self.assertEqual(repr(self.dump([Whole(7), Part(2.5)])), repr([7, 2.5]))
+
+    def test_type_mixin_records(self) -> None:
+        """A member mixing in a recorded type is its type's record, its ``value`` its type's ``str()`` (#256)."""
+        self.assertEqual(self.dump(Span.A), {'type': 'Span', 'value': '0:00:01', 'days': 0, 'seconds': 1,
+                                             'microseconds': 0})
+        self.assertEqual(self.dump(Clock.A), {'type': 'Clock', 'value': '01:02:03'})
+        self.assertEqual(self.dump(Amount.A), {'type': 'Amount', 'value': '1.50'})
+        self.assertEqual(self.dump(Place.A), {'type': 'Place', 'value': '/a'})
+        self.assertEqual(self.dump(Pair.A), {'type': 'Pair', 'value': '(1+2j)', 'real': 1.0, 'imag': 2.0})
+
+    def test_subclass_records_keep_their_str(self) -> None:
+        """A recorded subclass that is no member keeps its own ``str()`` as its record's ``value`` (#256)."""
+        self.assertEqual(self.dump(Odd('1.5')), {'type': 'Odd', 'value': 'other'})
+        self.assertEqual(self.dump(OddPair(1, 2)), {'type': 'OddPair', 'value': 'other', 'real': 1.0, 'imag': 2.0})
 
     def test_number_writers_take_other_types(self) -> None:
         """A type a subclass registers to a number writer is written by its ``str()``."""

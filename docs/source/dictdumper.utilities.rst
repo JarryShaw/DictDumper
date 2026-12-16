@@ -14,6 +14,7 @@ from :mod:`dictdumper` outside itself.
    dictdumper.utilities.warnings
    dictdumper.utilities.escape
    dictdumper.utilities.encoding
+   dictdumper.utilities.spelling
    dictdumper.utilities.datetime
    dictdumper.utilities.io
    dictdumper.utilities.textwrap

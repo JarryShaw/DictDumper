@@ -55,6 +55,7 @@ class TestLayout(unittest.TestCase):
         'dictdumper.utilities.escape': ('encode_string', 'encode_xml', 'escape_key'),
         'dictdumper.utilities.exceptions': ('DumperError', 'FormatError'),
         'dictdumper.utilities.io': ('Record',),
+        'dictdumper.utilities.spelling': ('spell',),
         'dictdumper.utilities.textwrap': ('indent',),
         'dictdumper.utilities.warnings': ('RegistryWarning', 'warn'),
     }

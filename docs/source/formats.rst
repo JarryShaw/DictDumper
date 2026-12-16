@@ -66,7 +66,10 @@ What a ❌ cell's words mean:
    not decode as UTF-8. Tree writes a record as a branch.
 *  **repr** -- the value's :func:`repr`, written as text.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
-*  **keys as text** -- each key written as its ``str()``, so a reader gets a string.
+*  **keys as text** -- each key written as the text
+   :func:`~dictdumper.utilities.spelling.spell` gives it, so a reader gets a string:
+   a number's by its type, a mixin enumeration member's by its mixed-in type, and
+   any other key's by its ``str()``.
 *  **ISO 8601** -- the value's ``isoformat()``.
 *  **at midnight**, **whole seconds**, **in UTC** -- a ``<date>`` holds a UTC time
    to the second (:func:`~dictdumper.utilities.datetime.format_date`), so a date
