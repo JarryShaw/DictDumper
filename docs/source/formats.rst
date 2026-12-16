@@ -94,4 +94,6 @@ What a ❌ cell's words mean:
 
 Tree also writes :obj:`None` and an empty :class:`str`, :class:`bytes`,
 :class:`list` or :class:`dict` alike, as ``NIL``, and a number and a string of the
-same text alike. :doc:`ext` shows how a subclass writes a type its own way.
+same text alike. Where it writes a string on rows of its own, each row drops the
+whitespace it ends in, and a line's leading whitespace is dropped only where it
+would fill a row alone. :doc:`ext` shows how a subclass writes a type its own way.

@@ -317,7 +317,7 @@ class TestTreeValues(unittest.TestCase):
             's': [1, 'word ' * 12 + '\n\nend'],
             'b': [1, b'z' * 20],
         })
-        self.assertEqual(re.findall(r'^.* $', text, re.M), [f'  |                {" ".join(["word"] * 4)} '])
+        self.assertNotRegex(text, re.compile(r' $', re.M))
         self.assertEqual(text, (
             'x\n'
             '  |-- d\n'
@@ -334,7 +334,7 @@ class TestTreeValues(unittest.TestCase):
             '  |     |--> 1\n'
             '  |     |--> --\n'
             f'  |           |--> {" ".join(["word"] * 8)}\n'
-            f'  |                {" ".join(["word"] * 4)} \n'
+            f'  |                {" ".join(["word"] * 4)}\n'
             '  |\n'
             '  |                end\n'
             '  |-- b\n'
@@ -350,7 +350,7 @@ class TestTreeValues(unittest.TestCase):
             'k': [[1, {'a': 1}], 2],
             'm': [1, [2, [3, {'a': 4, 'b': [5, 'word ' * 12]}]]],
         })
-        self.assertEqual(re.findall(r'^.* $', text, re.M), [f'{" " * 43}{" ".join(["word"] * 4)} '])
+        self.assertNotRegex(text, re.compile(r' $', re.M))
         self.assertEqual(text, (
             'x\n'
             '  |-- k\n'
@@ -371,17 +371,12 @@ class TestTreeValues(unittest.TestCase):
             '                                |--> 5\n'
             '                                |--> --\n'
             f'                                      |--> {" ".join(["word"] * 8)}\n'
-            f'                                           {" ".join(["word"] * 4)} \n'
+            f'                                           {" ".join(["word"] * 4)}\n'
         ))
 
     def test_long_whitespace_string(self) -> None:
-        """A long string of spaces wraps into rows of spaces rather than failing (#141)."""
-        self.assertEqual(self.dump({'s': ' ' * 50}), (
-            'x\n'
-            '  |-- s\n'
-            f'        |--> {" " * 40}\n'
-            f'             {" " * 10}\n'
-        ))
+        """A long string of spaces is a whitespace-only line, so one empty row, rather than failing (#141, #346)."""
+        self.assertEqual(self.dump({'s': ' ' * 50}), 'x\n  |-- s\n        |-->\n')
 
     def test_newlines_and_whitespace_kept(self) -> None:
         """Each line of a string starts a row, keeping the whitespace inside it (#141)."""
@@ -403,31 +398,107 @@ class TestTreeValues(unittest.TestCase):
             '        |--> f\n'
         ))
 
-    def test_trailing_whitespace_kept(self) -> None:
-        """Each line keeps its trailing whitespace, wrapped or not, and a row past 40 characters is cut at 40 (#334)."""
+    def test_trailing_whitespace_dropped(self) -> None:
+        """No row of a string ends in whitespace, wrapped or not, a tab included (#346)."""
         self.assertEqual(self.dump({'s': 'p \nq\t', 'l': 'y' * 45 + '  \t', 'c': 'y' * 38 + ' ' * 5}), (
             'x\n'
             '  |-- s\n'
-            '  |     |--> p \n'
-            '  |          q\t\n'
+            '  |     |--> p\n'
+            '  |          q\n'
             '  |-- l\n'
             f'  |     |--> {"y" * 40}\n'
-            '  |          yyyyy  \t\n'
+            '  |          yyyyy\n'
             '  |-- c\n'
-            f'        |--> {"y" * 38}{" " * 2}\n'
-            f'             {" " * 3}\n'
+            f'        |--> {"y" * 38}\n'
+        ))
+
+    def test_no_row_ends_in_whitespace(self) -> None:
+        """#346's input: no row ends in whitespace, a CRLF line's CR included, and a whitespace-only line is empty."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({'s': 'p \nq\t', 'c': 'y' * 38 + ' ' * 5, 'w': 'x\r\ny', 'o': 'x\n   \ny',
+                               'b': ' ' * 38 + 'abcdef'}, name='k')
+        with open(path, encoding='utf-8', newline='') as file:  # keeps a CR, which read_text reads as a newline
+            text = file.read().replace(os.linesep, '\n')
+        self.assertEqual(text, (
+            'k\n'
+            '  |-- s\n'
+            '  |     |--> p\n'
+            '  |          q\n'
+            '  |-- c\n'
+            f'  |     |--> {"y" * 38}\n'
+            '  |-- w\n'
+            '  |     |--> x\n'
+            '  |          y\n'
+            '  |-- o\n'
+            '  |     |--> x\n'
+            '  |\n'
+            '  |          y\n'
+            '  |-- b\n'
+            '        |--> abcdef\n'
+        ))
+
+    def test_whitespace_textwrap_leaves(self) -> None:
+        """A row drops the whitespace textwrap leaves at its end, and a line of no-break spaces is empty (#346).
+
+        Textwrap splits only at ASCII whitespace, so a no-break space can end a row, fill one alone or, at a line's
+        end, move the wrap, and where textwrap drops one at a row's end it leaves the space before it. On Python
+        3.11 and 3.12 it keeps the whitespace that fills a row before a word longer than the row.
+        """
+        self.assertEqual(self.dump({'r': 'x' * 39 + ' ' + 'y' * 41, 'l': ' ' * 40 + 'y' * 41,
+                                    'n': 'y' * 41 + ' abc\xa0', 'b': 'y' * 40 + ' abc \xa0',
+                                    'a': 'x' * 40 + ' ' + '\xa0' * 5 + ' ' + 'y' * 40, 'e': 'a' * 35 + ' bbbb\xa0',
+                                    'o': '\xa0' * 5 + '\n' + 'y' * 40}), (
+            'x\n'
+            '  |-- r\n'
+            f'  |     |--> {"x" * 39}\n'
+            f'  |          {"y" * 40}\n'
+            '  |          y\n'
+            '  |-- l\n'
+            f'  |     |--> {"y" * 40}\n'
+            '  |          y\n'
+            '  |-- n\n'
+            f'  |     |--> {"y" * 40}\n'
+            '  |          y abc\n'
+            '  |-- b\n'
+            f'  |     |--> {"y" * 40}\n'
+            '  |          abc\n'
+            '  |-- a\n'
+            f'  |     |--> {"x" * 40}\n'
+            f'  |          {"y" * 40}\n'
+            '  |-- e\n'
+            f'  |     |--> {"a" * 35} bbbb\n'
+            '  |-- o\n'
+            '        |-->\n'
+            f'             {"y" * 40}\n'
+        ))
+
+    def test_leading_whitespace_kept(self) -> None:
+        """A line keeps its leading whitespace, save what would fill a row alone (#343, #346)."""
+        self.assertEqual(self.dump({'f': ' ' * 4 + 'x' * 50, 'p': ' ' * 45 + 'abc', 'b': ' ' * 38 + 'abcdef',
+                                    'n': 'a\n  b'}), (
+            'x\n'
+            '  |-- f\n'
+            f'  |     |-->     {"x" * 36}\n'
+            f'  |          {"x" * 14}\n'
+            '  |-- p\n'
+            '  |     |-->      abc\n'
+            '  |-- b\n'
+            '  |     |--> abcdef\n'
+            '  |-- n\n'
+            '        |--> a\n'
+            '               b\n'
         ))
 
     def test_wrapped_prose(self) -> None:
-        """A long string wraps between words, and a row ends in a space only where the string does (#163, #334)."""
+        """A long string wraps between words, and no row ends in a space, its own last one included (#163, #346)."""
         text = self.dump({'k': 'word ' * 20, 'm': 'x' * 30 + ' ' + 'y' * 30})
-        self.assertEqual(re.findall(r'^.* $', text, re.M), [f'  |          {" ".join(["word"] * 4)} '])
+        self.assertNotRegex(text, re.compile(r' $', re.M))
         self.assertEqual(text, (
             'x\n'
             '  |-- k\n'
             f'  |     |--> {" ".join(["word"] * 8)}\n'
             f'  |          {" ".join(["word"] * 8)}\n'
-            f'  |          {" ".join(["word"] * 4)} \n'
+            f'  |          {" ".join(["word"] * 4)}\n'
             '  |-- m\n'
             f'        |--> {"x" * 30}\n'
             f'             {"y" * 30}\n'
