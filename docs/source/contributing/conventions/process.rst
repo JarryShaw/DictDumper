@@ -166,7 +166,7 @@ a milestone: opening the next line's is a release step done by hand.
 
 **The scope issue is the line's plan**: ``release: X.Y.0 scope``, in the milestone,
 listing the owner's rulings for the line and its closing steps. 1.0.0's is
-:issue:`126`.
+:issue:`126`. Its milestone closes once that release is published (:issue:`295`).
 
 **The project board records state that the labels drop.** The state labels are
 stripped when an item closes, so they say only what is live. The `DictDumper project

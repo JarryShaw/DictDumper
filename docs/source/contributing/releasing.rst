@@ -6,7 +6,8 @@ Release Process
    The **operational contract** for cutting a release: what a maintainer touches by
    hand, and what Create Release does on its own.
 
-   **The manual steps are the version bump, the tag and the approval.** The bump
+   **The manual steps are the version bump, the tag, the approval and, once a minor or
+   major release is published, closing its milestone.** The bump
    moves ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
    to match (`The Version Bump`_); pushing the ``v*`` tag starts
    :file:`.github/workflows/create-release.yml`; and a reviewer of the
@@ -41,10 +42,19 @@ A final release runs these steps in order, as 1.0.0's scope issue lists them
    (:doc:`maintenance`).
 #. **A docs sweep** runs once they have closed and before the bump: the documentation
    re-checked against the code and the rules on :ref:`documentation`.
+#. **At a minor or major release, a test-suite audit** runs beside the docs sweep
+   (:issue:`295`), as it does for 1.0.0 (:issue:`126`). Its pull requests merge into
+   ``develop`` before ``develop`` merges into ``main``. Each keeps the coverage of
+   every :mod:`dictdumper` module it touches, and drops a test only when a named
+   mutation shows another still catches what it guarded.
 #. **At a minor or major release,** ``develop`` **merges into** ``main``, once
    everything the scope issue lists as holding before that merge does.
 #. **The version-bump push** (`The Version Bump`_), with the changelog pull request
    merged no later, **then the owner's tag** (`Starting a Release`_).
+#. **At a minor or major release, the line's milestone closes once the release is
+   published** (:issue:`295`, :ref:`process`). The published release also dispatches
+   the Project Status reconcile, which moves the next line's issues to *Todo*
+   (:doc:`workflows`).
 
 The Version Bump
 ----------------
