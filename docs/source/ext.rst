@@ -79,8 +79,11 @@ A format subclasses :class:`~dictdumper.dumper.Dumper`, or
    again, as the :doc:`write cycle </index>` shows.
 
 State a dumper keeps between blocks, as JSON's ``_vctr`` counts each level's
-members to place its commas, is set in ``__init__``, and a block that raises
-restores it. An option of its own is keyword-only, set before
+members to place its commas, is set in ``__init__``. A block that raises restores
+the dumper's instance attributes, and the items of each :class:`dict`, :class:`list`
+or :class:`set` among them, so a built-in dumper's state comes back whole. A change
+inside any other mutable, or inside one nested in those, is the dumper's own to
+undo. An option of its own is keyword-only, set before
 ``super().__init__(fname)`` so that :meth:`~dictdumper.dumper.Dumper._dump_header`
 can read it (:ref:`public-signatures`). A built-in dumper lays its class body out
 by :ref:`member-sections`.

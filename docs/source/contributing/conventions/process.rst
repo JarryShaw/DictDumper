@@ -115,14 +115,15 @@ it, and marks a change to public-facing behaviour or API. The question it answer
 not "how big is this change" but **"can a caller observe the difference without
 changing their code"**.
 
-**1.0.0 takes breaking changes**, ruled on :issue:`126`: the Python floor rises
-(:issue:`129`), ``VueJS``, deprecated since 0.8.0, is removed (:issue:`134`),
-:class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.formats.xml.XML` become abstract
-(:issue:`135`), every dumper takes a closed keyword set with ``name``
-keyword-only (:issue:`136`, :ref:`public-signatures`), and each dumper's
-``__type__`` becomes a registry mapping a type to its encoder or writer
-(:issue:`165`). A change to what a dumper
-writes for an input it already accepted is breaking too, as PLIST writing a
+**1.0.0 takes breaking changes**, ruled on :issue:`126`. For example, the Python
+floor rises (:issue:`129`), ``VueJS``, deprecated since 0.8.0, is removed
+(:issue:`134`), :class:`~dictdumper.dumper.Dumper` and
+:class:`~dictdumper.formats.xml.XML` become abstract (:issue:`135`), every dumper
+takes a closed keyword set with ``name`` keyword-only (:issue:`136`,
+:ref:`public-signatures`), and each dumper's ``__type__`` becomes a registry mapping
+a type to its encoder or writer (:issue:`165`). The full list is the *Breaking
+Changes* section of :doc:`1.0.0's changelog </changelog/1.0.0>`. A change to what a
+dumper writes for an input it already accepted is breaking too, as PLIST writing a
 ``None`` rather than dropping it (:issue:`138`).
 
 When a pull request's prose and its label disagree, settle it on what a caller can

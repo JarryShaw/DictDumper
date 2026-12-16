@@ -8,7 +8,8 @@ House Conventions
    otherwise rediscover from a closed issue thread. Each ruling names where it was
    settled. DictDumper adopts PyPCAPKit's conventions for 1.0.0 (:issue:`126`), so
    a rule that names no issue is carried over from PyPCAPKit's page of the same
-   name.
+   name, or from *Protocol Member Order* for :ref:`member-sections` and *The
+   Registry Protocol* for :ref:`registry`.
 
    What each page governs:
 
