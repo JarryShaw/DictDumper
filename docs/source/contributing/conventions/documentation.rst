@@ -103,16 +103,16 @@ draw.io optional rather than required. What each does well:
    A page embeds each with an ``:alt:`` saying what it shows, as
    ``.. figure:: /_static/diagrams/<name>.svg`` with ``:figclass: only-light`` and the
    twin with ``:figclass: only-dark`` (``:class:`` on an ``.. image::``), so furo shows
-   one per mode. A README image is an absolute raw URL on ``develop``, since PyPI
-   resolves no relative path and ``main`` gains a file only at a release, and a
+   one per mode. A README image is an absolute raw URL on ``main``, since PyPI
+   resolves no relative path and should show released files (:issue:`291`), and a
    diagram there is a ``<picture>`` whose ``(prefers-color-scheme: dark)``
    ``<source>`` is its twin: GitHub follows it, and PyPI drops it for the ``<img>``.
    :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
    (:issue:`167`), and fails on a cell or an export styled off its theme or a twin
    missing, drawn apart or shown alone. A README link to a repository file is an
-   absolute ``blob/develop`` URL too, since PyPI resolves no relative path, and
+   absolute ``blob/main`` URL too, for the same reasons, and
    :file:`tests/project/test_docs_diagram_sources_unit.py` fails on a relative link,
-   one off ``develop`` and one naming no file (:issue:`272`).
+   one off ``main`` and one naming no file (:issue:`272`, :issue:`291`).
 
 **Every diagram is vertical**, of either kind, because a horizontal one renders too
 small to read. Vertical is judged on the render, which must come out taller than
