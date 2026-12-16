@@ -4,9 +4,9 @@ Running the Repository
 ----------------------
 
 The rulings on running the repository -- which Pythons it supports, what the issue
-and pull request labels mean, and how the branches, milestones and project board are
-kept. Each is **paraphrased rather than quoted**; the issue named beside it holds the
-original wording.
+and pull request labels mean, how a changelog page groups its entries, and how the
+branches, milestones and project board are kept. Each is **paraphrased rather than
+quoted**; the issue named beside it holds the original wording.
 
 Supported Pythons
 ~~~~~~~~~~~~~~~~~
@@ -127,6 +127,17 @@ writes for an input it already accepted is breaking too, as PLIST writing a
 
 When a pull request's prose and its label disagree, settle it on what a caller can
 observe, and fix whichever of the two is wrong.
+
+Changelog Entry Granularity
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**A release page groups its entries in sections by kind**, in this order:
+*Breaking Changes*, *Added*, *Fixed*, *Documentation*, *Packaging* and *Project
+Infrastructure*, leaving out any that would be empty. A small page, such as a patch
+release's, may keep the flat bullets led by their kind (``* **Fixed** --``) that
+0.8.5's page uses. PyPCAPKit groups a large page by top-level module, but
+DictDumper's package is too flat for module sections to add anything; ruled in
+review of :pr:`269` (:issue:`268`).
 
 Branches
 ~~~~~~~~
