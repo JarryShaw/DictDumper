@@ -81,15 +81,23 @@ class JSON(Dumper):
 
     .. versionchanged:: 1.0.0
 
+       Writes a character above U+FFFF as its UTF-16 surrogate pair, as
+       :func:`json.dumps` does: ``\\ud83d\\ude00`` for U+1F600. It was written
+       as one ``\\u`` escape of its code point, ``\\u1f600``, which a reader
+       takes as U+1F60 and ``0`` (:issue:`137`).
+
        Writes :obj:`complex`, :obj:`range`, :class:`decimal.Decimal` and the
        other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
-       holds a record for as that record (:issue:`151`).
+       holds a record for, save :class:`datetime.time`, as that record
+       (:issue:`151`).
 
-       Writes a subclass of :obj:`int` or :obj:`float`, such as a member of an
-       enum mixing one in, as its number, as :func:`json.dumps` does: as a value,
-       a key at any depth and a block name, and a :obj:`complex` one as a key or
-       a block name. It was written by its own ``str()``, the member's name for an
-       enum (:issue:`248`).
+       Writes a subclass of :obj:`int` or :obj:`float` other than :obj:`bool`,
+       such as a member of an enum mixing one in, as its number, as
+       :func:`json.dumps` does: as a value, a key at any depth and a block
+       name, and a :obj:`complex` one as a key or a block name. It was written
+       by its own ``str()``, the member's name for an enum (:issue:`248`). A
+       :obj:`bool` key or block name is spelt ``True`` or ``False``, where
+       :func:`json.dumps` writes ``true`` or ``false``.
 
        Writes an :obj:`int` too large for a :obj:`float` by its digits, as
        :func:`json.dumps` does; it raised :exc:`OverflowError` (:issue:`255`).

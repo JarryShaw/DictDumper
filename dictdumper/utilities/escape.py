@@ -53,6 +53,12 @@ def encode_string(value: object) -> str:
 
     .. versionadded:: 0.8.5
 
+    .. versionchanged:: 1.0.0
+
+       A character above U+FFFF takes its UTF-16 surrogate pair, where it took
+       one ``\\u`` escape of its code point, ``\\u1f600`` for U+1F600, which a
+       reader takes as U+1F60 and ``0`` (:issue:`137`).
+
     """
     text = ''
     for char in value if isinstance(value, str) else str(value):
