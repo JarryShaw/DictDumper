@@ -122,10 +122,11 @@ footer (optional)
 `type` is one of `feat`, `fix`, `docs`, `test`, `perf`, `refactor`, `ci`, `chore` or `release` —
 the boxes the pull request template offers. `scope` names the part affected — `json`, `plist`,
 `tree`, `dumper`, `workflows`, `coverage` — and is omitted where nothing narrower than the whole
-project applies, as in `docs:`. The subject of a change for an issue is the issue's title, its first
-word lower-cased, and the squash merge appends the pull request's number. Older commits carry no
-type; follow the form above.
+project applies, as in `docs:`. The subject of a change for one issue is the issue's title, its
+first word lower-cased, and the squash merge appends the pull request's number. Older commits carry
+no type; follow the form above.
 
-Reference issues and pull requests as `#nnn`. Keep the subject to one line and as short as clarity
-allows; there is no hard column limit, so do not truncate the meaning to hit one. Say why in the
-body: the defect observed, or the behaviour that was wrong, rather than "Improve documentation."
+Reference issues and pull requests as `#nnn`, in the subject where they fit and in the body
+otherwise. Keep the subject to one line and as short as clarity allows; there is no hard column
+limit, so do not truncate the meaning to hit one. Say why in the body: the defect observed, or the
+behaviour that was wrong, rather than "Improve documentation."
