@@ -17,7 +17,9 @@ The abstract base classes write nothing themselves:
 
 :func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name,
 including the formats other distributions advertise under the
-``dictdumper.formats`` entry-point group.
+``dictdumper.formats`` entry-point group, and
+:func:`~dictdumper.formats.register_dumper` registers a dumper under a name for
+it to find.
 
 """
 # Base Class for DictDumper
@@ -32,6 +34,7 @@ from dictdumper.formats.tree import Tree
 
 # Format Registry
 from dictdumper.formats import get_dumper as get_dumper  # pylint: disable=unused-import,useless-import-alias
+from dictdumper.formats import register_dumper as register_dumper  # pylint: disable=unused-import,useless-import-alias
 
 __all__ = ['JSON', 'PLIST', 'Tree']
 

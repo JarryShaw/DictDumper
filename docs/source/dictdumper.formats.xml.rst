@@ -43,11 +43,6 @@ Dumper Class
 
    .. automethod:: write_block
 
-   .. rubric:: Attributes
-
-   .. autoattribute:: _hsrt
-   .. autoattribute:: _hend
-
 Internal Utilities
 ------------------
 

@@ -55,13 +55,6 @@ class XML(Dumper):
         >>> dumper(content_dict_2, name=content_name_2)
         ............
 
-    Attributes:
-        _file: output file name
-        _sptr: indicates start of appending point (file pointer)
-        _tctr: tab level counter
-        _hsrt: start string (:data:`~dictdumper.formats.xml._HEADER_START`)
-        _hend: end string (:data:`~dictdumper.formats.xml._HEADER_END`)
-
     .. versionadded:: 0.5.0
 
     .. versionchanged:: 0.8.0

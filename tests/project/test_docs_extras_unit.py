@@ -1,0 +1,91 @@
+# -*- coding: utf-8 -*-
+"""#353: the front page's *Extras* table gives each extra :file:`pyproject.toml` defines, and all it installs.
+
+The ``extras`` section of :file:`docs/source/index.rst` gives each extra a row of a
+``list-table`` in PyPCAPKit's columns, *Extra*, *Installs* and *For*. :func:`table`
+reads its rows, and each *Installs* cell names, as literals, the requirements its
+extra lists and nothing else. The README's *Installation* names every extra and
+links to the section. The source distribution ships the README and
+:file:`pyproject.toml` but no :file:`docs/`, so there the table's check skips.
+
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+import unittest
+
+from tests import _workflows
+from tests.project.test_docs_diagram_sources_unit import README, SOURCE_DIR, docs
+
+PYPROJECT = _workflows.ROOT / 'pyproject.toml'
+INDEX = SOURCE_DIR / 'index.rst'
+#: Where the README links the section.
+LINK = 'https://jarryshaw.github.io/DictDumper/#extras'
+
+#: A literal in a cell.
+LITERAL = re.compile(r'``([^`]+)``')
+#: A ``list-table`` line opening a row, opening a cell, or carrying a cell on.
+ROW, CELL, MORE = re.compile(r'^   \* - (.*)$'), re.compile(r'^     - (.*)$'), re.compile(r'^       (\S.*)$')
+
+
+def extras() -> 'dict[str, list[str]]':
+    """Each extra :file:`pyproject.toml` defines, and the requirements it lists."""
+    with PYPROJECT.open('rb') as file:
+        found = tomllib.load(file)['project']['optional-dependencies']  # type: dict[str, list[str]]
+    return found
+
+
+def table(text: 'str') -> 'list[list[str]]':
+    """The rows of the first ``list-table`` after the ``extras`` label in ``text``, each a list of its cells."""
+    lines = text.splitlines()
+    start = next(index for index in range(lines.index('.. _extras:'), len(lines))
+                 if lines[index].startswith('.. list-table::'))
+    rows = []  # type: list[list[str]]
+    for line in lines[start + 1:]:
+        if (match := ROW.match(line)) is not None:
+            rows.append([match[1]])
+        elif rows and (match := CELL.match(line)) is not None:
+            rows[-1].append(match[1])
+        elif rows and (match := MORE.match(line)) is not None:
+            rows[-1][-1] += f' {match[1]}'
+        elif rows and line.strip():
+            break
+    return rows
+
+
+class ExtrasTests(unittest.TestCase):
+    """The table and the README keep up with :file:`pyproject.toml`."""
+
+    def test_the_scan(self) -> None:
+        text = ('.. _extras:\n\nExtras\n------\n\n.. list-table::\n   :header-rows: 1\n\n'
+                '   * - Extra\n     - Installs\n     - For\n   * - ``a``\n     - ``x>=1`` and\n       ``y``\n     - z\n'
+                '\nAfter.\n\n   * - ``b``\n')
+        self.assertEqual(table(text), [['Extra', 'Installs', 'For'], ['``a``', '``x>=1`` and ``y``', 'z']])
+        self.assertEqual(LITERAL.findall('``x>=1`` and ``y``'), ['x>=1', 'y'])
+
+    def test_the_table_gives_each_extra_and_what_it_installs(self) -> None:
+        docs()
+        text = INDEX.read_text(encoding='utf-8')
+        self.assertIn('\n.. _extras:\n', text, 'the front page has no extras section (#353)')
+        header, *rows = table(text)
+        self.assertEqual(header, ['Extra', 'Installs', 'For'])
+        found = {row[0].strip('`'): row for row in rows}
+        self.assertEqual(sorted(found), sorted(extras()))
+        for name, requirements in extras().items():
+            with self.subTest(extra=name):
+                self.assertEqual(len(found[name]), 3, found[name])
+                self.assertEqual(sorted(LITERAL.findall(found[name][1])), sorted(requirements))
+
+    def test_the_readme_names_each_extra_and_links_the_section(self) -> None:
+        text = README.read_text(encoding='utf-8')
+        installation = text[text.index('\n## Installation\n'):text.index('\n## Usage\n')]
+        self.assertIn(f']({LINK})', installation)
+        for name in extras():
+            with self.subTest(extra=name):
+                self.assertIn(f'`{name}`', installation)
+
+
+if __name__ == '__main__':
+    unittest.main()

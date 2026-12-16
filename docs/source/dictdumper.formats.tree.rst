@@ -35,13 +35,6 @@ Dumper Class
    .. automethod:: check_newline
    .. automethod:: write_block
 
-   .. rubric:: Attributes
-
-   .. autoattribute:: _nctr
-   .. autoattribute:: _bctx
-   .. autoattribute:: _hsrt
-   .. autoattribute:: _hend
-
    .. rubric:: Functions
 
    .. automethod:: _append_branch

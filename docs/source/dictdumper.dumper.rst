@@ -44,9 +44,7 @@ Dumper Class
 
    .. rubric:: Attributes
 
-   .. autoattribute:: _file
    .. autoattribute:: _sptr
-   .. autoattribute:: _tctr
    .. autoattribute:: _hsrt
    .. autoattribute:: _hend
 

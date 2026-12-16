@@ -248,9 +248,11 @@ Choosing a Format by Name
 -------------------------
 
 :func:`~dictdumper.formats.get_dumper` finds a dumper by the name its format is
-registered under: ``'json'``, ``'plist'`` or ``'tree'`` for a built-in one, and the
-name another distribution advertises for its own (:mod:`dictdumper.formats`). That
-name need not be the dumper's ``kind``, the file format it writes:
+registered under, in any letter case: ``'json'``, ``'plist'`` or ``'tree'`` for a
+built-in one, the name a dumper's ``format`` class keyword or
+:func:`~dictdumper.formats.register_dumper` gives it (:doc:`ext`), and the name
+another distribution advertises for its own (:mod:`dictdumper.formats`). That name
+need not be the dumper's ``kind``, the file format it writes:
 
 .. code-block:: python
 

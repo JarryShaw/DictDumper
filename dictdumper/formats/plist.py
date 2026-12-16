@@ -51,13 +51,6 @@ class PLIST(XML):
         >>> dumper(content_dict_2, name=content_name_2)
         ............
 
-    Attributes:
-        _file: output file name
-        _sptr: indicates start of appending point (file pointer)
-        _tctr: tab level counter
-        _hsrt: start string (:data:`~dictdumper.formats.plist._HEADER_START`)
-        _hend: end string (:data:`~dictdumper.formats.plist._HEADER_END`)
-
     .. note::
 
         Terminology:

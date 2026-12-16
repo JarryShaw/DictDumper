@@ -31,6 +31,7 @@ from dictdumper.utilities.encoding import format_chain
 from dictdumper.utilities.encoding import make_object as _make_object
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.io import Record
+from dictdumper.utilities.registry import hold
 from dictdumper.utilities.warnings import RegistryWarning
 
 __all__ = ['Dumper']
@@ -94,12 +95,10 @@ class Dumper(abc.ABC):
     :meth:`encode` and the writer it returns when the layout depends on the
     encoding.
 
-    Attributes:
-        _file: output file name
-        _sptr: indicates start of appending point (file pointer)
-        _tctr: tab level counter
-        _hsrt: start string
-        _hend: end string
+    The ``format`` class keyword, as in ``class HTML(Dumper, format='html')``,
+    registers the subclass for :func:`~dictdumper.formats.get_dumper` to find by
+    that name (:meth:`__init_subclass__`), and
+    :func:`~dictdumper.formats.register_dumper` registers a class without it.
 
     .. versionadded:: 0.5.0
 
@@ -420,19 +419,33 @@ class Dumper(abc.ABC):
     # Data models.
     ##########################################################################
 
-    def __init_subclass__(cls, /, **kwargs: Any) -> None:
+    def __init_subclass__(cls, /, *, format: str | None = None,  # pylint: disable=redefined-builtin
+                          **kwargs: Any) -> None:
         """Give the subclass a registry of its own, holding the entries its body declares.
 
+        Given ``format``, it also registers the subclass under that name, as
+        :func:`~dictdumper.formats.register_dumper` does, for
+        :func:`~dictdumper.formats.get_dumper` to find; a subclass of it registers
+        only with a ``format`` of its own.
+
         Args:
+            format: name to register the subclass under, lowercased; without
+                one, it is registered under none
             **kwargs: passed to the next class in the MRO
 
         Raises:
-            TypeError: the body's ``__type__`` is no :obj:`dict`, or holds an entry
-                :meth:`register` refuses
+            TypeError: ``format`` is no :obj:`str`, or the body's ``__type__`` is
+                no :obj:`dict` or holds an entry :meth:`register` refuses
+
+        Warns:
+            RegistryWarning: another dumper held the name, a built-in one
+                included, which the subclass replaces
 
         .. versionadded:: 1.0.0
 
         """
+        if not isinstance(format, str | None):
+            raise TypeError(f'{cls.__name__} takes its format name as a str, not {format!r}')
         super().__init_subclass__(**kwargs)
         declared = vars(cls).get('__type__', {})
         if not isinstance(declared, dict):
@@ -441,6 +454,10 @@ class Dumper(abc.ABC):
         for type_, entry in declared.items():
             cls._check_entry(type_, entry)
             cls.__type__[type_] = entry
+        # NOTE: last, so that a class refused above holds no name. stacklevel=3 passes
+        # ABCMeta.__new__ to reach the class statement.
+        if format is not None:
+            hold(format, cls, stacklevel=3)
 
     def __init__(self, fname: str) -> None:
         """Initialise dumper.

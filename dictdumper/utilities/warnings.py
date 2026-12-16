@@ -12,7 +12,7 @@ __all__ = ['RegistryWarning', 'warn']
 
 
 class RegistryWarning(UserWarning):
-    """A registration changes a dumper dictdumper ships, or replaces an entry of the same class."""
+    """A registration changes a dumper dictdumper ships, or replaces an entry of the same class or a format's dumper."""
 
 
 def warn(message: str) -> None:

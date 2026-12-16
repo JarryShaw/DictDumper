@@ -42,14 +42,6 @@ class JSON(Dumper):
         >>> dumper(content_dict_2, name=content_name_2)
         ............
 
-    Attributes:
-        _file: output file name
-        _sptr: indicates start of appending point (file pointer)
-        _tctr: tab level counter
-        _hsrt: :data:`~dictdumper.formats.json._HEADER_START`
-        _hend: :data:`~dictdumper.formats.json._HEADER_END`
-        _vctr: value counter dict
-
     .. note::
 
         Terminology:

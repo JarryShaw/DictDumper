@@ -103,7 +103,7 @@ A dumper writing each block as an HTML description list:
    from dictdumper.dumper import Dumper
 
 
-   class HTML(Dumper):
+   class HTML(Dumper, format='html'):
 
        @property
        def kind(self) -> Literal['html']:
@@ -169,8 +169,37 @@ A dumper writing each block as an HTML description list:
 A :class:`~decimal.Decimal` is written as its record, an entry
 :class:`~dictdumper.dumper.Dumper` holds.
 
-:func:`~dictdumper.formats.get_dumper` finds a dumper by the name its format is
-registered under, which a distribution advertises in the ``dictdumper.formats``
-entry-point group (:mod:`dictdumper.formats`). That name need not be its ``kind``:
-Tree is registered as ``'tree'`` and writes ``'txt'``. :ref:`test-coverage` has the
-tests a built-in dumper brings.
+The ``format`` keyword registers ``HTML`` as ``'html'`` once the class is defined,
+so :func:`~dictdumper.formats.get_dumper` finds it by that name. ``PriceJSON``
+passes none, so it is registered under no name until a call registers it:
+
+.. code-block:: python
+
+   from dictdumper import get_dumper, register_dumper
+
+   register_dumper('price-json', PriceJSON)
+   print(get_dumper('html').__name__, get_dumper('price-json').__name__)
+
+.. code-block:: text
+   :caption: Output
+
+   HTML PriceJSON
+
+A distribution can advertise a dumper in the ``dictdumper.formats`` entry-point
+group instead, for :func:`~dictdumper.formats.get_dumper` to import it on lookup,
+as one shipping the sample in a module ``dictdumper_html`` would in its
+:file:`pyproject.toml`:
+
+.. code-block:: toml
+
+   [project.entry-points."dictdumper.formats"]
+   html = "dictdumper_html:HTML"
+
+A registered name comes before an entry point, and each name is lowercased, so
+``get_dumper('HTML')`` finds ``HTML`` too. Registering a name another dumper
+holds, a built-in one included, replaces that dumper and warns with
+:exc:`~dictdumper.utilities.warnings.RegistryWarning`, and registering a built-in
+name's own dumper restores it. A format's name need not be its dumper's ``kind``:
+Tree is registered as ``'tree'`` and writes ``'txt'``. :mod:`dictdumper.formats`
+has the lookup's rules, and :ref:`test-coverage` has the tests a built-in dumper
+brings.

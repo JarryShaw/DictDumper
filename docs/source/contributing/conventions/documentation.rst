@@ -253,10 +253,18 @@ the API pages. For a class whose body has section comments (:ref:`member-section
    ``automethod`` for any other method.
 *  **The list holds what the body binds, overrides included, and no inherited
    member**, which is documented once, on the class defining it, and reached through
-   the base that ``:show-inheritance:`` links. So a format's page lists the ``_hsrt``
-   and ``_hend`` it overrides, but not the ``_tctr`` it inherits from
+   the base that ``:show-inheritance:`` links. So a format's page lists the
+   ``write_block`` it overrides, but not the ``write`` it inherits from
    :class:`~dictdumper.dumper.Dumper`. PyPCAPKit lists an inherited member after the
    class's own; DictDumper does not (:issue:`146`).
+*  **A private class attribute is listed only if something public links to it**, as
+   the owner ruled on :issue:`352`: an ``:attr:`` role in the docstring of a public
+   module, class or function, or on a user page, any page under :file:`docs/source/`
+   outside :file:`contributing/`. Code that only uses the attribute does not count,
+   and a rubric left with no member goes too. So
+   :class:`~dictdumper.dumper.Dumper` lists ``_sptr``, which
+   :class:`~dictdumper.utilities.io.Record` links, and the ``_hsrt`` and ``_hend``
+   :doc:`/ext` links, but not ``_file`` or ``_tctr``.
 
 A class with no section comments, such as :class:`~dictdumper.utilities.io.Record`,
 takes ``:members:``, which the ``member-order: bysource`` default in
@@ -264,8 +272,9 @@ takes ``:members:``, which the ``member-order: bysource`` default in
 module members it documents in the order the module defines them.
 
 :file:`tests/project/test_docs_member_order_unit.py` fails on a class block that takes
-``:members:`` despite its section comments or is out of step with its body, naming
-the page and the class, and on a page section out of its module's order.
+``:members:`` despite its section comments or is out of step with its body under
+these rules, naming the page and the class, and on a page section out of its
+module's order. It finds the links by scanning the docstrings and the pages.
 
 Version Directives
 ~~~~~~~~~~~~~~~~~~

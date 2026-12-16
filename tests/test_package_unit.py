@@ -55,6 +55,7 @@ class TestLayout(unittest.TestCase):
         'dictdumper.utilities.escape': ('encode_string', 'encode_xml', 'escape_key'),
         'dictdumper.utilities.exceptions': ('DumperError', 'FormatError'),
         'dictdumper.utilities.io': ('Record',),
+        'dictdumper.utilities.registry': ('hold',),
         'dictdumper.utilities.spelling': ('spell',),
         'dictdumper.utilities.textwrap': ('indent',),
         'dictdumper.utilities.warnings': ('RegistryWarning', 'warn'),
@@ -146,7 +147,7 @@ class TestImport(unittest.TestCase):
 
     def test_exports(self) -> None:
         self.assertEqual(dictdumper.__all__, ['JSON', 'PLIST', 'Tree'])
-        for name in ('Dumper', 'XML', 'JSON', 'PLIST', 'Tree', 'get_dumper'):
+        for name in ('Dumper', 'XML', 'JSON', 'PLIST', 'Tree', 'get_dumper', 'register_dumper'):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(dictdumper, name))
 
@@ -201,13 +202,16 @@ class TestSignatures(unittest.TestCase):
                     self.assertEqual(self.params(getattr(cls, name)), [('o', inspect.Parameter.POSITIONAL_OR_KEYWORD)])
 
     def test_registry_signatures(self) -> None:
-        """``register`` takes a type and its entry, and ``get_dumper`` a format's name (#165)."""
+        """``register`` takes a type and its entry, ``get_dumper`` a format's name (#165), and ``register_dumper`` a
+        format's name and its dumper (#348)."""
         positional = inspect.Parameter.POSITIONAL_OR_KEYWORD
         for cls in self.CLASSES:
             with self.subTest(cls=cls.__name__):
                 self.assertEqual(self.params(cls.register, skip=0), [('type_', positional), ('encoder', positional)])
                 self.assertIsNone(inspect.signature(cls.register).parameters['encoder'].default)
         self.assertEqual(self.params(dictdumper.get_dumper, skip=0), [('format', positional)])
+        self.assertEqual(self.params(dictdumper.register_dumper, skip=0),
+                         [('format', positional), ('dumper', positional)])
 
     def test_old_hooks_are_gone(self) -> None:
         """The registry replaces the private dispatch helpers (#165)."""
