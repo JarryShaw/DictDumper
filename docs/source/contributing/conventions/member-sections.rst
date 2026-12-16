@@ -52,5 +52,7 @@ take no section comments at all, as the in-memory record
 
 :file:`tests/project/test_member_sections.py` holds every class under
 :file:`dictdumper/` to these meanings and their order, with the topic sections in
-their places, and fails a method above the first comment. An API page titles a
-class's members by these sections (:ref:`documentation-member-lists`).
+their places, ``__type__`` under ``# Type registry.`` and every other name the body
+assigns or annotates under ``# Attributes.``, and fails a member above the first
+comment. An API page titles a class's members by these sections
+(:ref:`documentation-member-lists`).
