@@ -16,6 +16,10 @@ every edit to the source.
   release. The source distribution ships the README but not :file:`docs/`, so there the
   file goes unchecked. A diagram is a ``<picture>`` whose dark ``<source>`` is its dark
   twin: GitHub follows it, and PyPI drops the ``<source>`` and shows the ``<img>``.
+* :class:`ReadmeLinkTests` -- each README link is absolute, and one to a file of this
+  repository is on ``develop`` and names a file in the tree, for the same reasons; the
+  source distribution again leaves the file unchecked (#272). A fragment, ``#name``, is a
+  place on the page, not a path.
 * :class:`DiagramThemeTests` -- each diagram takes the docs' Mermaid theme, so the two
   kinds look alike (#246): each ``.drawio`` cell and its ``.svg`` in the ``default``
   theme, and the export's dark twin ``<name>-dark.svg`` in the ``dark`` one, drawing the
@@ -34,6 +38,7 @@ import re
 from collections import Counter
 import tempfile
 import unittest
+import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING
 
@@ -57,6 +62,10 @@ TWIN = '-dark'
 
 #: Where a README image is served from: this repository's ``develop``, raw.
 RAW = 'https://raw.githubusercontent.com/JarryShaw/DictDumper/develop/'
+#: Where a README link to a file of this repository points: its page on ``develop``.
+DEVELOP = 'https://github.com/JarryShaw/DictDumper/blob/develop/'
+#: A link to a file of this repository on any branch, capturing the branch and the path.
+BRANCH = re.compile(r'https://github\.com/JarryShaw/DictDumper/blob/(?P<ref>[^/?#]+)/(?P<path>[^?#]*)')
 
 #: A Markdown image, capturing its alt text and its URL.
 IMAGE = re.compile(r'!\[(?P<alt>[^\]]*)\]\((?P<url>[^)\s]+)\)')
@@ -64,6 +73,9 @@ IMAGE = re.compile(r'!\[(?P<alt>[^\]]*)\]\((?P<url>[^)\s]+)\)')
 PICTURE = re.compile(r'<picture>(?P<body>.*?)</picture>', re.S)
 TAG = re.compile(r'<(?P<tag>img|source)\b(?P<attributes>[^>]*)>')
 ATTRIBUTE = re.compile(r'(?P<name>[\w-]+)="(?P<value>[^"]*)"')
+#: A Markdown link, capturing its URL ahead of any title, and an HTML ``<a>`` tag.
+LINK = re.compile(r'\[[^\]]*\]\((?P<url>[^)\s]+)(?:\s[^)]*)?\)')
+ANCHOR = re.compile(r'<a\b(?P<attributes>[^>]*)>')
 #: The media a ``<picture>`` shows a diagram's dark twin under.
 DARK = '(prefers-color-scheme: dark)'
 #: A reST ``figure`` or ``image`` directive, capturing its indent, its kind and its target.
@@ -247,6 +259,37 @@ def _readme_untwinned(text: 'str') -> 'list[str]':
             faults.append(f'{url}: is a dark twin, so it belongs in a <source>')
         elif (DARK, f'{stem}{TWIN}{EXPORT}') not in sources:
             faults.append(f'{url}: carries no <source media="{DARK}" srcset="{stem}{TWIN}{EXPORT}">')
+    return faults
+
+
+def _readme_links(text: 'str') -> 'list[str]':
+    """The URL of each link in ``text``, a Markdown one or an ``<a>``, in order.
+
+    Each image is blanked first, as :data:`LINK` would read it as a link: a linked image
+    then gives its link alone, and the image is left to :func:`_readme_faults`.
+
+    """
+    text = IMAGE.sub(lambda match: ' ' * len(match[0]), text)
+    found = [(match.start(), match['url']) for match in LINK.finditer(text)]
+    for match in ANCHOR.finditer(text):
+        attributes = dict(ATTRIBUTE.findall(match['attributes']))
+        if 'href' in attributes:
+            found.append((match.start(), attributes['href']))
+    return [url for _, url in sorted(found)]
+
+
+def _readme_link_faults(text: 'str', root: 'pathlib.Path', *, tree: 'bool' = True) -> 'list[str]':
+    """Each link in ``text`` that is relative, or to a file of this repository off ``develop`` or, with
+    ``tree``, naming no file under ``root``."""
+    faults = []
+    for url in _readme_links(text):
+        parts, branch = urllib.parse.urlsplit(url), BRANCH.match(url)
+        if not (parts.scheme or parts.netloc or url.startswith('#')):
+            faults.append(f'{url}: not an absolute URL')
+        elif branch is not None and branch['ref'] != 'develop':
+            faults.append(f'{url}: not on develop ({DEVELOP})')
+        elif branch is not None and tree and not (root / branch['path']).is_file():
+            faults.append(f'{url}: names no file in the tree')
     return faults
 
 
@@ -784,6 +827,35 @@ class ReadmeImageTests(unittest.TestCase):
                 f'{main}docs/gone.svg: no alt text',
                 f'{main}docs/gone.svg: not an absolute raw URL on develop ({RAW})',
             ])
+
+
+class ReadmeLinkTests(unittest.TestCase):
+    """Each README link resolves on GitHub and on PyPI alike (#272)."""
+
+    def test_the_readme_has_a_link(self) -> 'None':
+        """A README whose links the parser misses would pass the check below vacuously."""
+        self.assertTrue(_readme_links(README.read_text(encoding='utf-8')), 'README.md has no link')
+
+    def test_every_readme_link_is_absolute(self) -> 'None':
+        """PyPI resolves no relative path, and ``main`` lacks a file until it is released."""
+        text = README.read_text(encoding='utf-8')
+        self.assertEqual(_readme_link_faults(text, ROOT, tree=SOURCE_DIR.is_dir()), [])
+
+    def test_the_check_reports_each_fault(self) -> 'None':
+        """A relative path, a ``main`` link and a missing file are each named, in Markdown and in an ``<a>``;
+        a fragment, another site and an image pass, and without the tree only the file goes unchecked."""
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            (root / 'HERE.md').write_text('', encoding='utf-8')
+            main = DEVELOP.replace('/develop/', '/main/')
+            text = (f'[Here]({DEVELOP}HERE.md#a) [Relative](HERE.md "Title") [Main]({main}HERE.md) '
+                    f'[Gone]({DEVELOP}GONE.md) [Page](#usage) [Site](https://example.com/a.md) ![Image](a.svg) '
+                    f'[![Badge]({RAW}a.svg)](badge.md) <a name="top"></a> <a href="docs/">Docs</a>')
+            faults = ['HERE.md: not an absolute URL', f'{main}HERE.md: not on develop ({DEVELOP})',
+                      f'{DEVELOP}GONE.md: names no file in the tree', 'badge.md: not an absolute URL',
+                      'docs/: not an absolute URL']
+            self.assertEqual(_readme_link_faults(text, root), faults)
+            self.assertEqual(_readme_link_faults(text, root, tree=False), faults[:2] + faults[3:])
 
 
 class DiagramThemeTests(unittest.TestCase):

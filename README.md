@@ -92,8 +92,8 @@ second
 ```
 
 How a dumper writes a type is registered on a subclass, which leaves the shipped dumper as it is;
-registering on `dictdumper.JSON` itself also works, but warns. Here a `Decimal` is written as its
-text rather than its built-in record:
+registering on `dictdumper.formats.json.JSON` itself also works, but warns. Here a `Decimal` is
+written as its text rather than its built-in record:
 
 ```python
 import decimal
@@ -112,9 +112,9 @@ The shipped encoders are public in `dictdumper.toolkit`, so a subclass can reuse
 `MyJSON.register(collections.UserList, dictdumper.toolkit.encode_items)` records a `UserList` as
 a `tuple` is recorded.
 
-A subclass may also override `object_hook`, which converts each value before its type is looked
-up, and `default`, which converts a value no registered type takes, so none of the standard library
-types every dumper records; both run per instance.
+A subclass may also override `object_hook`, which converts each value inside a block before its
+type is looked up, and `default`, which converts a value no registered type takes, so none of the
+standard library types every dumper records; both run per instance.
 
 ## Documentation
 
@@ -132,5 +132,7 @@ The [official documentation](https://jarryshaw.github.io/DictDumper/) covers
 | [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper.dumper.html) | Nothing itself: the base class a new format subclasses |
 
 Release notes are on the [releases page](https://github.com/JarryShaw/DictDumper/releases);
-contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md), and reporting a vulnerability
-is covered in [SECURITY.md](SECURITY.md).
+contribution guidelines are in
+[CONTRIBUTING.md](https://github.com/JarryShaw/DictDumper/blob/develop/CONTRIBUTING.md), and
+reporting a vulnerability is covered in
+[SECURITY.md](https://github.com/JarryShaw/DictDumper/blob/develop/SECURITY.md).

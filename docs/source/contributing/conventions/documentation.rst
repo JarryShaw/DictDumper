@@ -109,7 +109,10 @@ draw.io optional rather than required. What each does well:
    ``<source>`` is its twin: GitHub follows it, and PyPI drops it for the ``<img>``.
    :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
    (:issue:`167`), and fails on a cell or an export styled off its theme or a twin
-   missing, drawn apart or shown alone.
+   missing, drawn apart or shown alone. A README link to a repository file is an
+   absolute ``blob/develop`` URL too, since PyPI resolves no relative path, and
+   :file:`tests/project/test_docs_diagram_sources_unit.py` fails on a relative link,
+   one off ``develop`` and one naming no file (:issue:`272`).
 
 **Every diagram is vertical**, of either kind, because a horizontal one renders too
 small to read. Vertical is judged on the render, which must come out taller than
