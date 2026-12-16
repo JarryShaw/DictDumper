@@ -9,6 +9,7 @@ compares values, so it holds for any equivalent layout.
 import collections
 import datetime
 import decimal
+import enum
 import json
 import os
 import unittest
@@ -235,6 +236,20 @@ class TestJSONValues(unittest.TestCase):
     def test_number_subclass_values(self) -> None:
         """A number subclass is written as its number, not by its own ``str()`` (#248)."""
         self.assertEqual(repr(self.dump([Whole(7), Part(2.5)])), repr([7, 2.5]))
+
+    def test_huge_ints(self) -> None:
+        """An int too large for a float, an int-mixin member's included, is written by its digits (#255)."""
+        class Huge(int, enum.Enum):
+            BIG = 10**400
+
+        path = os.path.join(self.tmpdir, 'out.json')
+        for case, value in (('int', 10**400), ('negative', -10**400), ('subclass', Whole(10**400)),
+                            ('int_mixin', Huge.BIG)):
+            with self.subTest(case=case):
+                dictdumper.JSON(path)({value: {'v': value, 'a': [value]}}, name=value)
+                self.assertIn(f'"v": {json.dumps(value)},', read_text(path))
+                text = str(int(value))
+                self.assertEqual(load_json(path), {text: {text: {'v': int(value), 'a': [int(value)]}}})
 
     def test_number_writer_takes_other_types(self) -> None:
         """A type a subclass registers to the number writer is written by its ``str()``."""
