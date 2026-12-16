@@ -489,17 +489,16 @@ def _painted(element: 'ET.Element', inherited: 'Optional[dict[str, str]]' = None
         yield from _painted(child, here)
 
 
-def _backdrop(root: 'ET.Element') -> 'Optional[ET.Element]':
-    """An export's backdrop: the ``<svg>`` whose style's background is :data:`BACKDROP`, where a draw.io export
-    may set the page, else its first ``<rect>``, where that is filled :data:`BACKDROP`."""
+def _backdrop(root: 'ET.Element') -> 'list[ET.Element]':
+    """Each element painting an export's backdrop :data:`BACKDROP`: the ``<svg>``, where its style sets the page as a
+    draw.io export's does, and the full-size ``<rect>`` such an export draws first; else the first ``<rect>``."""
+    first = next(root.iter(f'{SVG}rect'), None)
+    filled = [] if first is None or _colour(_paint(first).get('fill', '#000000')) != BACKDROP else [first]
     for declaration in root.get('style', '').split(';'):
         key, _, value = declaration.partition(':')
         if key.strip() in ('background', 'background-color') and _colour(value) == BACKDROP:
-            return root
-    first = next(root.iter(f'{SVG}rect'), None)
-    if first is not None and _colour(_paint(first).get('fill', '#000000')) == BACKDROP:
-        return first
-    return None
+            return [root, *(rect for rect in filled if rect.get('width') == rect.get('height') == '100%')]
+    return filled
 
 
 def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
@@ -515,14 +514,14 @@ def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
         paints = {pair[side] for pair in PALETTE.values()} | {'none'}
         text = {'font-family': STACK, 'font-size': '16', 'fill': PALETTE['ink'][side]}
         root = ET.parse(path).getroot()
-        backdrop = None if side else _backdrop(root)
-        if not side and backdrop is None:
+        backdrop = [] if side else _backdrop(root)
+        if not side and not backdrop:
             found.append(f'{path.name}: paints no {BACKDROP} backdrop, on its <svg> or as its first <rect>')
         for element, own, here in _painted(root):
             tag = element.tag.rpartition('}')[2]
             found += [f'{path.name}: a <{tag}> has {key}={own[key]}, not a {theme} theme colour'
                       for key in ('fill', 'stroke') if key in own and _colour(own[key]) not in paints
-                      and not (element is backdrop and key == 'fill')]
+                      and not (element in backdrop and key == 'fill')]
             if tag != 'text':
                 continue
             family = here.get('font-family', '').split(',')
@@ -535,8 +534,9 @@ def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
 
 
 def _pairs(light: 'ET.Element', dark: 'ET.Element',
-           skip: 'Optional[ET.Element]') -> 'Optional[list[tuple[ET.Element, ET.Element]]]':
-    """Each element of ``light`` but ``skip`` beside its place in ``dark``; :data:`None` where they draw apart.
+           skip: 'list[ET.Element]') -> 'Optional[list[tuple[ET.Element, ET.Element]]]':
+    """Each element of ``light`` but those in ``skip`` beside its place in ``dark``; :data:`None` where they draw
+    apart.
 
     The ``content`` copy of each one's source is no shape, and differs as the sources do.
 
@@ -549,7 +549,7 @@ def _pairs(light: 'ET.Element', dark: 'ET.Element',
     found, index = [(light, dark)], 0
     while index < len(found):
         before, after = found[index]
-        children = [child for child in before if child is not skip]
+        children = [child for child in before if child not in skip]
         if place(before) != place(after) or len(children) != len(after):
             return None
         found += zip(children, after)
@@ -604,11 +604,26 @@ def _size(element: 'ET.Element') -> 'Optional[tuple[float, float]]':
         return None
 
 
+def _lines(element: 'ET.Element') -> 'list[str]':
+    """The lines of the HTML from ``element`` down: its text, broken at each ``<br>``."""
+    lines = [element.text or '']
+    for child in element:
+        if child.tag.rpartition('}')[2] == 'br':
+            lines.append('')
+        else:
+            first, *rest = _lines(child)
+            lines[-1] += first
+            lines += rest
+        lines[-1] += child.tail or ''
+    return lines
+
+
 def _undrawn(directory: 'pathlib.Path') -> 'list[str]':
     """Each export of a ``.drawio`` not drawing its cells: a label lacking or added, or a box of no cell's size.
 
     Both twins are read against ``<name>.drawio``, which :func:`_drift` holds
-    ``<name>-dark.drawio`` to.
+    ``<name>-dark.drawio`` to. A label is read from each ``<text>``, and from each
+    ``<foreignObject>``, where draw.io draws one as HTML.
 
     """
     found = []
@@ -623,8 +638,9 @@ def _undrawn(directory: 'pathlib.Path') -> 'list[str]':
             if not export.is_file():
                 continue
             root = ET.parse(export).getroot()
-            drawn = Counter(line for line in (''.join(text.itertext()).strip() for text in root.iter(f'{SVG}text'))
-                            if line)
+            lines = [''.join(text.itertext()) for text in root.iter(f'{SVG}text')]
+            lines += [line for label in root.iter(f'{SVG}foreignObject') for line in _lines(label)]
+            drawn = Counter(line.strip() for line in lines if line.strip())
             found += [f'{export.name}: lacks the label "{label}" of {source.name}' for label in sorted(labels - drawn)]
             found += [f'{export.name}: draws the label "{label}", in no cell of {source.name}'
                       for label in sorted(drawn - labels)]
@@ -1241,8 +1257,9 @@ class DiagramThemeTests(unittest.TestCase):
             ])
 
     def test_an_off_theme_export_is_named(self) -> 'None':
-        """An inherited font, a shortened colour and a backdrop on the ``<svg>`` in each spelling pass; a lost
-        backdrop, an old paint and an old font fail, and a twin is held to the dark theme.
+        """An inherited font, a shortened colour, a backdrop on the ``<svg>`` in each spelling and the full-size
+        ``<rect>`` a draw.io export draws on it pass; a lost backdrop, that ``<rect>`` in another colour or not
+        full-size, an old paint and an old font fail, and a twin is held to the dark theme.
 
         """
         svg = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
@@ -1259,11 +1276,16 @@ class DiagramThemeTests(unittest.TestCase):
             directory = pathlib.Path(scratch)
             for name, body in (('good', good), ('bad', bad), ('empty', ''), ('good-dark', night), ('old-dark', lit)):
                 (directory / f'{name}{EXPORT}').write_text(svg.format(body), encoding='utf-8')
-            for name, style in (('rgb', 'background-color: rgb(255, 255, 255); color-scheme: light'),
-                                ('white', 'background:white'), ('hex', 'background-color:#ffffff'),
-                                ('grey', 'background-color:#EEEEEE')):
+            canvas = '<rect fill="#FFFFFF" width="100%" height="100%" x="0" y="0" style="fill:#fff"/>'
+            for name, style, page in (
+                    ('rgb', 'background-color: rgb(255, 255, 255); color-scheme: light', ''),
+                    ('white', 'background:white', ''), ('hex', 'background-color:#ffffff', ''),
+                    ('grey', 'background-color:#EEEEEE', ''),
+                    ('drawio', 'background:#FFFFFF;background-color:#FFFFFF;color-scheme:light', canvas),
+                    ('tinted', 'background:#FFFFFF', canvas.replace('#fff"', '#F5F5F5"')),
+                    ('boxed', 'background:#FFFFFF', canvas.replace('width="100%"', 'width="50%"'))):
                 (directory / f'{name}{EXPORT}').write_text(svg.replace('<svg ', f'<svg style="{style}" ').format(
-                    '<rect fill="#ececff" stroke="#9370db"/>'), encoding='utf-8')
+                    f'{page}<rect fill="#ececff" stroke="#9370db"/>'), encoding='utf-8')
             self.assertEqual(_off_theme_exports(directory), [
                 'bad.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
                 'bad.svg: a <rect> has fill=#FFFFFF, not a light theme colour',
@@ -1275,12 +1297,14 @@ class DiagramThemeTests(unittest.TestCase):
                 'bad.svg: "bare" has font-family=None, not trebuchet ms,verdana,arial,sans-serif',
                 'bad.svg: "bare" has font-size=None, not 16',
                 'bad.svg: "bare" has fill=#000000, not #333333',
+                'boxed.svg: a <rect> has fill=#fff, not a light theme colour',
                 'empty.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
                 'grey.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
                 'old-dark.svg: a <rect> has fill=#ECECFF, not a dark theme colour',
                 'old-dark.svg: a <rect> has stroke=#9370DB, not a dark theme colour',
                 'old-dark.svg: a <text> has fill=#333333, not a dark theme colour',
                 'old-dark.svg: "lit" has fill=#333333, not #CCCCCC',
+                'tinted.svg: a <rect> has fill=#F5F5F5, not a light theme colour',
             ])
 
     def test_the_twinning_reports_each_side(self) -> 'None':
@@ -1295,8 +1319,9 @@ class DiagramThemeTests(unittest.TestCase):
             self.assertEqual(_unpaired(directory), (['dark-dark', 'light', 'paired', 'paired-dark'], ['source']))
 
     def test_a_twin_drawn_differently_is_named(self) -> 'None':
-        """A repainted twin passes, carrying its own source's copy too, and a label's ``<g>`` takes the ink round
-        the label's own background; another shape, the backdrop, a colour off its role and a lost paint fail."""
+        """A repainted twin passes, carrying its own source's copy too or lacking the full-size ``<rect>`` a draw.io
+        export draws, and a label's ``<g>`` takes the ink round the label's own background; another or an extra
+        shape, the backdrop, a colour off its role and a lost paint fail."""
         svg = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
         light = ('<rect width="9" height="9" fill="#FFFFFF"/><rect x="1" fill="#ECECFF" stroke="#9370DB"/>'
                  '<path d="M 0 0" stroke="#333333"/><text fill="#333333">a</text>'
@@ -1312,10 +1337,15 @@ class DiagramThemeTests(unittest.TestCase):
             'label': node + rest.replace('<g fill="#CCCCCC">', '<g fill="#D3D3D3">'),
             'bare': '<rect x="1" fill="#1F2020"/>' + rest,
         }
+        drawio = svg.replace('<svg ', '<svg style="background:#FFFFFF" ').format(
+            light.replace('width="9" height="9"', 'width="100%" height="100%"'))
+        pages = [(name, svg.format(light), twin) for name, twin in twins.items()]
+        pages += [('drawio', drawio, twins['good']),
+                  ('extra', drawio, '<rect width="100%" height="100%" fill="#1F2020"/>' + twins['good'])]
         with tempfile.TemporaryDirectory() as scratch:
             directory = pathlib.Path(scratch)
-            for name, twin in twins.items():
-                (directory / f'{name}{EXPORT}').write_text(svg.format(light), encoding='utf-8')
+            for name, page, twin in pages:
+                (directory / f'{name}{EXPORT}').write_text(page, encoding='utf-8')
                 (directory / f'{name}{TWIN}{EXPORT}').write_text(svg.format(twin), encoding='utf-8')
             (directory / f'alone{TWIN}{EXPORT}').write_text(svg.format(rest), encoding='utf-8')
             for name, body, copy in (('copied', light, 'light'), (f'copied{TWIN}', twins['good'], 'dark')):
@@ -1323,6 +1353,7 @@ class DiagramThemeTests(unittest.TestCase):
                                                            encoding='utf-8')
             self.assertEqual(_twin_faults(directory), [
                 'bare-dark.svg: a <rect> paints stroke #9370DB as None, not #CCCCCC',
+                'extra-dark.svg: draws other shapes than extra.svg',
                 'ink-dark.svg: a <path> paints stroke #333333 as #CCCCCC, not #D3D3D3',
                 'label-dark.svg: a <g> paints fill #333333 as #D3D3D3, not #CCCCCC',
                 'lit-dark.svg: draws other shapes than lit.svg',
@@ -1330,23 +1361,25 @@ class DiagramThemeTests(unittest.TestCase):
             ])
 
     def test_an_export_off_its_source_is_named(self) -> 'None':
-        """A lost label, an added one and a box of no cell's size each fail, in either twin, which is read
-        against the light source alone."""
+        """A label drawn in ``<text>`` or as draw.io's HTML, a line to each ``<br>``, passes; a lost label, an
+        added one and a box of no cell's size each fail, in either twin, which is read against the light source
+        alone."""
         source = ('<mxfile><diagram><mxGraphModel><root>'
                   '<mxCell id="box" value="one&#xa;two" vertex="1"><mxGeometry width="100" height="66"/></mxCell>'
                   '<mxCell id="link" value="label" edge="1"><mxGeometry relative="1"/></mxCell>'
                   '</root></mxGraphModel></diagram></mxfile>')
         svg = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
-        drawn = '<rect width="9" height="9"/><rect width="100" height="66"/><text>one</text><text>two</text>'
-        stale = '<rect width="100" height="46"/><text>one two</text>'
+        html = '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><div><div>{}</div></div></div></foreignObject>'
+        drawn = '<rect width="9" height="9"/><rect width="100" height="66"/>' + html.format('one<br />two')
+        stale = '<rect width="100" height="46"/>' + html.format('one two')
         with tempfile.TemporaryDirectory() as scratch:
             directory = pathlib.Path(scratch)
             for name in ('page', f'page{TWIN}'):
                 (directory / f'{name}{SOURCE}').write_text(source, encoding='utf-8')
             (directory / f'page{EXPORT}').write_text(svg.format(f'{drawn}<text>label</text>'), encoding='utf-8')
-            twin = directory / f'page{TWIN}{EXPORT}'
-            twin.write_text(svg.format(f'{stale}<text>label</text>'), encoding='utf-8')
+            (directory / f'page{TWIN}{EXPORT}').write_text(svg.format(stale), encoding='utf-8')
             self.assertEqual(_undrawn(directory), [
+                'page-dark.svg: lacks the label "label" of page.drawio',
                 'page-dark.svg: lacks the label "one" of page.drawio',
                 'page-dark.svg: lacks the label "two" of page.drawio',
                 'page-dark.svg: draws the label "one two", in no cell of page.drawio',
