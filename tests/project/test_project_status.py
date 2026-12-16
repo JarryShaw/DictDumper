@@ -1169,6 +1169,12 @@ if sys.argv[1:4] != ['api', '-H', 'Accept: application/vnd.github.raw'] or not p
     sys.exit('unexpected: %r' % (sys.argv[1:],))
 sys.stdout.write((pathlib.Path(os.environ['FAKE_ROOT']) / path[len(prefix):]).read_text(encoding='utf-8'))
 '''
+#: Appended to the fetched helper: it names itself on import, and at exit every ``util`` module loaded.
+#: The tree's helper has no probe, and ``-X importtime`` prints nothing on PyPy (#266).
+PROBE = ('\nimport atexit as _atexit, sys as _sys\n'
+         "print('probe:', __name__, __file__, file=_sys.stderr)\n"
+         "_atexit.register(lambda: print('probe-util:', sorted(m for m in _sys.modules if m.split('.')[0] == 'util'),\n"
+         '                               file=_sys.stderr))\n')
 
 
 class TestTheStepRunsTheFetchedScript(unittest.TestCase):
@@ -1210,14 +1216,16 @@ class TestTheStepRunsTheFetchedScript(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in self.temp.glob('*.py')), ['_actions.py', 'project_status.py'])
         for name in ('_actions.py', 'project_status.py'):
             self.assertEqual((self.temp / name).read_bytes(), (ROOT / 'util' / name).read_bytes())
-        # And the copy imports the copy beside it, not the tree's.
-        imported = subprocess.run([sys.executable, '-X', 'importtime', str(self.temp / 'project_status.py'),  # nosec
-                                   '--help'], cwd=self.tmp, env=self.env, capture_output=True, text=True,
-                                  check=False, timeout=60)
+        # And the copy, run as the step runs it, imports the copy beside it as `_actions`, and no `util` module.
+        with (self.temp / '_actions.py').open('a', encoding='utf-8') as helper:
+            helper.write(PROBE)
+        imported = subprocess.run([sys.executable, str(self.temp / 'project_status.py'), '--help'],  # nosec: B603
+                                  cwd=self.tmp, env=self.env, capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(imported.returncode, 0, imported.stderr[-2000:])
-        modules = re.findall(r'^import time:.*\|\s*(\S+)\s*$', imported.stderr, re.M)
-        self.assertIn('_actions', modules)
-        self.assertNotIn('util', modules)
+        probed = [(name, pathlib.Path(path).resolve())
+                  for name, path in re.findall(r'^probe: (\S+) (.+)$', imported.stderr, re.M)]
+        self.assertEqual(probed, [('_actions', (self.temp / '_actions.py').resolve())])
+        self.assertEqual(re.findall(r'^probe-util: (.*)$', imported.stderr, re.M), ['[]'])
 
     def test_the_secret_missing_skips_with_a_notice(self) -> None:
         env = dict(self.env, GH_TOKEN='')
