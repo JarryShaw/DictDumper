@@ -637,6 +637,19 @@ class TestShippedDumpers(unittest.TestCase):
             dictdumper.JSON.register(marker)(repr)
         self.assertEqual(context.filename, __file__)
 
+    def test_a_clash_on_a_shipped_dumper_warns_twice(self) -> None:
+        """Registering a type a shipped dumper holds warns that it ships, and that it replaces the entry."""
+        self.addCleanup(dictdumper.JSON.__type__.__setitem__, bytes, dictdumper.JSON.__type__[bytes])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            dictdumper.JSON.register(bytes, bytes.hex)
+        self.assertCountEqual([str(item.message) for item in caught], [
+            'JSON ships with dictdumper: register on a subclass, which leaves it untouched',
+            'JSON replaces its entry for bytes',
+        ])
+        self.assertEqual([(item.category, item.filename) for item in caught], [(RegistryWarning, __file__)] * 2)
+        self.assertIs(dictdumper.JSON.__type__[bytes], bytes.hex)
+
     def test_registering_on_a_shipped_dumper_still_works(self) -> None:
         marker = self.marker(dictdumper.JSON)
         with warnings.catch_warnings():

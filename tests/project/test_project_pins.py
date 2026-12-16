@@ -56,7 +56,9 @@ class TestTheRule(unittest.TestCase):
                              'subprocess.run([sys.executable, "-c", SCRIPT])\n',
             'version branch': 'import sys, unittest\n@unittest.skipIf(sys.version_info < (3, 13), "")\n'
                               'def test():\n    pass\n',
+            'version branch, imported bare': 'from sys import version_info\nNEW = version_info >= (3, 13)\n',
             'implementation branch': 'import sys\nPYPY = sys.implementation.name == "pypy"\n',
+            'platform branch': 'import platform\nPYPY = platform.python_implementation() == "PyPy"\n',
             'a file that imports it, by path': 'import importlib.util\nfrom tests._pins import ROOT\n'
                                                'importlib.util.spec_from_file_location('
                                                '"s", ROOT / "tests" / "_support.py")\n',

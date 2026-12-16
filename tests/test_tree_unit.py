@@ -418,6 +418,36 @@ class TestTreeValues(unittest.TestCase):
             f'             {"y" * 30}\n'
         ))
 
+    def test_strings_wrap_past_40_characters(self) -> None:
+        """A string of 40 characters stays on its key's or item's line, and one of 41 wraps onto rows below it."""
+        self.assertEqual(self.dump({'40': 'y' * 40, '41': 'y' * 41, 'l': ['y' * 40, 'y' * 41]}), (
+            'x\n'
+            f'  |-- 40 -> {"y" * 40}\n'
+            '  |-- 41\n'
+            f'  |     |--> {"y" * 40}\n'
+            '  |          y\n'
+            '  |-- l\n'
+            f'        |--> {"y" * 40}\n'
+            '        |--> --\n'
+            f'              |--> {"y" * 40}\n'
+            '                   y\n'
+        ))
+
+    def test_bytes_wrap_past_16(self) -> None:
+        """16 bytes, 32 hex digits, stay on their key's or item's line, and 17 wrap onto rows below it."""
+        self.assertEqual(self.dump({'16': b'z' * 16, '17': b'z' * 17, 'l': [b'z' * 16, b'z' * 17]}), (
+            'x\n'
+            f'  |-- 16 -> {" ".join(["7a"] * 16)}\n'
+            '  |-- 17\n'
+            f'  |     |--> {" ".join(["7a"] * 16)}\n'
+            '  |          7a\n'
+            '  |-- l\n'
+            f'        |--> {" ".join(["7a"] * 16)}\n'
+            '        |--> --\n'
+            f'              |--> {" ".join(["7a"] * 16)}\n'
+            '                   7a\n'
+        ))
+
     def test_lone_surrogates_escaped(self) -> None:
         """A lone surrogate, which UTF-8 cannot encode, is its ``\\uXXXX`` escape as a value, a key or a name (#251)."""
         class Text(str):
