@@ -10,6 +10,7 @@ import collections
 import datetime
 import decimal
 import fractions
+import linecache
 import math
 import os
 import plistlib
@@ -174,6 +175,8 @@ class TestPLISTFile(unittest.TestCase):
                     self.assertIn(repr(key.replace(char, escape)), str(item.message))
                     # attributed to the dump call, however deep the key
                     self.assertEqual(item.filename, __file__)
+                    self.assertEqual(linecache.getline(item.filename, item.lineno).strip(),
+                                     'dictdumper.PLIST(self.path)(value, name=name)')
 
     def test_legal_keys_do_not_warn(self) -> None:
         """Keys XML can carry are written as given, with no warning."""
@@ -190,6 +193,18 @@ class TestPLISTFile(unittest.TestCase):
             with self.assertRaises(UnicodeWarning):
                 dumper({'b\x00': 2}, name='dropped')
         self.assertEqual(load_plist(self.path), {'kept': {'a': 1}})
+
+
+class TestEscapeKey(unittest.TestCase):
+    """``escape.escape_key`` on its own, as ``PLIST`` gives it only text."""
+
+    def test_non_string_keys_are_their_str(self) -> None:
+        """A key that is no ``str`` is escaped as its ``str()``, with no warning."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            self.assertEqual(dictdumper.utilities.escape.escape_key(1), '1')
+            self.assertEqual(dictdumper.utilities.escape.escape_key(b'<&>'), "b'&lt;&amp;&gt;'")
+        self.assertEqual(caught, [])
 
 
 class TestPLISTValues(unittest.TestCase):
