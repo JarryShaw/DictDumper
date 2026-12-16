@@ -24,7 +24,7 @@ Actors and Roles
        OWNER["Owner<br/>rules and merges"]
        GH["GitHub<br/>issues, pull requests, labels"]
        COORD["Coordinator<br/>main thread"]
-       WORKER["Worker<br/>one issue or<br/>a same-file group,<br/>one worktree"]
+       WORKER["Worker<br/>up to three issues,<br/>one worktree"]
        REVIEW["Reviewer<br/>another model, read-only"]
        CI["GitHub Actions"]
 
@@ -58,8 +58,9 @@ Actors and Roles
        posts comments.
      - Does the hands-on work itself, or merges, tags or releases.
    * - Worker
-     - One issue, or issues editing the same files, in its own worktree, ending in one
-       commit pushed to its own branch, its pull request opened, and a report.
+     - One issue, or a same-lane pair (`The Pull Request Lifecycle`_), in its own
+       worktree, ending in one commit pushed to its own branch, its pull request
+       opened, and a report.
      - Pushes anywhere but its own branch, labels, links, comments, edits the
        changelog, or spawns agents of its own.
    * - Reviewer
@@ -103,7 +104,8 @@ only once that sweep's enumeration has returned.
 #. **A merge into** ``develop`` (`After a Merge`_).
 #. **CI**: read ``develop``'s runs at job level, and fix a red ``develop`` on the same
    sweep, through a pull request.
-#. **Dispatch the next wave** that the throttles allow (`Throttles and Guards`_).
+#. **Dispatch the next wave** that the throttles allow: a worker for each ``pending``
+   issue or same-lane pair (`Throttles and Guards`_).
 #. **Keep in step with PyPCAPKit** (`Following PyPCAPKit`_).
 
 Label State Machines
@@ -214,6 +216,20 @@ From the cross-review to the merge:
 *  **The verdict** is posted as its own short comment: the verdict, the head sha it
    covers, and what most needs knowing. A reviewer's correction of an earlier number
    is itself a claim, re-derived before it is relayed.
+*  **A cross-review's follow-up on an unmerged pull request is folded into it** by its
+   original worker, which still holds the context, and is filed as an issue of its
+   own, linked to the pull request. A separate pull request is for a follow-up on one
+   already merged, or a concern genuinely apart from it (:issue:`303`, PyPCAPKit's
+   rule).
+*  **Two or three queued issues of one lane may be paired in one pull request** --
+   issues editing the same files, which would otherwise be serialised -- in one
+   commit whose subject ends ``(#A, #B)``. A pull request is capped at three issues
+   and about 1,000 changed lines, so one cross-review can cover it. A pair of
+   different types takes the larger change's type, and the release's
+   :file:`docs/source/changelog/<version>.rst`, from which :file:`CHANGELOG.md` is
+   generated, files each issue under its own section. A whole lane is not one pull
+   request, since a fix round on any item would re-run CI for all of them
+   (:issue:`303`, PyPCAPKit's rule).
 
 The Decision Loop
 -----------------
@@ -320,10 +336,10 @@ own inference, with unsettled questions brought back as options and a
 recommendation; the base to branch from; the issue, read in full; the test recipe, run
 from inside its worktree with ``dictdumper.__file__`` asserted to resolve there, and
 the new tests shown to fail on the base; the rules -- one commit on its own branch, a
-subject of ``type(scope): <issue title> (#N)``, the queue threshold before the push,
-the pull request from the template into ``develop``, and no label, link, comment,
-changelog edit or sub-agent; the files each parallel worker owns, which are off
-limits; and what to report.
+subject of ``type(scope): <issue title> (#N)``, or ``(#A, #B)`` for a pair, the queue
+threshold before the push, the pull request from the template into ``develop``, and
+no label, link, comment, changelog edit or sub-agent; the files each parallel worker
+owns, which are off limits; and what to report.
 
 **A reviewer brief carries**: the head sha and the tree to read, read-only; a model
 other than the author's; the load-bearing claims, ranked, with an instruction to
