@@ -175,7 +175,7 @@ class PLIST(XML):
     # Methods.
     ##########################################################################
 
-    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+    def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
         """Write a block.
 
         Args:
@@ -207,7 +207,7 @@ class PLIST(XML):
     # Functions.
     ##########################################################################
 
-    def _append_dict(self, value: dict[str, Any], file: TextIO) -> None:
+    def _append_dict(self, value: dict[Any, Any], file: TextIO) -> None:
         """Call this function to write dict contents.
 
         Args:

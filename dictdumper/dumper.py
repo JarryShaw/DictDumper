@@ -227,11 +227,12 @@ class Dumper(abc.ABC):
 
         Raises:
             TypeError: ``type_`` is not a type, or ``encoder`` is neither callable
-                nor the name of a method
+                nor the name of a method; without ``encoder``, the decorator
+                raises it when applied
 
         Warns:
             RegistryWarning: this class ships with dictdumper, or already registers
-                ``type_``
+                ``type_``; without ``encoder``, the decorator warns when applied
 
         Notes:
             A value takes the entry of the first type in its MRO that has one,
@@ -351,6 +352,10 @@ class Dumper(abc.ABC):
 
         .. versionadded:: 1.0.0
 
+           Replaces ``_encode_value`` and ``_encode_func`` (:issue:`165`). A
+           conversion an ``_encode_value`` override made goes in
+           :meth:`register` on a subclass, or in :meth:`object_hook`.
+
         """
         value = self.object_hook(o)
         passed: list[type] = []
@@ -380,7 +385,7 @@ class Dumper(abc.ABC):
         writer(value, file)
 
     @abc.abstractmethod
-    def write_block(self, value: dict[str, Any], file: TextIO, *, name: str | None) -> None:
+    def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
         """Write a block.
 
         Args:
@@ -466,7 +471,7 @@ class Dumper(abc.ABC):
         self._file = fname   # dump file name
         self._dump_header()  # initialise output file
 
-    def __call__(self, value: dict[str, Any], *, name: str | None = None) -> Self:
+    def __call__(self, value: dict[Any, Any], *, name: object = None) -> Self:
         """Dump a new block.
 
         Args:

@@ -317,7 +317,7 @@ class TestTreeValues(unittest.TestCase):
             's': [1, 'word ' * 12 + '\n\nend'],
             'b': [1, b'z' * 20],
         })
-        self.assertNotRegex(text, re.compile(r' $', re.M))
+        self.assertEqual(re.findall(r'^.* $', text, re.M), [f'  |                {" ".join(["word"] * 4)} '])
         self.assertEqual(text, (
             'x\n'
             '  |-- d\n'
@@ -334,7 +334,7 @@ class TestTreeValues(unittest.TestCase):
             '  |     |--> 1\n'
             '  |     |--> --\n'
             f'  |           |--> {" ".join(["word"] * 8)}\n'
-            f'  |                {" ".join(["word"] * 4)}\n'
+            f'  |                {" ".join(["word"] * 4)} \n'
             '  |\n'
             '  |                end\n'
             '  |-- b\n'
@@ -350,7 +350,7 @@ class TestTreeValues(unittest.TestCase):
             'k': [[1, {'a': 1}], 2],
             'm': [1, [2, [3, {'a': 4, 'b': [5, 'word ' * 12]}]]],
         })
-        self.assertNotRegex(text, re.compile(r' $', re.M))
+        self.assertEqual(re.findall(r'^.* $', text, re.M), [f'{" " * 43}{" ".join(["word"] * 4)} '])
         self.assertEqual(text, (
             'x\n'
             '  |-- k\n'
@@ -371,7 +371,7 @@ class TestTreeValues(unittest.TestCase):
             '                                |--> 5\n'
             '                                |--> --\n'
             f'                                      |--> {" ".join(["word"] * 8)}\n'
-            f'                                           {" ".join(["word"] * 4)}\n'
+            f'                                           {" ".join(["word"] * 4)} \n'
         ))
 
     def test_long_whitespace_string(self) -> None:
@@ -403,16 +403,31 @@ class TestTreeValues(unittest.TestCase):
             '        |--> f\n'
         ))
 
+    def test_trailing_whitespace_kept(self) -> None:
+        """Each line keeps its trailing whitespace, wrapped or not, and a row past 40 characters is cut at 40 (#334)."""
+        self.assertEqual(self.dump({'s': 'p \nq\t', 'l': 'y' * 45 + '  \t', 'c': 'y' * 38 + ' ' * 5}), (
+            'x\n'
+            '  |-- s\n'
+            '  |     |--> p \n'
+            '  |          q\t\n'
+            '  |-- l\n'
+            f'  |     |--> {"y" * 40}\n'
+            '  |          yyyyy  \t\n'
+            '  |-- c\n'
+            f'        |--> {"y" * 38}{" " * 2}\n'
+            f'             {" " * 3}\n'
+        ))
+
     def test_wrapped_prose(self) -> None:
-        """A long string wraps between words, and no row ends in the space it wrapped at (#163)."""
+        """A long string wraps between words, and a row ends in a space only where the string does (#163, #334)."""
         text = self.dump({'k': 'word ' * 20, 'm': 'x' * 30 + ' ' + 'y' * 30})
-        self.assertNotRegex(text, re.compile(r' $', re.M))
+        self.assertEqual(re.findall(r'^.* $', text, re.M), [f'  |          {" ".join(["word"] * 4)} '])
         self.assertEqual(text, (
             'x\n'
             '  |-- k\n'
             f'  |     |--> {" ".join(["word"] * 8)}\n'
             f'  |          {" ".join(["word"] * 8)}\n'
-            f'  |          {" ".join(["word"] * 4)}\n'
+            f'  |          {" ".join(["word"] * 4)} \n'
             '  |-- m\n'
             f'        |--> {"x" * 30}\n'
             f'             {"y" * 30}\n'
