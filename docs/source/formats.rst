@@ -31,6 +31,8 @@ since a value takes the entry of the first type in its MRO that has one
    :obj:`None`, ✅ null, ❌ record, ✅ NIL
    :class:`list`, ✅ array, ✅ array, ✅ list
    :class:`dict` keyed by :class:`str`, ✅ object, ✅ dict, ✅ branch
+   :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
+   :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", ✅ branch
    :class:`dict` keyed by another type, "❌ object, keys as text", "❌ dict, keys as text", "❌ branch, keys as text"
    ":class:`tuple`, :class:`set`, :class:`frozenset`", ❌ record, ❌ record, ❌ record
    ":class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`", ❌ record, ❌ record, ❌ record
@@ -63,13 +65,19 @@ What a ❌ cell's words mean:
    value's type name as ``type``, then its ``value``, then the fields that rebuild
    it, from the type's encoder in :mod:`dictdumper.toolkit`. JSON's record of bytes,
    for one, keeps their ``hex`` beside their text, which has U+FFFD for what does
-   not decode as UTF-8. Tree writes a record as a branch.
+   not decode as UTF-8. JSON writes a NaN or infinite float's record itself, its
+   ``value`` null and its number in ``number``, as ``NaN``, ``Infinity`` or
+   ``-Infinity``. Tree writes a record as a branch.
 *  **repr** -- the value's :func:`repr`, written as text.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
 *  **keys as text** -- each key written as the text
    :func:`~dictdumper.utilities.spelling.spell` gives it, so a reader gets a string:
    a number's by its type, a mixin enumeration member's by its mixed-in type, and
    any other key's by its ``str()``.
+*  **keys escaped** -- each key holding a code point the format cannot write
+   written with that code point's ``\uXXXX`` escape, so a reader gets the escape:
+   in PLIST any code point XML 1.0 forbids, warning with :exc:`UnicodeWarning`,
+   and in Tree a lone surrogate, as **escaped** is.
 *  **ISO 8601** -- the value's ``isoformat()``.
 *  **at midnight**, **whole seconds**, **in UTC** -- a ``<date>`` holds a UTC time
    to the second (:func:`~dictdumper.utilities.datetime.format_date`), so a date

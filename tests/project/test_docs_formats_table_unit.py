@@ -7,7 +7,7 @@ PLIST with :mod:`plistlib` -- marking ✅ where it comes back an equal value of 
 own type, and ❌ with what the file holds where it does not. Tree has no reader, so
 its cells come from :meth:`~dictdumper.dumper.Dumper.encode`: ✅ where a Tree
 writer takes the value as it is, ❌ where an encoder converts it first, or the
-writer writes it as another type or escapes it.
+writer writes it as another type or escapes it or its keys.
 
 * :class:`TableTests` -- the page's table is the one :func:`cell` derives, row for
   row, every example of a row giving its cells.
@@ -30,6 +30,7 @@ import ipaddress
 import itertools
 import json
 import math
+import os
 import pathlib
 import plistlib
 import re
@@ -37,6 +38,7 @@ import tempfile
 import types
 import unittest
 import uuid
+import warnings
 import zoneinfo
 from typing import TYPE_CHECKING
 
@@ -68,7 +70,7 @@ EAST = datetime.timezone(datetime.timedelta(hours=8))
 
 #: Each row's label as the page writes it, and an example of each type it names.
 ROWS = {
-    ':class:`str`': ['text'],
+    ':class:`str`': ['text', 'a\rb'],
     ':class:`str` holding a lone surrogate': ['a\ud800b', 'a\udfffb'],
     ':class:`str` holding another code point XML forbids': ['a\x00b', 'a\ufffeb'],
     ':class:`bytes`': [b'\x00\xff'],
@@ -80,7 +82,9 @@ ROWS = {
     ':class:`complex`': [1 + 2j],
     ':obj:`None`': [None],
     ':class:`list`': [[1, 'a']],
-    ':class:`dict` keyed by :class:`str`': [{'a': 1}],
+    ':class:`dict` keyed by :class:`str`': [{'a': 1}, {'a\rb': 1}],
+    ':class:`dict` keyed by :class:`str` holding a lone surrogate': [{'a\ud800b': 1}, {'a\udfffb': 1}],
+    ':class:`dict` keyed by :class:`str` holding another code point XML forbids': [{'a\x00b': 1}, {'a\ufffeb': 1}],
     ':class:`dict` keyed by another type': [{1: 'a'}, {None: 'a'}],
     ':class:`tuple`, :class:`set`, :class:`frozenset`': [(1, 2), {1}, frozenset({1})],
     ':class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`': [
@@ -114,6 +118,24 @@ PLIST_FORMS = {str: 'string', bytes: 'data', bool: 'boolean', int: 'integer', fl
 TREE_FORMS = {'_append_string': 'text', '_append_bytes': 'hex', '_append_bool': 'boolean', '_append_number': 'number',
               '_append_none': 'NIL', '_append_date': 'ISO 8601', '_append_branch': 'branch', '_append_array': 'list'}
 
+#: A code point outside the ``Char`` production of XML 1.0, section 2.2.
+NOT_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+
+
+def plist_escaped(text: 'str') -> 'str':
+    """``text`` with each code point XML 1.0 forbids as its ``\\uXXXX`` escape, as PLIST writes a key."""
+    return NOT_XML.sub(lambda match: f'\\u{ord(match[0]):04x}', text)
+
+
+def tree_escaped(text: 'str') -> 'str':
+    """``text`` with each lone surrogate as its ``\\uXXXX`` escape, as Tree writes text and a key."""
+    return text.encode('utf-8', 'backslashreplace').decode('utf-8')
+
+
+def tree_keys(text: 'str') -> 'list[str]':
+    """The keys Tree wrote for the flat dict under ``value``, a row each, split at line feeds so a CR stays."""
+    return [row.split('|-- ', 1)[1].split(' -> ', 1)[0] for row in text.split('\n')[2:] if row]
+
 
 def is_record(back: 'Any', value: 'Any') -> 'bool':
     """Whether ``back`` is the :func:`~dictdumper.utilities.encoding.make_object` record of ``value``."""
@@ -128,6 +150,8 @@ def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
         return f'{form}, its value'
     if isinstance(value, dict) and back == {str(key): item for key, item in value.items()}:
         return f'{form}, keys as text'
+    if isinstance(value, dict) and back == {plist_escaped(str(key)): item for key, item in value.items()}:
+        return f'{form}, keys escaped'
     if isinstance(value, (datetime.date, datetime.time)) and back == value.isoformat():
         return 'string, ISO 8601'
     if isinstance(value, datetime.datetime):
@@ -150,10 +174,14 @@ def same(back: 'Any', value: 'Any') -> 'bool':
 
 
 def dump(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
-    """The file the dumper ``name`` writes for one block holding ``value``."""
+    """The file the dumper ``name`` writes for one block holding ``value``, a carriage return kept as written."""
     path = root / f'out.{name.lower()}'
-    FORMATS[name](str(path))({'value': value}, name='block')
-    return path.read_text(encoding='utf-8')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', UnicodeWarning)  # PLIST escaping a key (#172)
+        FORMATS[name](str(path))({'value': value}, name='block')
+    # NOTE: universal newlines would read a carriage return as a line feed (#316); only
+    # the line separator a text-mode write puts in is undone.
+    return path.read_bytes().decode('utf-8').replace(os.linesep, '\n')
 
 
 def cell(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
@@ -182,8 +210,12 @@ def cell(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
         raise AssertionError(f'Tree writes {value!r} as {written!r}: name it here and on the page')
     if isinstance(value, dict) and any(not isinstance(key, str) for key in value):
         return f'❌ {form}, keys as text'
+    if isinstance(value, dict) and (keys := tree_keys(text)) != list(value):
+        if keys == [tree_escaped(key) for key in value]:
+            return f'❌ {form}, keys escaped'
+        raise AssertionError(f'Tree writes the keys of {value!r} as {keys!r}: name them here and on the page')
     if isinstance(value, str) and (written := text.split(' -> ', 1)[1].rstrip('\n')) != value:
-        if written == value.encode('utf-8', 'backslashreplace').decode('utf-8'):
+        if written == tree_escaped(value):
             return f'❌ {form}, escaped'
         raise AssertionError(f'Tree writes {value!r} as {written!r}: name it here and on the page')
     return f'✅ {form}'

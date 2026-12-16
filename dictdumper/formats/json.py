@@ -93,11 +93,13 @@ class JSON(Dumper):
 
        Writes a subclass of :obj:`int` or :obj:`float` other than :obj:`bool`,
        such as a member of an enum mixing one in, as its number, as
-       :func:`json.dumps` does: as a value, a key at any depth and a block
-       name, and a :obj:`complex` one as a key or a block name. It was written
-       by its own ``str()``, the member's name for an enum (:issue:`248`). A
-       :obj:`bool` key or block name is spelt ``True`` or ``False``, where
-       :func:`json.dumps` writes ``true`` or ``false``.
+       :func:`json.dumps` does a finite one: as a value, a key at any depth
+       and a block name, and a :obj:`complex` one as a key or a block name. It
+       was written by its own ``str()``, the member's name for an enum
+       (:issue:`248`). A :obj:`bool` key or block name is spelt ``True`` or
+       ``False``, where :func:`json.dumps` writes ``true`` or ``false``, and a
+       NaN or infinite one ``nan``, ``inf`` or ``-inf``, where it writes
+       ``NaN``, ``Infinity`` or ``-Infinity``.
 
        Writes an :obj:`int` too large for a :obj:`float` by its digits, as
        :func:`json.dumps` does; it raised :exc:`OverflowError` (:issue:`255`).

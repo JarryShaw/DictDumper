@@ -18,4 +18,4 @@ class DumperError(TypeError):
 
 
 class FormatError(LookupError):
-    """No dumper is found for a format name."""
+    """No dumper, or more than one, is found for a format name."""

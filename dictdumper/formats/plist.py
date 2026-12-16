@@ -120,6 +120,10 @@ class PLIST(XML):
        :class:`datetime.timedelta` one. It was written as the member's name
        (:issue:`256`).
 
+       Writes a carriage return as ``&#13;`` in a string value, a key and a
+       block name, so :mod:`plistlib` reads it back. It was written raw, which
+       an XML reader reads as a line feed, as it does a CRLF (:issue:`316`).
+
     """
 
     ##########################################################################

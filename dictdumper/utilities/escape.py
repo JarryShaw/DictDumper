@@ -17,6 +17,15 @@ __all__ = ['ESCAPE_DCT', 'XML_FORBIDDEN', 'encode_string', 'encode_xml', 'escape
 #: Mapping for escaping special characters (c.f. ``json.encoder.ESCAPE_DCT``, which CPython does not document).
 #:
 #: .. versionadded:: 0.8.4
+#:
+#: .. versionchanged:: 0.8.4.post1
+#:
+#:    Maps a vertical tab to ``\U000b``, which JSON has no escape for; it was
+#:    written raw.
+#:
+#: .. versionchanged:: 0.8.4.post2
+#:
+#:    Maps a vertical tab to ``\u000b``, where it gave ``\U000b``.
 ESCAPE_DCT = {
     '\\': '\\\\',
     '"': '\\"',
@@ -83,7 +92,9 @@ def encode_xml(value: object) -> str:
 
     Returns:
         The escaped text, with ``&``, ``<`` and ``>`` replaced by the
-        corresponding XML entity references.
+        corresponding XML entity references, and a carriage return by
+        ``&#13;``, since an XML reader turns a raw one, or a CRLF, into a line
+        feed.
 
     Notes:
         Both mapping keys and string values are escaped through this function,
@@ -92,8 +103,13 @@ def encode_xml(value: object) -> str:
 
     .. versionadded:: 0.8.5
 
+    .. versionchanged:: 1.0.0
+
+       Writes a carriage return as ``&#13;``. It was written raw, which an XML
+       reader reads as a line feed (:issue:`316`).
+
     """
-    return escape(value if isinstance(value, str) else str(value))
+    return escape(value if isinstance(value, str) else str(value), {'\r': '&#13;'})
 
 
 def escape_key(value: object) -> str:

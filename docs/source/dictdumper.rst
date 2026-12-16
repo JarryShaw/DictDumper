@@ -30,7 +30,4 @@ Module Contents
 ---------------
 
 .. automodule:: dictdumper
-   :members:
-   :undoc-members:
-   :show-inheritance:
    :noindex:
