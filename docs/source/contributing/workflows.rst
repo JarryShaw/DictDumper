@@ -115,13 +115,22 @@ The Graph
 
 The runs one workflow starts in another. Thick arrows are ``workflow_run`` edges, a
 separate run started once the upstream run has completed. Solid ones are events a
-job raises through the API: a ``workflow_dispatch``, and the ``release`` Create
-Release publishes with the release App's token, which ``GITHUB_TOKEN``'s would not
-fire (`Create Release`_).
+job raises: a ``workflow_dispatch``, or an event raised through the maintenance
+deploy key or the release App's token, which starts runs where one raised with
+``GITHUB_TOKEN`` would start none. Through the deploy key, Sync Develop's ``merge``
+pushes ``develop``, which starts the push runs of Unit Tests, Python Compatibility and
+CodeQL there. Through the App's token, Create Release publishes its ``release``
+(`Create Release`_), and the ``pr`` job of Sync Develop or Python Versions opens a
+pull request or moves its head. Its ``pull_request`` event starts its checks, the
+workflows `At a Glance`_ lists under ``pull_request``, and Milestone and Project
+Status through ``pull_request_target``.
 
 .. mermaid::
 
    flowchart TD
+       accTitle: Runs one workflow starts in another
+       accDescr: Flowchart: a completed Unit Tests run starts Coverage Comment, CI Reports and GitHub Pages, and a completed Python Compatibility run starts CI Reports. Create Release's release starts Project Status on Release, which dispatches Project Status. Sync Develop's push of develop starts the push runs there, and the pull requests of Sync Develop and Python Versions start the pull-request checks, Milestone and Project Status.
+
        UT["Unit Tests"] ==>|"workflow_run"| CC["Coverage Comment"]
        UT ==>|"workflow_run"| CR["CI Reports"]
        UT ==>|"workflow_run"| GP["GitHub Pages"]
@@ -131,6 +140,11 @@ fire (`Create Release`_).
        GP ~~~ REL
        REL["Create Release"] -->|"release"| PSR["Project Status on Release"]
        PSR -->|"workflow_dispatch"| PS["Project Status"]
+       PS ~~~ SD
+       PS ~~~ PV
+       SD["Sync Develop"] -->|"push"| DPR["Push runs on develop"]
+       SD -->|"pull_request"| PRC["Pull-request checks,<br/>Milestone and Project Status"]
+       PV["Python Versions"] -->|"pull_request"| PRC
 
 ``workflow_run`` fires for every completion of the named workflow, whatever started
 it, and runs the default branch's copy of the downstream file. So each downstream job
@@ -172,10 +186,12 @@ that never starts holds nothing pending.
 Required Status Checks
 ----------------------
 
-The ``main`` and ``develop`` rulesets require the same checks, on a branch up to date
-with its base: ``Required checks passed``, one ``Compat Python 3.N`` per supported
-CPython, and ``Lint``. ``develop``'s ruleset also requires a pull request; the
-maintenance deploy key and the admin role bypass both.
+Rulesets ``26179617`` on ``main`` and ``29530731`` on ``develop`` carry the same
+rules. Each refuses a force-push or a deletion of its branch, and requires a pull
+request, which needs no approval but every review thread resolved, and these checks,
+on a branch up to date with its base: ``Required checks passed``, one
+``Compat Python 3.N`` per supported CPython, and ``Lint``. A deploy key, such as the
+maintenance one, and the admin role bypass both.
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
    ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``
@@ -292,13 +308,16 @@ CI Reports
 ----------
 
 **A run with no pull request to comment on reports to Discussions**, in the
-``CI reports`` category, one thread per job, titled
-``<workflow file stem>: <job or report name>`` (:issue:`162`).
+``CI reports`` category, one thread per report, titled
+``<workflow file stem>: <report name>`` (:issue:`162`).
 :file:`util/discussion_report.py` posts it:
 
 *  **CI Reports** relays Unit Tests and Python Compatibility runs on a push or the
    schedule. :file:`util/check_suite_report.py` writes the report from the run's check
-   suite, so neither workflow's own jobs gain a write scope.
+   suite, so neither workflow's own jobs gain a write scope, and its ``thread()`` keys
+   the thread on the relayed workflow, branch and mode: a push run posts to
+   ``<workflow file stem>: <branch> push runs``, as ``unit-tests: develop push runs``,
+   and a scheduled one to ``<workflow file stem>: <branch> scheduled runs``.
 *  **CodeQL**'s ``discussion`` job posts the open code-scanning alerts by severity,
    from :file:`util/codeql_report.py`, on ``main``'s push and scheduled runs
    (:issue:`156`).

@@ -197,7 +197,7 @@ class _FakeGitHub(unittest.TestCase):
         return found[0]
 
     def statuses(self) -> 'list[list[str]]':
-        """The status markers of each comment in the job's thread."""
+        """The status markers of each comment in the report's thread."""
         return [MARKER.findall(body) for body in self.thread()['comments']]
 
     def assert_posted_nothing(self, result: 'subprocess.CompletedProcess[str]') -> None:
@@ -251,7 +251,7 @@ class TestDiscussionReport(_FakeGitHub):
                                   '<!-- report-status: warning -->')
 
     def test_the_thread_is_found_by_its_exact_title_in_the_category(self) -> None:
-        """A thread of the same title elsewhere, or a near title here, is not the job's thread."""
+        """A thread of the same title elsewhere, or a near title here, is not the report's thread."""
         def thread(number: 'int', title: 'str', category: 'str') -> 'dict[str, Any]':
             return {'id': f'D_{number}', 'number': number, 'title': title, 'category': category,
                     'url': f'https://github.com/{REPO}/discussions/{number}', 'comments': []}

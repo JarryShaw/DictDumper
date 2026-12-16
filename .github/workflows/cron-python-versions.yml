@@ -9,8 +9,8 @@ name: Python Versions
 #
 # `pr` pushes with the release App's token, not GITHUB_TOKEN, whose pushes
 # start nothing, so the pull request's own checks run; none of them runs this
-# workflow again. The `discussion` job posts `detect`'s report to this job's
-# thread in the Discussions category REPORT_CATEGORY names; it alone holds
+# workflow again. The `discussion` job posts `detect`'s report to its thread
+# in the Discussions category REPORT_CATEGORY names; it alone holds
 # `discussions: write`, and a report it cannot post is a warning.
 on:
   schedule:
@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 # One Discussions category holds every report with no pull request to comment
-# on, one thread per job.
+# on, one thread per report.
 env:
   REPORT_CATEGORY: CI reports
 
