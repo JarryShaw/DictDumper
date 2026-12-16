@@ -215,6 +215,38 @@ there registers the prefix twice.
 When something is removed, its documentation entry goes too: with a deprecation note
 where a user could have depended on it, deleted outright where it never shipped.
 
+.. _documentation-member-lists:
+
+Class Member Lists
+~~~~~~~~~~~~~~~~~~
+
+**An** ``autoclass`` **lists its members in source order**, as :issue:`146` asked of
+the API pages. For a class whose body has section comments (:ref:`member-sections`):
+
+*  **Each section comment titles its members with a** ``.. rubric::``, the comment in
+   Title Case (`Heading Case and Shape`_) without its period, so ``# Data models.``
+   gives *Data Models*. The rubrics run in the order the body gives the comments.
+*  **The class takes** ``:no-members:`` **and an explicit list** rather than
+   ``:members:``, which cannot carry the rubrics. Each entry names its member bare,
+   as ``.. autoproperty:: kind``, by the directive of its kind: ``autoproperty`` for a
+   property, ``autoattribute`` for a class attribute or an instance annotation, and
+   ``automethod`` for any other method.
+*  **The list holds what the body binds, overrides included, and no inherited
+   member**, which is documented once, on the class defining it, and reached through
+   the base that ``:show-inheritance:`` links. So a format's page lists the ``_hsrt``
+   and ``_hend`` it overrides, but not the ``_tctr`` it inherits from
+   :class:`~dictdumper.dumper.Dumper`. PyPCAPKit lists an inherited member after the
+   class's own; DictDumper does not (:issue:`146`).
+
+A class with no section comments, such as :class:`~dictdumper.utilities.io.Record`,
+takes ``:members:``, which the ``member-order: bysource`` default in
+:file:`docs/source/conf.py` lists in source order. Each section of a page lists the
+module members it documents in the order the module defines them.
+
+:file:`tests/project/test_docs_member_order_unit.py` fails on a class block that takes
+``:members:`` despite its section comments or is out of step with its body, naming
+the page and the class, and on a page section out of its module's order.
+
 Version Directives
 ~~~~~~~~~~~~~~~~~~
 
