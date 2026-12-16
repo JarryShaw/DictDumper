@@ -6,8 +6,8 @@ Testing a Change
 What the test suite has to prove, and what a change has to bring to it.
 :doc:`../testing` has the commands.
 
-What a Dumper's Tests Assert
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Dumper Test Assertions
+~~~~~~~~~~~~~~~~~~~~~~
 
 Each format has a unit module of its own, :file:`tests/test_<format>_unit.py`, and
 the base classes theirs, :file:`tests/test_dumper_unit.py` and

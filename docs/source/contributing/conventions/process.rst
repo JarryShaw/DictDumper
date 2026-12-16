@@ -6,7 +6,8 @@ Running the Repository
 The rulings on running the repository -- which Pythons it supports, what the issue
 and pull request labels mean, how a changelog page groups its entries, and how the
 branches, milestones and project board are kept. Each is **paraphrased rather than
-quoted**; the issue named beside it holds the original wording.
+quoted**; the issue named beside it, or the pull request whose review gave it, holds
+the original wording.
 
 Supported Pythons
 ~~~~~~~~~~~~~~~~~
@@ -27,12 +28,18 @@ Issue and Pull Request Labels
 someone made rather than a value derived from the change. That matters most for the ``review:`` family
 below: such a label records that a verdict was given, not the evidence for it.
 
-One path is automated: **the issue templates** apply an issue-kind label from their
-front matter, before anyone reads the issue --
-:file:`.github/ISSUE_TEMPLATE/bug_report.md` carries ``labels: bug`` and
-:file:`.github/ISSUE_TEMPLATE/feature_request.md` carries ``labels: enhancement``. So
-``bug`` and ``enhancement`` on a template-opened issue are defaults rather than
-assessments.
+Some paths are automated, and a label they set has had no human judgement behind it:
+
+*  **Dependabot** puts ``dependencies``, ``python`` and ``github_actions`` on its own
+   pull requests: :file:`.github/dependabot.yml` configures the ``pip`` and
+   ``github-actions`` ecosystems and no ``labels:`` key, so each update takes
+   Dependabot's defaults -- ``dependencies`` always, with ``python`` on a ``pip``
+   update and ``github_actions`` on a workflow update.
+*  **The issue templates** apply an issue-kind label from their front matter, before
+   anyone reads the issue -- :file:`.github/ISSUE_TEMPLATE/bug_report.md` carries
+   ``labels: bug`` and :file:`.github/ISSUE_TEMPLATE/feature_request.md` carries
+   ``labels: enhancement``. So ``bug`` and ``enhancement`` on a template-opened issue
+   are defaults rather than assessments.
 
 The groups below stack rather than compete: a pull request carries one from the
 first group and as many of the rest as apply. The repository also has GitHub's own
@@ -64,7 +71,7 @@ commit (``CONTRIBUTING.md``), so the label and the message agree by construction
    * - ``ci``
      - CI or workflow configuration
    * - ``chore``
-     - tooling and repository hygiene, with no library behaviour change
+     - packaging, tooling and repository hygiene, with no library behaviour change
    * - ``release``
      - version bumps and distribution rollups
 
@@ -115,6 +122,10 @@ it, and marks a change to public-facing behaviour or API. The question it answer
 not "how big is this change" but **"can a caller observe the difference without
 changing their code"**.
 
+A breaking change's commit carries the mark too: its subject is ``type(scope)!:``,
+with one ``BREAKING-CHANGE:`` footer per break (``CONTRIBUTING.md``'s *Format of the
+Commit Message*).
+
 **1.0.0 takes breaking changes**, ruled on :issue:`126`. For example, the Python
 floor rises (:issue:`129`), ``VueJS``, deprecated since 0.8.0, is removed
 (:issue:`134`), :class:`~dictdumper.dumper.Dumper` and
@@ -143,9 +154,9 @@ review of :pr:`269` (:issue:`268`).
 Branches
 ~~~~~~~~
 
-``main`` is the released 0.8 line and the default branch, and ``develop`` carries
-1.0.0 (:issue:`126`). **A pull request targets** ``develop``, **except a fix for the
-released line**, which targets ``main``. Sync Develop merges ``main`` into
+``main`` is the released line and the default branch, and ``develop`` carries the
+next release (:issue:`126`). **A pull request targets** ``develop``, **except a fix
+for the released line**, which targets ``main``. Sync Develop merges ``main`` into
 ``develop`` after every push to ``main`` (:issue:`158`, :doc:`../workflows`).
 
 **A pull request into** ``develop`` **is linked to its issues, and they are closed,

@@ -6,8 +6,9 @@ Release Process
    The **operational contract** for cutting a release: what a maintainer touches by
    hand, and what Create Release does on its own.
 
-   **The manual steps are the version bump, the tag, the approval and, once a minor or
-   major release is published, closing its milestone.** The bump
+   **The manual steps are the version bump, the tag, the approval and, at a minor or
+   major release, opening the next line's milestone before the release is published
+   and closing its own once it is.** The bump
    moves ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
    to match (`The Version Bump`_); pushing the ``v*`` tag starts
    :file:`.github/workflows/create-release.yml`; and a reviewer of the
@@ -31,8 +32,7 @@ infrastructure ported from PyPCAPKit and the raised Python floor together, as th
 owner ruled on :issue:`126`, where PyPCAPKit keeps a major release to one change to its
 core model.
 
-A final release runs these steps in order, as 1.0.0's scope issue lists them
-(:issue:`126`):
+A final release runs these steps in order (:issue:`126`):
 
 #. **The release's other issues and pull requests close.**
 #. **One central changelog pull request** carries the release's entries, in
@@ -43,10 +43,10 @@ A final release runs these steps in order, as 1.0.0's scope issue lists them
 #. **A docs sweep** runs once they have closed and before the bump: the documentation
    re-checked against the code and the rules on :ref:`documentation`.
 #. **At a minor or major release, a test-suite audit** runs beside the docs sweep
-   (:issue:`295`), as it does for 1.0.0 (:issue:`126`). Its pull requests merge into
-   ``develop`` before ``develop`` merges into ``main``. Each keeps the coverage of
-   every :mod:`dictdumper` module it touches, and drops a test only when a named
-   mutation shows another still catches what it guarded.
+   (:issue:`295`). Its pull requests merge into ``develop`` before ``develop`` merges
+   into ``main``. Each keeps the coverage of every :mod:`dictdumper` module it
+   touches, and drops a test only when a named mutation shows another still catches
+   what it guarded.
 #. **At a minor or major release,** ``develop`` **merges into** ``main``, once
    everything the scope issue lists as holding before that merge does. The merge's
    pull request is opened from ``merge/develop-X.Y.0``, a copy of ``develop`` kept at
@@ -54,6 +54,11 @@ A final release runs these steps in order, as 1.0.0's scope issue lists them
    (``ships_in_released_line`` in :file:`util/milestone.py`). The repository deletes
    a merged pull request's head branch, which removes the copy and leaves
    ``develop``, so nothing is deleted by hand (:issue:`311`).
+#. **At a minor or major release, the next line's milestone opens** by hand unless
+   it is open already, before the release is published, since on publication the
+   Project Status reconcile counts a line as started only once its milestone is open
+   (``started_milestones`` in :file:`util/project_status.py`). Milestone creates
+   none, and gives it to new items once this line's closes (:ref:`process`).
 #. **The version-bump push** (`The Version Bump`_), with the changelog pull request
    merged no later, **then the owner's tag** (`Starting a Release`_).
 #. **At a minor or major release, the line's milestone closes once the release is
