@@ -19,7 +19,7 @@ Actors and Roles
 
    flowchart TD
        accTitle: Maintenance actors
-       accDescr: Flowchart: the owner comments and merges on GitHub, which the coordinator reads on every sweep and posts comments, labels and links to. A worker briefed by the coordinator pushes a branch, opens a pull request and reports back. The coordinator gives a read-only reviewer on another model the head sha and claims to test, and the reviewer returns a verdict. GitHub Actions answers GitHub's push and pull request events with check runs and reports.
+       accDescr: Flowchart: the owner comments and merges on GitHub, which the coordinator reads on every sweep, and to which it posts comments, labels and links and pushes direct changes. A worker briefed by the coordinator pushes a branch, opens a pull request and reports back, or hands a direct change back as a local commit. The coordinator gives a read-only reviewer on another model the head sha and claims to test, and the reviewer returns a verdict. GitHub Actions answers GitHub's push and pull request events with check runs and reports.
 
        OWNER["Owner<br/>rules and merges"]
        GH["GitHub<br/>issues, pull requests, labels"]
@@ -32,10 +32,10 @@ Actors and Roles
        GH -->|"every channel,<br/>every sweep"| COORD
        COORD -->|"brief"| WORKER
        WORKER -->|"branch push,<br/>pull request"| GH
-       WORKER -->|"report"| COORD
+       WORKER -->|"report, or a<br/>direct change's<br/>local commit"| COORD
        COORD -->|"head sha,<br/>claims to test"| REVIEW
        REVIEW -->|"verdict"| COORD
-       COORD -->|"comments,<br/>labels, links"| GH
+       COORD -->|"direct pushes,<br/>comments,<br/>labels, links"| GH
        GH -->|"push and pull<br/>request events"| CI
        CI -->|"check runs,<br/>reports"| GH
        CI ~~~ COORD
@@ -54,13 +54,13 @@ Actors and Roles
      - Asked to decide in the session: a question goes on the item it concerns.
    * - Coordinator
      - The session's main thread. Runs the sweep below, dispatches, verifies every
-       agent claim before acting on it, and **alone** sets labels, links issues and
-       posts comments.
+       agent claim before acting on it, and **alone** sets labels, links issues,
+       posts comments and pushes straight to ``develop``.
      - Does the hands-on work itself, or merges, tags or releases.
    * - Worker
      - One issue, or a same-lane pair (`The Pull Request Lifecycle`_), in its own
        worktree, ending in one commit pushed to its own branch, its pull request
-       opened, and a report.
+       opened, and a report; a direct change stops at the local commit.
      - Pushes anywhere but its own branch, labels, links, comments, edits the
        changelog, or spawns agents of its own.
    * - Reviewer
@@ -103,7 +103,8 @@ only once that sweep's enumeration has returned.
    which holds its context.
 #. **A merge into** ``develop`` (`After a Merge`_).
 #. **CI**: read ``develop``'s runs at job level, and fix a red ``develop`` on the same
-   sweep, through a pull request.
+   sweep: straight to ``develop`` when the fix touches only docs or tests, and
+   through a pull request otherwise.
 #. **Dispatch the next wave** that the throttles allow: a worker for each ``pending``
    issue or same-lane pair (`Throttles and Guards`_).
 #. **Keep in step with PyPCAPKit** (`Following PyPCAPKit`_).
@@ -118,7 +119,7 @@ are the sweep's moves.
 
    stateDiagram-v2
        accTitle: Issue state labels
-       accDescr: State diagram: an issue is filed pending, or blocked behind other work. From pending, dispatching a worker moves it to wip, a deferral to blocked and a question for the owner to needs: decision, from which the owner's ruling moves it to wip, pending or blocked. A cleared condition moves blocked to wip or pending, abandoned work returns wip to pending, and the issue closes from wip when its covering pull request merges.
+       accDescr: State diagram: an issue is filed pending, or blocked behind other work. From pending, dispatching a worker moves it to wip, a deferral to blocked and a question for the owner to needs: decision, from which the owner's ruling moves it to wip, pending or blocked. A cleared condition moves blocked to wip or pending, abandoned work returns wip to pending, and the issue closes from wip when its covering pull request merges or its direct change is pushed.
 
        direction TB
        state "pending" as P
@@ -136,7 +137,7 @@ are the sweep's moves.
        D --> W : ruled, work<br/>dispatched
        D --> P : ruled,<br/>accepted,<br/>unstarted
        D --> B : ruled,<br/>deferred
-       W --> [*] : covering pull request<br/>merged, issue closed
+       W --> [*] : covering pull request<br/>merged or direct<br/>change pushed,<br/>issue closed
 
 **A merge into** ``develop`` **closes nothing**, since GitHub acts on a closing keyword
 only in a pull request into the default branch, and links nothing either. So the
@@ -173,17 +174,21 @@ The Pull Request Lifecycle
 .. mermaid::
 
    flowchart TD
-       accTitle: Pull request lifecycle, issue to cross-review
-       accDescr: Flowchart: a worker is dispatched on a pending issue, commits in its own worktree and, once the Actions queue is under 20, opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that do not fail on develop send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
+       accTitle: Pull request lifecycle, issue to cross-review or direct push
+       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change to only docs or tests that needs no review by the owner goes to the coordinator, which verifies it and either pushes it straight to develop, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that do not fail on develop send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
 
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
        D --> W["Worker: one commit<br/>in its own worktree,<br/>new tests, a report"]
-       W --> Q{"Actions queue<br/>under 20?"}
+       W --> K{"Only docs or tests,<br/>needing no review<br/>by the owner?"}
+       K -->|no| Q{"Actions queue<br/>under 20?"}
        Q -->|no| H["Worker reports held"] --> Q
        Q -->|yes| P["Worker pushes<br/>its branch and<br/>opens the pull request<br/>into develop, from<br/>the repository template"]
        P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on develop?"}
-       V -->|no| FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
-       V -->|yes| R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"]
+       K -->|yes| V
+       V -->|"no, a pull request"| FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
+       V -->|"yes, a pull request"| R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"]
+       V -->|"yes, a direct change"| DEV["Coordinator pushes it<br/>straight to develop,<br/>closes any issue"]
+       V -->|"no, a direct change"| W
        P --> CI["CI runs"]
 
 From the cross-review to the merge:
@@ -204,6 +209,18 @@ From the cross-review to the merge:
        RDY -->|no| FX
        RDY -->|yes| M["Reported ready;<br/>the owner merges"]
        M --> PM["After a merge"]
+
+**What may go straight to** ``develop``. A change that touches only docs -- pages,
+docstrings and comments, under :file:`dictdumper/` as anywhere else, conventions and
+process pages included -- or only tests, or only both, needs no issue and no pull
+request, unless it needs the owner's review: the coordinator alone pushes such a
+*direct change* straight to ``develop``, first checking that no open pull request
+edits the same hunk, and closes any issue it covers. A pull request is for a change
+to code or behaviour, to :file:`.github/`, to packaging or configuration, or to the
+changelog (:file:`CHANGELOG.md` and :file:`docs/source/changelog/`), and for a rule
+the owner has not ruled on. A direct push lands as one commit per logical change,
+never a stack of worker or fix commits, its squashed tree checked against the
+verified tree. All of ``tests/project/`` runs first, not only the docs tests.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail
@@ -339,9 +356,10 @@ recommendation; the base to branch from; the issue, read in full; the test recip
 from inside its worktree with ``dictdumper.__file__`` asserted to resolve there, and
 the new tests shown to fail on the base; the rules -- one commit on its own branch,
 its conventional subject ending ``(#N)``, or ``(#A, #B)`` for a pair, the queue
-threshold before the push, the pull request from the template into ``develop``, and
-no label, link, comment, changelog edit or sub-agent; the files each parallel worker
-owns, which are off limits; and what to report.
+threshold before the push and the pull request from the template into ``develop``
+(a direct change stops at the local commit), and no label, link, comment, changelog
+edit or sub-agent; the files each parallel worker owns, which are off limits; and
+what to report.
 
 **A reviewer brief carries**: the head sha and the tree to read, read-only; a model
 other than the author's; the load-bearing claims, ranked, with an instruction to
