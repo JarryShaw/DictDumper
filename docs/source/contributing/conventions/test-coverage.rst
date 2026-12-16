@@ -55,13 +55,11 @@ exported with ``git archive``, since what it pins is usually text rather than
 The Coverage Floor and the No-Drop Gate
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Coverage has one floor, and must not drop.** The owner ruled on :issue:`126` that a
-floor and a no-drop gate follow once the restructured tests run in CI, and
-:issue:`150` set both:
+**Coverage has one floor, and must not drop.** The owner ruled for both on
+:issue:`126`, and :issue:`150` set them:
 
-*  **The floor** is ``fail_under`` in :file:`pyproject.toml`'s
-   ``[tool.coverage.report]``: ``develop``'s total when it was set, the lower of
-   CPython 3.11's and 3.15's, rounded down to a whole percent. The ``coverage`` job in
+*  **The floor** is ``fail_under = 100`` in :file:`pyproject.toml`'s
+   ``[tool.coverage.report]``. The ``coverage`` job in
    :file:`.github/workflows/unit-tests.yml` fails a total below it. There is no
    per-module floor.
 *  **The no-drop gate** is that job's ``Compare with the base`` step, on the
@@ -73,8 +71,8 @@ which reads :file:`pyproject.toml`'s ``[tool.coverage.*]``, and narrow at report
 
 .. code-block:: shell
 
-   python -m coverage run -m pytest tests/test_<name>_unit.py -q
-   python -m coverage report --include='dictdumper/<name>.py'
+   python -m coverage run -m pytest tests/test_<format>_unit.py -q
+   python -m coverage report --include='dictdumper/formats/<format>.py'
 
 Adding a Dumper
 ~~~~~~~~~~~~~~~
