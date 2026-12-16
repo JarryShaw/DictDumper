@@ -33,7 +33,11 @@ every edit to the source.
   cell's look (#322) and each box and link where the source places it up to one offset
   for the whole export, a page shows the export and then its twin under one ``:alt:``,
   switched by furo's ``only-light`` and ``only-dark``, and each model keeps a draw.io
-  re-export in its theme.
+  re-export in its theme. A cell sets no style key but the theme's and its layout's, and
+  an export paints each role in its colour, sets each label as :data:`TEXT` or
+  :data:`HTML`, draws each link at its edge's width, undashed, with its arrowhead and
+  label where draw.io puts them, and draws no opacity, filter, text decoration or border
+  (#338).
 
 The checks read the tree's files, and import nothing of the package.
 
@@ -118,15 +122,25 @@ STADIUM = {'corner': 'stadium'}
 OVERRIDES = {
     'write-cycle': {'done': STADIUM},
 }
+#: The layout keys the sources use, which lay out a label, route a link or fix where it leaves and
+#: enters its boxes.
+LAYOUT = ('html', 'whiteSpace', 'edgeStyle', 'exitX', 'exitY', 'exitDx', 'exitDy', 'entryX', 'entryY', 'entryDx',
+          'entryDy')
+#: The style keys a cell may set: :func:`_look`'s, bar the ``corner`` it reads from ``rounded``
+#: and ``arcSize``, and :data:`LAYOUT`'s. These are allowed rather than the others denied, as
+#: draw.io's keys are open-ended; ``shadow``, ``opacity``, ``align`` and ``labelBorderColor``
+#: each draw what Mermaid's theme does not (#338).
+ALLOWED = frozenset((*FONT, *NODE, *EDGE, 'dashed', 'fixDash', 'rounded', 'arcSize', *LAYOUT)) - {'corner'}
 
 #: The page behind the light export, opaque since the theme's dark ink is unreadable on a dark page.
 BACKDROP = '#FFFFFF'
 #: What keeps a model light when draw.io re-exports it: adaptive colours off, which would
-#: invert the theme for a dark viewer, and the backdrop.
-LIGHT = {'adaptiveColors': 'none', 'background': BACKDROP}
-#: What keeps a dark twin's model in its theme: adaptive colours off, and no page, as
-#: Mermaid's dark theme paints none.
-CLEAR = {'adaptiveColors': 'none', 'background': 'none'}
+#: invert the theme for a dark viewer, the backdrop, and no diagram-wide shadow, as
+#: Mermaid's theme draws none.
+LIGHT = {'adaptiveColors': 'none', 'background': BACKDROP, 'shadow': '0'}
+#: What keeps a dark twin's model in its theme: :data:`LIGHT`'s, but no page, as Mermaid's
+#: dark theme paints none.
+CLEAR = {**LIGHT, 'background': 'none'}
 
 #: The SVG namespace, which ElementTree prefixes to each tag.
 SVG = '{http://www.w3.org/2000/svg}'
@@ -145,6 +159,16 @@ TOKEN = re.compile(r'(?P<number>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|(?P<c
 ARITY = {'M': 2, 'L': 2, 'H': 1, 'V': 1, 'Q': 4, 'C': 6}
 #: :data:`FONT`'s family as SVG spells it, lower-cased and unquoted.
 STACK = 'trebuchet ms,verdana,arial,sans-serif'
+#: How a ``<text>`` label is set: upright, at normal weight and centred on where draw.io places it.
+TEXT = {'font-style': 'normal', 'font-weight': 'normal', 'text-anchor': 'middle'}
+#: How draw.io sets an HTML label, by the property it writes: centred both ways in its box, as
+#: Mermaid centres a node's, at draw.io's line height and wrapped.
+HTML = {'text-align': 'center', 'justify-content': 'unsafe center', 'align-items': 'unsafe center',
+        'line-height': '1.2', 'white-space': 'normal'}
+#: What no element of an export sets, as an attribute or in its ``style``, but to ``none``: an
+#: opacity, a filter, as draw.io draws a shadow, a text decoration or a border. Mermaid's theme
+#: draws none of them.
+EFFECTS = ('opacity', 'fill-opacity', 'stroke-opacity', 'filter', 'text-decoration', 'border')
 # Under furo's dark mode, sphinxcontrib-mermaid renders in Mermaid's ``dark`` theme, so
 # each export has a twin in it. Each role's colour in the ``default`` and ``dark`` themes,
 # by the theme variable flowchart/styles.ts paints it with:
@@ -387,7 +411,8 @@ def _look(style: 'str') -> 'dict[str, Optional[str]]':
 
 def _off_theme(directory: 'pathlib.Path',
                overrides: 'dict[str, dict[str, dict[str, str]]]') -> 'list[str]':
-    """Each cell of each ``.drawio`` styled off its theme, and each override naming no cell.
+    """Each cell of each ``.drawio`` styled off its theme or by a key off :data:`ALLOWED`, and each override
+    naming no cell.
 
     A ``<name>-dark.drawio`` is in the ``dark`` theme and any other in the ``default``
     one; both take the overrides listed for ``<name>``.
@@ -399,7 +424,8 @@ def _off_theme(directory: 'pathlib.Path',
         node, edge, font = (DARK_NODE, DARK_EDGE, DARK_FONT) if dark else (NODE, EDGE, FONT)
         extra = dict(overrides.get(path.stem[:-len(TWIN)] if dark else path.stem, {}))
         for cell in ET.parse(path).getroot().iter('mxCell'):
-            look = _look(cell.get('style', ''))
+            style = cell.get('style', '')
+            look = _look(style)
             if cell.get('edge') == '1':
                 want = {**edge, **font}
             elif cell.get('vertex') == '1':
@@ -408,6 +434,9 @@ def _off_theme(directory: 'pathlib.Path',
                 continue
             found += [f'{path.name}: {cell.get("id")} has {key}={look[key]}, not {value}'
                       for key, value in want.items() if look[key] != value]
+            found += [f'{path.name}: {cell.get("id")} has {key}={value}, off the theme'
+                      for key, value in (token.partition('=')[::2] for token in style.split(';') if token)
+                      if key not in ALLOWED]
         found += [f'{path.name}: the override for {name} names no cell' for name in extra]
     return found
 
@@ -445,13 +474,14 @@ def _not_light(directory: 'pathlib.Path') -> 'list[str]':
     """Each ``.drawio`` whose model a draw.io re-export would not keep in its theme, or with none to read.
 
     A ``<name>-dark.drawio`` keeps :data:`CLEAR` instead. A model without a ``background``
-    paints no page, as PyPCAPKit's exports show.
+    paints no page, as PyPCAPKit's exports show, and one without a ``shadow`` draws none.
 
     """
     found = []
     for path in sorted(directory.glob(f'*{SOURCE}')):
         want = CLEAR if path.stem.endswith(TWIN) else LIGHT
-        models = [{'background': 'none', **model.attrib} for model in ET.parse(path).getroot().iter('mxGraphModel')]
+        models = [{'background': 'none', 'shadow': '0', **model.attrib}
+                  for model in ET.parse(path).getroot().iter('mxGraphModel')]
         if not models:
             found.append(f'{path.name}: holds no uncompressed model, so save it uncompressed')
         found += [f'{path.name}: its model has {key}={model.get(key)}, not {value}'
@@ -536,13 +566,38 @@ def _backdrop(root: 'ET.Element') -> 'list[ET.Element]':
     return filled
 
 
-def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
-    """Each export off its theme: a paint, a label's font or ink, or the light export's backdrop.
+def _roles(element: 'ET.Element', backgrounds: 'set[ET.Element]') -> 'dict[str, str]':
+    """The :data:`PALETTE` role of each paint ``element`` may set, by key, as its cell's style colours it.
 
-    A label is a ``<text>``, inked by its fill, or an element of a ``<foreignObject>``
-    holding text, as draw.io draws one in HTML, inked by its colour; each is read as its
-    text renders. A ``<name>-dark.svg`` is in the dark theme and paints no backdrop, as
-    Mermaid paints no page; any other export is in the light theme.
+    A stroked ``<rect>`` is a box, filled as ``fillColor`` and stroked as ``strokeColor``,
+    an unfilled ``<path>`` a link and any other ``<path>`` its arrowhead, each painted as
+    ``strokeColor``, and a ``<rect>`` in ``backgrounds`` a link label's background, as
+    ``labelBackgroundColor``. A ``<text>``'s fill and any ``color`` ink a label, as
+    ``fontColor``.
+
+    """
+    tag, paint = element.tag.rpartition('}')[2], _paint(element)
+    if element in backgrounds:
+        roles = {'fill': 'label'}
+    elif tag == 'rect' and paint.get('stroke', 'none') != 'none':
+        roles = {'fill': 'node', 'stroke': 'border'}
+    elif tag == 'path':
+        roles = {'stroke': 'link'} if paint.get('fill') == 'none' else {'fill': 'link', 'stroke': 'link'}
+    else:
+        roles = {'fill': 'ink'} if tag == 'text' else {}
+    return {**roles, 'color': 'ink'}
+
+
+def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
+    """Each export off its theme: a paint, a label's font, ink or setting, an effect, or the light export's backdrop.
+
+    A paint takes its role's colour by :func:`_roles`, and one with no role any of the
+    theme's. A link label's background is each ``<rect>`` beside its ``<text>`` in a
+    ``<g>``. A label is a ``<text>``, inked by its fill and set as :data:`TEXT`, or an
+    element of a ``<foreignObject>`` holding text, as draw.io draws one in HTML, inked by
+    its colour and set as :data:`HTML`; each is read as its text renders. No element
+    sets one of :data:`EFFECTS`. A ``<name>-dark.svg`` is in the dark theme and paints no
+    backdrop, as Mermaid paints no page; any other export is in the light theme.
 
     """
     found = []
@@ -554,17 +609,29 @@ def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
         if not side and not backdrop:
             found.append(f'{path.name}: paints no {BACKDROP} backdrop, on its <svg> or as its first <rect>')
         html = {element for frame in root.iter(f'{SVG}foreignObject') for element in frame.iter()}
+        parents = {child: parent for parent in root.iter() for child in parent}
+        backgrounds = {child for group in root.iter(f'{SVG}g') if group.find(f'{SVG}text') is not None
+                       for child in group.findall(f'{SVG}rect')}
         for element, own, here in _painted(root):
             tag = element.tag.rpartition('}')[2]
             page = 'background-color' if element is root else 'fill'
-            found += [f'{path.name}: a <{tag}> has {key}={own[key]}, not a {theme} theme colour'
-                      for key in ('fill', 'stroke', 'color', 'background-color')
-                      if key in own and _colour(own[key]) not in paints
-                      and not (element in backdrop and key == page and _colour(own[key]) == BACKDROP)]
+            roles = _roles(element, backgrounds)
+            for key in ('fill', 'stroke', 'color', 'background-color'):
+                if key not in own:
+                    continue
+                colour, role = _colour(own[key]), roles.get(key)
+                if role is not None and colour != PALETTE[role][side]:
+                    found.append(f"{path.name}: a <{tag}> has {key}={own[key]}, not the {theme} theme's {role} "
+                                 f'{PALETTE[role][side]}')
+                elif role is None and colour not in paints and not (element in backdrop and key == page
+                                                                    and colour == BACKDROP):
+                    found.append(f'{path.name}: a <{tag}> has {key}={own[key]}, not a {theme} theme colour')
+            found += [f'{path.name}: a <{tag}> has {key}={value}, off the theme'
+                      for key, value in _own(element, EFFECTS).items() if value != 'none']
             if tag == 'text':
-                ink, label = 'fill', ''.join(element.itertext()).strip()
+                ink, label, look = 'fill', ''.join(element.itertext()).strip(), TEXT
             elif element in html and ''.join([element.text or '', *(child.tail or '' for child in element)]).strip():
-                ink, label = 'color', ' '.join(line.strip() for line in _lines(element) if line.strip())
+                ink, label, look = 'color', ' '.join(line.strip() for line in _lines(element) if line.strip()), HTML
             else:
                 continue
             family = here.get('font-family', '').split(',')
@@ -573,6 +640,8 @@ def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
             want = {'font-family': STACK, 'font-size': '16', ink: PALETTE['ink'][side]}
             found += [f'{path.name}: "{label}" has {key}={font[key] or None}, not {value}'
                       for key, value in want.items() if font[key] != value]
+            found += [f'{path.name}: "{label}" has {key}={got}, not {value}' for key, value in look.items()
+                      for got in [_inherited(element, key, parents)] if (got or 'normal') != value]
     return found
 
 
@@ -769,6 +838,38 @@ def _reach(keys: 'dict[str, str]') -> 'float':
     return (size + width) * (0.75 if head in ('classic', 'classicThin') else 1) + width * 1.118
 
 
+def _head(base: 'tuple[float, float]', unit: 'tuple[float, float]',
+          keys: 'dict[str, str]') -> 'list[tuple[float, float]]':
+    """The outline of the ``block`` arrowhead draw.io draws where a link's line stops, at ``base``, heading
+    along ``unit``.
+
+    ``createArrow`` (``mxMarker.js``) draws its tip a head's length on, ``endSize`` plus the
+    stroke width as in :func:`_reach`, and then its corners, half that to either side of
+    ``base``.
+
+    """
+    length = float(keys.get('endSize', '6')) + float(keys.get('strokeWidth', '1'))
+    (x, y), (ux, uy) = base, unit
+    return [(x + ux * length, y + uy * length), (x - uy * length / 2, y + ux * length / 2),
+            (x + uy * length / 2, y - ux * length / 2)]
+
+
+def _middle(route: 'list[tuple[float, float]]') -> 'tuple[float, float]':
+    """Where draw.io centres an edge's label on its ``route``, from end point to end point.
+
+    ``getPoint`` (``mxGraphView.js``) goes half the route's length along it, rounded half
+    up as JavaScript's ``Math.round`` rounds, as is each segment's end it passes.
+
+    """
+    lengths = [((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 for (ax, ay), (bx, by) in zip(route, route[1:])]
+    half, passed, index = int(sum(lengths) / 2 + 0.5), 0.0, 0
+    while index < len(lengths) - 1 and half >= int(passed + lengths[index] + 0.5):
+        passed, index = passed + lengths[index], index + 1
+    (ax, ay), (bx, by) = route[index], route[index + 1]
+    share = (half - passed) / lengths[index] if lengths[index] else 0.0
+    return ax + (bx - ax) * share, ay + (by - ay) * share
+
+
 def _vertices(cells: 'list[ET.Element]') -> 'list[tuple[ET.Element, ET.Element]]':
     """Each vertex among a ``.drawio``'s ``cells`` with its geometry, in order."""
     return [(cell, geometry) for cell in cells if cell.get('vertex') == '1'
@@ -782,15 +883,40 @@ def _boxes(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]'
             if _paint(element).get('stroke', 'none') != 'none']
 
 
+def _links(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]'
+           ) -> 'list[tuple[ET.Element, Optional[tuple[float, float]]]]':
+    """Each unfilled ``<path>`` of an export, as :func:`_shifted` reads it: the n-th draws the n-th edge."""
+    return [(element, shift) for element, shift in drawn if element.tag == f'{SVG}path'
+            if _paint(element).get('fill') == 'none']
+
+
+def _heads(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]') -> 'list[list[tuple[float, float]]]':
+    """The outline of each filled and closed ``<path>`` of an export, as draw.io draws an arrowhead, under its
+    translation; one under another transform, or unread by :func:`_route`, is left out."""
+    closed = [(element.get('d', '').strip(), shift) for element, shift in drawn if element.tag == f'{SVG}path'
+              if _paint(element).get('fill') != 'none' and shift is not None]
+    return [outline for d, shift in closed if d[-1:] in ('z', 'Z')
+            for outline in [_route(d[:-1], shift)] if outline is not None]
+
+
+def _same(got: 'list[tuple[float, float]]', want: 'list[tuple[float, float]]') -> 'bool':
+    """Whether two lists of points match, point by point, to :data:`EPS`."""
+    return len(got) == len(want) and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= EPS for a, b in zip(got, want))
+
+
 def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
     """Each cell of a ``.drawio`` its export draws elsewhere, at one offset for the whole export.
 
     The n-th vertex is the export's n-th stroked ``<rect>``, and the n-th link its n-th
     unfilled ``<path>``. The offset, the export's border and any ``translate()``, is the
     one most vertices share; a vertex off it, and a link not through its source's end
-    points and waypoints at it, are named. A cell inside a vertex is placed from that
-    vertex's corner, as draw.io stores it. Both twins are read against ``<name>.drawio``,
-    as in :func:`_undrawn`.
+    points and waypoints at it, are named. So is a ``block`` arrowhead not among the
+    :func:`_heads` where :func:`_head` draws it, and each line of a link's ``<text>`` label
+    off where ``plainText`` (``mxSvgCanvas2D.js``) sets it about the link's
+    :func:`_middle`, read in its link's ``<path>`` coordinates, as draw.io draws text
+    outside the translation it draws shapes under. A cell inside a vertex is placed from
+    that vertex's corner, as draw.io stores it. Both twins are read against
+    ``<name>.drawio``, as in :func:`_undrawn`.
 
     """
     found = []
@@ -804,6 +930,8 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
             corner = boxes.get(cell.get('parent', ''), (0.0, 0.0))
             boxes[cell.get('id', '')] = (corner[0] + x, corner[1] + y, width, height)
         links = []  # type: list[tuple[str, Optional[list[tuple[float, float]]]]]
+        heads = {}  # type: dict[str, list[tuple[float, float]]]
+        labels = {}  # type: dict[str, list[tuple[str, tuple[float, float]]]]
         for cell in cells:
             if cell.get('edge') != '1':
                 continue
@@ -826,15 +954,23 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                 start, end = ends[0], ends[1]
                 last = points[-1] if points else start
                 dx, dy = end[0] - last[0], end[1] - last[1]
-                scale = _reach(keys) / (dx * dx + dy * dy) ** 0.5 if dx or dy else 0.0
-                links.append((ident, [start, *points, (end[0] - dx * scale, end[1] - dy * scale)]))
+                length = (dx * dx + dy * dy) ** 0.5
+                stop = (end[0] - dx * _reach(keys) / length, end[1] - dy * _reach(keys) / length) if length else end
+                links.append((ident, [start, *points, stop]))
+                if length and keys.get('endArrow', 'classic') == 'block':
+                    heads[ident] = _head(stop, (dx / length, dy / length), keys)
+                lines = (cell.get('value') or '').split('\n')
+                size = float(keys.get('fontSize', '11'))
+                step, (x, y) = int(size * 1.2 + 0.5), _middle([start, *points, end])
+                top = y + size - 1 - (size + (len(lines) - 1) * step) / 2
+                labels[ident] = [(line.strip(), (x, top + index * step)) for index, line in enumerate(lines)
+                                 if line.strip()]
         for export in (source.with_suffix(EXPORT), source.with_name(f'{source.stem}{TWIN}{EXPORT}')):
             if not export.is_file():
                 continue
-            drawn = _shifted(ET.parse(export).getroot())
-            rects = _boxes(drawn)
-            paths = [(element, shift) for element, shift in drawn if element.tag == f'{SVG}path'
-                     if _paint(element).get('fill') == 'none']
+            root = ET.parse(export).getroot()
+            drawn = _shifted(root)
+            rects, paths = _boxes(drawn), _links(drawn)
             if len(rects) != len(boxes):
                 found.append(f'{export.name}: draws {len(rects)} boxes for the {len(boxes)} vertices '
                              f'of {source.name}')
@@ -855,10 +991,24 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                     there = (at[0] - shift[0] + offset[0], at[1] - shift[1] + offset[1])
                     found.append(f'{export.name}: places {ident} of {source.name} at {_point(at)}, '
                                  f"not {_point(there)} at the others' offset")
+            outlines = _heads(drawn)
+            for ident, head in heads.items():
+                want = [(x + offset[0], y + offset[1]) for x, y in head]
+                match = next((index for index, got in enumerate(outlines) if _same(got, want)), None)
+                if match is None:
+                    found.append(f'{export.name}: ends {ident} of {source.name} in no head through '
+                                 f'{" ".join(map(_point, want))}')
+                else:
+                    del outlines[match]
             if len(paths) != len(links):
                 found.append(f'{export.name}: draws {len(paths)} links for the {len(links)} edges '
                              f'of {source.name}')
                 continue
+            texts = {}  # type: dict[tuple[str, ...], list[list[ET.Element]]]
+            for group in root.iter():
+                lines = [child for child in group if child.tag == f'{SVG}text']
+                if lines:
+                    texts.setdefault(tuple(''.join(line.itertext()).strip() for line in lines), []).append(lines)
             for (ident, route), (path, shift) in zip(links, paths):
                 if route is None:
                     continue
@@ -866,10 +1016,18 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                 got = None if shift is None else _route(path.get('d', ''), shift)
                 if got is None:
                     found.append(f'{export.name}: draws {ident} of {source.name} with a path the check cannot read')
-                elif len(got) != len(want) or any(max(abs(a[0] - b[0]), abs(a[1] - b[1])) > EPS
-                                                  for a, b in zip(got, want)):
+                elif not _same(got, want):
                     found.append(f'{export.name}: routes {ident} of {source.name} through '
                                  f'{" ".join(map(_point, got))}, not {" ".join(map(_point, want))}')
+                group = texts.get(tuple(line for line, _ in labels[ident]))
+                if shift is None or not group:
+                    continue
+                for text, (line, (x, y)) in zip(group.pop(0), labels[ident]):
+                    at = (float(text.get('x', '0')), float(text.get('y', '0')))
+                    there = (x + offset[0] - shift[0], y + offset[1] - shift[1])
+                    if not _same([at], [there]):
+                        found.append(f'{export.name}: labels {ident} of {source.name} with "{line}" at {_point(at)}, '
+                                     f'not {_point(there)}')
     return found
 
 
@@ -889,28 +1047,38 @@ def _dashes(pattern: 'str') -> 'str':
     return ' '.join(str(_measure(length)) for length in pattern.replace(',', ' ').split())
 
 
+def _stroke(keys: 'dict[str, str]', element: 'ET.Element',
+            parents: 'dict[ET.Element, ET.Element]') -> 'dict[str, tuple[Optional[str], Optional[str]]]':
+    """How ``element`` strokes a cell, against how the cell's style ``keys`` would, by SVG key.
+
+    It takes the cell's ``strokeWidth``, and a ``stroke-dasharray`` of its ``dashPattern``
+    only on a dashed cell, fixed as :func:`_off_theme` holds it.
+
+    """
+    dash = _inherited(element, 'stroke-dasharray', parents)
+    return {
+        'stroke-width': (_measure(_inherited(element, 'stroke-width', parents) or '1'),
+                         _measure(keys.get('strokeWidth', '1'))),
+        'stroke-dasharray': (None if dash in (None, 'none') else _dashes(dash),
+                             _dashes(keys.get('dashPattern', '3 3')) if keys.get('dashed') == '1' else None),
+    }
+
+
 def _box_look(keys: 'dict[str, str]', geometry: 'ET.Element', rect: 'ET.Element',
               parents: 'dict[ET.Element, ET.Element]') -> 'dict[str, tuple[Optional[str], Optional[str]]]':
     """How ``rect`` draws a cell, against how the cell's style ``keys`` and ``geometry`` would, by SVG key.
 
-    It takes the cell's ``strokeWidth``, a ``stroke-dasharray`` of its ``dashPattern``
-    only on a dashed cell, fixed as :func:`_off_theme` holds it, and an ``rx`` and ``ry``
-    only on a rounded one, draw.io's ``arcSize`` share of its shorter side.
+    It takes :func:`_stroke`'s keys, and an ``rx`` and ``ry`` only on a rounded cell,
+    draw.io's ``arcSize`` share of its shorter side.
 
     """
     corner = None
     if keys.get('rounded') == '1':
         side = min(float(geometry.get('width', '0')), float(geometry.get('height', '0')))
         corner = _measure(side * float(keys.get('arcSize', '15')) / 100)
-    dash, corners = _inherited(rect, 'stroke-dasharray', parents), _own(rect, ('rx', 'ry'))
-    return {
-        'stroke-width': (_measure(_inherited(rect, 'stroke-width', parents) or '1'),
-                         _measure(keys.get('strokeWidth', '1'))),
-        'stroke-dasharray': (None if dash in (None, 'none') else _dashes(dash),
-                             _dashes(keys.get('dashPattern', '3 3')) if keys.get('dashed') == '1' else None),
-        'rx': (_measure(corners.get('rx')), corner),
-        'ry': (_measure(corners.get('ry')), corner),
-    }
+    corners = _own(rect, ('rx', 'ry'))
+    return {**_stroke(keys, rect, parents), 'rx': (_measure(corners.get('rx')), corner),
+            'ry': (_measure(corners.get('ry')), corner)}
 
 
 def _label_look(keys: 'dict[str, str]', rect: 'ET.Element', frame: 'ET.Element',
@@ -941,24 +1109,31 @@ def _label_look(keys: 'dict[str, str]', rect: 'ET.Element', frame: 'ET.Element',
 
 
 def _misdrawn(directory: 'pathlib.Path') -> 'list[str]':
-    """Each box or HTML label an export draws off its cell's look, both twins read against ``<name>.drawio``.
+    """Each box, link or HTML label an export draws off its cell's look, both twins read against ``<name>.drawio``.
 
-    Boxes pair with vertices as in :func:`_misplaced`, which names a count that differs,
-    and are read by :func:`_box_look`. A label is the ``<foreignObject>`` whose lines are
-    its cell's value, read by :func:`_label_look`.
+    Boxes and links pair with vertices and edges as in :func:`_misplaced`, which names a
+    count that differs, and are read by :func:`_box_look` and :func:`_stroke`. A label is
+    the ``<foreignObject>`` whose lines are its cell's value, read by :func:`_label_look`.
 
     """
     found = []
     for source in sorted(directory.glob(f'*{SOURCE}')):
         if source.stem.endswith(TWIN):
             continue
-        vertices = _vertices(list(ET.parse(source).getroot().iter('mxCell')))
+        cells = list(ET.parse(source).getroot().iter('mxCell'))
+        vertices, edges = _vertices(cells), [cell for cell in cells if cell.get('edge') == '1']
         for export in (source.with_suffix(EXPORT), source.with_name(f'{source.stem}{TWIN}{EXPORT}')):
             if not export.is_file():
                 continue
             root = ET.parse(export).getroot()
             parents = {child: parent for parent in root.iter() for child in parent}
-            rects = [rect for rect, _ in _boxes(_shifted(root))]
+            drawn = _shifted(root)
+            rects, paths = [rect for rect, _ in _boxes(drawn)], [path for path, _ in _links(drawn)]
+            if len(paths) == len(edges):
+                for cell, path in zip(edges, paths):
+                    keys = dict(token.partition('=')[::2] for token in cell.get('style', '').split(';') if token)
+                    found += [f'{export.name}: draws {cell.get("id", "")} of {source.name} with {key}={got}, '
+                              f'not {want}' for key, (got, want) in _stroke(keys, path, parents).items() if got != want]
             if len(rects) != len(vertices):
                 continue
             frames = {}  # type: dict[tuple[str, ...], list[ET.Element]]
@@ -1257,7 +1432,7 @@ class DiagramThemeTests(unittest.TestCase):
 
     def test_every_model_stays_light(self) -> 'None':
         """A draw.io re-export would otherwise invert the theme for a dark viewer, drop the light export's
-        page or paint one behind its twin."""
+        page, paint one behind its twin or shadow each shape."""
         self.assertEqual(_not_light(DIAGRAMS), [])
 
     def test_every_export_is_in_the_theme(self) -> 'None':
@@ -1277,7 +1452,8 @@ class DiagramThemeTests(unittest.TestCase):
         self.assertEqual(_undrawn(DIAGRAMS), [])
 
     def test_every_export_places_its_sources_cells(self) -> 'None':
-        """An export not redrawn after a box or a link moved shows each where it was."""
+        """An export not redrawn after a box or a link moved shows each, with its arrowhead and label, where it
+        was."""
         self.assertEqual(_misplaced(DIAGRAMS), [])
 
     def test_every_export_draws_each_cell_in_its_look(self) -> 'None':
@@ -1382,8 +1558,8 @@ class DiagramThemeTests(unittest.TestCase):
             ])
 
     def test_a_model_not_kept_light_is_named(self) -> 'None':
-        """Adaptive colours left on, a clear page, a page behind a twin and a compressed diagram each fail; a twin
-        setting no background has none."""
+        """Adaptive colours left on, a clear page, a page behind a twin, a diagram-wide shadow and a compressed
+        diagram each fail; a twin setting no background has none, and a model setting no shadow draws none."""
         model = '<mxfile><diagram><mxGraphModel {}><root/></mxGraphModel></diagram></mxfile>'
         with tempfile.TemporaryDirectory() as scratch:
             directory = pathlib.Path(scratch)
@@ -1392,7 +1568,8 @@ class DiagramThemeTests(unittest.TestCase):
                                      ('clear', 'adaptiveColors="none" background="none"'),
                                      (f'light{TWIN}', 'adaptiveColors="none" background="none"'),
                                      (f'unset{TWIN}', 'adaptiveColors="none"'),
-                                     (f'lit{TWIN}', 'adaptiveColors="none" background="#FFFFFF"')):
+                                     (f'lit{TWIN}', 'adaptiveColors="none" background="#FFFFFF"'),
+                                     ('shaded', 'adaptiveColors="none" background="#FFFFFF" shadow="1"')):
                 (directory / f'{name}{SOURCE}').write_text(model.format(attributes), encoding='utf-8')
             (directory / f'packed{SOURCE}').write_text('<mxfile><diagram id="p">7ZRNb4Mw</diagram></mxfile>',
                                                        encoding='utf-8')
@@ -1401,25 +1578,27 @@ class DiagramThemeTests(unittest.TestCase):
                 'clear.drawio: its model has background=none, not #FFFFFF',
                 'lit-dark.drawio: its model has background=#FFFFFF, not none',
                 'packed.drawio: holds no uncompressed model, so save it uncompressed',
+                'shaded.drawio: its model has shadow=1, not 0',
             ])
 
     def test_an_off_theme_export_is_named(self) -> 'None':
-        """An inherited font, a shortened colour, a backdrop on the ``<svg>`` in each spelling, the full-size
-        ``<rect>`` a draw.io export draws on it and an HTML label in the theme pass; a lost backdrop, that ``<rect>``
-        in another colour or not full-size, an old paint, an old font and an HTML label in another ink, size, font
-        or background fail, and a twin is held to the dark theme.
+        """An inherited font and setting, a shortened colour, a backdrop on the ``<svg>`` in each spelling, the
+        full-size ``<rect>`` a draw.io export draws on it and an HTML label in the theme pass; a lost backdrop, that
+        ``<rect>`` in another colour or not full-size, a paint off its role or the theme, an old font or setting and
+        an HTML label in another ink, size, font or background fail, and a twin is held to the dark theme.
 
         """
 
         def label(text: 'str', ink: 'str', extra: 'str' = '') -> 'str':
-            return (f'<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:0;color:{ink}">'
+            return (f'<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="align-items:unsafe center;'
+                    f'justify-content:unsafe center;font-size:0;text-align:center;color:{ink}">'
                     f'<div style="font-size:16px;font-family:\'Trebuchet MS\',Verdana,Arial,sans-serif;color:{ink};'
-                    f'{extra}">{text}</div></div></foreignObject>')
+                    f'line-height:1.2;{extra}">{text}</div></div></foreignObject>')
 
         svg = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
-        font = 'font-family="\'Trebuchet MS\', Verdana, Arial, sans-serif" font-size="16"'
-        good = ('<rect fill="#FFFFFF"/><rect fill="#ececff" stroke="#9370DB"/>'
-                '<g fill="#333" font-size="16px" style="font-family: Trebuchet MS,Verdana,Arial,sans-serif">'
+        font = 'font-family="\'Trebuchet MS\', Verdana, Arial, sans-serif" font-size="16" text-anchor="middle"'
+        good = ('<rect fill="#FFFFFF"/><rect fill="#ececff" stroke="#9370DB"/><g fill="#333" font-size="16px" '
+                'text-anchor="middle" style="font-family: Trebuchet MS,Verdana,Arial,sans-serif">'
                 f'<text>inherited</text></g><text {font} fill="#333333">own</text>')
         bad = ('<rect fill="#ECECFF"/><rect fill="#FFFFFF" stroke="#333333"/>'
                '<text font-family="Helvetica" font-size="15" fill="#222222">old</text>'
@@ -1449,32 +1628,36 @@ class DiagramThemeTests(unittest.TestCase):
                     f'{page}<rect fill="#ececff" stroke="#9370db"/>'), encoding='utf-8')
             self.assertEqual(_off_theme_exports(directory), [
                 'bad.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
-                'bad.svg: a <rect> has fill=#FFFFFF, not a light theme colour',
-                'bad.svg: a <text> has fill=#222222, not a light theme colour',
+                "bad.svg: a <rect> has fill=#FFFFFF, not the light theme's node #ECECFF",
+                "bad.svg: a <rect> has stroke=#333333, not the light theme's border #9370DB",
+                "bad.svg: a <text> has fill=#222222, not the light theme's ink #333333",
                 'bad.svg: "old" has font-family=helvetica, not trebuchet ms,verdana,arial,sans-serif',
                 'bad.svg: "old" has font-size=15, not 16',
                 'bad.svg: "old" has fill=#222222, not #333333',
+                'bad.svg: "old" has text-anchor=None, not middle',
+                "bad.svg: a <path> has stroke=#9370db, not the light theme's link #333333",
                 'bad.svg: a <polygon> has fill=#000, not a light theme colour',
                 'bad.svg: "bare" has font-family=None, not trebuchet ms,verdana,arial,sans-serif',
                 'bad.svg: "bare" has font-size=None, not 16',
                 'bad.svg: "bare" has fill=#000000, not #333333',
+                'bad.svg: "bare" has text-anchor=None, not middle',
                 'boxed.svg: a <rect> has fill=#fff, not a light theme colour',
                 'empty.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
                 'grey.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
                 'grey.svg: a <svg> has background-color=#EEEEEE, not a light theme colour',
-                'html-dark.svg: a <div> has color=#333333, not a dark theme colour',
-                'html-dark.svg: a <div> has color=#333333, not a dark theme colour',
+                "html-dark.svg: a <div> has color=#333333, not the dark theme's ink #CCCCCC",
+                "html-dark.svg: a <div> has color=#333333, not the dark theme's ink #CCCCCC",
                 'html-dark.svg: "kept" has color=#333333, not #CCCCCC',
-                'html.svg: a <div> has color=#FF0000, not a light theme colour',
+                "html.svg: a <div> has color=#FF0000, not the light theme's ink #333333",
                 'html.svg: "red" has color=#FF0000, not #333333',
                 'html.svg: "small" has font-size=12, not 16',
                 'html.svg: "comic" has font-family=comic sans ms,cursive, not trebuchet ms,verdana,arial,sans-serif',
                 'html.svg: a <div> has background-color=#FFC0CB, not a light theme colour',
                 'html.svg: "late" has font-size=12, not 16',
                 'mixed.svg: a <svg> has background-color=#EEEEEE, not a light theme colour',
-                'old-dark.svg: a <rect> has fill=#ECECFF, not a dark theme colour',
-                'old-dark.svg: a <rect> has stroke=#9370DB, not a dark theme colour',
-                'old-dark.svg: a <text> has fill=#333333, not a dark theme colour',
+                "old-dark.svg: a <rect> has fill=#ECECFF, not the dark theme's node #1F2020",
+                "old-dark.svg: a <rect> has stroke=#9370DB, not the dark theme's border #CCCCCC",
+                "old-dark.svg: a <text> has fill=#333333, not the dark theme's ink #CCCCCC",
                 'old-dark.svg: "lit" has fill=#333333, not #CCCCCC',
                 'tinted.svg: a <rect> has fill=#F5F5F5, not a light theme colour',
             ])
@@ -1576,8 +1759,9 @@ class DiagramThemeTests(unittest.TestCase):
             ])
 
     def test_a_misplaced_cell_is_named(self) -> 'None':
-        """A box or a link off its source, at the export's one offset, is named in either twin, which is read
-        against the light source alone; a cell inside a vertex is placed from that vertex's corner."""
+        """A box, a link or its arrowhead off its source, at the export's one offset, is named in either twin,
+        which is read against the light source alone; a cell inside a vertex is placed from that vertex's
+        corner."""
         cell = '<mxCell id="{}" vertex="1"><mxGeometry x="{}" y="{}" width="100" height="40"/></mxCell>'
         link = ('<mxCell id="{}" edge="1" source="a" target="{}" style="{}entryX=0.5;entryY=0;">'
                 '<mxGeometry relative="1">{}</mxGeometry></mxCell>')
@@ -1591,7 +1775,8 @@ class DiagramThemeTests(unittest.TestCase):
                               f'<Array as="points"><mxPoint x="{bend}" y="20"/></Array>'))
 
         box = '<rect x="{}" y="{}" width="100" height="40" stroke="#9370DB"/>'
-        links = ('<path d="M 59.5 59.5 L 59.5 110.38" fill="none"/><path d="M 59.5 110.38 L 55.5 102.38 Z"/>'
+        links = ('<path d="M 59.5 59.5 L 59.5 110.38" fill="none"/>'
+                 '<path d="M 59.5 118.38 L 55.5 110.38 L 63.5 110.38 Z" fill="#333333"/>'
                  '<path d="M 109.5 39.5 L 249.5 39.5 Q 259.5 39.5 259.5 49.5 L 259.5 119.5" fill="none"/>')
         svg = ('<svg xmlns="http://www.w3.org/2000/svg"><rect width="400" height="200" fill="#FFFFFF"/>'
                '<g transform="translate(0.5,0.5)">{}</g></svg>')
@@ -1625,6 +1810,7 @@ class DiagramThemeTests(unittest.TestCase):
                 "dark-dark.svg: places c of dark.drawio at (250, 120), not (210, 120) at the others' offset",
                 'loose.drawio: ab fixes no exit point, with exitX and exitY',
                 "moved.svg: places a of moved.drawio at (10, 20), not (50, 20) at the others' offset",
+                'moved.svg: ends ab of moved.drawio in no head through (60.62, 119.07) (61.73, 110.19) (68.39, 114.63)',
                 'moved.svg: routes ab of moved.drawio through (60, 60) (60, 110.88), not (100, 60) (65.06, 112.41)',
                 'moved.svg: routes ac of moved.drawio through (110, 40) (260, 40) (260, 120), '
                 'not (150, 40) (260, 40) (260, 120)',
@@ -1690,6 +1876,144 @@ class DiagramThemeTests(unittest.TestCase):
                 'page-dark.svg: draws base of page.drawio with stroke-dasharray=None, not 6 3',
                 'page-dark.svg: labels base of page.drawio with font-style=normal, not italic',
             ])
+
+    def _write_cycle(self, edits: 'dict[str, tuple[tuple[str, str, str], ...]]') -> 'pathlib.Path':
+        """A scratch copy of write-cycle's files, in each one named the first ``old`` from its one ``anchor`` on
+        made ``new``."""
+        directory = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for path in DIAGRAMS.glob('write-cycle*'):
+            text = path.read_text(encoding='utf-8')
+            for anchor, old, new in edits.get(path.name, ()):
+                self.assertEqual(text.count(anchor), 1, f'{path.name} holds {anchor!r} other than once')
+                at = text.index(old, text.index(anchor))
+                text = text[:at] + new + text[at + len(old):]
+            (directory / path.name).write_text(text, encoding='utf-8')
+        return directory
+
+    def test_a_cell_keyed_off_the_theme_is_named(self) -> 'None':
+        """In either twin's source, a key off :data:`ALLOWED` fails: a shadow, an opacity, an alignment and a label
+        border each draw what the theme does not."""
+        init = 'id="init" value="a dumper is created on its file" style="'
+        directory = self._write_cycle({
+            f'write-cycle{SOURCE}': ((init, init, f'{init}shadow=1;opacity=20;'),),
+            f'write-cycle{TWIN}{SOURCE}': ((init, init, f'{init}align=left;labelBorderColor=#FF0000;'),),
+        })
+        self.assertEqual(_off_theme(directory, OVERRIDES), [
+            'write-cycle-dark.drawio: init has align=left, off the theme',
+            'write-cycle-dark.drawio: init has labelBorderColor=#FF0000, off the theme',
+            'write-cycle.drawio: init has shadow=1, off the theme',
+            'write-cycle.drawio: init has opacity=20, off the theme',
+        ])
+
+    def test_a_paint_off_its_role_is_named(self) -> 'None':
+        """In either twin, a box's fill, a link's stroke, an arrowhead's paints and a link label's background each
+        fail in another role's colour, though one of the theme's."""
+        directory = self._write_cycle({
+            f'write-cycle{EXPORT}': (
+                ('y="10" ', 'fill:#ececff', 'fill:#333'), ('d="M198 56v24.88"', 'stroke:#333', 'stroke:#9370db'),
+                ('d="m198 188.88-4-8h8z"', 'fill:#333;stroke:#333', 'fill:#ececff;stroke:#9370db'),
+                ('fill:#e8e8e8', 'fill:#e8e8e8', 'fill:#ececff')),
+            f'write-cycle{TWIN}{EXPORT}': (
+                ('y="10" ', 'fill:#1f2020', 'fill:#d3d3d3'), ('d="M198 56v24.88"', 'stroke:#d3d3d3', 'stroke:#ccc'),
+                ('fill:#585858', 'fill:#585858', 'fill:#1f2020')),
+        })
+        self.assertEqual(_off_theme_exports(directory), [
+            "write-cycle-dark.svg: a <rect> has fill=#d3d3d3, not the dark theme's node #1F2020",
+            "write-cycle-dark.svg: a <path> has stroke=#ccc, not the dark theme's link #D3D3D3",
+            "write-cycle-dark.svg: a <rect> has fill=#1f2020, not the dark theme's label #585858",
+            "write-cycle.svg: a <rect> has fill=#333, not the light theme's node #ECECFF",
+            "write-cycle.svg: a <path> has stroke=#9370db, not the light theme's link #333333",
+            "write-cycle.svg: a <path> has fill=#ececff, not the light theme's link #333333",
+            "write-cycle.svg: a <path> has stroke=#9370db, not the light theme's link #333333",
+            "write-cycle.svg: a <rect> has fill=#ececff, not the light theme's label #E8E8E8",
+        ])
+
+    def test_a_label_set_off_the_theme_is_named(self) -> 'None':
+        """In either twin, a ``<text>`` label in italics, bold or anchored at its start, and an HTML label aligned
+        right, set at its box's start either way, at another line height or unwrapped, each fail."""
+        directory = self._write_cycle({
+            f'write-cycle{EXPORT}': (
+                ('padding-top:33px', 'text-align:center', 'text-align:right'),
+                ('padding-top:33px', 'line-height:1.2', 'line-height:4'),
+                ('padding-top:123px', 'white-space:normal', 'white-space:nowrap'),
+                ('<text x="447" y="380">', '">', '" style="font-style:italic;font-weight:bold">')),
+            f'write-cycle{TWIN}{EXPORT}': (
+                ('y="270" ', 'justify-content:unsafe center', 'justify-content:flex-start'),
+                ('y="350" ', 'align-items:unsafe center', 'align-items:flex-start'),
+                ('text-anchor="middle"', 'middle', 'start')),
+        })
+        header = '"_dump_header writes _hsrt, marks _sptr and writes _hend"'
+        self.assertEqual(_off_theme_exports(directory), [
+            'write-cycle-dark.svg: "a call passes one block" has justify-content=flex-start, not unsafe center',
+            'write-cycle-dark.svg: "the block is encoded in memory" has align-items=flex-start, not unsafe center',
+            'write-cycle-dark.svg: "raises" has text-anchor=start, not middle',
+            'write-cycle.svg: "a dumper is created on its file" has text-align=right, not center',
+            'write-cycle.svg: "a dumper is created on its file" has line-height=4, not 1.2',
+            f'write-cycle.svg: {header} has white-space=nowrap, not normal',
+            'write-cycle.svg: "raises" has font-style=italic, not normal',
+            'write-cycle.svg: "raises" has font-weight=bold, not normal',
+        ])
+
+    def test_an_effect_off_the_theme_is_named(self) -> 'None':
+        """In either twin, an opacity, a filter, a text decoration and a border each fail."""
+        box, label = 'stroke:#9370db"', 'display:inline-block;'
+        directory = self._write_cycle({
+            f'write-cycle{EXPORT}': (
+                ('y="10" ', box, 'stroke:#9370db;opacity:0.2"'), ('y="90" ', box, 'stroke:#9370db;fill-opacity:0"'),
+                ('y="190" ', box, 'stroke:#9370db;filter:drop-shadow(4px 4px 2px #000)"')),
+            f'write-cycle{TWIN}{EXPORT}': (
+                ('padding-top:213px', label, f'{label}text-decoration:underline;'),
+                ('padding-top:453px', label, f'{label}border:2px solid #FF0000;'),
+                ('d="M198 236v24.88"', 'stroke:#d3d3d3"', 'stroke:#d3d3d3;stroke-opacity:0.5"'),
+                ('<text x="447" y="380">', '">', '" style="text-decoration:underline">')),
+        })
+        self.assertEqual(_off_theme_exports(directory), [
+            'write-cycle-dark.svg: a <div> has text-decoration=underline, off the theme',
+            'write-cycle-dark.svg: a <div> has border=2px solid #FF0000, off the theme',
+            'write-cycle-dark.svg: a <path> has stroke-opacity=0.5, off the theme',
+            'write-cycle-dark.svg: a <text> has text-decoration=underline, off the theme',
+            'write-cycle.svg: a <rect> has opacity=0.2, off the theme',
+            'write-cycle.svg: a <rect> has fill-opacity=0, off the theme',
+            'write-cycle.svg: a <rect> has filter=drop-shadow(4px 4px 2px #000), off the theme',
+        ])
+
+    def test_a_link_drawn_off_its_look_is_named(self) -> 'None':
+        """In either twin, a link stroked wider or dashed fails; an export drawing another number of links is left
+        to :func:`_misplaced`, which names the count."""
+        wide = ('d="M198 56v24.88"', 'stroke:#333"', 'stroke:#333;stroke-width:4"')
+        directory = self._write_cycle({
+            f'write-cycle{EXPORT}': (wide,),
+            f'write-cycle{TWIN}{EXPORT}': (('d="M348 373h130q10 0 10 10v37.88"', 'stroke:#d3d3d3"',
+                                            'stroke:#d3d3d3;stroke-dasharray:8 4"'),),
+        })
+        self.assertEqual(_misdrawn(directory), [
+            'write-cycle.svg: draws init-header of write-cycle.drawio with stroke-width=4, not 1',
+            'write-cycle-dark.svg: draws encode-undo of write-cycle.drawio with stroke-dasharray=8 4, not None',
+        ])
+        link = ('<path d="M198 156v24.88" fill="none" stroke="#333333" stroke-miterlimit="10" pointer-events="stroke" '
+                'style="stroke:#333"/>')
+        directory = self._write_cycle({f'write-cycle{EXPORT}': (wide, (link, link, ''))})
+        self.assertEqual(_misdrawn(directory), [])
+        self.assertIn('write-cycle.svg: draws 9 links for the 10 edges of write-cycle.drawio', _misplaced(directory))
+
+    def test_a_misplaced_head_or_label_is_named(self) -> 'None':
+        """In either twin, an arrowhead deleted, drawn larger or moved off its link's end, and a link's label moved
+        off its midpoint, each fail."""
+        head = ('<path d="m198 88.88-4-8h8z" fill="#333333" stroke="#333333" stroke-miterlimit="10" '
+                'pointer-events="all" style="fill:#333;stroke:#333"/>')
+        directory = self._write_cycle({
+            f'write-cycle{EXPORT}': (
+                (head, head, ''), ('d="m198 188.88-4-8h8z"', '-4-8h8z', '-12-24h24z'),
+                ('<text x="447" y="380">', 'x="447" y="380"', 'x="147" y="80"')),
+            f'write-cycle{TWIN}{EXPORT}': (('d="m349.12 213 8-4v8z"', '213', '223'),),
+        })
+        ends = 'of write-cycle.drawio in no head through'
+        self.assertEqual(_misplaced(directory), [
+            f'write-cycle.svg: ends init-header {ends} (198.5, 89.38) (194.5, 81.38) (202.5, 81.38)',
+            f'write-cycle.svg: ends header-done {ends} (198.5, 189.38) (194.5, 181.38) (202.5, 181.38)',
+            'write-cycle.svg: labels encode-undo of write-cycle.drawio with "raises" at (147, 80), not (447, 380)',
+            f'write-cycle-dark.svg: ends undo-done {ends} (349.62, 213.5) (357.62, 209.5) (357.62, 217.5)',
+        ])
 
     def test_a_route_is_read_in_each_form(self) -> 'None':
         """Each link command is read absolute or relative and repeated, as draw.io writes it, a rounded corner
