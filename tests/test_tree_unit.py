@@ -401,6 +401,45 @@ class TestTreeValues(unittest.TestCase):
             f'             {"y" * 30}\n'
         ))
 
+    def test_lone_surrogates_escaped(self) -> None:
+        """A lone surrogate, which UTF-8 cannot encode, is its ``\\uXXXX`` escape as a value, a key or a name (#251)."""
+        class Text(str):
+            pass
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for char in ('\ud800', '\udbff', '\udc00', '\udfff'):
+            escape = f'\\u{ord(char):04x}'
+            for kind in (str, Text):
+                with self.subTest(escape=escape, kind=kind.__name__):
+                    dictdumper.Tree(path)({kind(f'k{char}'): kind(f'a{char}b'), 'o': {'l': [{kind(char): 1}]}},
+                                          name=kind(f'n{char}'))
+                    self.assertEqual(read_text(path), (
+                        f'n{escape}\n'
+                        f'  |-- k{escape} -> a{escape}b\n'
+                        '  |-- o\n'
+                        '        |-- l\n'
+                        '              |--> --\n'
+                        f'                    |-- {escape} -> 1\n'
+                    ))
+
+    def test_lone_surrogate_in_a_long_string(self) -> None:
+        """A long string is cut into rows by its characters before it is spelt, so no escape is cut (#251)."""
+        self.assertEqual(self.dump({'s': 'x' * 38 + '\ud800' + 'y' * 10, 't': 'a\udc80\nb'}), (
+            'x\n'
+            '  |-- s\n'
+            f'  |     |--> {"x" * 38}\\ud800y\n'
+            f'  |          {"y" * 9}\n'
+            '  |-- t\n'
+            '        |--> a\\udc80\n'
+            '             b\n'
+        ))
+
+    def test_only_surrogates_escaped(self) -> None:
+        """Control and non-BMP characters are written as themselves, and two surrogates as two escapes (#251)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({'\U0001F600': '\x00\x1b\x7f\x85\U0001F600\ud83d\ude00'}, name='\U0001F600')
+        self.assertEqual(read_text(path), '\U0001F600\n  |-- \U0001F600 -> \x00\x1b\x7f\x85\U0001F600\\ud83d\\ude00\n')
+
     def test_nan_and_infinity(self) -> None:
         self.assertEqual(self.dump({'nan': float('nan'), 'inf': float('inf'), 'ninf': float('-inf')}), (
             'x\n'

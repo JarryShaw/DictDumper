@@ -6,8 +6,8 @@ each. :func:`cell` dumps an example and reads it back -- JSON with :mod:`json`,
 PLIST with :mod:`plistlib` -- marking ✅ where it comes back an equal value of its
 own type, and ❌ with what the file holds where it does not. Tree has no reader, so
 its cells come from :meth:`~dictdumper.dumper.Dumper.encode`: ✅ where a Tree
-writer takes the value as it is, ❌ where an encoder converts it first or the
-writer writes it as another type.
+writer takes the value as it is, ❌ where an encoder converts it first, or the
+writer writes it as another type or escapes it.
 
 * :class:`TableTests` -- the page's table is the one :func:`cell` derives, row for
   row, every example of a row giving its cells.
@@ -69,7 +69,8 @@ EAST = datetime.timezone(datetime.timedelta(hours=8))
 #: Each row's label as the page writes it, and an example of each type it names.
 ROWS = {
     ':class:`str`': ['text'],
-    ':class:`str` holding a code point XML forbids': ['a\x00b', 'a\ufffeb'],
+    ':class:`str` holding a lone surrogate': ['a\ud800b', 'a\udfffb'],
+    ':class:`str` holding another code point XML forbids': ['a\x00b', 'a\ufffeb'],
     ':class:`bytes`': [b'\x00\xff'],
     ':class:`bytearray`, :class:`memoryview`': [bytearray(b'ab'), memoryview(b'ab')],
     ':class:`bool`': [True, False],
@@ -137,7 +138,7 @@ def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
     if isinstance(value, datetime.date) and back == datetime.datetime.combine(value, datetime.time()):
         return 'date, at midnight'
     if isinstance(value, str) and back == value.encode('utf-8', 'surrogatepass'):
-        return 'data, UTF-8'
+        return 'data, UTF-8' if back.decode('utf-8', 'replace') == value else 'data, surrogatepass'
     raise AssertionError(f'no word for {value!r} read back as {back!r}: name it here and on the page')
 
 
@@ -181,6 +182,10 @@ def cell(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
         raise AssertionError(f'Tree writes {value!r} as {written!r}: name it here and on the page')
     if isinstance(value, dict) and any(not isinstance(key, str) for key in value):
         return f'❌ {form}, keys as text'
+    if isinstance(value, str) and (written := text.split(' -> ', 1)[1].rstrip('\n')) != value:
+        if written == value.encode('utf-8', 'backslashreplace').decode('utf-8'):
+            return f'❌ {form}, escaped'
+        raise AssertionError(f'Tree writes {value!r} as {written!r}: name it here and on the page')
     return f'✅ {form}'
 
 

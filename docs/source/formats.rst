@@ -6,7 +6,7 @@ format's reader, :func:`json.load` or :func:`plistlib.load`, reads the value bac
 equal and of its own type, and ❌ where it does not, naming what the file holds
 instead. Tree has no reader, so a Tree cell is ✅ where Tree writes the value in a
 form of its own, and ❌ where it writes it as a record, its :func:`repr` or another
-type's form.
+type's form, or escapes it.
 
 A subclass the table does not name is written as its nearest base in the table is,
 since a value takes the entry of the first type in its MRO that has one
@@ -19,7 +19,8 @@ since a value takes the entry of the first type in its MRO that has one
    :widths: 46, 18, 18, 18
 
    :class:`str`, ✅ string, ✅ string, ✅ text
-   :class:`str` holding a code point XML forbids, ✅ string, "❌ data, UTF-8", ✅ text
+   :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ text, escaped"
+   :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", ✅ text
    :class:`bytes`, ❌ record, ✅ data, ✅ hex
    ":class:`bytearray`, :class:`memoryview`", ❌ record, ❌ record, ❌ record
    :class:`bool`, ✅ boolean, ✅ boolean, ✅ boolean
@@ -73,6 +74,10 @@ What a ❌ cell's words mean:
    and an aware time reads back naive, in UTC.
 *  **data, UTF-8** -- a string XML 1.0 cannot carry is written as a ``<data>`` of
    its UTF-8 encoding.
+*  **data, surrogatepass** -- a lone surrogate has no UTF-8 encoding, so the
+   ``<data>`` holds what the ``surrogatepass`` error handler encodes it to, which
+   UTF-8 does not decode.
+*  **escaped** -- a lone surrogate written as its ``\uXXXX`` escape, as JSON writes it.
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
 
