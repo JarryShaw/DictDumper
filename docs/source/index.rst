@@ -11,7 +11,7 @@ text. The file is a complete document after every block.
 
 .. important::
 
-   DictDumper requires **Python 3.11** or later. CI tests CPython 3.11 to 3.15 and
+   DictDumper requires **Python 3.11** or later. CI tests CPython 3.11–3.15 and
    PyPy 3.12.
 
 .. .. contents::

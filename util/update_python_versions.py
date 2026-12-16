@@ -721,6 +721,9 @@ CLAIMS = {
     'README.md': (
         Claim(rf'CI tests CPython (3\.\d+)–(3\.\d+) and PyPy {PYPY_LIST}\.', both),
     ),
+    'docs/source/index.rst': (
+        Claim(rf'CI tests CPython (3\.\d+)–(3\.\d+) and PyPy {PYPY_LIST}\.', both),
+    ),
     'SECURITY.md': (
         Claim(rf'CPython (3\.\d+) through (3\.\d+), and PyPy {PYPY_LIST}\.', both),
     ),
