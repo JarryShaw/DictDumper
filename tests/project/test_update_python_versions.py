@@ -181,6 +181,8 @@ class TestTheRules(_Tree):
         self.assertEqual(new, [line.replace('"3.15"', '"3.16"') if line.startswith('latest') else line
                                for line in old[:10]] + ['"3.16" = { tier = "supported" }\n'] + old[10:])
         self.assertIn('CI tests CPython 3.11–3.16 and PyPy 3.12.', texts['README.md'])
+        # The front page's sentence breaks across a line; the break and the indent stay.
+        self.assertIn('CI tests CPython 3.11–3.16 and\n   PyPy 3.12.', texts['docs/source/index.rst'])
         self.assertIn('CPython 3.11 through 3.16, and PyPy 3.12.', texts['SECURITY.md'])
         self.assertIn('"Programming Language :: Python :: 3.15",\n    "Programming Language :: Python :: 3.16",\n',
                       texts['pyproject.toml'])
@@ -213,6 +215,7 @@ class TestTheRules(_Tree):
         self.assertEqual(plan['required'], {'remove': ['Compat Python 3.11'], 'add': []})
         self.assertNotIn('"3.11"', texts[upv.TIER_FILE])
         self.assertIn('CI tests CPython 3.12–3.15 and PyPy 3.12.', texts['README.md'])
+        self.assertIn('CI tests CPython 3.12–3.15 and\n   PyPy 3.12.', texts['docs/source/index.rst'])
         self.assertIn('[e.g. 3.15, 3.14, 3.12]', texts['.github/ISSUE_TEMPLATE/bug_report.md'])
 
     def test_a_gap_is_left_for_a_hand_edit(self) -> None:
@@ -220,8 +223,9 @@ class TestTheRules(_Tree):
         self.status('3.13', 'end-of-life')
         plan, texts = self.plan()
         self.assertEqual(sorted(note.split(':')[0] for note in self.notes(plan, 'manual')),
-                         ['README.md', 'SECURITY.md'])
+                         ['README.md', 'SECURITY.md', 'docs/source/index.rst'])
         self.assertNotIn('README.md', texts)
+        self.assertNotIn('docs/source/index.rst', texts)
         self.assertIn(upv.TIER_FILE, texts)
 
     def test_pypy_follows_its_newest_stable_release(self) -> None:
@@ -233,6 +237,7 @@ class TestTheRules(_Tree):
         ])
         self.assertEqual(plan['required'], {'remove': [], 'add': []})
         self.assertIn('CI tests CPython 3.11–3.15 and PyPy 3.13.', texts['README.md'])
+        self.assertIn('CI tests CPython 3.11–3.15 and\n   PyPy 3.13.', texts['docs/source/index.rst'])
 
     def test_a_pypy_pre_release_is_held(self) -> None:
         self.pypy('8.2.0rc1', '3.13.0', stable=False)
