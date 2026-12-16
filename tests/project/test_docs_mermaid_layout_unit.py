@@ -1,14 +1,11 @@
 # -*- coding: utf-8 -*-
 """#293: every Mermaid flowchart and state diagram under :file:`docs/source/` runs top to bottom.
 
-A horizontal diagram renders too small to read. The class hierarchy alone is
-``flowchart BT``, which keeps its base on top with each arrow pointing up at it (#233).
+A horizontal diagram renders too small to read.
 
-* :class:`FlowchartTests` -- a flowchart is ``TD`` or ``TB``, or ``BT`` if it is the
-  class hierarchy: the front page's diagram with links, as
-  :file:`test_docs_mermaid_links_unit.py` reads it. Each ``direction`` in one is
-  ``TB``, and a subgraph no link crosses sets one, as Mermaid otherwise lays it out in
-  the other direction.
+* :class:`FlowchartTests` -- a flowchart is ``TD`` or ``TB``. Each ``direction`` in one
+  is ``TB``, and a subgraph no link crosses sets one, as Mermaid otherwise lays it out
+  in the other direction.
 * :class:`StateDiagramTests` -- a state diagram sets ``direction TB``, and nothing in
   it sets another.
 
@@ -25,12 +22,11 @@ import unittest
 
 from tests.project.test_docs_diagram_sources_unit import SOURCE_DIR, docs
 from tests.project.test_docs_mermaid_labels_unit import FLOWCHARTS, OPTION, blocks
-from tests.project.test_docs_mermaid_links_unit import INDEX, links
 
 #: The state diagram types.
 STATES = ('stateDiagram', 'stateDiagram-v2')
-#: The directions a flowchart runs top to bottom in, and the one only the class hierarchy runs in.
-DOWN, UP = ('TD', 'TB'), 'BT'
+#: The directions a flowchart runs top to bottom in.
+DOWN = ('TD', 'TB')
 #: A quoted label, which may hold any character a statement is read by.
 QUOTED = re.compile(r'"[^"]*"')
 #: An ``accDescr`` block left open on its line.
@@ -92,7 +88,7 @@ def _closure(members: 'dict[str, set[str]]', ident: 'str') -> 'set[str]':
     return found
 
 
-def _flowchart(lines: 'list[tuple[int, str]]', *, hierarchy: 'bool') -> 'list[tuple[int, str]]':
+def _flowchart(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
     """Each line of a flowchart, and its fault, that runs it other than top to bottom.
 
     A subgraph holds the nodes its own statements name and the subgraphs inside it,
@@ -103,9 +99,8 @@ def _flowchart(lines: 'list[tuple[int, str]]', *, hierarchy: 'bool') -> 'list[tu
     """
     (start, header), found = lines[0], []  # type: tuple[int, str], list[tuple[int, str]]
     run = header.split()[1].rstrip(';') if len(header.split()) > 1 else ''
-    if run not in DOWN and not (hierarchy and run == UP):
-        found.append((start, f'{header}: ' + ('only the class hierarchy is BT' if run == UP
-                                              else 'a flowchart is TD or TB')))
+    if run not in DOWN:
+        found.append((start, f'{header}: a flowchart is TD or TB'))
     opened, closed = [], []  # type: list[tuple[str, int, str]], list[tuple[str, int, str]]
     named, directed, pairs = {}, set(), []  # type: dict[str, set[str]], set[str], list[tuple[str, str]]
     for number, text in lines[1:]:
@@ -162,17 +157,11 @@ def _state(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
     return sorted(found)
 
 
-def is_hierarchy(page: 'pathlib.Path', root: 'pathlib.Path', lines: 'list[tuple[int, str]]') -> 'bool':
-    """Whether the flowchart ``lines`` on ``page`` is the class hierarchy: the front page's diagram with links."""
-    return page.relative_to(root) == INDEX.relative_to(SOURCE_DIR) and bool(links([text for _, text in lines]))
-
-
 def flowchart_faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
     """The ``<path>:<line>: <statement>: <fault>`` of each line running a flowchart on ``page`` otherwise."""
     path = page.relative_to(root).as_posix()
     return [f'{path}:{number}: {fault}' for kind, body in blocks(page) if kind in FLOWCHARTS
-            for lines in (statements(body),)
-            for number, fault in _flowchart(lines, hierarchy=is_hierarchy(page, root, lines))]
+            for number, fault in _flowchart(statements(body))]
 
 
 def state_faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
@@ -198,20 +187,18 @@ def _write(scratch: 'str', name: 'str', *diagrams: 'str') -> 'pathlib.Path':
 class FlowchartTests(unittest.TestCase):
     """Every flowchart, and every subgraph in one, runs top down."""
 
-    def test_the_tree_has_a_flowchart_and_the_hierarchy(self) -> 'None':
-        """A reading that missed them would leave the check below passing vacuously, or failing the hierarchy."""
-        charts = [(page, statements(body)) for page in pages() for kind, body in blocks(page) if kind in FLOWCHARTS]
-        self.assertTrue(charts, 'no Mermaid flowchart under docs/source')
-        self.assertEqual(len([page for page, lines in charts if is_hierarchy(page, SOURCE_DIR, lines)]), 1,
-                         'the front page has no class hierarchy, a flowchart with links, to run BT')
+    def test_the_tree_has_a_flowchart(self) -> 'None':
+        """A reading that missed every flowchart would leave the check below passing vacuously."""
+        self.assertTrue([kind for page in pages() for kind, _ in blocks(page) if kind in FLOWCHARTS],
+                        'no Mermaid flowchart under docs/source')
 
     def test_every_flowchart_runs_top_down(self) -> 'None':
         """A horizontal flowchart, or a subgraph laid out sideways, renders too small to read."""
         self.assertEqual([fault for page in pages() for fault in flowchart_faults(page, SOURCE_DIR)], [])
 
     def test_a_sideways_flowchart_is_named(self) -> 'None':
-        """An LR, RL or bare header, BT off the hierarchy and a direction other than TB are named, past front
-        matter and comments; TD, TB and a sequence diagram pass."""
+        """An LR, RL, BT or bare header and a direction other than TB are named, past front matter and comments;
+        TD, TB and a sequence diagram pass."""
         with tempfile.TemporaryDirectory() as scratch:
             page = _write(scratch, 'page.rst',
                           '   ---\n'                    # 3
@@ -253,21 +240,7 @@ class FlowchartTests(unittest.TestCase):
                 'page.rst:29: direction BT: a direction is TB',
                 'page.rst:33: graph RL;: a flowchart is TD or TB',
                 'page.rst:37: flowchart: a flowchart is TD or TB',
-                'page.rst:46: flowchart BT: only the class hierarchy is BT',
-            ])
-
-    def test_only_the_class_hierarchy_runs_up(self) -> 'None':
-        """BT passes for the front page's diagram with links, and not without links or on another page."""
-        hierarchy = ('   flowchart BT\n'
-                     '       Sub --> Base\n'
-                     '       click Base href "base.html#Base"\n')
-        with tempfile.TemporaryDirectory() as scratch:
-            root = pathlib.Path(scratch)
-            index = _write(scratch, INDEX.name, hierarchy, '   flowchart BT\n       Sub --> Base\n')
-            other = _write(scratch, 'other.rst', hierarchy)
-            self.assertEqual(flowchart_faults(index, root) + flowchart_faults(other, root), [
-                'index.rst:9: flowchart BT: only the class hierarchy is BT',
-                'other.rst:3: flowchart BT: only the class hierarchy is BT',
+                'page.rst:46: flowchart BT: a flowchart is TD or TB',
             ])
 
     def test_a_subgraph_no_link_crosses_is_named(self) -> 'None':

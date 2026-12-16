@@ -26,6 +26,23 @@ Table of Contents
    dictdumper.toolkit
    dictdumper.utilities
 
+Class Hierarchy
+---------------
+
+Each class subclasses the base of its row directly:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Base
+     - Subclasses
+   * - :class:`~dictdumper.dumper.Dumper`
+     - :class:`~dictdumper.formats.json.JSON`,
+       :class:`~dictdumper.formats.tree.Tree`,
+       :class:`~dictdumper.formats.xml.XML`
+   * - :class:`~dictdumper.formats.xml.XML`
+     - :class:`~dictdumper.formats.plist.PLIST`
+
 Module Contents
 ---------------
 

@@ -6,9 +6,10 @@ PyPCAPKit's *Diagrams* convention commits a draw.io diagram as
 :file:`<name>.svg`, which a page embeds with an ``:alt:`` and which is re-exported after
 every edit to the source.
 
-* :class:`DiagramSourceTests` -- each ``.svg`` there has its ``.drawio``, a dark twin
-  ``<name>-dark.svg`` its own ``<name>-dark.drawio`` (#298), and each ``.drawio`` its
-  ``.svg``. An empty or absent directory passes.
+* :class:`DiagramSourceTests` -- the directory holds a ``.drawio`` (#322), each ``.svg``
+  there has its ``.drawio``, a dark twin ``<name>-dark.svg`` its own
+  ``<name>-dark.drawio`` (#298), and each ``.drawio`` its ``.svg``. The helpers pass an
+  empty or absent directory.
 * :class:`DiagramExportTests` -- each export carries a copy of the diagram it was
   exported from, the same as its ``.drawio``, and both are uncompressed, so a source
   edited without a re-export fails (#298).
@@ -27,11 +28,12 @@ every edit to the source.
 * :class:`DiagramThemeTests` -- each diagram takes the docs' Mermaid theme, so the two
   kinds look alike (#246): each ``.drawio`` cell and its ``.svg`` in the ``default``
   theme, and the dark twin in the ``dark`` one, its ``<name>-dark.drawio`` only
-  recolouring ``<name>.drawio`` and its ``<name>-dark.svg`` drawing the same shapes.
-  Each export draws its source's cells, each box and link where the source places it
-  up to one offset for the whole export, a page shows the export and then its twin
-  under one ``:alt:``, switched by furo's ``only-light`` and ``only-dark``, and each
-  model keeps a draw.io re-export in its theme.
+  recolouring ``<name>.drawio`` and its ``<name>-dark.svg`` drawing the same shapes,
+  styled alike but for their paints. Each export draws its source's cells, each in its
+  cell's look (#322) and each box and link where the source places it up to one offset
+  for the whole export, a page shows the export and then its twin under one ``:alt:``,
+  switched by furo's ``only-light`` and ``only-dark``, and each model keeps a draw.io
+  re-export in its theme.
 
 The checks read the tree's files, and import nothing of the package.
 
@@ -51,7 +53,7 @@ from typing import TYPE_CHECKING
 from tests import _workflows
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
     from typing import Optional
 
 ROOT = _workflows.ROOT
@@ -108,12 +110,12 @@ NODE = {'fillColor': '#ECECFF', 'strokeColor': '#9370DB', 'strokeWidth': '1', 'd
 EDGE = {'strokeColor': '#333333', 'strokeWidth': '1', 'dashPattern': None, 'labelBackgroundColor': '#E8E8E8',
         'endArrow': 'block', 'endFill': '1', 'endSize': '7'}
 
-#: What a node's Mermaid equivalent changes, by diagram and draw.io cell id: the class
-#: tree's ``classDef abstract`` on the front page, and a stadium's round ends.
+#: What a node's Mermaid equivalent changes, by diagram and draw.io cell id: a stadium's
+#: round ends. The fixtures also override a node with :data:`ABSTRACT`, a ``classDef``
+#: that dashes it and sets its label in italics.
 ABSTRACT = {'dashPattern': '6 3', 'fontStyle': '2'}
 STADIUM = {'corner': 'stadium'}
 OVERRIDES = {
-    'hierarchy': dict.fromkeys(('dumper', 'xml'), ABSTRACT),
     'write-cycle': {'done': STADIUM},
 }
 
@@ -128,8 +130,9 @@ CLEAR = {'adaptiveColors': 'none', 'background': 'none'}
 
 #: The SVG namespace, which ElementTree prefixes to each tag.
 SVG = '{http://www.w3.org/2000/svg}'
-#: The attributes that paint rather than place: all a dark twin changes.
-PAINT = {'fill', 'stroke', 'style'}
+#: The paints, as attributes or ``style`` declarations: all a dark twin changes. Only the
+#: light ``<svg>`` sets a ``background``, for its backdrop.
+PAINT = frozenset(('fill', 'stroke', 'color', 'background-color', 'background'))
 #: The elements that draw a shape rather than text.
 SHAPES = {'rect', 'path', 'polygon', 'polyline', 'line', 'circle', 'ellipse'}
 #: How far an export's coordinate may sit from its source's, as an export rounds to 0.01.
@@ -468,16 +471,33 @@ def _colour(value: 'str') -> 'str':
     return value.upper() if value.startswith('#') else value
 
 
-def _paint(element: 'ET.Element') -> 'dict[str, str]':
-    """The colours and font ``element`` sets itself, by attribute or in its ``style``: an SVG shape's fill and
-    stroke, and an HTML label's colour and background."""
-    keys = ('fill', 'stroke', 'color', 'background-color', 'font-family', 'font-size')
+def _own(element: 'ET.Element', keys: 'Iterable[str]') -> 'dict[str, str]':
+    """Which of ``keys`` ``element`` sets itself, by attribute or in its ``style``, which wins."""
+    keys = set(keys)
     own = {key: value for key, value in element.attrib.items() if key in keys}
     for declaration in element.get('style', '').split(';'):
         key, _, value = declaration.partition(':')
         if key.strip() in keys:
             own[key.strip()] = value.strip()
     return own
+
+
+def _paint(element: 'ET.Element') -> 'dict[str, str]':
+    """The colours and font ``element`` sets itself: an SVG shape's fill and stroke, and an HTML label's colour
+    and background."""
+    return _own(element, ('fill', 'stroke', 'color', 'background-color', 'font-family', 'font-size'))
+
+
+def _inherited(element: 'ET.Element', key: 'str', parents: 'dict[ET.Element, ET.Element]') -> 'Optional[str]':
+    """The ``key`` ``element`` renders with: its own, else the nearest ancestor's in ``parents``; :data:`None`
+    where none sets it."""
+    here = element  # type: Optional[ET.Element]
+    while here is not None:
+        own = _own(here, (key,))
+        if key in own:
+            return own[key]
+        here = parents.get(here)
+    return None
 
 
 def _painted(element: 'ET.Element', inherited: 'Optional[dict[str, str]]' = None
@@ -561,13 +581,16 @@ def _pairs(light: 'ET.Element', dark: 'ET.Element',
     """Each element of ``light`` but those in ``skip`` beside its place in ``dark``; :data:`None` where they draw
     apart.
 
-    The ``content`` copy of each one's source is no shape, and differs as the sources do.
+    Each is read without its :data:`PAINT`, as an attribute or in its ``style``. The
+    ``content`` copy of each one's source is no shape, and differs as the sources do.
 
     """
 
     def place(element: 'ET.Element') -> 'tuple':
+        declarations = (declaration.partition(':') for declaration in element.get('style', '').split(';'))
+        style = {key.strip(): value.strip() for key, _, value in declarations if key.strip() not in PAINT | {''}}
         return (element.tag, {key: value for key, value in element.attrib.items()
-                              if key not in PAINT and key != 'content'}, (element.text or '').strip())
+                              if key not in PAINT | {'style', 'content'}}, style, (element.text or '').strip())
 
     found, index = [(light, dark)], 0
     while index < len(found):
@@ -746,6 +769,19 @@ def _reach(keys: 'dict[str, str]') -> 'float':
     return (size + width) * (0.75 if head in ('classic', 'classicThin') else 1) + width * 1.118
 
 
+def _vertices(cells: 'list[ET.Element]') -> 'list[tuple[ET.Element, ET.Element]]':
+    """Each vertex among a ``.drawio``'s ``cells`` with its geometry, in order."""
+    return [(cell, geometry) for cell in cells if cell.get('vertex') == '1'
+            for geometry in [cell.find('mxGeometry')] if geometry is not None]
+
+
+def _boxes(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]'
+           ) -> 'list[tuple[ET.Element, Optional[tuple[float, float]]]]':
+    """Each stroked ``<rect>`` of an export, as :func:`_shifted` reads it: the n-th draws the n-th vertex."""
+    return [(element, shift) for element, shift in drawn if element.tag == f'{SVG}rect'
+            if _paint(element).get('stroke', 'none') != 'none']
+
+
 def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
     """Each cell of a ``.drawio`` its export draws elsewhere, at one offset for the whole export.
 
@@ -763,12 +799,10 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
             continue
         cells = list(ET.parse(source).getroot().iter('mxCell'))
         boxes = {}  # type: dict[str, tuple[float, float, float, float]]
-        for cell in cells:
-            geometry = cell.find('mxGeometry')
-            if cell.get('vertex') == '1' and geometry is not None:
-                x, y, width, height = (float(geometry.get(key, '0')) for key in ('x', 'y', 'width', 'height'))
-                corner = boxes.get(cell.get('parent', ''), (0.0, 0.0))
-                boxes[cell.get('id', '')] = (corner[0] + x, corner[1] + y, width, height)
+        for cell, geometry in _vertices(cells):
+            x, y, width, height = (float(geometry.get(key, '0')) for key in ('x', 'y', 'width', 'height'))
+            corner = boxes.get(cell.get('parent', ''), (0.0, 0.0))
+            boxes[cell.get('id', '')] = (corner[0] + x, corner[1] + y, width, height)
         links = []  # type: list[tuple[str, Optional[list[tuple[float, float]]]]]
         for cell in cells:
             if cell.get('edge') != '1':
@@ -798,8 +832,7 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
             if not export.is_file():
                 continue
             drawn = _shifted(ET.parse(export).getroot())
-            rects = [(element, shift) for element, shift in drawn if element.tag == f'{SVG}rect'
-                     if _paint(element).get('stroke', 'none') != 'none']
+            rects = _boxes(drawn)
             paths = [(element, shift) for element, shift in drawn if element.tag == f'{SVG}path'
                      if _paint(element).get('fill') == 'none']
             if len(rects) != len(boxes):
@@ -837,6 +870,110 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                                                   for a, b in zip(got, want)):
                     found.append(f'{export.name}: routes {ident} of {source.name} through '
                                  f'{" ".join(map(_point, got))}, not {" ".join(map(_point, want))}')
+    return found
+
+
+def _measure(value: 'Optional[str | float]') -> 'Optional[str]':
+    """A length as ``%g`` to the precision an export keeps, so ``23``, ``23.0`` and ``23px`` read alike;
+    :data:`None` stays, and a value that is no number reads as written."""
+    if value is None:
+        return None
+    try:
+        return f'{round(float(str(value).strip().removesuffix("px")), 2):g}'
+    except ValueError:
+        return str(value).strip()
+
+
+def _dashes(pattern: 'str') -> 'str':
+    """A dash pattern as its lengths by :func:`_measure`, a space apart, as SVG or draw.io spells it."""
+    return ' '.join(str(_measure(length)) for length in pattern.replace(',', ' ').split())
+
+
+def _box_look(keys: 'dict[str, str]', geometry: 'ET.Element', rect: 'ET.Element',
+              parents: 'dict[ET.Element, ET.Element]') -> 'dict[str, tuple[Optional[str], Optional[str]]]':
+    """How ``rect`` draws a cell, against how the cell's style ``keys`` and ``geometry`` would, by SVG key.
+
+    It takes the cell's ``strokeWidth``, a ``stroke-dasharray`` of its ``dashPattern``
+    only on a dashed cell, fixed as :func:`_off_theme` holds it, and an ``rx`` and ``ry``
+    only on a rounded one, draw.io's ``arcSize`` share of its shorter side.
+
+    """
+    corner = None
+    if keys.get('rounded') == '1':
+        side = min(float(geometry.get('width', '0')), float(geometry.get('height', '0')))
+        corner = _measure(side * float(keys.get('arcSize', '15')) / 100)
+    dash, corners = _inherited(rect, 'stroke-dasharray', parents), _own(rect, ('rx', 'ry'))
+    return {
+        'stroke-width': (_measure(_inherited(rect, 'stroke-width', parents) or '1'),
+                         _measure(keys.get('strokeWidth', '1'))),
+        'stroke-dasharray': (None if dash in (None, 'none') else _dashes(dash),
+                             _dashes(keys.get('dashPattern', '3 3')) if keys.get('dashed') == '1' else None),
+        'rx': (_measure(corners.get('rx')), corner),
+        'ry': (_measure(corners.get('ry')), corner),
+    }
+
+
+def _label_look(keys: 'dict[str, str]', rect: 'ET.Element', frame: 'ET.Element',
+                parents: 'dict[ET.Element, ET.Element]') -> 'dict[str, tuple[Optional[str], Optional[str]]]':
+    """How the HTML label ``frame`` sits on its box ``rect`` and renders, against how its cell's would.
+
+    It is italic only where the cell's ``fontStyle`` has the italic bit, 2, never bold,
+    and centred on the box as draw.io centres one: ``padding-top`` at its middle,
+    ``margin-left`` 1 past its left side and ``width`` 2 short of its own.
+
+    """
+    x, y, width, height = (float(rect.get(key, '0')) for key in ('x', 'y', 'width', 'height'))
+    placed = _own(next(iter(frame), frame), ('padding-top', 'margin-left', 'width'))
+    texts = [element for element in frame.iter()
+             if ''.join([element.text or '', *(child.tail or '' for child in element)]).strip()]
+    slant = 'italic' if int(keys.get('fontStyle') or 0) & 2 else 'normal'
+    slants = {'italic' if _inherited(element, 'font-style', parents) in ('italic', 'oblique') else 'normal'
+              for element in texts}
+    weights = [(_inherited(element, 'font-weight', parents) or 'normal').lower() for element in texts]
+    bold = any(weight in ('bold', 'bolder') or weight.isdigit() and int(weight) >= 600 for weight in weights)
+    return {
+        'padding-top': (_measure(placed.get('padding-top')), _measure(y + height / 2)),
+        'margin-left': (_measure(placed.get('margin-left')), _measure(x + 1)),
+        'width': (_measure(placed.get('width')), _measure(width - 2)),
+        'font-style': (next((other for other in sorted(slants) if other != slant), slant), slant),
+        'font-weight': ('bold' if bold else 'normal', 'normal'),
+    }
+
+
+def _misdrawn(directory: 'pathlib.Path') -> 'list[str]':
+    """Each box or HTML label an export draws off its cell's look, both twins read against ``<name>.drawio``.
+
+    Boxes pair with vertices as in :func:`_misplaced`, which names a count that differs,
+    and are read by :func:`_box_look`. A label is the ``<foreignObject>`` whose lines are
+    its cell's value, read by :func:`_label_look`.
+
+    """
+    found = []
+    for source in sorted(directory.glob(f'*{SOURCE}')):
+        if source.stem.endswith(TWIN):
+            continue
+        vertices = _vertices(list(ET.parse(source).getroot().iter('mxCell')))
+        for export in (source.with_suffix(EXPORT), source.with_name(f'{source.stem}{TWIN}{EXPORT}')):
+            if not export.is_file():
+                continue
+            root = ET.parse(export).getroot()
+            parents = {child: parent for parent in root.iter() for child in parent}
+            rects = [rect for rect, _ in _boxes(_shifted(root))]
+            if len(rects) != len(vertices):
+                continue
+            frames = {}  # type: dict[tuple[str, ...], list[ET.Element]]
+            for frame in root.iter(f'{SVG}foreignObject'):
+                frames.setdefault(tuple(line.strip() for line in _lines(frame) if line.strip()), []).append(frame)
+            for (cell, geometry), rect in zip(vertices, rects):
+                ident = cell.get('id', '')
+                keys = dict(token.partition('=')[::2] for token in cell.get('style', '').split(';') if token)
+                found += [f'{export.name}: draws {ident} of {source.name} with {key}={got}, not {want}'
+                          for key, (got, want) in _box_look(keys, geometry, rect, parents).items() if got != want]
+                lines = tuple(line.strip() for line in (cell.get('value') or '').splitlines() if line.strip())
+                if frames.get(lines):
+                    found += [f'{export.name}: labels {ident} of {source.name} with {key}={got}, not {want}'
+                              for key, (got, want) in _label_look(keys, rect, frames[lines].pop(0), parents).items()
+                              if got != want]
     return found
 
 
@@ -895,9 +1032,10 @@ class DiagramSourceTests(unittest.TestCase):
     def setUp(self) -> 'None':
         docs()
 
-    def test_the_static_directory_exists(self) -> 'None':
-        """A moved ``_static`` would leave the pairing below passing vacuously."""
-        self.assertTrue(DIAGRAMS.parent.is_dir(), f'{DIAGRAMS.parent} does not exist')
+    def test_the_directory_holds_a_diagram(self) -> 'None':
+        """A moved or emptied directory would leave every check of it passing vacuously."""
+        self.assertTrue(DIAGRAMS.is_dir(), f'{DIAGRAMS} does not exist')
+        self.assertTrue(any(DIAGRAMS.glob(f'*{SOURCE}')), f'{DIAGRAMS} holds no {SOURCE} diagram')
 
     def test_every_export_has_its_source(self) -> 'None':
         """An SVG without its ``.drawio`` cannot be edited and re-exported."""
@@ -1013,10 +1151,6 @@ class DiagramEmbedTests(unittest.TestCase):
 
 class ReadmeImageTests(unittest.TestCase):
     """Each README image renders on GitHub and on PyPI alike."""
-
-    def test_the_readme_has_an_image(self) -> 'None':
-        """A README whose images the parser misses would pass the checks below vacuously."""
-        self.assertTrue(_readme_images(README.read_text(encoding='utf-8')), 'README.md has no image')
 
     def test_every_readme_image_is_a_raw_url_on_main(self) -> 'None':
         """PyPI resolves no relative path, and should show released files."""
@@ -1145,6 +1279,10 @@ class DiagramThemeTests(unittest.TestCase):
     def test_every_export_places_its_sources_cells(self) -> 'None':
         """An export not redrawn after a box or a link moved shows each where it was."""
         self.assertEqual(_misplaced(DIAGRAMS), [])
+
+    def test_every_export_draws_each_cell_in_its_look(self) -> 'None':
+        """An export restyled by hand, or not redrawn after a cell was, shows a look its source does not have."""
+        self.assertEqual(_misdrawn(DIAGRAMS), [])
 
     def test_every_page_shows_both_twins(self) -> 'None':
         """Each mode shows one twin, so a page shows the pair, alike but for each one's furo class."""
@@ -1394,6 +1532,23 @@ class DiagramThemeTests(unittest.TestCase):
                 'moved-dark.svg: draws other shapes than moved.svg',
             ])
 
+    def test_a_restyled_twin_is_named(self) -> 'None':
+        """write-cycle's twin as committed passes; one with a label moved, set in italics or aligned left fails."""
+        light = (DIAGRAMS / f'write-cycle{EXPORT}').read_text(encoding='utf-8')
+        dark = (DIAGRAMS / f'write-cycle{TWIN}{EXPORT}').read_text(encoding='utf-8')
+        cases = {'same': ('', ''),
+                 'moved': ('padding-top:33px;margin-left:49px', 'padding-top:233px;margin-left:249px'),
+                 'italic': ('word-wrap:normal">', 'word-wrap:normal;font-style:italic">'),
+                 'left': ('text-align:center', 'text-align:left')}
+        with tempfile.TemporaryDirectory() as scratch:
+            directory = pathlib.Path(scratch)
+            for name, (old, new) in cases.items():
+                self.assertIn(old, dark)
+                (directory / f'{name}{EXPORT}').write_text(light, encoding='utf-8')
+                (directory / f'{name}{TWIN}{EXPORT}').write_text(dark.replace(old, new), encoding='utf-8')
+            self.assertEqual(_twin_faults(directory), [f'{name}-dark.svg: draws other shapes than {name}.svg'
+                                                       for name in ('italic', 'left', 'moved')])
+
     def test_an_export_off_its_source_is_named(self) -> 'None':
         """A label drawn in ``<text>`` or as draw.io's HTML, a line to each ``<br>``, passes; a lost label, an
         added one and a box of no cell's size each fail, in either twin, which is read against the light source
@@ -1476,6 +1631,64 @@ class DiagramThemeTests(unittest.TestCase):
                 'odd.svg: draws c of odd.drawio under a transform other than translate()',
                 'odd.svg: draws ab of odd.drawio with a path the check cannot read',
                 'short.svg: draws 2 boxes for the 3 vertices of short.drawio',
+            ])
+
+    def test_a_cell_drawn_off_its_look_is_named(self) -> 'None':
+        """write-cycle as committed passes; in either twin, a stadium without its round ends, a square box dashed,
+        stroked wider or rounded, and a label moved, narrowed, bold or italic on an upright cell each fail."""
+        edits = {
+            f'write-cycle{EXPORT}': ((' rx="23" ry="23"', ''), ('y="10" ', 'y="10" stroke-dasharray="6 3" '),
+                                     ('y="90" ', 'y="90" stroke-width="3" '), ('y="610" ', 'y="610" rx="5" ry="5" ')),
+            f'write-cycle{TWIN}{EXPORT}': (
+                ('padding-top:33px;margin-left:49px', 'padding-top:233px;margin-left:249px'),
+                ('width:298px;height:1px;padding-top:293px', 'width:200px;height:1px;padding-top:293px'),
+                ('normal">the block', 'normal;font-weight:bold">the block'),
+                ('normal">seek', 'normal;font-style:italic">seek')),
+        }
+        with tempfile.TemporaryDirectory() as scratch:
+            directory = pathlib.Path(scratch)
+            for name in (f'write-cycle{SOURCE}', *edits):
+                (directory / name).write_text((DIAGRAMS / name).read_text(encoding='utf-8'), encoding='utf-8')
+            self.assertEqual(_misdrawn(directory), [])
+            for name, changes in edits.items():
+                text = (directory / name).read_text(encoding='utf-8')
+                for old, new in changes:
+                    self.assertEqual(text.count(old), 1, f'{name} holds {old!r} other than once')
+                    text = text.replace(old, new)
+                (directory / name).write_text(text, encoding='utf-8')
+            cell = 'of write-cycle.drawio with'
+            self.assertEqual(_misdrawn(directory), [
+                f'write-cycle.svg: draws init {cell} stroke-dasharray=6 3, not None',
+                f'write-cycle.svg: draws header {cell} stroke-width=3, not 1',
+                f'write-cycle.svg: draws done {cell} rx=None, not 23',
+                f'write-cycle.svg: draws done {cell} ry=None, not 23',
+                f'write-cycle.svg: draws tail {cell} rx=5, not None',
+                f'write-cycle.svg: draws tail {cell} ry=5, not None',
+                f'write-cycle-dark.svg: labels init {cell} padding-top=233, not 33',
+                f'write-cycle-dark.svg: labels init {cell} margin-left=249, not 49',
+                f'write-cycle-dark.svg: labels next {cell} width=200, not 298',
+                f'write-cycle-dark.svg: labels encode {cell} font-weight=bold, not normal',
+                f'write-cycle-dark.svg: labels seek {cell} font-style=italic, not normal',
+            ])
+
+    def test_an_abstract_cell_drawn_plain_is_named(self) -> 'None':
+        """A cell styled as :data:`ABSTRACT` passes drawn dashed with its label in italics, and fails drawn without
+        either; a dash pattern is read in either spelling."""
+        style = f'dashed=1;dashPattern={ABSTRACT["dashPattern"]};fixDash=1;fontStyle={ABSTRACT["fontStyle"]};'
+        source = (f'<mxfile><diagram><mxGraphModel><root><mxCell id="base" value="Base" style="{style}" vertex="1">'
+                  '<mxGeometry width="100" height="40"/></mxCell></root></mxGraphModel></diagram></mxfile>')
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg"><rect width="100" height="40" stroke="#9370DB"{}/>'
+               '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="padding-top:20px;margin-left:1px;'
+               'width:98px"><div style="{}">Base</div></div></foreignObject></svg>')
+        with tempfile.TemporaryDirectory() as scratch:
+            directory = pathlib.Path(scratch)
+            (directory / f'page{SOURCE}').write_text(source, encoding='utf-8')
+            (directory / f'page{EXPORT}').write_text(svg.format(' stroke-dasharray="6,3"', 'font-style:italic'),
+                                                     encoding='utf-8')
+            (directory / f'page{TWIN}{EXPORT}').write_text(svg.format('', ''), encoding='utf-8')
+            self.assertEqual(_misdrawn(directory), [
+                'page-dark.svg: draws base of page.drawio with stroke-dasharray=None, not 6 3',
+                'page-dark.svg: labels base of page.drawio with font-style=normal, not italic',
             ])
 
     def test_a_route_is_read_in_each_form(self) -> 'None':

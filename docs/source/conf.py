@@ -294,7 +294,7 @@ html_context = {
 #
 # ``securityLevel`` repeats Mermaid's default. Its schema says ``'strict'`` disables
 # ``click``, but only a callback needs ``'loose'``: an ``href`` link still renders as
-# an SVG ``<a>``, which is how the front page's classes link to their entries.
+# an SVG ``<a>``.
 #
 # ``mermaid_version`` pins the release, since unset it is the plugin's own default,
 # which moves with each plugin release (#234). 12.4.1's defaults -- the ELK layout,

@@ -87,16 +87,15 @@ draw.io optional rather than required. What each does well:
    pull request prose too, and links a node to a page on the built site, which an SVG
    embedded as an image cannot, so **a diagram whose nodes link to pages stays
    Mermaid**. The flows on :doc:`../releasing`, :doc:`../maintenance` and
-   :doc:`../workflows` are Mermaid, and so is the class hierarchy on the
-   :doc:`front page </index>`, so that each class links to its API entry
-   (:issue:`228`); the write cycle there is draw.io.
+   :doc:`../workflows` are Mermaid; the write cycle on the :doc:`front page </index>`
+   is draw.io.
 *  **draw.io** lays a diagram out precisely and carries many components, dense
    cross-links and architecture views, and it renders where Mermaid does not: PyPI
-   shows a Mermaid block in the README as code, so the README shows the class
-   hierarchy from its draw.io export. It takes the styling of Mermaid's themes, so the
-   two kinds look alike, as the owner ruled on :issue:`246`: the source and its SVG
-   export in the ``default`` theme, and a dark twin in the ``dark`` one, which the
-   docs render under furo's dark mode. Commit the source as
+   shows a Mermaid block in the README as code, so a README diagram is a draw.io
+   export. It takes the styling of Mermaid's themes, so the two kinds look alike, as
+   the owner ruled on :issue:`246`: the source and its SVG export in the ``default``
+   theme, and a dark twin in the ``dark`` one, which the docs render under furo's
+   dark mode. Commit the source as
    :file:`docs/source/_static/diagrams/<name>.drawio` beside its SVG export
    :file:`<name>.svg`, and its dark twin, the same file recoloured on no backdrop, as
    :file:`<name>-dark.drawio` beside :file:`<name>-dark.svg`. Re-export both after
@@ -127,9 +126,7 @@ never turn it on its side. **In Mermaid**, that means:
 
 *  A flowchart is ``flowchart TD`` or ``flowchart TB``, and so is every subgraph in
    one. A subgraph with no edge to a node outside it takes the other direction unless
-   it sets its own, so it sets ``direction TB``. Only the class hierarchy on the
-   :doc:`front page </index>` is ``flowchart BT``, which keeps its base on top with
-   each arrow pointing up at it (:issue:`228`).
+   it sets its own, so it sets ``direction TB``.
 *  A state diagram is ``stateDiagram-v2`` with ``direction TB``.
 *  A sequence diagram is allowed only while its participants are few, since they lay
    out side by side; ``wrap: true``, ``width`` and ``actorMargin`` in its front matter

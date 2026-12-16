@@ -8,11 +8,6 @@ stream of named blocks, in JSON, Apple property list or tree-view text. The file
 complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/PyPCAPKit)
 uses it as its output dumper.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JarryShaw/DictDumper/main/docs/source/_static/diagrams/hierarchy-dark.svg">
-  <img src="https://raw.githubusercontent.com/JarryShaw/DictDumper/main/docs/source/_static/diagrams/hierarchy.svg" alt="Class tree: the abstract Dumper is the base of JSON, Tree and the abstract XML, and XML is the base of PLIST">
-</picture>
-
 Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 
 ## Features
@@ -20,7 +15,7 @@ Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 | Feature | What it does |
 |---|---|
 | 📝 **Streaming output** | A dumper [appends each `dict`](https://jarryshaw.github.io/DictDumper/usage.html#appending-blocks) to its JSON, PLIST or Tree file as a named block, and a block that raises leaves the file as it was. |
-| 🔄 **Type mappings** | Each format writes [the common built-in and standard library types](https://jarryshaw.github.io/DictDumper/formats.html), `bytes`, `datetime` and `Decimal` among them, in a form of its own or as a record naming the type. |
+| 🔄 **Type mappings** | Each format writes [the common built-in and standard library types](https://jarryshaw.github.io/DictDumper/formats.html), `bytes`, `datetime` and `Decimal` among them, in a form of its own, as a record naming the type or as its `repr`, and an `IntEnum` or other mixin enumeration member as its value. |
 | 🔧 **Type registry** | A subclass [registers how it writes a type](https://jarryshaw.github.io/DictDumper/ext.html#customising-a-type), leaving the shipped dumper as it is, and overrides `object_hook` or `default` to convert values per instance. |
 | 🧰 **Encoders** | The shipped encoders are public in [`dictdumper.toolkit`](https://jarryshaw.github.io/DictDumper/dictdumper.toolkit.html), so a subclass can register one for a type of its own. |
 | 🧩 **New formats** | A format of your own [subclasses `Dumper`](https://jarryshaw.github.io/DictDumper/ext.html#writing-a-dumper), and `get_dumper` finds it by name once a distribution advertises it under the `dictdumper.formats` entry-point group. |
