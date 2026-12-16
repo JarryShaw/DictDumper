@@ -5,8 +5,9 @@ name: Milestone
 # ships in without anyone setting it by hand; a manual run backfills the items
 # that have none. The rule is util/milestone.py's action_for and changes_for,
 # documented in that script's docstring; a pull request into main other than
-# develop's own, and the issues it closes, take the milestone of the line
-# `dictdumper.__version__` names. A missing milestone is a warning, never created.
+# develop's own or one from its merge/develop-* copy (#311), and the issues it
+# closes, take the milestone of the line `dictdumper.__version__` names. A
+# missing milestone is a warning, never created.
 #
 # SECURITY. `pull_request_target` gives this run a write token on events a
 # stranger can cause, so it must never execute anything the pull request

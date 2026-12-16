@@ -38,8 +38,8 @@ A final release runs these steps in order, as 1.0.0's scope issue lists them
 #. **One central changelog pull request** carries the release's entries, in
    :file:`docs/source/changelog/<version>.rst`, with :file:`CHANGELOG.md` regenerated
    from the newest by ``python util/changelog_md.py``: feature pull requests carry
-   none (``CONTRIBUTING.md``), and each one's entry is folded into it once it merges
-   (:doc:`maintenance`).
+   none (``CONTRIBUTING.md``), and each one's entry, or each issue's for a pair, is
+   folded into it once it merges (:doc:`maintenance`).
 #. **A docs sweep** runs once they have closed and before the bump: the documentation
    re-checked against the code and the rules on :ref:`documentation`.
 #. **At a minor or major release, a test-suite audit** runs beside the docs sweep
@@ -48,7 +48,12 @@ A final release runs these steps in order, as 1.0.0's scope issue lists them
    every :mod:`dictdumper` module it touches, and drops a test only when a named
    mutation shows another still catches what it guarded.
 #. **At a minor or major release,** ``develop`` **merges into** ``main``, once
-   everything the scope issue lists as holding before that merge does.
+   everything the scope issue lists as holding before that merge does. The merge's
+   pull request is opened from ``merge/develop-X.Y.0``, a copy of ``develop`` kept at
+   its tip until the merge; Milestone reads that name as ``develop``'s own
+   (``ships_in_released_line`` in :file:`util/milestone.py`). The repository deletes
+   a merged pull request's head branch, which removes the copy and leaves
+   ``develop``, so nothing is deleted by hand (:issue:`311`).
 #. **The version-bump push** (`The Version Bump`_), with the changelog pull request
    merged no later, **then the owner's tag** (`Starting a Release`_).
 #. **At a minor or major release, the line's milestone closes once the release is
