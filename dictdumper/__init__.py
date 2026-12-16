@@ -1,33 +1,23 @@
 """Stream Formatted Output Dumper
 ====================================
 
-:mod:`dictdumper` is an open source Python program works as a
-stream formatted output dumper. Currently, it supports
-following formats:
+:mod:`dictdumper` writes :class:`dict` contents to a file as a stream of named
+blocks, in these formats:
 
-- :class:`~dictdumper.dumper.Dumper`
+- :class:`~dictdumper.formats.json.JSON` writes JSON;
+- :class:`~dictdumper.formats.plist.PLIST` writes an Apple property list, in its
+  XML form;
+- :class:`~dictdumper.formats.tree.Tree` writes tree-view text.
 
-  Abstract base class of all dumpers.
+The abstract base classes write nothing themselves:
 
-- :class:`~dictdumper.formats.json.JSON`
+- :class:`~dictdumper.dumper.Dumper` is the base class a new format subclasses;
+- :class:`~dictdumper.formats.xml.XML` is the base class of
+  :class:`~dictdumper.formats.plist.PLIST`, for XML-based formats.
 
-  Dump JavaScript object notation (``JSON``) format file.
-
-- :class:`~dictdumper.formats.plist.PLIST`
-
-  Dump Apple property list (``PLIST``) format file.
-
-- :class:`~dictdumper.formats.tree.Tree`
-
-  Dump tree-view text (``TXT``) format file.
-
-- :class:`~dictdumper.formats.xml.XML`
-
-  Dump extensible markup language (``XML``) file;
-  this is an abstract base class
-
-``get_dumper`` finds a dumper by its format's name, including the formats other
-distributions advertise under the ``dictdumper.formats`` entry-point group.
+:func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name,
+including the formats other distributions advertise under the
+``dictdumper.formats`` entry-point group.
 
 """
 # Base Class for DictDumper

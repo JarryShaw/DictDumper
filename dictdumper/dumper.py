@@ -36,14 +36,14 @@ from dictdumper.utilities.warnings import RegistryWarning
 __all__ = ['Dumper']
 
 #: A callable converting a value into one the dumper writes.
-Encoder: TypeAlias = Callable[[Any], Any]
+_Encoder: TypeAlias = Callable[[Any], Any]
 
 #: An entry of :attr:`Dumper.__type__`: an encoder, or the name of the method
 #: writing the type.
-Entry: TypeAlias = str | Encoder
+_Entry: TypeAlias = str | _Encoder
 
 #: A dumper's method writing an encoded value to a file.
-Writer: TypeAlias = Callable[[Any, TextIO], None]
+_Writer: TypeAlias = Callable[[Any, TextIO], None]
 
 #: Steps of the encoders and :meth:`Dumper.default` a value may take before it
 #: is refused, so that a cycle among them ends.
@@ -60,7 +60,8 @@ class Dumper(abc.ABC):
         >>> dumper(content_dict_2, name=content_name_2)
         ............
 
-    Three methods customise how values are written:
+    :meth:`register`, :meth:`object_hook` and :meth:`default` customise how
+    values are written:
 
     * :meth:`register`, per class, adds or replaces the entry for a type: an
       encoder returning a value the dumper writes, such as a :meth:`make_object`
@@ -70,14 +71,14 @@ class Dumper(abc.ABC):
       :exc:`~dictdumper.utilities.warnings.RegistryWarning`. Register on a
       subclass instead: its entry overrides its base's silently, and the
       built-in dumper is left untouched.
-    * :meth:`object_hook`, per instance, converts each value before its entry is
-      looked up.
+    * :meth:`object_hook`, per instance, converts each value inside a block, but
+      not the block itself, before its entry is looked up.
     * :meth:`default`, per instance, converts a value no entry takes, so never
       one of the types :class:`Dumper` records, and raises
       :exc:`~dictdumper.utilities.exceptions.DumperError` unless overridden.
 
-    An encoder gets no dumper instance, so the last two are the only per-instance
-    customisation.
+    An encoder gets no dumper instance, so :meth:`object_hook` and
+    :meth:`default` are the only per-instance customisation.
 
     .. code:: python
 
@@ -97,8 +98,8 @@ class Dumper(abc.ABC):
         _file: output file name
         _sptr: indicates start of appending point (file pointer)
         _tctr: tab level counter
-        _hsrt: start string (``_HEADER_START``)
-        _hend: end string (``_HEADER_END``)
+        _hsrt: start string
+        _hend: end string
 
     .. versionadded:: 0.5.0
 
@@ -165,7 +166,7 @@ class Dumper(abc.ABC):
     #:    and common standard library types a format may have no native form for;
     #:    a format with one overrides the record, and neither :meth:`default` nor
     #:    an ``object`` entry sees them (:issue:`151`).
-    __type__: ClassVar[dict[type, Entry]] = {
+    __type__: ClassVar[dict[type, _Entry]] = {
         # records of items
         tuple: encode_items,
         set: encode_items,
@@ -204,14 +205,14 @@ class Dumper(abc.ABC):
 
     @overload
     @classmethod
-    def register(cls, type_: type, encoder: None = None) -> Callable[[Encoder], Encoder]: ...
+    def register(cls, type_: type, encoder: None = None) -> Callable[[_Encoder], _Encoder]: ...
 
     @overload
     @classmethod
-    def register(cls, type_: type, encoder: Entry) -> Entry: ...
+    def register(cls, type_: type, encoder: _Entry) -> _Entry: ...
 
     @classmethod
-    def register(cls, type_: type, encoder: Entry | None = None) -> Any:
+    def register(cls, type_: type, encoder: _Entry | None = None) -> Any:
         """Register how this dumper and its subclasses write ``type_``.
 
         Args:
@@ -241,7 +242,7 @@ class Dumper(abc.ABC):
 
         """
         if encoder is None:
-            def decorator(func: Encoder) -> Encoder:
+            def decorator(func: _Encoder) -> _Encoder:
                 cls._register(type_, func, explicit=True)
                 return func
             return decorator
@@ -251,8 +252,8 @@ class Dumper(abc.ABC):
     def object_hook(self, o: Any) -> Any:
         """Convert a value before its entry is looked up.
 
-        It runs once on each value the dumper writes, and what it returns is
-        encoded and written instead.
+        It runs once on each value inside a block, but not on the block itself,
+        and what it returns is encoded and written instead.
 
         Args:
             o: object to convert
@@ -334,7 +335,7 @@ class Dumper(abc.ABC):
         """
         return _make_object(o, value, **fields)
 
-    def encode(self, o: Any) -> tuple[Any, Writer]:
+    def encode(self, o: Any) -> tuple[Any, _Writer]:
         """Convert ``o`` with its hooks and encoders until a writer takes it.
 
         Args:
@@ -357,7 +358,7 @@ class Dumper(abc.ABC):
                 raise DumperError(f'encoding runs past {_MAX_STEPS} steps: {format_chain(passed)}')
             passed.append(type(value))
             value = self.default(value) if entry is None else entry(value)
-        writer: Writer = getattr(self, entry)
+        writer: _Writer = getattr(self, entry)
         return value, writer
 
     def write(self, o: Any, file: TextIO) -> None:
@@ -477,9 +478,15 @@ class Dumper(abc.ABC):
         Notes:
             The block is encoded in memory before the file is opened, and a
             write that fails is cut back off the file, so a block that raises
-            leaves both the file and the dumper as they were. If cutting it back
-            fails too, the exception says so in a note, and the next block that
-            succeeds repairs the file.
+            leaves the file as it was. If cutting it back fails too, the
+            exception says so in a note, and the next block that succeeds
+            repairs the file.
+
+            A block that raises also restores the dumper's instance attributes,
+            and the items of each :class:`dict`, :class:`list` or :class:`set`
+            among them, so a built-in dumper's state comes back whole. A change
+            inside any other mutable, or inside one nested in those, is the
+            dumper's own to undo.
 
         .. versionchanged:: 0.7.0.post1
 
@@ -492,6 +499,13 @@ class Dumper(abc.ABC):
         .. versionchanged:: 1.0.0
 
            ``name`` is keyword-only again (:issue:`136`).
+
+           Writes the block in UTF-8, where it used the locale's encoding
+           (:issue:`143`).
+
+           A block that raises leaves the file as it was and restores the
+           dumper's instance attributes, where its partial write stayed in the
+           file (:issue:`144`, :issue:`224`).
 
         """
         # NOTE: containers are copied, since encoding mutates some in place,
@@ -554,7 +568,7 @@ class Dumper(abc.ABC):
             exc.add_note(f'{self._file} was not restored ({err}); the next block that succeeds repairs it')
 
     @classmethod
-    def _register(cls, type_: type, entry: Entry, *, explicit: bool = False) -> None:
+    def _register(cls, type_: type, entry: _Entry, *, explicit: bool = False) -> None:
         """Write ``entry`` for ``type_`` in this class's registry.
 
         Args:
@@ -596,7 +610,7 @@ class Dumper(abc.ABC):
         elif not callable(entry):
             raise TypeError(f'{cls.__name__} needs an encoder or a method name for {type_.__name__}, not {entry!r}')
 
-    def _lookup(self, o: Any) -> Entry | None:
+    def _lookup(self, o: Any) -> _Entry | None:
         """Find the entry for ``o``.
 
         Args:
@@ -608,8 +622,8 @@ class Dumper(abc.ABC):
             :obj:`None`.
 
         """
-        registries: list[dict[type, Entry]] = [vars(klass)['__type__'] for klass in type(self).__mro__
-                                               if issubclass(klass, Dumper)]
+        registries: list[dict[type, _Entry]] = [vars(klass)['__type__'] for klass in type(self).__mro__
+                                                if issubclass(klass, Dumper)]
         for type_ in type(o).__mro__:
             for registry in registries:
                 if (entry := registry.get(type_)) is not None:
