@@ -58,6 +58,11 @@ def _text(value: object) -> str:
 class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
+    Tree writes for reading, where JSON and PLIST keep the data: a string on
+    rows of its own drops the whitespace each row ends in, and drops a line's
+    leading whitespace only where it would fill a row alone (:issue:`343`,
+    :issue:`346`).
+
     .. code:: python
 
         >>> dumper = Tree(filename)
@@ -132,13 +137,16 @@ class Tree(Dumper):
        :exc:`TypeError` (:issue:`140`).
 
        Writes a string holding a newline on rows of its own, each line
-       wrapping on its own, and keeps each line's trailing whitespace and a
-       long string's tabs and whitespace-only lines, cutting a row past 40
-       characters into rows of 40. It wrote a short string's newline raw,
-       putting the next line at column 0. A long string's newlines and tabs
-       became spaces, a whitespace-only line in it and its trailing whitespace
-       were dropped, and one of whitespace alone raised :exc:`IndexError`
-       (:issue:`141`, :issue:`334`).
+       wrapping on its own and a whitespace-only line as an empty row, and
+       keeps a long string's tabs. A row drops the whitespace it ends in, and
+       a line's leading whitespace is dropped only where it would fill a row
+       alone. It wrote a short string's newline raw, putting the next line at
+       column 0. A long string's newlines and tabs became spaces, a
+       whitespace-only line in it was dropped, and one of whitespace alone
+       raised :exc:`IndexError`, but :mod:`textwrap` could keep whitespace it
+       does not split at, such as U+00A0, and leave whitespace at a row's end
+       beside it or, on Python 3.11 and 3.12, before a word longer than a row
+       (:issue:`141`, :issue:`346`).
 
        Writes :obj:`range`, :class:`decimal.Decimal` and the other types
        :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds a
@@ -395,15 +403,12 @@ class Tree(Dumper):
             file.write(f'-> {_text(value)}')
             return
 
-        # NOTE: each line wraps on its own and drops whitespace only at a wrap point (#141, #163), keeping
-        # its trailing whitespace, cut into rows of 40 as a whitespace-only line is (#334).
+        # NOTE: a line's leading whitespace is dropped only where it would fill a row alone (#343); each row drops the
+        # whitespace it ends in, which textwrap can keep, and a whitespace-only line is an empty row (#141, #346).
         rows: list[str] = []
         for line in value.split('\n'):
-            text = line.rstrip()
-            wrapped = textwrap.wrap(text, 40, expand_tabs=False, replace_whitespace=False)
-            last = (wrapped.pop() if wrapped else '') + line[len(text):]
-            rows.extend(wrapped)
-            rows.extend([last[i:i + 40] for i in range(0, len(last), 40)] or [''])
+            wrapped = textwrap.wrap(line.rstrip(), 40, expand_tabs=False, replace_whitespace=False)
+            rows.extend([text for text in (row.rstrip() for row in wrapped) if text] or [''])
 
         # NOTE: rows are cut by characters, as check_newline counts them, and
         # spelt after, so an escape is never cut (#251).
