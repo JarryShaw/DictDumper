@@ -16,7 +16,7 @@ release process.
 ## Contribution Flow
 
 - Create a topic branch from `develop`, which carries the next release, or from `main`, the released
-  0.8 line, for a fix to the current release.
+  line, for a fix to the current release.
 - Make commits of logical units, and add a test case if the change fixes a bug or adds functionality.
 - Run the tests and make sure they pass (see below).
 - Describe a user-visible change in the pull request, and leave its changelog entry to the
@@ -120,11 +120,17 @@ footer (optional)
 ```
 
 `type` is one of `feat`, `fix`, `docs`, `test`, `perf`, `refactor`, `ci`, `chore` or `release` —
-the boxes the pull request template offers. `scope` names the part affected — `json`, `plist`,
-`tree`, `dumper`, `workflows`, `coverage` — and is omitted where nothing narrower than the whole
-project applies, as in `docs:`. The subject of a change for one issue is the issue's title, its
-first word lower-cased, and the squash merge appends the pull request's number. Older commits carry
-no type; follow the form above.
+the boxes the pull request template offers. A packaging or tooling change, such as to
+`pyproject.toml` or the `Makefile`, is `chore`, not `ci`. `scope` names the part affected — `json`,
+`plist`, `tree`, `dumper`, `workflows`, `coverage` — and is omitted where nothing narrower than the
+whole project applies, as in `docs:`. The subject of a change for one issue is the issue's title,
+its first word lower-cased, and the squash merge appends the pull request's number. Older commits
+carry no type; follow the form above.
+
+A breaking change, one a caller can observe without changing their code (*The `breaking` Label* in
+`docs/source/contributing/conventions/process.rst`), has the subject `type(scope)!:` and one
+`BREAKING-CHANGE:` footer per break, saying what a caller sees change. Hyphenate the footer, since
+git reads `BREAKING CHANGE:` as body text rather than a trailer.
 
 Reference issues and pull requests as `#nnn`, in the subject where they fit and in the body
 otherwise. Keep the subject to one line and as short as clarity allows; there is no hard column

@@ -18,7 +18,7 @@ Tick the [commit type](https://github.com/JarryShaw/DictDumper/blob/main/CONTRIB
 - [ ] `refactor` — changes neither behaviour nor performance
 - [ ] `test` — tests only
 - [ ] `docs` — documentation only
-- [ ] `ci` — workflows or build tooling
+- [ ] `ci` — changes CI or workflow configuration
 - [ ] `release` — bumps the version or rolls up a distribution
 - [ ] `chore` — anything else
 
