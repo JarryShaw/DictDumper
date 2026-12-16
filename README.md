@@ -9,8 +9,8 @@ complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/Py
 uses it as its output dumper.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JarryShaw/DictDumper/develop/docs/source/_static/diagrams/hierarchy-dark.svg">
-  <img src="https://raw.githubusercontent.com/JarryShaw/DictDumper/develop/docs/source/_static/diagrams/hierarchy.svg" alt="Class tree: the abstract Dumper is the base of JSON, Tree and the abstract XML, and XML is the base of PLIST">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JarryShaw/DictDumper/main/docs/source/_static/diagrams/hierarchy-dark.svg">
+  <img src="https://raw.githubusercontent.com/JarryShaw/DictDumper/main/docs/source/_static/diagrams/hierarchy.svg" alt="Class tree: the abstract Dumper is the base of JSON, Tree and the abstract XML, and XML is the base of PLIST">
 </picture>
 
 Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
@@ -133,6 +133,6 @@ The [official documentation](https://jarryshaw.github.io/DictDumper/) covers
 
 Release notes are on the [releases page](https://github.com/JarryShaw/DictDumper/releases);
 contribution guidelines are in
-[CONTRIBUTING.md](https://github.com/JarryShaw/DictDumper/blob/develop/CONTRIBUTING.md), and
+[CONTRIBUTING.md](https://github.com/JarryShaw/DictDumper/blob/main/CONTRIBUTING.md), and
 reporting a vulnerability is covered in
-[SECURITY.md](https://github.com/JarryShaw/DictDumper/blob/develop/SECURITY.md).
+[SECURITY.md](https://github.com/JarryShaw/DictDumper/blob/main/SECURITY.md).

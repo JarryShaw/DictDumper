@@ -7,8 +7,7 @@ subject carries, so a type missing from either side leaves a pull request with
 nothing true to tick. Ported from PyPCAPKit's pin of the same name.
 
 :class:`TestContributingLinks`: the templates link :file:`CONTRIBUTING.md` on
-``develop``, the branch contributors target, at a heading it has. ``main`` is the
-released line, whose guide lacks the anchors until the next release merges.
+``main``, as PyPCAPKit's do (#291), at a heading it has.
 
 The source distribution ships neither file, so there these checks skip.
 
@@ -94,10 +93,10 @@ class TestContributingLinks(unittest.TestCase):
         self.assertGreaterEqual(len(self.links), 3, 'the pull request template does not link CONTRIBUTING.md\'s '
                                                     'coding style, changelog and commit format sections')
 
-    def test_every_link_targets_develop(self) -> None:
+    def test_every_link_targets_main(self) -> None:
         for path, link in self.links:
             with self.subTest(path=path, link=link.group(0)):
-                self.assertEqual(link.group('ref'), 'develop')
+                self.assertEqual(link.group('ref'), 'main')
 
     def test_every_anchor_is_a_heading(self) -> None:
         headings = anchors(CONTRIBUTING.read_text(encoding='utf-8'))
