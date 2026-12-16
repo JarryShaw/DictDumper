@@ -15,7 +15,7 @@ JSON Dumper
 only, which dumps a JavaScript object notation (JSON) file; :doc:`/usage` has an
 example.
 
-Dumper class
+Dumper Class
 ------------
 
 .. autoclass:: dictdumper.formats.json.JSON
@@ -54,7 +54,7 @@ Dumper class
    .. automethod:: _append_bool
    .. automethod:: _append_null
 
-Internal utilities
+Internal Utilities
 ------------------
 
 .. autodata:: dictdumper.formats.json._HEADER_START

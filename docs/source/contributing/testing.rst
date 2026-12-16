@@ -56,7 +56,7 @@ Linting
 -------
 
 The ``make`` targets carry the linters' flags, and the Lint workflow runs these same
-targets; ``CONTRIBUTING.md``'s *Coding style* has which of them block. ``make isort``
+targets; ``CONTRIBUTING.md``'s *Coding Style* has which of them block. ``make isort``
 sorts the imports in place.
 
 .. code-block:: shell

@@ -14,7 +14,7 @@ Tree-View Dumper
 :mod:`dictdumper.formats.tree` contains :class:`~dictdumper.formats.tree.Tree`
 only, which dumps a tree-view text (TXT) format file; :doc:`/usage` has an example.
 
-Dumper class
+Dumper Class
 ------------
 
 .. autoclass:: dictdumper.formats.tree.Tree
@@ -52,7 +52,7 @@ Dumper class
    .. automethod:: _append_bool
    .. automethod:: _append_none
 
-Internal utilities
+Internal Utilities
 ------------------
 
 .. autodata:: dictdumper.formats.tree._HEADER_START

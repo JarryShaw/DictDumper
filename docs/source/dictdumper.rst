@@ -1,4 +1,4 @@
-DictDumper package
+DictDumper Package
 ==================
 
 .. module:: dictdumper
