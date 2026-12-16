@@ -1,0 +1,187 @@
+1.0.0 -- unreleased
+===================
+
+A major release: Python 3.11 or later, the format dumpers moved into
+:mod:`dictdumper.formats`, a type registry that subclasses and other distributions
+extend, every built-in and common standard library type written in every format,
+and corrected output in each format, some of which its own reader could not load.
+Includes ``1.0.0a1`` (2026-12-15), a pre-release.
+
+Breaking Changes
+----------------
+
+* The package requires Python 3.11 or later, where 0.8.5 allowed 3.8; an older
+  interpreter installs ``dictdumper<1`` (:issue:`129`, :pr:`153`).
+
+* ``dictdumper.vuejs`` and its ``VueJS`` dumper, deprecated since 0.8.0, are
+  removed, with ``dictdumper.dumper.deprecated``; use
+  :class:`~dictdumper.formats.json.JSON` (:issue:`134`, :pr:`166`).
+
+* :class:`~dictdumper.formats.json.JSON`, :class:`~dictdumper.formats.plist.PLIST`,
+  :class:`~dictdumper.formats.tree.Tree` and :class:`~dictdumper.formats.xml.XML`
+  move into :mod:`dictdumper.formats`, and ``dictdumper.json``,
+  ``dictdumper.plist``, ``dictdumper.tree`` and ``dictdumper.xml`` are removed with
+  no alias: import a dumper from :mod:`dictdumper` or its new module. The helpers
+  those modules held move to :mod:`dictdumper.utilities`, as ``encode_string`` to
+  :mod:`dictdumper.utilities.escape` and ``indent`` to
+  :mod:`dictdumper.utilities.textwrap` (:issue:`183`, :pr:`209`).
+
+* :class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.formats.xml.XML` are
+  abstract, so instantiating either, or a subclass that leaves an abstract member
+  undefined, raises :exc:`TypeError` (:issue:`135`, :pr:`166`).
+
+* A dumper takes the file name alone, so any other keyword raises :exc:`TypeError`
+  before the file is created, and a call takes ``name`` by keyword only. A subclass
+  with keywords of its own declares them on its ``__init__`` (:issue:`136`,
+  :pr:`174`).
+
+* ``__type__`` maps each type to an encoder or the name of a writer, and a value
+  takes the entry of the first type in its MRO, where it was a sequence of
+  ``(type, code)`` pairs matched in order.
+  :meth:`~dictdumper.dumper.Dumper.default` returns a value to write in place of
+  its argument, where it returned a writer's code, so a ``default`` returning
+  ``X`` for a type ``T`` becomes ``register(T, '_append_X')``;
+  :meth:`~dictdumper.dumper.Dumper.object_hook` sees every value before the dumper
+  converts it; and a format implements
+  :meth:`~dictdumper.dumper.Dumper.write_block` in place of ``_append_value``
+  (:issue:`165`, :pr:`187`).
+
+* A value of a type :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
+  holds a record for, such as :class:`~decimal.Decimal`, no longer reaches a
+  subclass's ``default`` or a catch-all entry for :class:`object`. To keep custom
+  output for one, register it on a subclass or convert it in ``object_hook``
+  (:issue:`151`, :pr:`241`).
+
+* JSON escapes a character outside the Basic Multilingual Plane as a UTF-16
+  surrogate pair, as :rfc:`8259#section-7` prescribes, where its single ``\u``
+  escape read back as other characters, ``\u1f600`` as ``ὠ0`` (:issue:`137`,
+  :pr:`169`).
+
+* PLIST writes ``None`` as a ``NoneType`` record, where it dropped the item. A
+  string value holding a control character XML 1.0 forbids, ``U+FFFE`` or
+  ``U+FFFF`` is written as ``<data>`` of its UTF-8 encoding, which ``plistlib``
+  reads back as :class:`bytes`, and a key or block name holding one as a
+  ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`. Each was written raw, in
+  a file ``plistlib`` could not read (:issue:`138`, :pr:`170`, :issue:`172`,
+  :pr:`178`).
+
+* PLIST converts an aware :class:`~datetime.datetime` to UTC before writing it,
+  where it wrote the local time with a ``Z`` suffix, and raises
+  :exc:`OverflowError` for one whose UTC year falls outside 1 to 9999
+  (:issue:`206`, :pr:`225`).
+
+* Tree ends no row in a space (``a  -> NIL`` is ``a -> NIL``), keeps a string's
+  newlines, wrapping each line on its own, and indents what a list's item holds
+  under that item, the last item's included. To match,
+  :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is false
+  for an empty :class:`dict`, and true for a non-empty :class:`list` or a string
+  holding a newline (:issue:`141`, :issue:`163`, :issue:`164`, :pr:`171`,
+  :issue:`173`, :pr:`175`).
+
+* An :class:`~enum.Enum` member mixing in :class:`str`, :class:`int` or
+  :class:`float`, and a subclass of :class:`str` or of a number that overrides
+  ``__str__``, are written by their value or base type, as a value, a key and a
+  block name. In JSON and PLIST a number replaces the member's name or the override
+  (``N.A``, ``OVR``), which left the file unreadable; in Tree, ``Fl.F``, ``S.X`` and
+  ``OVR`` become ``1.5``, ``hello`` and ``7``. As a key or block name, a member
+  mixing in another type, such as :class:`~datetime.timedelta`, is written by that
+  type's ``__str__``, as ``0:00:03`` (:issue:`242`, :pr:`247`, :issue:`248`,
+  :pr:`254`, :issue:`256`, :pr:`265`).
+
+* Every dumper writes UTF-8, as the PLIST and XML headers declare, whatever the
+  locale: under Latin-1, PLIST and Tree write ``é`` as the bytes ``\xc3\xa9``, where
+  they wrote ``\xe9`` (:issue:`143`, :pr:`174`).
+
+Added
+-----
+
+* :meth:`~dictdumper.dumper.Dumper.register` maps a type to an encoder or a
+  writer on a dumper class and its subclasses, and serves as a decorator. A
+  subclass overrides its base's entries; registering on a shipped dumper applies
+  process-wide and warns with
+  :class:`~dictdumper.utilities.warnings.RegistryWarning` (:issue:`165`,
+  :pr:`187`).
+
+* :func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name,
+  built in or advertised by another distribution under the ``dictdumper.formats``
+  entry-point group, and raises
+  :exc:`~dictdumper.utilities.exceptions.FormatError`, a :exc:`LookupError`, for
+  an unknown or doubly advertised name (:issue:`165`, :pr:`187`).
+
+* Every format writes the built-in and common standard library types 0.8.5 could
+  not, such as :class:`complex`, :class:`range`, :class:`~datetime.timedelta`,
+  :class:`~decimal.Decimal`, :class:`~uuid.UUID`, :class:`~pathlib.PurePath`, the
+  :mod:`ipaddress` objects and :class:`~enum.Enum` members, including one that
+  mixes in another of these types. JSON and PLIST write each as a record of its
+  ``type`` and ``value`` and the fields its text does not carry, and Tree writes
+  most as their :func:`repr`. The encoders are public in
+  :mod:`dictdumper.toolkit`, and the record builder is
+  :func:`~dictdumper.utilities.encoding.make_object` (:issue:`151`, :pr:`241`).
+
+* The package is annotated and ships ``py.typed`` (:issue:`133`, :pr:`166`).
+
+Fixed
+-----
+
+* JSON writes an :class:`int` too large for a float by its digits, where it raised
+  :exc:`OverflowError` (:issue:`255`, :pr:`263`).
+
+* PLIST writes a lone surrogate as ``<data>`` in a string value, and as a
+  ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`, in a key or block name,
+  where it raised :exc:`UnicodeEncodeError` (:issue:`172`, :pr:`178`).
+
+* Tree writes a block name that is not a string, as JSON and PLIST do, so an
+  unnamed block is titled ``None``, where it raised :exc:`TypeError`, and writes a
+  :class:`complex`, where it raised as well (:issue:`139`, :issue:`140`,
+  :pr:`171`). It escapes a lone surrogate, as JSON does, where writing one raised
+  :exc:`UnicodeEncodeError` (:issue:`251`, :pr:`262`).
+
+* A block that raises leaves the file as the last block that succeeded left it,
+  and the dumper able to take the next block; a write failing partway, as on a
+  full disk, is cut back off the file (:issue:`144`, :pr:`174`, :issue:`224`,
+  :pr:`229`).
+
+Documentation
+-------------
+
+* The documentation is built with Sphinx from ``docs/`` and published on GitHub
+  Pages and Read the Docs, with a sidebar switch between versions (:issue:`145`,
+  :pr:`182`, :issue:`159`, :pr:`202`, :issue:`231`, :pr:`236`).
+
+* Guide pages cover usage, the types each format writes and what it loses, and
+  extending a dumper or writing one. Each API page lists its members in source
+  order, and each documented object names the releases that added or changed it
+  (:issue:`146`, :pr:`249`, :pr:`250`, :issue:`227`, :pr:`237`).
+
+* This changelog has a page per release from 0.5.0, with ``CHANGELOG.md``
+  generated from the newest (:issue:`147`, :pr:`189`), and a contributing guide
+  records the project's conventions (:issue:`148`, :pr:`190`).
+
+* Diagrams draw the class hierarchy and the write cycle, in the README and on the
+  front page, where each class links to its API entry (:issue:`167`, :pr:`199`,
+  :issue:`228`, :pr:`233`). The README and Code of Conduct are refreshed, and
+  ``SECURITY.md`` is added (:issue:`132`, :pr:`142`, :issue:`210`, :pr:`223`).
+
+Packaging
+---------
+
+* 1.0.0 supports CPython 3.11 to 3.15 and PyPy 3.12, which CI tests.
+  ``requires-python`` is ``>=3.11``, with no upper bound, and the classifiers name
+  those CPython versions and PyPy (:issue:`126`, :issue:`149`, :pr:`168`).
+
+* The package builds from ``pyproject.toml`` alone, with an SPDX license
+  expression, and its source distribution carries the test suite (:issue:`129`,
+  :pr:`153`).
+
+* The conda package needs Python 3.11 or later, and refuses to install beside a
+  ``pypcapkit`` of 1.11.2 or older, whose vendored copy of DictDumper an installed
+  1.0 would shadow (:issue:`259`, :pr:`260`).
+
+Project Infrastructure
+----------------------
+
+* The workflows, tests and tooling follow PyPCAPKit's: Unit Tests and Python
+  Compatibility, Lint, CodeQL, a 100% coverage floor, Dependabot in place of
+  PyUp, per-format pytest modules, and a gated Create Release publishing to PyPI,
+  TestPyPI and Anaconda (:issue:`131`, :issue:`149`, :issue:`150`, :issue:`155`,
+  :issue:`156`, :issue:`160`, :issue:`161`).
