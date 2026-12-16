@@ -10,8 +10,11 @@
   checks that the tags it publishes under name it before it publishes.
 * :class:`TestNoBranchPush`: no step pushes a branch, force-pushes or reads a
   personal token; ``tag``'s one push is :mod:`tests.project.test_release_scripts`'s.
-* :class:`TestHardening`: commit pins, token scopes, caps and concurrency, as
-  :mod:`tests.project.test_workflow_hardening` holds the ported workflows to.
+* :class:`TestHardening`: commit pins, as
+  :mod:`tests.project.test_actions_pinned` holds the ported workflows to; token
+  scopes, caps and no ``run:`` splicing an expression, as
+  :mod:`tests.project.test_workflow_hardening` does; and its own concurrency,
+  one run per tag, never cancelled.
 * :class:`TestTheSteps` runs ``Get Version`` and ``Select release body`` under
   ``bash`` on scratch trees, and checks that each script step names a command its
   script takes.

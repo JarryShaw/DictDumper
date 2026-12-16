@@ -157,13 +157,21 @@ and GitHub Pages builds it only where it is ``main``'s tip.
 Concurrency
 -----------
 
-**Only pull-request runs may be superseded.** GitHub cancels a *pending* run whenever
-a newer one joins its group, whatever ``cancel-in-progress`` says, so a group shared
-by a branch's pushes would leave a pushed commit untested. The test, Lint and CodeQL
-workflows key a pull request's group on its ref and every other event's on its run
-id. No run that writes is cancelled in progress: Lint and CodeQL write only outside a
-pull request, the other workflows that write never cancel one, and Milestone and
-Project Status queue their runs per item with ``queue: max``.
+**In the validation workflows -- Unit Tests, Python Compatibility, Lint and CodeQL --
+only pull-request runs may be superseded.** GitHub cancels a *pending* run whenever a
+newer one joins its group, whatever ``cancel-in-progress`` says, so a group shared by
+a branch's pushes would leave a pushed commit untested. They key a pull request's
+group on its ref and every other event's on its run id. Sync Develop, Stable Branch
+and Python Versions each keep one group, and GitHub Pages' ``deploy-pages`` and
+``publish-pages`` jobs one per ref outside a dispatch, so a pending run or job there
+gives way to the next, which reads its branch afresh.
+
+Only a pull request's runs are cancelled in progress, and of those only CodeQL's
+writes: a pull request's CodeQL upload is superseded along with its run. Lint's and
+CodeQL's report jobs, ``discussion``, write only outside a pull request, as GitHub
+Pages' ``publish-pages`` and ``discussion`` do. The other workflows that write never
+cancel a run in progress, and Milestone and Project Status queue every run with
+``queue: max``, an item's runs in a group of their own.
 
 Light Pull Requests
 -------------------
@@ -340,7 +348,8 @@ CodeQL
 **CodeQL** scans the Python and the workflows on every push and pull request to
 ``main`` and ``develop`` and every Saturday, with the configuration in
 :file:`.github/codeql/codeql-config.yml`, which leaves :file:`tests/` out of the
-database: it is not shipped, so an alert there is noise (:issue:`156`).
+database. :file:`tests/` is not installed: the wheel leaves it out, so an alert there
+is noise (:issue:`156`).
 
 Action Pins and Workflow Lint
 -----------------------------
