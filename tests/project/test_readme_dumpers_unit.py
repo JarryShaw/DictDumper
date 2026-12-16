@@ -6,7 +6,7 @@ nothing else checks: a dumper left out, or a link to a page the docs do not buil
 would pass. PyPCAPKit checks its README's protocol list against its docs (PyPCAPKit#3710).
 
 * :class:`TableTests` -- the table has one row for each class
-  :func:`~tests.project.test_docs_mermaid_links_unit.hierarchy` finds and for nothing
+  :func:`~tests.project.test_docs_family_table_unit.hierarchy` finds and for nothing
   else, each linking ``dictdumper.<module>.html`` on the docs site for the module
   defining it, and :file:`docs/source` has the page each row links.
 * :class:`FaultTests` -- each check names its fault on a README written for it.
@@ -24,7 +24,7 @@ import tempfile
 import unittest
 
 from tests.project.test_docs_diagram_sources_unit import README, SOURCE_DIR, docs
-from tests.project.test_docs_mermaid_links_unit import hierarchy
+from tests.project.test_docs_family_table_unit import hierarchy
 from tests.project.test_pages_versions import SITE
 
 #: The heading of the section holding the table.

@@ -62,7 +62,8 @@ Writing a Dumper
 A format subclasses :class:`~dictdumper.dumper.Dumper`, or
 :class:`~dictdumper.formats.xml.XML` for one based on XML, and gives it:
 
-*  :attr:`~dictdumper.dumper.Dumper.kind`, a property naming the format.
+*  :attr:`~dictdumper.dumper.Dumper.kind`, a property giving the file format the
+   dumper writes: ``'txt'`` for Tree.
 *  :attr:`~dictdumper.dumper.Dumper.__type__`, its entries: each type it has a form
    for, mapped to the name of the method writing it, ``_append_<form>`` by
    convention, or to an encoder. A type it has no entry for takes the base's record,
@@ -168,7 +169,8 @@ A dumper writing each block as an HTML description list:
 A :class:`~decimal.Decimal` is written as its record, an entry
 :class:`~dictdumper.dumper.Dumper` holds.
 
-:func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name once a
-distribution advertises it under the ``dictdumper.formats`` entry-point group
-(:mod:`dictdumper.formats`). :ref:`test-coverage` has the tests a built-in dumper
-brings.
+:func:`~dictdumper.formats.get_dumper` finds a dumper by the name its format is
+registered under, which a distribution advertises in the ``dictdumper.formats``
+entry-point group (:mod:`dictdumper.formats`). That name need not be its ``kind``:
+Tree is registered as ``'tree'`` and writes ``'txt'``. :ref:`test-coverage` has the
+tests a built-in dumper brings.

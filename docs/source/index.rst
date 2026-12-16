@@ -76,33 +76,6 @@ class:
    * - :class:`~dictdumper.dumper.Dumper`
      - nothing itself: the base class a new format subclasses
 
-Each arrow points at the class a dumper subclasses, and each class links to its API
-entry:
-
-.. mermaid::
-
-   flowchart BT
-       accTitle: DictDumper class hierarchy
-       accDescr: Class tree: the abstract Dumper is the base of JSON, Tree and the abstract XML, and XML is the base of PLIST.
-
-       Dumper["Dumper<br/>(abstract)"]
-       XML["XML<br/>(abstract)"]
-
-       JSON --> Dumper
-       Tree --> Dumper
-       XML --> Dumper
-       PLIST --> XML
-       XML ~~~ Tree ~~~ JSON
-
-       classDef abstract stroke-dasharray: 6 3, font-style: italic
-       class Dumper,XML abstract
-
-       click Dumper href "dictdumper.dumper.html#dictdumper.dumper.Dumper"
-       click JSON href "dictdumper.formats.json.html#dictdumper.formats.json.JSON"
-       click Tree href "dictdumper.formats.tree.html#dictdumper.formats.tree.Tree"
-       click XML href "dictdumper.formats.xml.html#dictdumper.formats.xml.XML"
-       click PLIST href "dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST"
-
 Write Cycle
 -----------
 

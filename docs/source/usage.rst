@@ -247,18 +247,23 @@ A call returns the dumper, so calls chain:
 Choosing a Format by Name
 -------------------------
 
-:func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name,
-including one another distribution provides (:mod:`dictdumper.formats`):
+:func:`~dictdumper.formats.get_dumper` finds a dumper by the name its format is
+registered under: ``'json'``, ``'plist'`` or ``'tree'`` for a built-in one, and the
+name another distribution advertises for its own (:mod:`dictdumper.formats`). That
+name need not be the dumper's ``kind``, the file format it writes:
 
 .. code-block:: python
 
    from dictdumper import get_dumper
 
    print(get_dumper('plist'))
+   tree = get_dumper('tree')('found.txt')
+   print(type(tree), tree.kind)
 
 .. code-block:: text
    :caption: Output
 
    <class 'dictdumper.formats.plist.PLIST'>
+   <class 'dictdumper.formats.tree.Tree'> txt
 
 :doc:`ext` covers writing a type another way, and writing a format of your own.
