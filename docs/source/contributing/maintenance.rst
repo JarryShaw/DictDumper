@@ -290,13 +290,15 @@ After a Merge
    under the fix-round queue threshold. Sync Develop's pull request from
    ``sync/main`` is neither rebased nor updated: it merges with a merge commit, never
    a squash, so ``develop`` keeps ``main``'s history (:doc:`workflows`).
-#. **The changelog fold**: the merged pull request's entry goes into the release's
-   central changelog pull request (:ref:`release-lines`).
+#. **The changelog fold**: the merged pull request's entry, or each issue's for a
+   pair, goes into the release's central changelog pull request (:ref:`release-lines`).
 #. **Worktrees and branches**: the merged pull request's worktree is removed, and its
    local branch deleted. The repository deletes a merged pull request's head branch
-   itself; the branch of one closed unmerged is deleted through the REST API, one
-   branch per call. ``main``, ``develop``, ``gh-pages``, ``stable`` and ``rtd/*`` are
-   never deleted, nor ``sync/main`` while its pull request is open.
+   itself, ``develop`` included, so ``develop`` is never a pull request's head: a
+   minor or major release merges a copy of it into ``main`` (:ref:`release-lines`,
+   :issue:`311`). The branch of one closed unmerged is deleted through the REST API,
+   one branch per call. ``main``, ``develop``, ``gh-pages``, ``stable`` and ``rtd/*``
+   are never deleted, nor ``sync/main`` while its pull request is open.
 
 Throttles and Guards
 --------------------
@@ -335,8 +337,8 @@ Briefs
 own inference, with unsettled questions brought back as options and a
 recommendation; the base to branch from; the issue, read in full; the test recipe, run
 from inside its worktree with ``dictdumper.__file__`` asserted to resolve there, and
-the new tests shown to fail on the base; the rules -- one commit on its own branch, a
-subject of ``type(scope): <issue title> (#N)``, or ``(#A, #B)`` for a pair, the queue
+the new tests shown to fail on the base; the rules -- one commit on its own branch,
+its conventional subject ending ``(#N)``, or ``(#A, #B)`` for a pair, the queue
 threshold before the push, the pull request from the template into ``develop``, and
 no label, link, comment, changelog edit or sub-agent; the files each parallel worker
 owns, which are off limits; and what to report.
