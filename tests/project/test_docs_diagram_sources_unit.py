@@ -469,8 +469,9 @@ def _colour(value: 'str') -> 'str':
 
 
 def _paint(element: 'ET.Element') -> 'dict[str, str]':
-    """The fill, stroke and font ``element`` sets itself, by attribute or in its ``style``."""
-    keys = ('fill', 'stroke', 'font-family', 'font-size')
+    """The colours and font ``element`` sets itself, by attribute or in its ``style``: an SVG shape's fill and
+    stroke, and an HTML label's colour and background."""
+    keys = ('fill', 'stroke', 'color', 'background-color', 'font-family', 'font-size')
     own = {key: value for key, value in element.attrib.items() if key in keys}
     for declaration in element.get('style', '').split(';'):
         key, _, value = declaration.partition(':')
@@ -489,6 +490,20 @@ def _painted(element: 'ET.Element', inherited: 'Optional[dict[str, str]]' = None
         yield from _painted(child, here)
 
 
+def _lines(element: 'ET.Element') -> 'list[str]':
+    """The lines of the HTML from ``element`` down: its text, broken at each ``<br>``."""
+    lines = [element.text or '']
+    for child in element:
+        if child.tag.rpartition('}')[2] == 'br':
+            lines.append('')
+        else:
+            first, *rest = _lines(child)
+            lines[-1] += first
+            lines += rest
+        lines[-1] += child.tail or ''
+    return lines
+
+
 def _backdrop(root: 'ET.Element') -> 'list[ET.Element]':
     """Each element painting an export's backdrop :data:`BACKDROP`: the ``<svg>``, where its style sets the page as a
     draw.io export's does, and the full-size ``<rect>`` such an export draws first; else the first ``<rect>``."""
@@ -502,34 +517,42 @@ def _backdrop(root: 'ET.Element') -> 'list[ET.Element]':
 
 
 def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
-    """Each export off its theme: a paint, a text's font, or the light export's backdrop.
+    """Each export off its theme: a paint, a label's font or ink, or the light export's backdrop.
 
-    A ``<name>-dark.svg`` is in the dark theme and paints no backdrop, as Mermaid paints no
-    page; any other export is in the light theme.
+    A label is a ``<text>``, inked by its fill, or an element of a ``<foreignObject>``
+    holding text, as draw.io draws one in HTML, inked by its colour; each is read as its
+    text renders. A ``<name>-dark.svg`` is in the dark theme and paints no backdrop, as
+    Mermaid paints no page; any other export is in the light theme.
 
     """
     found = []
     for path in sorted(directory.glob(f'*{EXPORT}')):
         theme, side = ('dark', 1) if path.stem.endswith(TWIN) else ('light', 0)
         paints = {pair[side] for pair in PALETTE.values()} | {'none'}
-        text = {'font-family': STACK, 'font-size': '16', 'fill': PALETTE['ink'][side]}
         root = ET.parse(path).getroot()
         backdrop = [] if side else _backdrop(root)
         if not side and not backdrop:
             found.append(f'{path.name}: paints no {BACKDROP} backdrop, on its <svg> or as its first <rect>')
+        html = {element for frame in root.iter(f'{SVG}foreignObject') for element in frame.iter()}
         for element, own, here in _painted(root):
             tag = element.tag.rpartition('}')[2]
+            page = 'background-color' if element is root else 'fill'
             found += [f'{path.name}: a <{tag}> has {key}={own[key]}, not a {theme} theme colour'
-                      for key in ('fill', 'stroke') if key in own and _colour(own[key]) not in paints
-                      and not (element in backdrop and key == 'fill')]
-            if tag != 'text':
+                      for key in ('fill', 'stroke', 'color', 'background-color')
+                      if key in own and _colour(own[key]) not in paints
+                      and not (element in backdrop and key == page and _colour(own[key]) == BACKDROP)]
+            if tag == 'text':
+                ink, label = 'fill', ''.join(element.itertext()).strip()
+            elif element in html and ''.join([element.text or '', *(child.tail or '' for child in element)]).strip():
+                ink, label = 'color', ' '.join(line.strip() for line in _lines(element) if line.strip())
+            else:
                 continue
             family = here.get('font-family', '').split(',')
             font = {'font-family': ','.join(name.strip(' \'"').lower() for name in family),
-                    'font-size': here.get('font-size', '').removesuffix('px'), 'fill': _colour(here['fill'])}
-            label = ''.join(element.itertext()).strip()
+                    'font-size': here.get('font-size', '').removesuffix('px'), ink: _colour(here.get(ink, ''))}
+            want = {'font-family': STACK, 'font-size': '16', ink: PALETTE['ink'][side]}
             found += [f'{path.name}: "{label}" has {key}={font[key] or None}, not {value}'
-                      for key, value in text.items() if font[key] != value]
+                      for key, value in want.items() if font[key] != value]
     return found
 
 
@@ -602,20 +625,6 @@ def _size(element: 'ET.Element') -> 'Optional[tuple[float, float]]':
         return float(element.get('width', '')), float(element.get('height', ''))
     except ValueError:
         return None
-
-
-def _lines(element: 'ET.Element') -> 'list[str]':
-    """The lines of the HTML from ``element`` down: its text, broken at each ``<br>``."""
-    lines = [element.text or '']
-    for child in element:
-        if child.tag.rpartition('}')[2] == 'br':
-            lines.append('')
-        else:
-            first, *rest = _lines(child)
-            lines[-1] += first
-            lines += rest
-        lines[-1] += child.tail or ''
-    return lines
 
 
 def _undrawn(directory: 'pathlib.Path') -> 'list[str]':
@@ -1257,11 +1266,18 @@ class DiagramThemeTests(unittest.TestCase):
             ])
 
     def test_an_off_theme_export_is_named(self) -> 'None':
-        """An inherited font, a shortened colour, a backdrop on the ``<svg>`` in each spelling and the full-size
-        ``<rect>`` a draw.io export draws on it pass; a lost backdrop, that ``<rect>`` in another colour or not
-        full-size, an old paint and an old font fail, and a twin is held to the dark theme.
+        """An inherited font, a shortened colour, a backdrop on the ``<svg>`` in each spelling, the full-size
+        ``<rect>`` a draw.io export draws on it and an HTML label in the theme pass; a lost backdrop, that ``<rect>``
+        in another colour or not full-size, an old paint, an old font and an HTML label in another ink, size, font
+        or background fail, and a twin is held to the dark theme.
 
         """
+
+        def label(text: 'str', ink: 'str', extra: 'str' = '') -> 'str':
+            return (f'<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:0;color:{ink}">'
+                    f'<div style="font-size:16px;font-family:\'Trebuchet MS\',Verdana,Arial,sans-serif;color:{ink};'
+                    f'{extra}">{text}</div></div></foreignObject>')
+
         svg = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
         font = 'font-family="\'Trebuchet MS\', Verdana, Arial, sans-serif" font-size="16"'
         good = ('<rect fill="#FFFFFF"/><rect fill="#ececff" stroke="#9370DB"/>'
@@ -1272,15 +1288,22 @@ class DiagramThemeTests(unittest.TestCase):
                '<path style="stroke: #9370db; fill: none"/><polygon fill="#000"/><text>bare</text>')
         night = f'<rect fill="#1f2020" stroke="#ccc"/><path stroke="#D3D3D3"/><text {font} fill="#CCCCCC">dark</text>'
         lit = f'<rect fill="#ECECFF" stroke="#9370DB"/><text {font} fill="#333333">lit</text>'
+        html = ('<rect fill="#FFFFFF"/>' + label('one<br />two', '#333333') + label('red', '#333333', 'color:#FF0000')
+                + label('small', '#333333', 'font-size:12px')
+                + label('comic', '#333333', "font-family:'Comic Sans MS',cursive")
+                + label('shaded', '#333333', 'background-color:#FFC0CB')
+                + label('<br />late', '#333333', 'font-size:12px'))
         with tempfile.TemporaryDirectory() as scratch:
             directory = pathlib.Path(scratch)
-            for name, body in (('good', good), ('bad', bad), ('empty', ''), ('good-dark', night), ('old-dark', lit)):
+            for name, body in (('good', good), ('bad', bad), ('empty', ''), ('good-dark', night), ('old-dark', lit),
+                               ('html', html), ('html-dark', label('one', '#CCCCCC') + label('kept', '#333333'))):
                 (directory / f'{name}{EXPORT}').write_text(svg.format(body), encoding='utf-8')
             canvas = '<rect fill="#FFFFFF" width="100%" height="100%" x="0" y="0" style="fill:#fff"/>'
             for name, style, page in (
                     ('rgb', 'background-color: rgb(255, 255, 255); color-scheme: light', ''),
                     ('white', 'background:white', ''), ('hex', 'background-color:#ffffff', ''),
                     ('grey', 'background-color:#EEEEEE', ''),
+                    ('mixed', 'background:#FFFFFF;background-color:#EEEEEE', ''),
                     ('drawio', 'background:#FFFFFF;background-color:#FFFFFF;color-scheme:light', canvas),
                     ('tinted', 'background:#FFFFFF', canvas.replace('#fff"', '#F5F5F5"')),
                     ('boxed', 'background:#FFFFFF', canvas.replace('width="100%"', 'width="50%"'))):
@@ -1300,6 +1323,17 @@ class DiagramThemeTests(unittest.TestCase):
                 'boxed.svg: a <rect> has fill=#fff, not a light theme colour',
                 'empty.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
                 'grey.svg: paints no #FFFFFF backdrop, on its <svg> or as its first <rect>',
+                'grey.svg: a <svg> has background-color=#EEEEEE, not a light theme colour',
+                'html-dark.svg: a <div> has color=#333333, not a dark theme colour',
+                'html-dark.svg: a <div> has color=#333333, not a dark theme colour',
+                'html-dark.svg: "kept" has color=#333333, not #CCCCCC',
+                'html.svg: a <div> has color=#FF0000, not a light theme colour',
+                'html.svg: "red" has color=#FF0000, not #333333',
+                'html.svg: "small" has font-size=12, not 16',
+                'html.svg: "comic" has font-family=comic sans ms,cursive, not trebuchet ms,verdana,arial,sans-serif',
+                'html.svg: a <div> has background-color=#FFC0CB, not a light theme colour',
+                'html.svg: "late" has font-size=12, not 16',
+                'mixed.svg: a <svg> has background-color=#EEEEEE, not a light theme colour',
                 'old-dark.svg: a <rect> has fill=#ECECFF, not a dark theme colour',
                 'old-dark.svg: a <rect> has stroke=#9370DB, not a dark theme colour',
                 'old-dark.svg: a <text> has fill=#333333, not a dark theme colour',
@@ -1461,7 +1495,7 @@ class DiagramThemeTests(unittest.TestCase):
 
     def test_an_unswitched_embed_is_named(self) -> 'None':
         """A lone export, a twin without its class, out of order, in another directive or under another ``:alt:``
-        are named; an image elsewhere is left alone, between a pair too."""
+        are named; an image elsewhere passes, between a pair too."""
         directory, photo = pathlib.Path('/diagrams'), pathlib.Path('/elsewhere/a.svg')
         light, dark = directory / 'a.svg', directory / 'a-dark.svg'
 
