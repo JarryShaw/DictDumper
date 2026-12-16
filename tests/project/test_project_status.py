@@ -611,7 +611,7 @@ class TestTheGuard(unittest.TestCase):
                 self.assertTrue(guard_trips(text), 'the expression went unseen')
 
     def test_the_safe_form_passes(self) -> None:
-        # Without this, a guard that refused everything would pass the two above.
+        # Without this, a guard that refused everything would pass the tests above.
         self.assertFalse(guard_trips(_STEPS + SAFE))
         self.assertEqual(payload_outside_env(yaml_pairs(_workflows.loads(_STEPS + SAFE))), [])
 

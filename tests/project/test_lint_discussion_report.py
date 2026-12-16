@@ -146,6 +146,9 @@ class TestTheJob(unittest.TestCase):
 class TestTheToolSteps(unittest.TestCase):
     """Each linter step, run with a stand-in ``make``, writes its block to both files."""
 
+    def setUp(self) -> None:
+        lint()  # skips the test, not each subtest, without .github/
+
     def test_each_block_also_lands_in_lint_summary(self) -> None:
         for status in ('0', '1'):
             with self.subTest(make=status), tempfile.TemporaryDirectory(prefix='dictdumper-193-tools-') as tmp:
@@ -169,6 +172,9 @@ class TestTheReportStep(unittest.TestCase):
 
     #: A run where every advisory tool found something.
     FOUND = {**{tool.upper(): 'failure' for tool in ADVISORY}, 'PYCODESTYLE': 'success', 'ACTIONLINT': 'success'}
+
+    def setUp(self) -> None:
+        lint()  # skips the test, not each subtest, without .github/
 
     def report(self, blocks: 'str' = '', **env: 'str') -> 'tuple[str, str]':
         """The report the step wrote, and the ``status`` it handed on."""
@@ -221,6 +227,9 @@ class TestTheReportStep(unittest.TestCase):
 @unittest.skipIf(not BASH, 'needs bash and a POSIX shell')
 class TestThePostStep(unittest.TestCase):
     """``Post the report to Discussions``, with a stand-in ``python3``."""
+
+    def setUp(self) -> None:
+        lint()  # skips the test, not each subtest, without .github/
 
     def post(self, result: 'str', status: 'str') -> 'list[str]':
         with tempfile.TemporaryDirectory(prefix='dictdumper-193-post-') as tmp:

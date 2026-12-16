@@ -15,7 +15,8 @@ on:
       - 'docs/**'
       - 'tests/**'
       - '**.md'
-  # No `workflow_dispatch`: every push and pull request runs the scan already.
+  # No `workflow_dispatch`: every push runs the scan, and so does every pull
+  # request the filter lets through.
   schedule:
     - cron: '0 2 * * 6'
 
@@ -54,8 +55,8 @@ jobs:
 
     # No `languages`, so every language CodeQL detects is scanned: Python, and
     # the workflows as GitHub Actions. The config leaves tests/ out of the scan.
-    # The three codeql-action steps share one release, as a later step refuses
-    # a configuration another wrote.
+    # The `github/codeql-action` steps share one release, as a later step
+    # refuses a configuration another wrote.
     - name: Initialize CodeQL
       uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:

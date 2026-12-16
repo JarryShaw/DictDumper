@@ -6,7 +6,7 @@ built-in workflows see closes and merges but not label changes, and GitHub moves
 issue's own status on a linked pull request but never on a label or a milestone, so
 without this neither follows the labels. The state labels stay authoritative: where
 a status and a label disagree, the status is corrected. :func:`status_for` and
-:func:`issue_status_for` are the only places the two tables below are written in
+:func:`issue_status_for` are the only places the tables below are written in
 code -- the tests parse the tables and hold each to its function.
 
 The board's *Status*, first match winning:
@@ -167,7 +167,7 @@ def issue_status_for(labels: 'Iterable[str]', *, closed: 'bool', linked: 'Iterab
                      started: 'bool') -> 'Optional[str]':
     """The status an issue should have, first match winning, or None to leave it.
 
-    The two link rows are GitHub's own, so its writes and these agree.
+    The link rows are GitHub's own, so its writes and these agree.
 
     Args:
         labels: The issue's label names.

@@ -94,6 +94,9 @@ def problems(spec: 'dict[str, Any]') -> 'list[str]':
 
 class TestTheWorkflow(unittest.TestCase):
 
+    def setUp(self) -> None:
+        workflow(WORKFLOW)  # skips the test, not each subtest, without .github/
+
     def test_the_rule_holds(self) -> None:
         self.assertEqual(problems(workflow(WORKFLOW)), [])
 
@@ -249,6 +252,9 @@ class TestTheDispatchedRun(_FakeGh):
 
 class TestThePolicy(unittest.TestCase):
     """The policy blocks a trigger it does not list, so ``release`` is taken outside its scope."""
+
+    def setUp(self) -> None:
+        workflow(WORKFLOW)  # skips the test, not each subtest, without .github/
 
     def test_the_covered_files_name_the_policy(self) -> None:
         for name in POLICY_FILES:

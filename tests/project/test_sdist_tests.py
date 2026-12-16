@@ -10,6 +10,10 @@ every test to that:
 * :class:`TestTheSteps`: its steps, as ``bash -e`` runs them with a stand-in
   ``python``, build the sdist in the checkout, extract it outside the checkout,
   install it with the ``test`` extra and run ``tests`` from the extracted tree.
+* :class:`TestTheSkips`: pytest counts a skip inside a ``subTest`` as a pass, which
+  the job cannot see, so the tests of :data:`READERS` run with
+  :data:`tests._workflows.WORKFLOWS` pointed at a missing directory, and none may
+  skip inside one (#339).
 
 """
 
@@ -24,6 +28,7 @@ import tempfile
 import textwrap
 import unittest
 from typing import TYPE_CHECKING
+from unittest import mock
 
 from tests import _workflows
 from tests.project.test_codeql_report import write_launcher
@@ -51,6 +56,16 @@ FAKE_PYTHON = textwrap.dedent('''\
             for name in ('pyproject.toml', 'tests/__init__.py'):
                 archive.addfile(tarfile.TarInfo(f'dictdumper-0.0.0/{name}'), io.BytesIO())
 ''')
+#: The modules :class:`TestTheSkips` runs, whose tests read :file:`.github/` in a ``subTest``.
+READERS = (
+    'tests.project.test_codeql_report',
+    'tests.project.test_lint_discussion_report',
+    'tests.project.test_lint_workflow',
+    'tests.project.test_pages_discussion_report',
+    'tests.project.test_project_status_on_release',
+    'tests.project.test_stable_branch',
+    'tests.project.test_workflow_hardening',
+)
 
 
 def job() -> 'dict[str, Any]':
@@ -135,6 +150,41 @@ class TestTheSteps(unittest.TestCase):
         failed, _ = self.run_steps(FAKE_NO_SDIST='1')
         self.assertEqual(failed, STEPS[0])
         self.assertEqual(self.calls('-m', 'pytest'), [])
+
+
+class SubtestSkips(unittest.TestResult):
+    """A run's results, and the id of each test that skipped inside a ``subTest``."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = ''
+        self.inside = set()  # type: set[str]
+
+    def startTest(self, test: 'unittest.TestCase') -> None:
+        super().startTest(test)
+        self.started = test.id()
+
+    def addSkip(self, test: 'unittest.TestCase', reason: 'str') -> None:
+        super().addSkip(test, reason)
+        # A subtest is a case of its own, never started; a class's or a module's skip has no case.
+        if isinstance(test, unittest.TestCase) and test.id() != self.started:
+            self.inside.add(self.started)
+
+
+class TestTheSkips(unittest.TestCase):
+    """Each test of :data:`READERS` skips before its first ``subTest``."""
+
+    maxDiff = None
+
+    def test_none_skips_inside_a_subtest(self) -> None:
+        suite = unittest.defaultTestLoader.loadTestsFromNames(READERS)
+        result = SubtestSkips()
+        # Under the root: a reader names the file it missed relative to it.
+        with mock.patch.object(_workflows, 'WORKFLOWS', _workflows.ROOT / '.github' / 'missing'):
+            suite.run(result)
+        self.assertLessEqual(set(READERS), {type(test).__module__ for test, _ in result.skipped},
+                             'a module skipped no test, so it still read .github/')
+        self.assertEqual(sorted(result.inside), [], 'read .github/ before the first subTest')
 
 
 if __name__ == '__main__':

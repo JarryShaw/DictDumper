@@ -94,6 +94,9 @@ def problems(spec: 'dict[str, Any]') -> 'list[str]':
 
 class TestTheWorkflow(unittest.TestCase):
 
+    def setUp(self) -> None:
+        workflow(WORKFLOW)  # skips the test, not each subtest, without .github/
+
     def test_the_rule_holds(self) -> None:
         self.assertEqual(problems(workflow(WORKFLOW)), [])
 

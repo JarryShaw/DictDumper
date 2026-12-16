@@ -7,8 +7,8 @@ from :mod:`dictdumper` outside itself (:issue:`183`):
 ========================================= ==========================================
 Module                                    Holds
 ========================================= ==========================================
-:mod:`~dictdumper.utilities.exceptions`   user-refined exceptions
-:mod:`~dictdumper.utilities.warnings`     user-refined warnings
+:mod:`~dictdumper.utilities.exceptions`   user-defined exceptions
+:mod:`~dictdumper.utilities.warnings`     user-defined warnings
 :mod:`~dictdumper.utilities.escape`       escaping text for JSON and XML
 :mod:`~dictdumper.utilities.encoding`     the record an encoder returns
 :mod:`~dictdumper.utilities.spelling`     the text of a key, a number or a record

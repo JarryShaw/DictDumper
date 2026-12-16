@@ -78,6 +78,9 @@ def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
 class TestPermissions(unittest.TestCase):
     """The token each job holds."""
 
+    def setUp(self) -> None:
+        workflow('unit-tests.yml')  # skips the test, not each subtest, without .github/
+
     def test_each_workflow_declares_them_at_the_top(self) -> None:
         self.assertEqual(set(TOP_LEVEL), set(PINNED_WORKFLOWS))
         for name, expected in TOP_LEVEL.items():
@@ -100,6 +103,9 @@ class TestPermissions(unittest.TestCase):
 
 class TestUntrustedInput(unittest.TestCase):
     """What a pull request supplies stays data."""
+
+    def setUp(self) -> None:
+        workflow('unit-tests.yml')  # skips the test, not each subtest, without .github/
 
     def test_no_run_splices_an_expression(self) -> None:
         for name, job_id, step in all_steps():
@@ -155,6 +161,9 @@ class TestConcurrencyAndCaps(unittest.TestCase):
 
     def test_only_a_pull_requests_runs_are_superseded(self) -> None:
         """GitHub cancels a *pending* run whenever a newer one joins its group, so a push keys on its run."""
+        group = workflow('coverage-comment.yml')['concurrency']
+        self.assertIs(group['cancel-in-progress'], False)
+        self.assertTrue(group['group'].rstrip().endswith('github.event.workflow_run.id }}'))
         for name, prefix in (('unit-tests.yml', 'unit-tests-${{ github.workflow }}-'),
                              ('python-compatibility.yml', 'python-compatibility-')):
             with self.subTest(workflow=name):
@@ -162,9 +171,6 @@ class TestConcurrencyAndCaps(unittest.TestCase):
                     'group': prefix + "${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
                     'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
                 })
-        group = workflow('coverage-comment.yml')['concurrency']
-        self.assertIs(group['cancel-in-progress'], False)
-        self.assertTrue(group['group'].rstrip().endswith('github.event.workflow_run.id }}'))
 
     def test_every_job_is_capped(self) -> None:
         """A call of a reusable workflow cannot take ``timeout-minutes``, so it calls one held to this test."""

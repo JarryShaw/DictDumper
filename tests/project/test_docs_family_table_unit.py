@@ -2,9 +2,8 @@
 """#324: the class table on :file:`docs/source/dictdumper.rst` is the dumper classes' ``__bases__``.
 
 The page lists each base beside the dumper classes subclassing it directly, in a
-``list-table`` of ``:class:`` roles that ``-n`` checks, in place of a class tree on the
-README and the front page, as PyPCAPKit's *Protocol Family* page does
-(PyPCAPKit#3721).
+``list-table`` of ``:class:`` roles that ``-n`` checks, as PyPCAPKit's
+*Protocol Family* page does (PyPCAPKit#3721).
 
 * :class:`TableTests` -- each row's subclasses have its base among their ``__bases__``,
   each class :func:`hierarchy` finds is in the row of each base it has there, and the

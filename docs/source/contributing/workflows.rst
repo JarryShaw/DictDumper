@@ -247,7 +247,8 @@ installs it with the ``test`` extra and runs :file:`tests/` from it, once, on
 ``latest``, on every diff (:issue:`201`). A test reading a file the sdist leaves out,
 such as one under :file:`docs/` or :file:`.github/`, fails there unless it skips,
 naming the file, as :file:`MANIFEST.in` says it does. So the job installs no ``docs``
-extra: every test gated on it reads :file:`docs/`.
+extra: every test gated on it reads :file:`docs/`. A test that skips does so before
+its first ``subTest``, since pytest counts a skip inside one as a pass.
 
 Changelog Drift
 ---------------
@@ -345,11 +346,12 @@ run red: a missing category or token, or a failed API call, is one warning.
 CodeQL
 ------
 
-**CodeQL** scans the Python and the workflows on every push and pull request to
-``main`` and ``develop`` and every Saturday, with the configuration in
-:file:`.github/codeql/codeql-config.yml`, which leaves :file:`tests/` out of the
-database. :file:`tests/` is not installed: the wheel leaves it out, so an alert there
-is noise (:issue:`156`).
+**CodeQL** scans the Python and the workflows on every push to ``main`` and
+``develop``, on a pull request into either that changes more than :file:`docs/`,
+:file:`tests/` and Markdown (`Light Pull Requests`_), and every Saturday, with the
+configuration in :file:`.github/codeql/codeql-config.yml`, which leaves
+:file:`tests/` out of the database. :file:`tests/` is not installed: the wheel leaves
+it out, so an alert there is noise (:issue:`156`).
 
 Action Pins and Workflow Lint
 -----------------------------
