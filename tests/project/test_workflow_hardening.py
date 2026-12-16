@@ -12,9 +12,10 @@
   config, and none but Milestone runs on ``pull_request_target``, whose own pins
   are :mod:`tests.project.test_milestone`. Coverage Comment checks out nothing and
   renders its comment from the artifact's numbers alone.
-* :class:`TestConcurrencyAndCaps`: only a pull request's runs supersede each
-  other, and every job has a ``timeout-minutes`` but a call of a reusable
-  workflow, which cannot take one.
+* :class:`TestConcurrencyAndCaps`: Unit Tests', Python Compatibility's and
+  Coverage Comment's runs supersede each other only on a pull request, and
+  every job has a ``timeout-minutes`` but a call of a reusable workflow, which
+  cannot take one.
 
 """
 
@@ -149,7 +150,8 @@ class TestUntrustedInput(unittest.TestCase):
 
 
 class TestConcurrencyAndCaps(unittest.TestCase):
-    """Runs supersede each other only on a pull request, and no job runs uncapped."""
+    """Unit Tests', Python Compatibility's and Coverage Comment's runs supersede each other only
+    on a pull request, and no job runs uncapped."""
 
     def test_only_a_pull_requests_runs_are_superseded(self) -> None:
         """GitHub cancels a *pending* run whenever a newer one joins its group, so a push keys on its run."""
