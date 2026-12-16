@@ -6,8 +6,8 @@
     Do not use the :class:`~dictdumper.formats.xml.XML` directly.
 
 :mod:`dictdumper.formats.xml` contains :class:`~dictdumper.formats.xml.XML`
-only, which dumps an extensible markup language (XML) format
-file. Usage sample is described as below.
+only, the abstract base of an XML-based format such as
+:class:`~dictdumper.formats.plist.PLIST`, used as below.
 
 .. code:: python
 
@@ -43,10 +43,10 @@ _HEADER_END = '''\
 
 
 class XML(Dumper):
-    """Dump extensible markup language (XML) file.
+    """Abstract base class of an XML-based dumper.
 
     Note:
-        This is a base dumper for XML format. No ``dtd`` supported.
+        No ``dtd`` supported.
 
     .. code:: python
 
