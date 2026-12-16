@@ -78,6 +78,9 @@ so the value's type decides first:
 .. mermaid::
 
    flowchart TD
+       accTitle: Dumper.encode conversion loop
+       accDescr: Flowchart: object_hook converts a value once, then its entry is looked up. A writer named by the entry writes it, and otherwise its encoder, or the default hook where it has no entry, converts it and the result is looked up again. DumperError is raised once 100 steps are taken, or by the default hook instead of converting.
+
        V["a value to write"] --> H["object_hook converts it, once"]
        H --> L{"look up its entry"}
        L -->|"a writer name"| W["the writer writes it"]

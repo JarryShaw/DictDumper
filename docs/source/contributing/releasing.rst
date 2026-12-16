@@ -93,6 +93,9 @@ The Release Pipeline
 .. mermaid::
 
    flowchart TD
+       accTitle: Create Release pipeline
+       accDescr: Flowchart: a pushed v* tag runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, and tag pushes the conda tag, after which conda publishes to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
+
        TAG["push: tag v*"] --> PV["python-versions<br/>the pypi and conda matrices"]
        PV --> VC["version_check<br/>reads dictdumper.__version__"]
        VC --> UT["unit-tests, the release test gate<br/>Unit Tests with gate-only"]

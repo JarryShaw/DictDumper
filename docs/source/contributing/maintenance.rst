@@ -18,6 +18,9 @@ Actors and Roles
 .. mermaid::
 
    flowchart TD
+       accTitle: Maintenance actors
+       accDescr: Flowchart: the owner comments and merges on GitHub, which the coordinator reads on every sweep and posts comments, labels and links to. A worker briefed by the coordinator pushes a branch, opens a pull request and reports back. The coordinator gives a read-only reviewer on another model the head sha and claims to test, and the reviewer returns a verdict. GitHub Actions answers GitHub's push and pull request events with check runs and reports.
+
        OWNER["Owner<br/>rules and merges"]
        GH["GitHub<br/>issues, pull requests, labels"]
        COORD["Coordinator<br/>main thread"]
@@ -110,6 +113,9 @@ are the sweep's moves.
 .. mermaid::
 
    stateDiagram-v2
+       accTitle: Issue state labels
+       accDescr: State diagram: an issue is filed pending, or blocked behind other work. From pending, dispatching a worker moves it to wip, a deferral to blocked and a question for the owner to needs: decision, from which the owner's ruling moves it to wip, pending or blocked. A cleared condition moves blocked to wip or pending, abandoned work returns wip to pending, and the issue closes from wip when its covering pull request merges.
+
        direction TB
        state "pending" as P
        state "wip" as W
@@ -139,6 +145,9 @@ where it drifts, the coordinator dispatches Project Status rather than correctin
 .. mermaid::
 
    stateDiagram-v2
+       accTitle: Pull request review labels
+       accDescr: State diagram: a pull request opens at review: running with its review dispatched, or at review: pending, which moves to running once a reviewer is dispatched on its head. The verdict moves running to review: good-to-go or review: needs-changes. Running returns to pending when the head moves mid-review, needs-changes once a fix round is pushed and verified, and good-to-go when a new head changes the patch. The owner merges from good-to-go.
+
        direction TB
        state "review: pending" as RP
        state "review: running" as RR
@@ -160,6 +169,9 @@ The Pull Request Lifecycle
 .. mermaid::
 
    flowchart TD
+       accTitle: Pull request lifecycle
+       accDescr: Flowchart: a worker is dispatched on a pending issue, commits in its own worktree and, once the Actions queue is under 20, opens a pull request into develop, where CI runs. The coordinator verifies it, labels and links it and dispatches a cross-review, and new tests that do not fail on develop, a NEEDS CHANGES verdict or a red job send it back to the original worker to amend and push under a queue of 40, then back to cross-review, until GOOD TO GO with every job green is reported ready and the owner merges.
+
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
        D --> W["Worker: one commit in its own worktree,<br/>new tests, a report"]
        W --> Q{"Actions queue under 20?"}
@@ -209,6 +221,9 @@ depend on it carries on.
        actorMargin: 15
    ---
    sequenceDiagram
+       accTitle: Decision loop
+       accDescr: Sequence diagram: the coordinator posts what needs deciding, the options and a recommendation on the issue or pull request and labels it needs: decision, and work that does not wait on the answer carries on. The owner rules there, and on the next sweep the coordinator reads the ruling, paraphrases and reconciles it, swaps the label for pending, wip or blocked and dispatches the work to the agents.
+
        participant C as Coordinator
        participant G as Issue or pull request
        participant O as Owner
@@ -312,12 +327,12 @@ Following PyPCAPKit
 -------------------
 
 **The coordinator keeps DictDumper's process in step with PyPCAPKit's** from the
-session, never through a repository workflow, as the owner ruled. Each sweep compares
-PyPCAPKit's ``main`` with the commit last ported from; a change under its contributing
-pages, :file:`.github/`, :file:`util/`, :file:`tests/project/` or its
-``CONTRIBUTING.md`` is read, and what applies to DictDumper is ported. PyPCAPKit-only
-matter -- its protocols, vendor crawlers, engines and test tiers -- is not. A page or
-workflow already ported gets an issue of its own.
+session, never through a repository workflow. Each sweep compares PyPCAPKit's ``main``
+with the commit last ported from; a change under its contributing pages,
+:file:`.github/`, :file:`util/`, :file:`tests/project/` or its ``CONTRIBUTING.md`` is
+read, and what applies to DictDumper is ported. PyPCAPKit-only matter -- its
+protocols, vendor crawlers, engines and test tiers -- is not. A page or workflow
+already ported gets an issue of its own.
 
 Failure Modes and Their Guards
 ------------------------------
