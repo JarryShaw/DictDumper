@@ -18,10 +18,11 @@ def spell(value: object) -> str:
         value: object to spell
 
     Returns:
-        A :obj:`str`'s characters; a :obj:`bool`'s, an :obj:`int`'s, a
-        :obj:`float`'s or a :obj:`complex`'s :func:`repr` by its type, as
-        :func:`json.dumps` writes a number; an enum member mixing in another
-        type as that type's ``__str__`` gives it; else ``str(value)``.
+        A :obj:`str`'s characters; ``True`` or ``False`` for a :obj:`bool`; any
+        other :obj:`int`'s, a :obj:`float`'s or a :obj:`complex`'s :func:`repr`
+        by its type, as :func:`json.dumps` writes a number; an enum member
+        mixing in another type as that type's ``__str__`` gives it; else
+        ``str(value)``.
 
     Notes:
         A subclass's own ``str()`` may differ: a mixin enum member's is its

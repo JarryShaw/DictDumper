@@ -81,23 +81,26 @@ class Tree(Dumper):
 
         .. code::
 
-            value   ::=  branch | array | string | number | bool | N/A
+            value   ::=  branch | array | string | number | bool | NIL
             string
-            |-- string
-            |     |-- string -> value
-            |     |-- string
-            |     |     |-- string -> value
-            |     |     |-- string -> value
-            |     |-- string -> value
-            |     |-- string -> value
-            |           |-- string -> value
-            |           |-- string -> value
-            |-- string -> value, value, value
-            |-- string -> True
-            |-- string -> False
-            |-- string -> N/A
-            |-- string -> value
-            |-- string -> value
+              |-- string
+              |     |-- string -> value
+              |     |-- string
+              |     |     |-- string -> value
+              |     |     |-- string -> value
+              |     |-- string -> value
+              |     |-- string
+              |           |-- string -> value
+              |           |-- string -> value
+              |-- string
+              |     |--> value
+              |     |--> value
+              |     |--> value
+              |-- string -> True
+              |-- string -> False
+              |-- string -> NIL
+              |-- string -> value
+              |-- string -> value
 
     .. versionadded:: 0.5.0
 
@@ -121,17 +124,49 @@ class Tree(Dumper):
 
     .. versionchanged:: 1.0.0
 
+       Writes a block name that is not a :obj:`str`, as JSON and PLIST do, an
+       omitted one as ``None``; it raised :exc:`TypeError` (:issue:`139`).
+
+       Writes a :obj:`complex`, spelling a NaN or infinite part ``NaN`` or
+       ``Infinity`` as for a :obj:`float`, such as ``(NaN+1j)``; it raised
+       :exc:`TypeError` (:issue:`140`).
+
+       Writes a string holding a newline on rows of its own, each line
+       wrapping on its own, and keeps a long string's tabs and whitespace-only
+       lines, cutting such a line into rows of 40 characters. It wrote a short
+       string's newline raw, putting the next line at column 0. A long string's
+       newlines and tabs became spaces, a whitespace-only line in it was
+       dropped, and one of whitespace alone raised :exc:`IndexError`
+       (:issue:`141`).
+
        Writes :obj:`range`, :class:`decimal.Decimal` and the other types
        :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds a
-       record for by their :func:`repr`, as a string; one whose record holds
-       items, such as a :class:`collections.deque`, is a branch of its record
-       (:issue:`151`).
+       record for, save :class:`datetime.time` and :obj:`complex`, by their
+       :func:`repr`, as a string; one whose record holds items, such as a
+       :class:`collections.deque`, is a branch of its record (:issue:`151`).
+
+       Writes the space before ``->`` only for a value on its key's row: an
+       empty value's row is ``|-- b -> NIL``, and a key whose value is drawn
+       below it ends at the key. It was written ``|-- b  -> NIL``, and such a
+       key was followed by a space (:issue:`163`).
+
+       Writes an empty :obj:`dict`, :obj:`list`, :obj:`str` or :obj:`bytes` in
+       a list as ``|--> NIL``, as ``None``, and opens a non-empty list in a
+       list with ``|--> --``, as a branch. The :obj:`dict` was written
+       ``|--> -- -> NIL``, the others ``|- -> NIL``, and the list opened with
+       ``|-`` (:issue:`164`).
+
+       Indents a value written on lines of its own, such as a branch, under a
+       list's last item, as under any other item; it was drawn level with the
+       list's items (:issue:`173`).
 
        Writes a subclass of :obj:`str`, :obj:`int`, :obj:`float` or
-       :obj:`complex`, such as a member of an enum mixing one in, as its base
-       type, as a value, a key at any depth and a block name: a :obj:`str` by
-       its characters, a number by its type's :func:`repr`. It was written by
-       its own ``str()``, the member's name for an enum (:issue:`242`).
+       :obj:`complex` other than :obj:`bool`, such as a member of an enum
+       mixing one in, as its base type, as a value, a key at any depth and a
+       block name: a :obj:`str` by its characters, a number by its type's
+       :func:`repr`. It was written by its own ``str()``, the member's name for
+       an enum (:issue:`242`). A :obj:`bool` value, key or block name is spelt
+       ``True`` or ``False``.
 
        Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
        escape, as JSON does, in a value, a key at any depth and a block name; it

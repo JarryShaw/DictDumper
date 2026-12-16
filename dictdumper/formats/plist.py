@@ -91,15 +91,28 @@ class PLIST(XML):
 
     .. versionchanged:: 1.0.0
 
+       Writes ``None`` as a ``NoneType`` record, and a string value holding a
+       control character XML 1.0 forbids as ``<data>`` of its UTF-8 encoding,
+       which :mod:`plistlib` reads back as :obj:`bytes`. It dropped ``None``,
+       as a value with its key and as an array's item, and wrote the character
+       raw, in a file :mod:`plistlib` could not read (:issue:`138`).
+
        Writes :class:`datetime.time`, :obj:`complex`, :class:`decimal.Decimal`
        and the other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
        holds a record for as that record (:issue:`151`).
 
-       Writes a subclass of :obj:`int` or :obj:`float`, such as a member of an
-       enum mixing one in, as its number: as a value, a key at any depth and a
-       block name, and a :obj:`complex` one as a key or a block name. It was
-       written by its own ``str()``, the member's name for an enum, which
-       :mod:`plistlib` cannot read as a value (:issue:`248`).
+       Writes a string value holding U+FFFE, U+FFFF or a lone surrogate as
+       ``<data>``, and a key or a block name holding any code point XML 1.0
+       forbids as its ``\\uXXXX`` escape, warning with :exc:`UnicodeWarning`.
+       It wrote each raw, in a file :mod:`plistlib` could not read, but raised
+       :exc:`UnicodeEncodeError` on a lone surrogate (:issue:`172`).
+
+       Writes a subclass of :obj:`int` or :obj:`float` other than :obj:`bool`,
+       such as a member of an enum mixing one in, as its number: as a value, a
+       key at any depth and a block name, and a :obj:`complex` one as a key or
+       a block name. It was written by its own ``str()``, the member's name for
+       an enum, which :mod:`plistlib` cannot read as a value (:issue:`248`). A
+       :obj:`bool` key or block name is spelt ``True`` or ``False``.
 
        Writes a key or a block name that is a member of an enum mixing in
        another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
