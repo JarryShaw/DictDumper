@@ -15,7 +15,7 @@ which is an abstract base class for all dumpers, eg.
 :class:`~dictdumper.formats.json.JSON`, :class:`~dictdumper.formats.plist.PLIST`,
 :class:`~dictdumper.formats.tree.Tree`, and :class:`~dictdumper.formats.xml.XML`.
 
-Dumper class
+Dumper Class
 ------------
 
 .. autoclass:: dictdumper.dumper.Dumper

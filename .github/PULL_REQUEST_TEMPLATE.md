@@ -24,6 +24,6 @@ Tick the [commit type](https://github.com/JarryShaw/DictDumper/blob/develop/CONT
 
 ---
 
-### Description of your *pull request* and other information
+### Description of Your *Pull Request* and Other Information
 
 &emsp; Explanation of your *pull request* goes here: its purpose and effect, and the context and examples a reviewer needs.

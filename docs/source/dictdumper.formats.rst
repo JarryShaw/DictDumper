@@ -19,7 +19,7 @@ advertises under the ``dictdumper.formats`` entry-point group.
    >>> from dictdumper import get_dumper
    >>> dumper = get_dumper('yaml')(file_name)
 
-Built-in formats
+Built-in Formats
 ----------------
 
 .. toctree::
@@ -34,7 +34,7 @@ Lookup
 
 .. autofunction:: dictdumper.formats.get_dumper
 
-Internal utilities
+Internal Utilities
 ------------------
 
 .. autodata:: dictdumper.formats.GROUP

@@ -1,11 +1,11 @@
-# How to contribute
+# How to Contribute
 
 This document covers the development workflow, the commit message format, and the repository rules
 that are easy to trip over. The README covers installation; the *Contributing* pages of the
 documentation, under `docs/source/contributing/`, cover the conventions, the workflows and the
 release process.
 
-## Getting started
+## Getting Started
 
 - Fork the repository on GitHub.
 - Install the package and its `test` extra into a fresh environment:
@@ -13,7 +13,7 @@ release process.
   `.venv/`, which the `make` targets below run through.
 - Read the *Testing* page (`docs/source/contributing/testing.rst`) for the commands.
 
-## Contribution flow
+## Contribution Flow
 
 - Create a topic branch from `develop`, which carries the next release, or from `main`, the released
   0.8 line, for a fix to the current release.
@@ -24,7 +24,7 @@ release process.
 - Format the commit messages as below.
 - Push the branch to your fork and open a pull request against the branch you started from.
 
-## Running the tests
+## Running the Tests
 
 ```shell
 python -m pytest tests -q
@@ -38,7 +38,7 @@ imports `dictdumper`, or compares `sys.version_info` or `sys.implementation`, is
 can vary by interpreter, so CI runs it with the unit tests on every Python. `tests/_pins.py`
 decides. CI fails a pull request that lowers the coverage total.
 
-## Changelog entries
+## Changelog Entries
 
 Entries live in `docs/source/changelog/<version>.rst`, one per final release, a pre- or post-release
 folding into the next final one's, listed newest first in the toctree of
@@ -70,7 +70,7 @@ python -m pip install -r docs/requirements.txt -e .
 python -m sphinx -b html -W -n docs/source /tmp/dictdumper-docs
 ```
 
-## Coding style
+## Coding Style
 
 [PEP 8](https://peps.python.org/pep-0008/) is the baseline, and the repository's own linters win
 where they differ from it, notably on line length: 120 for `pylint` and `pycodestyle`, 100 for

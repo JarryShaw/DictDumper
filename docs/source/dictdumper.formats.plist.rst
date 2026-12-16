@@ -14,7 +14,7 @@ PLIST Dumper
 :mod:`dictdumper.formats.plist` contains :class:`~dictdumper.formats.plist.PLIST`
 only, which dumps an Apple property list (PLIST) file; :doc:`/usage` has an example.
 
-Dumper class
+Dumper Class
 ------------
 
 .. autoclass:: dictdumper.formats.plist.PLIST
@@ -49,7 +49,7 @@ Dumper class
    .. automethod:: _append_real
    .. automethod:: _append_bool
 
-Internal utilities
+Internal Utilities
 ------------------
 
 .. autodata:: dictdumper.formats.plist._HEADER_START

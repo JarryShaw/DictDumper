@@ -23,7 +23,7 @@ only, the base of an XML-based format such as
 
     * Supports more ``dtd`` of XML.
 
-Dumper class
+Dumper Class
 ------------
 
 .. autoclass:: dictdumper.formats.xml.XML
@@ -44,7 +44,7 @@ Dumper class
    .. autoattribute:: _hsrt
    .. autoattribute:: _hend
 
-Internal utilities
+Internal Utilities
 ------------------
 
 .. autodata:: dictdumper.formats.xml._HEADER_START
