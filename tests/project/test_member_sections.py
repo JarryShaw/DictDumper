@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#148: every class under :file:`dictdumper/` keeps the section comments' meanings.
+"""#148, #323: every class under :file:`dictdumper/` keeps the section comments' meanings and order.
 
 :file:`docs/source/contributing/conventions/member-sections.rst` gives four section
 comments a meaning -- every ``@property`` under ``# Properties.``, public methods
@@ -8,11 +8,19 @@ method under ``# Utilities.`` -- in that order, and puts no member above a class
 first section comment. A member under any other comment, a topic section such as
 ``# Functions.``, keeps its place. Ported from PyPCAPKit's section-meanings pin.
 
+The page also places topic sections among the meanings (#148): ``# Type registry.``
+between the properties and the methods, ``# Attributes.`` between the methods and
+the data models, and ``# Functions.`` last. :data:`ORDER` holds those and the
+meanings as one sequence, so a placement binds a class without the section it
+names, and a topic section out of place is an ``order`` finding as a meaning out of
+order is (#323); any other title is skipped. The page words each place as
+:func:`place` derives it from :data:`ORDER`, and its check fails where they differ.
+
 :func:`audit` reads a class from source, importing nothing it scans: a section
 comment is a ``# Title.`` line between two lines of ``#``, and a member is a
 ``def``, its decorators included, consecutive ones of one name -- a property and
 its setter -- being one member. The source distribution ships :file:`dictdumper/`
-but no :file:`docs/`, so there only the check of the page skips.
+but no :file:`docs/`, so there only the checks of the page skip.
 
 """
 
@@ -34,11 +42,16 @@ PAGE = ROOT / 'docs' / 'source' / 'contributing' / 'conventions' / 'member-secti
 
 #: The comments with a meaning, in the order they run.
 MEANINGS = ('Properties.', 'Methods.', 'Data models.', 'Utilities.')
+#: The meanings and the topic sections the page places, in the one order they run.
+ORDER = ('Properties.', 'Type registry.', 'Methods.', 'Attributes.', 'Data models.', 'Utilities.', 'Functions.')
 #: Decorators that make a member a property.
 PROPERTY_DECORATORS = frozenset({'property', 'cached_property', 'getter', 'setter', 'deleter'})
 #: A section comment's title line, between two rule lines.
 TITLE = re.compile(r'^\s*# (?P<title>[A-Z][^#]*\.)\s*$')
 RULE = re.compile(r'^\s*#{3,}\s*$')
+#: A topic section's place on the page: its title, what it gathers, then ``between`` two titles or ``last``.
+PLACE = re.compile(r'``# (?P<title>[A-Z][^`]*\.)``(?:(?!``# )[^;])*?'
+                   r'(?P<place>between ``# [A-Z][^`]*\.`` and ``# [A-Z][^`]*\.``|\blast\b)')
 
 
 def classes(path: 'pathlib.Path') -> 'Iterator[tuple[str, ast.ClassDef]]':
@@ -102,8 +115,8 @@ def audit(node: 'ast.ClassDef', lines: 'list[str]') -> 'dict[str, list[str]]':
             found['unfiled'].append(name)
         elif above[-1] in MEANINGS and above[-1] != belongs:
             found['misfiled'].append(f'{name} is under # {above[-1]} but belongs under # {belongs}')
-    seen = [title for _, title in sections if title in MEANINGS]
-    if seen != sorted(set(seen), key=MEANINGS.index):
+    seen = [title for _, title in sections if title in ORDER]
+    if seen != sorted(set(seen), key=ORDER.index):
         found['order'].append(' < '.join(seen))
     return found
 
@@ -119,13 +132,23 @@ def audit_tree() -> 'dict[str, dict[str, list[str]]]':
     return found
 
 
+def place(title: 'str') -> 'str':
+    """Where :data:`ORDER` puts the topic section ``title``, in the page's words."""
+    index = ORDER.index(title)
+    if index == len(ORDER) - 1:
+        return 'last'
+    return f'between ``# {ORDER[index - 1]}`` and ``# {ORDER[index + 1]}``'
+
+
 def banner(title: 'str') -> 'str':
     return f'    ##########\n    # {title}\n    ##########\n'
 
 
 #: ``Sound`` files each kind under its comment, with a topic section; ``Misfiled``
-#: files each kind under another's comment, out of order; ``Unfiled`` has members
-#: above its first comment; ``Plain`` has no section comments.
+#: files each kind under another's comment, out of order; ``Misplaced`` has the
+#: meanings in order and every placed topic section out of place, beside a title
+#: :data:`ORDER` skips; ``Unfiled`` has members above its first comment; ``Plain``
+#: has no section comments.
 FIXTURE = textwrap.dedent('''\
     class Sound:
     {properties}
@@ -135,7 +158,7 @@ FIXTURE = textwrap.dedent('''\
         @name.setter
         def name(self, value): ...
 
-    {topic}
+    {registry}
         __type__ = ()
 
     {methods}
@@ -169,6 +192,30 @@ FIXTURE = textwrap.dedent('''\
         def _other(self): ...
 
 
+    class Misplaced:
+    {functions}
+        def _append_str(self): ...
+
+    {properties}
+        @property
+        def name(self): ...
+
+    {defaults}
+        def _default(self): ...
+
+    {methods}
+        def read(self): ...
+
+    {models}
+        def __init__(self): ...
+
+    {attributes}
+        lead = None
+
+    {registry}
+        __type__ = ()
+
+
     class Unfiled:
         """A docstring is no member."""
 
@@ -182,12 +229,13 @@ FIXTURE = textwrap.dedent('''\
 
     class Plain:
         def read(self): ...
-''').format(properties=banner('Properties.'), topic=banner('Type registry.'), methods=banner('Methods.'),
-            models=banner('Data models.'), utilities=banner('Utilities.'), functions=banner('Functions.'))
+''').format(properties=banner('Properties.'), registry=banner('Type registry.'), methods=banner('Methods.'),
+            attributes=banner('Attributes.'), models=banner('Data models.'), utilities=banner('Utilities.'),
+            functions=banner('Functions.'), defaults=banner('Defaults.'))
 
 
 class TestAudit(unittest.TestCase):
-    """The audit finds each misfiled kind, each member above the first comment and an order out of place."""
+    """The audit finds each misfiled kind, each member above the first comment and a section out of place."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -212,6 +260,11 @@ class TestAudit(unittest.TestCase):
     def test_an_order_out_of_place_is_found(self) -> None:
         self.assertEqual(self.found['Misfiled']['order'], ['Methods. < Properties. < Utilities. < Data models.'])
 
+    def test_a_topic_section_out_of_place_is_found(self) -> None:
+        self.assertEqual(self.found['Misplaced'], {'misfiled': [], 'unfiled': [], 'order': [
+            'Functions. < Properties. < Methods. < Data models. < Attributes. < Type registry.',
+        ]})
+
     def test_a_member_above_the_first_comment_is_found(self) -> None:
         self.assertEqual(self.found['Unfiled']['unfiled'], ['__init__'])
 
@@ -220,7 +273,7 @@ class TestAudit(unittest.TestCase):
 
 
 class TestMemberSections(unittest.TestCase):
-    """Every class under :file:`dictdumper/` with section comments keeps the meanings and their order."""
+    """Every class under :file:`dictdumper/` with section comments keeps the meanings and :data:`ORDER`."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -237,8 +290,8 @@ class TestMemberSections(unittest.TestCase):
         self.assertEqual(self.findings('unfiled'), [], 'move each member under a section comment '
                                                        '(member-sections.rst)')
 
-    def test_the_meanings_run_in_order(self) -> None:
-        self.assertEqual(self.findings('order'), [], ' < '.join(MEANINGS))
+    def test_the_sections_run_in_order(self) -> None:
+        self.assertEqual(self.findings('order'), [], ' < '.join(ORDER))
 
     def test_the_scan_reaches_every_dumper(self) -> None:
         for name in ('dictdumper.dumper.Dumper', 'dictdumper.formats.json.JSON', 'dictdumper.formats.plist.PLIST',
@@ -247,13 +300,22 @@ class TestMemberSections(unittest.TestCase):
                 self.assertIn(name, self.found)
 
     def test_the_page_lists_the_meanings_in_order(self) -> None:
-        """The page's table names each comment this audit holds a class to, in the order it holds."""
+        """The page's table names each comment with a meaning, in the order this audit holds."""
         if not (ROOT / 'docs').is_dir():
             self.skipTest('docs/ is not shipped in the source distribution')
         self.assertTrue(PAGE.is_file(), f'{PAGE.relative_to(ROOT)} is missing')
         text = PAGE.read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'^   \* - ``# ([A-Z][a-z ]+\.)``$', text, re.MULTILINE), list(MEANINGS))
         self.assertIn(f':file:`{pathlib.Path(__file__).relative_to(ROOT).as_posix()}`', text)
+
+    def test_the_page_places_each_topic_section(self) -> None:
+        """The page places each topic section where :data:`ORDER` puts it, in that order, and no other title."""
+        if not (ROOT / 'docs').is_dir():
+            self.skipTest('docs/ is not shipped in the source distribution')
+        found = []  # type: list[tuple[str, str]]
+        for paragraph in re.split(r'\n\s*\n', PAGE.read_text(encoding='utf-8')):
+            found.extend((match['title'], match['place']) for match in PLACE.finditer(' '.join(paragraph.split())))
+        self.assertEqual(found, [(title, place(title)) for title in ORDER if title not in MEANINGS])
 
 
 if __name__ == '__main__':
