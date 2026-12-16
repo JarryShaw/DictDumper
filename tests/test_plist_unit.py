@@ -184,6 +184,14 @@ class TestPLISTFile(unittest.TestCase):
         self.assertEqual(self.dump_warnings(keys, name='private\ue000'), [])
         self.assertEqual(load_plist(self.path), {'private\ue000': keys})
 
+    def test_carriage_returns_are_kept(self) -> None:
+        """A carriage return reads back in a string, a key and a block name, alone or before a line feed (#316)."""
+        value = {'cr': 'a\rb', 'crlf': 'a\r\nb', 'c\rd': 1, 'e\r\nf': [{'g\rh': 'i\rj'}]}
+        self.assertEqual(self.dump_warnings(value, name='n\rame'), [])
+        self.assertEqual(load_plist(self.path), {'n\rame': value})
+        with open(self.path, 'rb') as file:
+            self.assertNotIn(b'\r', file.read())
+
     def test_escape_warning_as_error_keeps_the_file(self) -> None:
         """Under an ``error`` filter the escape raises, and the file keeps its earlier blocks."""
         dumper = dictdumper.PLIST(self.path)
@@ -193,6 +201,14 @@ class TestPLISTFile(unittest.TestCase):
             with self.assertRaises(UnicodeWarning):
                 dumper({'b\x00': 2}, name='dropped')
         self.assertEqual(load_plist(self.path), {'kept': {'a': 1}})
+
+
+class TestEncodeXML(unittest.TestCase):
+    """``escape.encode_xml`` on its own."""
+
+    def test_references(self) -> None:
+        """``&``, ``<`` and ``>`` are entity references, and a carriage return ``&#13;`` (#316)."""
+        self.assertEqual(dictdumper.utilities.escape.encode_xml('&<>\r\n\t'), '&amp;&lt;&gt;&#13;\n\t')
 
 
 class TestEscapeKey(unittest.TestCase):
@@ -321,17 +337,19 @@ class TestPLISTValues(unittest.TestCase):
                 self.assertEqual(self.dump(f'a{char}b'), f'a{char}b')
 
     def test_xml_legal_strings_stay_strings(self) -> None:
-        """Control characters XML allows keep a string a ``<string>``."""
+        """Control characters XML allows keep a string a ``<string>``, a carriage return as ``&#13;`` (#316)."""
         path = os.path.join(self.tmpdir, 'out.plist')
-        dictdumper.PLIST(path)({'tab': 'a\tb', 'feed': 'a\nb', 'cr': 'a\rb', 'del': 'a\x7fb'}, name='legal')
+        legal = {'tab': 'a\tb', 'feed': 'a\nb', 'cr': 'a\rb', 'del': 'a\x7fb'}
+        dictdumper.PLIST(path)(legal, name='legal')
         with open(path, 'rb') as file:
             raw = file.read()
         self.assertNotIn(b'<data>', raw)
-        for value in (b'a\tb', b'a\nb', b'a\rb', b'a\x7fb'):
+        for value in (b'a\tb', b'a\nb', b'a&#13;b', b'a\x7fb'):
             with self.subTest(value=value):
                 self.assertIn(b'<string>' + value + b'</string>', raw)
-        # an XML reader turns a carriage return into a line feed
-        self.assertEqual(load_plist(path)['legal'], {'tab': 'a\tb', 'feed': 'a\nb', 'cr': 'a\nb', 'del': 'a\x7fb'})
+        # no raw carriage return, which an XML reader would read as a line feed
+        self.assertNotIn(b'\r', raw)
+        self.assertEqual(load_plist(path)['legal'], legal)
 
     def test_nan_and_infinity(self) -> None:
         """Non-finite floats are ``<real>`` values ``plistlib`` reads back."""

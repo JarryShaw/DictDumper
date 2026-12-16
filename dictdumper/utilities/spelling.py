@@ -20,8 +20,9 @@ def spell(value: object) -> str:
     Returns:
         A :obj:`str`'s characters; ``True`` or ``False`` for a :obj:`bool`; any
         other :obj:`int`'s, a :obj:`float`'s or a :obj:`complex`'s :func:`repr`
-        by its type, as :func:`json.dumps` writes a number; an enum member
-        mixing in another type as that type's ``__str__`` gives it; else
+        by its type, as :func:`json.dumps` writes a finite number, a NaN or
+        infinite :obj:`float` being ``nan``, ``inf`` or ``-inf``; an enum
+        member mixing in another type as that type's ``__str__`` gives it; else
         ``str(value)``.
 
     Notes:

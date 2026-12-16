@@ -11,6 +11,7 @@ import datetime
 import decimal
 import enum
 import json
+import math
 import os
 import unittest
 
@@ -108,6 +109,12 @@ class TestJSONFile(unittest.TestCase):
         """A number subclass key, a complex-mixin member's included, is written as its number (#248)."""
         dictdumper.JSON(self.path)({Whole(7): 'int', Part(2.5): 'float', Pair.A: 'pair', True: 'bool'}, name='keys')
         self.assertEqual(load_json(self.path), {'keys': {'7': 'int', '2.5': 'float', '(1+2j)': 'pair', 'True': 'bool'}})
+
+    def test_non_finite_keys_and_names(self) -> None:
+        """A NaN or infinite key or block name is spelt ``nan``, ``inf`` or ``-inf``, not as ``json.dumps`` spells it
+        (#316)."""
+        dictdumper.JSON(self.path)({math.nan: 1, Part('inf'): 2, -math.inf: 3}, name=math.nan)
+        self.assertEqual(load_json(self.path), {'nan': {'nan': 1, 'inf': 2, '-inf': 3}})
 
     def test_type_mixin_keys_and_names(self) -> None:
         """A member mixing in a type that is no str or number is a key or block name as its type's ``str()`` (#256)."""
