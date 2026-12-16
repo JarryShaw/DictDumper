@@ -84,10 +84,12 @@ its shape out better, judged on the render. Ruled by the owner on :issue:`148`, 
 draw.io optional rather than required. What each does well:
 
 *  **Mermaid** sits inline in the source, diffs as text, renders in GitHub issue and
-   pull request prose too, and links a node to a page on the built site. The flows on
-   :doc:`../releasing`, :doc:`../maintenance` and :doc:`../workflows` are Mermaid, and
-   so is the class hierarchy on the :doc:`front page </index>`, so that each class
-   links to its API entry (:issue:`228`); the write cycle there is draw.io.
+   pull request prose too, and links a node to a page on the built site, which an SVG
+   embedded as an image cannot, so **a diagram whose nodes link to pages stays
+   Mermaid**. The flows on :doc:`../releasing`, :doc:`../maintenance` and
+   :doc:`../workflows` are Mermaid, and so is the class hierarchy on the
+   :doc:`front page </index>`, so that each class links to its API entry
+   (:issue:`228`); the write cycle there is draw.io.
 *  **draw.io** lays a diagram out precisely and carries many components, dense
    cross-links and architecture views, and it renders where Mermaid does not: PyPI
    shows a Mermaid block in the README as code, so the README shows the class
@@ -95,40 +97,54 @@ draw.io optional rather than required. What each does well:
    two kinds look alike, as the owner ruled on :issue:`246`: the source and its SVG
    export in the ``default`` theme, and a dark twin in the ``dark`` one, which the
    docs render under furo's dark mode. Commit the source as
-   :file:`docs/source/_static/diagrams/<name>.drawio` beside its exports
-   :file:`<name>.svg` and :file:`<name>-dark.svg`, the twin drawing the same shapes in
-   the dark colours on no backdrop, and re-export both after every edit to the source.
+   :file:`docs/source/_static/diagrams/<name>.drawio` beside its SVG export
+   :file:`<name>.svg`, and its dark twin, the same file recoloured on no backdrop, as
+   :file:`<name>-dark.drawio` beside :file:`<name>-dark.svg`. Re-export both after
+   every edit, each including an uncompressed copy of its source (:issue:`298`).
    Fix both ends of every link with ``exitX``, ``exitY``, ``entryX`` and ``entryY``, as
    the test matches each export's links to those ends and fails an auto-routed link.
-   A page embeds each with an ``:alt:`` saying what it shows, as
-   ``.. figure:: /_static/diagrams/<name>.svg`` with ``:figclass: only-light`` and the
-   twin with ``:figclass: only-dark`` (``:class:`` on an ``.. image::``), so furo shows
-   one per mode. A README image is an absolute raw URL on ``main``, since PyPI
+   A page shows both exports as two ``.. image::`` directives with the same ``:alt:``
+   saying what it shows, ``:class: only-light`` and then ``:class: only-dark``, so
+   furo shows one per mode; a ``.. figure::`` pair takes ``:figclass:`` instead, so
+   one caption shows. A README image is an absolute raw URL on ``main``, since PyPI
    resolves no relative path and should show released files (:issue:`291`), and a
    diagram there is a ``<picture>`` whose ``(prefers-color-scheme: dark)``
    ``<source>`` is its twin: GitHub follows it, and PyPI drops it for the ``<img>``.
    :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
-   (:issue:`167`), and fails on a cell or an export styled off its theme or a twin
-   missing, drawn apart or shown alone. A README link to a repository file is an
+   (:issue:`167`), and fails on a file without its pair or its twin, an export
+   not drawing its source's cells or not carrying an uncompressed copy of its
+   current source, a cell or an export styled off its theme, and a twin that
+   changes more than colours or is shown alone, out of order or under another
+   ``:alt:``. A README link to a repository file is an
    absolute ``blob/main`` URL too, for the same reasons, and
    :file:`tests/project/test_docs_diagram_sources_unit.py` fails on a relative link,
    one off ``main`` and one naming no file (:issue:`272`, :issue:`291`).
 
 **Every diagram is vertical**, of either kind, because a horizontal one renders too
-small to read. Vertical is judged on the render, which must come out taller than
-wide. Where a vertical layout runs wide or piles up its labels, regroup it, break its
-long labels or split it -- never turn it on its side. **In Mermaid**, that means:
+small to read. Vertical means the flow runs top to bottom. Where a vertical layout
+runs wide or piles up its labels, regroup it, break its long labels or split it --
+never turn it on its side. **In Mermaid**, that means:
 
-*  A flowchart is ``flowchart TD`` or ``flowchart TB``, or ``flowchart BT`` where its
-   arrows point up, as a class hierarchy's point at each base. A subgraph inside one
-   stacks too, so it sets no horizontal ``direction`` of its own.
+*  A flowchart is ``flowchart TD`` or ``flowchart TB``, and so is every subgraph in
+   one. A subgraph with no edge to a node outside it takes the other direction unless
+   it sets its own, so it sets ``direction TB``. Only the class hierarchy on the
+   :doc:`front page </index>` is ``flowchart BT``, which keeps its base on top with
+   each arrow pointing up at it (:issue:`228`).
 *  A state diagram is ``stateDiagram-v2`` with ``direction TB``.
 *  A sequence diagram is allowed only while its participants are few, since they lay
    out side by side; ``wrap: true``, ``width`` and ``actorMargin`` in its front matter
    wrap its messages between narrow participants.
 *  A layout that runs wide stacks siblings with an invisible link (``A ~~~ B``),
    groups nodes in subgraphs, breaks a long label with ``<br/>`` or lowers
-   ``nodeSpacing`` in the front matter.
+   ``nodeSpacing`` in the front matter. In a top-down flowchart, the ``dagre`` layout
+   ranks a node from the nodes below it, so a short chain of invisible links sinks to
+   the bottom: every chain in a grid ends on its bottom row.
+*  A subgraph title wraps at 200 pixels and clips past its first line. A longer one
+   sets ``themeCSS: ".cluster-label div { max-width: none !important; }"`` in the
+   front matter.
+
+:file:`tests/project/test_docs_mermaid_layout_unit.py` holds every flowchart,
+subgraph and state diagram to the directions above.
 
 The rest of the Mermaid mechanics:
 
@@ -185,7 +201,9 @@ stops being true. Say what was ruled and where, and leave the wording there.
 **Name the issue, not the pull request.** A pull request describes the day it merged;
 the issue, where the ruling was asked for and given, outlives the work. **Cite a ruling
 given in a pull request's review by the issue that pull request closes**, as
-``ruled in review of <PR> (:issue:`N`)``. The changelog and :file:`tests/` are
+``ruled in review of <PR> (:issue:`N`)``. Where it closes several, cite the one the
+ruling concerns. Where it closes none, cite the pull request with ``:pr:`` and say
+that no issue holds the ruling. The changelog and :file:`tests/` are
 exempt: a changelog entry cites its pull request so a reader can find the change, and
 a test often cites the pull request whose body holds the fact it pins.
 
