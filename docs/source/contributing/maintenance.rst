@@ -306,7 +306,10 @@ After a Merge
    red mark on its commit. A cancelled Project Status run is repaired by one dispatch
    of Project Status, which reconciles the whole board.
 #. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
-   under the fix-round queue threshold. Sync Develop's pull request from
+   under the fix-round queue threshold. A rebase or a branch update keeps the verdict
+   when the patch's ``git patch-id --stable`` is unchanged, and resets the label to
+   ``review: pending``, with a re-review dispatched, when it is not
+   (:ref:`process`). Sync Develop's pull request from
    ``sync/main`` is neither rebased nor updated: it merges with a merge commit, never
    a squash, so ``develop`` keeps ``main``'s history (:doc:`workflows`).
 #. **The changelog fold**: the merged pull request's entry, or each issue's for a
