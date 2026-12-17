@@ -181,11 +181,12 @@ jobs:
       # The binary is pinned by version and sha256 from the release's checksums
       # file; Dependabot does not see it, so bump both together.
       #
-      # Each `-ignore` hides a false positive the pinned actionlint does not
-      # know yet: `concurrency.queue`, a documented key project-status.yml sets
-      # (rhysd/actionlint#657, fixed by rhysd/actionlint#654), and the
-      # documented `status_changed` type of `issues`, which project-status.yml
-      # listens for (#157). Drop each once a release that knows it is pinned.
+      # Each `-ignore` hides a false positive on a name GitHub documents.
+      # project-status.yml sets `concurrency.queue`; the pinned actionlint does
+      # not know the key (reported in rhysd/actionlint#657; rhysd/actionlint#654
+      # proposes a fix). project-status.yml listens for the `status_changed`
+      # type of `issues` (#157); the pinned actionlint does not know the type.
+      # Drop each once a pinned release knows it.
       - name: actionlint
         id: actionlint
         if: ${{ !cancelled() }}
