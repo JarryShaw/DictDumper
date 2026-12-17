@@ -53,6 +53,20 @@ A pin under :file:`tests/project/` proves the same against the base branch's tre
 exported with ``git archive``, since what it pins is usually text rather than
 :file:`dictdumper/`.
 
+**A test of behaviour that already holds has no fix to take out, so it is shown to
+catch a named mutation instead** (:issue:`365`): a deliberate break in what the test
+pins, as in :doc:`the release's test-suite audit <../releasing>`. The test fails on
+the mutated tree and passes on the unmutated one. Report both runs where the
+fail-without-fix proof goes, naming the mutation. With the change committed, make
+the break in a tracked file, since ``git diff`` leaves out a new one, then:
+
+.. code-block:: shell
+
+   git diff > /tmp/mutation.diff
+   python -m pytest tests/test_<name>_unit.py -q    # must fail
+   git apply -R /tmp/mutation.diff
+   python -m pytest tests/test_<name>_unit.py -q    # must pass
+
 The Coverage Floor and the No-Drop Gate
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
