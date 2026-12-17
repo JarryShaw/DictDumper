@@ -42,7 +42,8 @@ ACTIONLINT = 'actionlint'
 #: messages it must not. A pattern is matched against the message alone.
 IGNORES = {
     # rhysd/actionlint#657: GitHub documents ``concurrency.queue``, which
-    # project-status.yml sets; the pinned actionlint does not know the key.
+    # milestone.yml and project-status.yml set; the pinned actionlint does not
+    # know the key.
     r'^unexpected key "queue" for "concurrency" section\.': (
         'unexpected key "queue" for "concurrency" section. expected one of '
         '"cancel-in-progress", "group"',
@@ -275,6 +276,17 @@ class TestActionlint(unittest.TestCase):
             if any(isinstance(block, dict) and 'queue' in block for block in blocks):
                 users.append(path.name)
         self.assertTrue(users, 'no workflow sets concurrency.queue; drop its -ignore pattern from Lint')
+
+    def test_a_workflow_still_listens_for_status_changed(self) -> None:
+        checkout()
+        users = []
+        for path in sorted(_workflows.WORKFLOWS.glob('*.yml')):
+            on = _workflows.load(path)['on']
+            issues = on.get('issues') if isinstance(on, dict) else None
+            types = issues.get('types') if isinstance(issues, dict) else None
+            if 'status_changed' in ([types] if isinstance(types, str) else types or []):
+                users.append(path.name)
+        self.assertTrue(users, 'no workflow listens for issues status_changed; drop its -ignore pattern from Lint')
 
 
 class TestTheFindings(unittest.TestCase):
