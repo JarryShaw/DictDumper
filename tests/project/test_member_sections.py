@@ -21,9 +21,10 @@ A name the class body binds has the one place the page gives it (#336):
 annotation binds under ``# Attributes.``. One anywhere else is misfiled.
 
 :func:`audit` reads a class from source, importing nothing it scans: a section
-comment is a ``# Title.`` line between two lines of ``#``, and a member is a
-``def``, its decorators included, consecutive ones of one name -- a property and
-its setter -- being one member, or a name an assignment binds, plain, augmented or
+comment is a ``# Title.`` line between two lines of ``#`` in the class's own body,
+not in a method's or a nested class's, and a member is a ``def`` or ``async def``,
+its decorators included, consecutive ones of one name -- a property and its setter
+-- being one member, or each name an assignment binds, plain, chained, augmented or
 annotated, through a tuple, a list or a starred target too (:func:`bound`). The
 source distribution ships :file:`dictdumper/` but no :file:`docs/`, so there only
 the checks of the page skip.
@@ -77,11 +78,13 @@ def classes(path: 'pathlib.Path') -> 'Iterator[tuple[str, ast.ClassDef]]':
 
 
 def banners(node: 'ast.ClassDef', lines: 'list[str]') -> 'list[tuple[int, str]]':
-    """The section comments in ``node``'s body, as ``(line number, title)``."""
+    """The section comments in ``node``'s own body, as ``(line number, title)``, none inside a statement of it, such
+    as a method or a nested class, from its ``def`` or ``class`` line on."""
+    inner = {number for stmt in node.body for number in range(stmt.lineno, (stmt.end_lineno or stmt.lineno) + 1)}
     found = []
     for number in range(node.lineno + 1, node.end_lineno or node.body[-1].lineno):
         match = TITLE.match(lines[number - 1])
-        if match and RULE.match(lines[number - 2]) and RULE.match(lines[number]):
+        if number not in inner and match and RULE.match(lines[number - 2]) and RULE.match(lines[number]):
             found.append((number, match.group('title')))
     return found
 
@@ -169,13 +172,18 @@ def banner(title: 'str') -> 'str':
 
 
 #: ``Sound`` files each kind under its comment, with a topic section; ``Misfiled``
-#: files each kind under another's comment, out of order; ``Swapped`` binds
-#: ``__type__`` and an annotation each under the other's section; ``Misplaced`` has
-#: the meanings in order and every placed topic section out of place, beside a title
-#: :data:`ORDER` skips; ``Unfiled`` has members above its first comment; ``Unpacked``
-#: binds names by unpacking and by augmented assignment above its first comment and
-#: under ``# Methods.``, where it also assigns to a subscript and an attribute, which
-#: bind none; ``Plain`` has no section comments.
+#: files each kind under another's comment, out of order, a property and its setter
+#: being one member; ``Kinds`` files each other property decorator and an async def
+#: under ``# Methods.``; ``Swapped`` binds ``__type__`` and an annotation each under
+#: the other's section; ``Misplaced`` has the meanings in order and every placed topic
+#: section out of place, beside a title :data:`ORDER` skips; ``Unfiled`` has members
+#: above its first comment, one by its decorator alone; ``Ruled`` has a title with a
+#: rule above it only and one with a rule below it only, which are no section
+#: comments; ``Unpacked`` binds names by unpacking and by augmented assignment above
+#: its first comment and under ``# Methods.``, where it also chains an assignment and
+#: assigns to a subscript and an attribute, which bind none; ``Outer`` holds a section
+#: comment in a method and ``Inner``, a nested class with its own; ``Plain`` has no
+#: section comments.
 FIXTURE = textwrap.dedent('''\
     class Sound:
     {properties}
@@ -207,6 +215,9 @@ FIXTURE = textwrap.dedent('''\
         @property
         def name(self): ...
 
+        @name.setter
+        def name(self, value): ...
+
         def _helper(self): ...
 
     {properties}
@@ -217,6 +228,23 @@ FIXTURE = textwrap.dedent('''\
 
     {models}
         def _other(self): ...
+
+
+    class Kinds:
+    {methods}
+        @functools.cached_property
+        def size(self): ...
+
+        @Base.mode.getter
+        def mode(self): ...
+
+        @Base.data.setter
+        def data(self, value): ...
+
+        @Base.flag.deleter
+        def flag(self): ...
+
+        async def _fetch(self): ...
 
 
     class Swapped:
@@ -258,8 +286,24 @@ FIXTURE = textwrap.dedent('''\
 
         def __init__(self): ...
 
+        @staticmethod
+    {methods}
+        def make(): ...
+
+        def read(self): ...
+
+
+    class Ruled:
     {methods}
         def read(self): ...
+
+        ##########
+        # Utilities.
+        def _helper(self): ...
+
+        # Data models.
+        ##########
+        def __init__(self): ...
 
 
     class Unpacked:
@@ -272,6 +316,24 @@ FIXTURE = textwrap.dedent('''\
         [first, second] = None, None
         total += 1
         table[0], holder.name = None, None
+        low = high = 0
+
+
+    class Outer:
+    {methods}
+        def read(self):
+            ##########
+            # Utilities.
+            ##########
+            return None
+
+        class Inner:
+            ##########
+            # Properties.
+            ##########
+            def write(self): ...
+
+        def write(self): ...
 
 
     class Plain:
@@ -304,6 +366,16 @@ class TestAudit(unittest.TestCase):
             '_other is under # Data models. but belongs under # Utilities.',
         ])
 
+    def test_each_property_decorator_and_an_async_def_are_found(self) -> None:
+        """Each decorator but ``property`` files its def under ``# Properties.``, and an async def is a member."""
+        self.assertEqual(self.found['Kinds'], {'misfiled': [
+            'size is under # Methods. but belongs under # Properties.',
+            'mode is under # Methods. but belongs under # Properties.',
+            'data is under # Methods. but belongs under # Properties.',
+            'flag is under # Methods. but belongs under # Properties.',
+            '_fetch is under # Methods. but belongs under # Utilities.',
+        ], 'unfiled': [], 'order': []})
+
     def test_each_binding_out_of_its_place_is_found(self) -> None:
         self.assertEqual(self.found['Swapped'], {'misfiled': [
             'size is under # Type registry. but belongs under # Attributes.',
@@ -319,15 +391,33 @@ class TestAudit(unittest.TestCase):
         ]})
 
     def test_a_member_above_the_first_comment_is_found(self) -> None:
-        self.assertEqual(self.found['Unfiled']['unfiled'], ['lead', '__init__'])
+        """A def whose decorator alone is above the first comment is above it too."""
+        self.assertEqual(self.found['Unfiled'], {'misfiled': [], 'unfiled': ['lead', '__init__', 'make'], 'order': []})
+
+    def test_a_title_without_both_rules_is_no_section_comment(self) -> None:
+        self.assertEqual(self.found['Ruled'], {'misfiled': [
+            '_helper is under # Methods. but belongs under # Utilities.',
+            '__init__ is under # Methods. but belongs under # Data models.',
+        ], 'unfiled': [], 'order': []})
 
     def test_each_name_an_assignment_binds_is_found(self) -> None:
-        """Each name an unpacked target or an augmented assignment binds is a member, unfiled or misfiled."""
+        """Each name an unpacked target, a chained assignment or an augmented one binds is a member, unfiled or
+        misfiled."""
         self.assertEqual(self.found['Unpacked'], {'misfiled': [
             'first is under # Methods. but belongs under # Attributes.',
             'second is under # Methods. but belongs under # Attributes.',
             'total is under # Methods. but belongs under # Attributes.',
+            'low is under # Methods. but belongs under # Attributes.',
+            'high is under # Methods. but belongs under # Attributes.',
         ], 'unfiled': ['lead', 'tail', 'rest', 'count'], 'order': []})
+
+    def test_a_nested_class_has_its_own_sections(self) -> None:
+        """A nested class is audited, by its own section comments, and neither its comments nor a method's are the
+        enclosing class's."""
+        self.assertEqual(self.found['Outer'], {'misfiled': [], 'unfiled': [], 'order': []})
+        self.assertEqual(self.found['Inner'], {'misfiled': [
+            'write is under # Properties. but belongs under # Methods.',
+        ], 'unfiled': [], 'order': []})
 
     def test_a_class_without_comments_is_not_audited(self) -> None:
         self.assertEqual(self.found['Plain'], {'misfiled': [], 'unfiled': [], 'order': []})

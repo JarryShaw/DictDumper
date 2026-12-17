@@ -9,6 +9,7 @@ compares values, so it holds for any equivalent layout.
 import collections
 import datetime
 import decimal
+import enum
 import fractions
 import linecache
 import math
@@ -372,6 +373,20 @@ class TestPLISTValues(unittest.TestCase):
     def test_number_subclass_values(self) -> None:
         """A number subclass is written as its number, not by its own ``str()`` (#248)."""
         self.assertEqual(repr(self.dump([Whole(7), Part(2.5)])), repr([7, 2.5]))
+
+    def test_huge_ints(self) -> None:
+        """An int past the range ``plistlib`` writes, ``-2 ** 63`` to ``2 ** 64 - 1``, an int-mixin member's
+        included, is written by its digits, which ``plistlib`` reads back."""
+        class Huge(int, enum.Enum):
+            BIG = 2 ** 64
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        for case, value in (('unsigned', 2 ** 64), ('signed', -2 ** 63 - 1), ('int', 10 ** 400),
+                            ('negative', -10 ** 400), ('subclass', Whole(10 ** 400)), ('int_mixin', Huge.BIG)):
+            with self.subTest(case=case):
+                dictdumper.PLIST(path)({value: {'v': value, 'a': [value]}}, name=value)
+                text = str(int(value))
+                self.assertEqual(repr(load_plist(path)), repr({text: {text: {'v': int(value), 'a': [int(value)]}}}))
 
     def test_type_mixin_records(self) -> None:
         """A member mixing in a recorded type is its type's record, its ``value`` its type's ``str()`` (#256)."""

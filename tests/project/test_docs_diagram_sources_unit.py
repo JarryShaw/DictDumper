@@ -37,7 +37,8 @@ every edit to the source.
   an export paints each role in its colour, sets each label as :data:`TEXT` or
   :data:`HTML`, draws each link at its edge's width, undashed, with its arrowhead and
   label where draw.io puts them, and draws no opacity, filter, text decoration or border
-  (#338). Each link label's background sits round its text, as draw.io fits it (#319).
+  (#338). Each link label has a background where its edge sets one, round its text, as
+  draw.io fits it (#319).
 
 The checks read the tree's files, and import nothing of the package.
 
@@ -914,14 +915,15 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
     :func:`_heads` where :func:`_head` draws it, and each line of a link's ``<text>`` label
     off where ``plainText`` (``mxSvgCanvas2D.js``) sets it about the link's
     :func:`_middle`, read in its link's ``<path>`` coordinates, as draw.io draws text
-    outside the translation it draws shapes under. So is the label's background, each
-    ``<rect>`` beside its ``<text>`` in a ``<g>``, off the box ``addTextBackground``
-    (``mxSvgCanvas2D.js``) fits round the text: centred on it within 1, since its width
-    is the text's as measured, which an export does not record; its top a ``fontSize``
-    above the first line's baseline, give or take a quarter of one; and its bottom below
-    the last line's by at most half of one. A cell inside a vertex is placed from that
-    vertex's corner, as draw.io stores it. Both twins are read against
-    ``<name>.drawio``, as in :func:`_undrawn`.
+    outside the translation it draws shapes under. So is a label whose link sets a
+    ``labelBackgroundColor`` other than ``none`` but which has no background, and the
+    background, each ``<rect>`` beside its ``<text>`` in a ``<g>``, off the box
+    ``addTextBackground`` (``mxSvgCanvas2D.js``) fits round the text: centred on it
+    within 1, since its width is the text's as measured, which an export does not
+    record; its top a ``fontSize`` above the first line's baseline, give or take a
+    quarter of one; and its bottom below the last line's by at most half of one. A cell
+    inside a vertex is placed from that vertex's corner, as draw.io stores it. Both
+    twins are read against ``<name>.drawio``, as in :func:`_undrawn`.
 
     """
     found = []
@@ -938,6 +940,7 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
         heads = {}  # type: dict[str, list[tuple[float, float]]]
         labels = {}  # type: dict[str, list[tuple[str, tuple[float, float]]]]
         sizes = {}  # type: dict[str, float]
+        backs = {}  # type: dict[str, str]
         for cell in cells:
             if cell.get('edge') != '1':
                 continue
@@ -972,6 +975,7 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                 labels[ident] = [(line.strip(), (x, top + index * step)) for index, line in enumerate(lines)
                                  if line.strip()]
                 sizes[ident] = size
+                backs[ident] = keys.get('labelBackgroundColor', 'none')
         for export in (source.with_suffix(EXPORT), source.with_name(f'{source.stem}{TWIN}{EXPORT}')):
             if not export.is_file():
                 continue
@@ -1038,6 +1042,9 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                         found.append(f'{export.name}: labels {ident} of {source.name} with "{line}" at {_point(at)}, '
                                      f'not {_point(there)}')
                 size, label = sizes[ident], ' '.join(line for line, _ in labels[ident])
+                if not backgrounds and backs[ident] != 'none':
+                    found.append(f'{export.name}: backs {ident} of {source.name} with no box round "{label}", '
+                                 f'though it sets labelBackgroundColor={backs[ident]}')
                 x, first, last = (float(lines[0].get('x', '0')), float(lines[0].get('y', '0')),
                                   float(lines[-1].get('y', '0')))
                 for rect in backgrounds:
@@ -2049,6 +2056,20 @@ class DiagramThemeTests(unittest.TestCase):
                 self.assertEqual(_misplaced(directory), [
                     f'write-cycle{side}{EXPORT}: backs encode-undo of write-cycle.drawio from {box}, '
                     'not round "raises" at (447, 380)' for side in ('', TWIN)])
+
+    def test_a_missing_label_background_is_named(self) -> 'None':
+        """A link label's background deleted from both twins fails, though the twins still draw the same shapes."""
+        backgrounds = {
+            f'write-cycle{EXPORT}': '<rect fill="#E8E8E8" stroke="none" x="423" y="364" width="49" height="20" '
+                                    'stroke-width="0" style="fill:#e8e8e8"/>',
+            f'write-cycle{TWIN}{EXPORT}': '<rect fill="#585858" stroke="none" x="423" y="364" width="49" height="20" '
+                                          'stroke-width="0" style="fill:#585858"/>',
+        }
+        directory = self._write_cycle({name: ((rect, rect, ''),) for name, rect in backgrounds.items()})
+        self.assertEqual(_twin_faults(directory), [])
+        self.assertEqual(_misplaced(directory), [
+            f'write-cycle{side}{EXPORT}: backs encode-undo of write-cycle.drawio with no box round "raises", '
+            'though it sets labelBackgroundColor=#E8E8E8' for side in ('', TWIN)])
 
     def test_a_route_is_read_in_each_form(self) -> 'None':
         """Each link command is read absolute or relative and repeated, as draw.io writes it, a rounded corner
