@@ -70,9 +70,11 @@ EAST = datetime.timezone(datetime.timedelta(hours=8))
 
 #: Each row's label as the page writes it, and an example of each type it names.
 ROWS = {
-    ':class:`str`': ['text', 'a\rb'],
+    ':class:`str`': ['text', 'a\tb'],
     ':class:`str` holding a lone surrogate': ['a\ud800b', 'a\udfffb'],
-    ':class:`str` holding another code point XML forbids': ['a\x00b', 'a\ufffeb'],
+    ':class:`str` holding a control character XML forbids': ['a\x00b', 'a\x0bb', 'a\x1bb'],
+    ':class:`str` holding another code point XML forbids': ['a\ufffeb', 'a\uffffb'],
+    ':class:`str` holding another character Tree escapes': ['a\rb', 'a\x7fb', 'a\x85b', 'a\u2028b'],
     ':class:`bytes`': [b'\x00\xff'],
     ':class:`bytearray`, :class:`memoryview`': [bytearray(b'ab'), memoryview(b'ab')],
     ':class:`bool`': [True, False],
@@ -82,9 +84,12 @@ ROWS = {
     ':class:`complex`': [1 + 2j],
     ':obj:`None`': [None],
     ':class:`list`': [[1, 'a']],
-    ':class:`dict` keyed by :class:`str`': [{'a': 1}, {'a\rb': 1}],
+    ':class:`dict` keyed by :class:`str`': [{'a': 1}, {'a\tb': 1}],
     ':class:`dict` keyed by :class:`str` holding a lone surrogate': [{'a\ud800b': 1}, {'a\udfffb': 1}],
-    ':class:`dict` keyed by :class:`str` holding another code point XML forbids': [{'a\x00b': 1}, {'a\ufffeb': 1}],
+    ':class:`dict` keyed by :class:`str` holding a control character XML forbids': [{'a\x00b': 1}, {'a\x1bb': 1}],
+    ':class:`dict` keyed by :class:`str` holding another code point XML forbids': [{'a\ufffeb': 1}],
+    ':class:`dict` keyed by :class:`str` holding another character Tree escapes': [
+        {'a\rb': 1}, {'a\nb': 1}, {'a\x85b': 1}],
     ':class:`dict` keyed by another type': [{1: 'a'}, {None: 'a'}],
     ':class:`tuple`, :class:`set`, :class:`frozenset`': [(1, 2), {1}, frozenset({1})],
     ':class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`': [
@@ -120,6 +125,9 @@ TREE_FORMS = {'_append_string': 'text', '_append_bytes': 'hex', '_append_bool': 
 
 #: A code point outside the ``Char`` production of XML 1.0, section 2.2.
 NOT_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+#: A character Tree escapes: one ``str.splitlines()`` breaks at, another C0 control but tab, DEL, a C1 control
+#: (#354) or a lone surrogate (#251).
+TREE_ESCAPED = re.compile('[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]')
 
 
 def plist_escaped(text: 'str') -> 'str':
@@ -128,12 +136,13 @@ def plist_escaped(text: 'str') -> 'str':
 
 
 def tree_escaped(text: 'str') -> 'str':
-    """``text`` with each lone surrogate as its ``\\uXXXX`` escape, as Tree writes text and a key."""
-    return text.encode('utf-8', 'backslashreplace').decode('utf-8')
+    """``text`` with each character Tree escapes spelt as :func:`json.dumps` spells it, but a backslash left as it is,
+    as Tree writes text and a key."""
+    return TREE_ESCAPED.sub(lambda match: json.dumps(match[0])[1:-1], text)
 
 
 def tree_keys(text: 'str') -> 'list[str]':
-    """The keys Tree wrote for the flat dict under ``value``, a row each, split at line feeds so a CR stays."""
+    """The keys Tree wrote for the flat dict under ``value``, a row each."""
     return [row.split('|-- ', 1)[1].split(' -> ', 1)[0] for row in text.split('\n')[2:] if row]
 
 

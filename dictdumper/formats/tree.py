@@ -22,12 +22,14 @@ import os
 import pathlib
 import textwrap
 import types
+import unicodedata
 import uuid
 import zoneinfo
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
 from dictdumper.toolkit.tree import encode_buffer
+from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import indent
 
@@ -39,6 +41,12 @@ _HEADER_START = ''  # head
 #: Tree-view tail string.
 _HEADER_END = ''    # tail
 
+#: Each character Tree escapes but a lone surrogate, by code point, spelt as JSON
+#: spells it: those :meth:`str.splitlines` breaks at, the other C0 controls but
+#: tab, DEL and the C1 controls (:issue:`354`). A backslash is not among them.
+_ESCAPES = {code: ESCAPE_DCT.get(chr(code), f'\\u{code:04x}')
+            for code in (*range(0x09), *range(0x0A, 0x20), *range(0x7F, 0xA0), 0x2028, 0x2029)}
+
 
 def _text(value: object) -> str:
     """The text Tree writes for ``value`` as a string, a number, a key or a block name.
@@ -47,21 +55,104 @@ def _text(value: object) -> str:
         value: object to write
 
     Returns:
-        The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``,
-        a lone surrogate, which UTF-8 cannot encode, spelt as its ``\\uXXXX``
-        escape, as JSON spells it (:issue:`251`).
+        The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``, a
+        line break or a control character spelt as JSON spells it, and a lone
+        surrogate, which UTF-8 cannot encode, as its ``\\uXXXX`` escape; a
+        backslash is left as it is (:issue:`251`, :issue:`354`).
 
     """
-    return spell(value).encode('utf-8', 'backslashreplace').decode('utf-8')
+    return spell(value).translate(_ESCAPES).encode('utf-8', 'backslashreplace').decode('utf-8')
+
+
+def _continues(text: str, index: int) -> bool:
+    """Whether a cut before ``text[index]`` would split what Tree keeps together.
+
+    Args:
+        text: word being cut
+        index: position of a character after the first
+
+    Returns:
+        If the character continues the cluster: a combining mark, the variation
+        selectors among them, an emoji modifier, a tag character, a zero-width
+        joiner and the character after it, or the second regional indicator of
+        a pair. A rule of thumb over :mod:`unicodedata`, not UAX #29
+        (:issue:`355`).
+
+    """
+    char = text[index]
+    if '\u200d' in (char, text[index - 1]) or unicodedata.category(char) in ('Mn', 'Mc', 'Me'):
+        return True
+    if '\U0001F3FB' <= char <= '\U0001F3FF' or '\U000E0020' <= char <= '\U000E007F':
+        return True
+    if not '\U0001F1E6' <= char <= '\U0001F1FF':
+        return False
+    start = index
+    while start and '\U0001F1E6' <= text[start - 1] <= '\U0001F1FF':
+        start -= 1
+    return (index - start) % 2 == 1
+
+
+class _Wrapper(textwrap.TextWrapper):
+    """A :class:`textwrap.TextWrapper` that cuts a word longer than a row where ``_continues`` lets it.
+
+    The cut moves back to keep together a character with the combining marks,
+    emoji modifiers and tag characters after it, a zero-width-joiner sequence
+    and a regional-indicator pair, and one of these longer than a row stays
+    whole on one. It is a rule of thumb over :mod:`unicodedata`, not UAX #29
+    (:issue:`355`).
+
+    """
+
+    def _handle_long_word(self, reversed_chunks: list[str], cur_line: list[str], cur_len: int, width: int) -> None:
+        word, held = reversed_chunks[-1], len(cur_line)
+        super()._handle_long_word(reversed_chunks, cur_line, cur_len, width)
+        cut = start = len(cur_line[-1]) if len(cur_line) > held else 0
+        while start and _continues(word, start):
+            start -= 1
+        if start == cut:
+            return
+        if not start and not cur_len:
+            start = cut
+            while start < len(word) and _continues(word, start):
+                start += 1
+        del cur_line[held:]
+        cur_line.extend([word[:start]] if start else [])
+        reversed_chunks[-1:] = [word[start:]] if start < len(word) else []
 
 
 class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
-    Tree writes for reading, where JSON and PLIST keep the data: a string on
-    rows of its own drops the whitespace each row ends in, and drops a line's
-    leading whitespace only where it would fill a row alone (:issue:`343`,
-    :issue:`346`).
+    Tree writes for reading, where JSON and PLIST keep the data. A line break or
+    a control character is escaped, in a key, a block name and a value, but a
+    value's line feed starts a row (:issue:`354`). A string past the dumper's
+    ``width`` goes on rows of that width (:issue:`343`, :issue:`346`,
+    :issue:`355`):
+
+    * Each row drops the whitespace it ends in, the escaped characters
+      :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D,
+      U+001C to U+001F, U+0085, U+2028 and U+2029. A string on its key's row is
+      written whole, with them escaped.
+    * A line's leading whitespace is dropped only where it would fill a row
+      alone.
+    * A word longer than a row is cut where it keeps together a character with
+      the combining marks, variation selectors among them, emoji modifiers and
+      tag characters after it, a zero-width-joiner sequence and a
+      regional-indicator pair, and one of these longer than a row stays whole
+      on one. This is a rule of thumb over :mod:`unicodedata`, not UAX #29, so
+      the cut can split Hangul conjoining jamo, an Indic conjunct or a prepend
+      character.
+
+    So Tree writes some values alike (:issue:`356`):
+
+    * :obj:`None` and an empty :obj:`str`, :obj:`bytes`, :obj:`list` or
+      :obj:`dict`, as ``NIL``;
+    * a number, or any other value, such as ``True`` or a date, and a string
+      of its text;
+    * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
+      ``{'a': 'b -> c'}``;
+    * an escape and its text, as the keys ``'a\\nb'`` and ``'a\\\\nb'``, since
+      Tree does not escape a backslash.
 
     .. code:: python
 
@@ -169,14 +260,31 @@ class Tree(Dumper):
        ``True`` or ``False``.
 
        Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
-       escape, as JSON does, in a value, a key at any depth and a block name; it
-       raised :exc:`UnicodeEncodeError` (:issue:`251`).
+       escape in a value, a key at any depth and a block name; it raised
+       :exc:`UnicodeEncodeError` (:issue:`251`).
 
        Writes a key or a block name that is a member of an enum mixing in
        another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
        as that type's ``str()`` gives it: ``0:00:01`` for a
        :class:`datetime.timedelta` one. It was written as the member's name
        (:issue:`256`).
+
+       Escapes, in a value, a key at any depth and a block name, each character
+       :meth:`str.splitlines` breaks at but a value's line feed, each other C0
+       control but tab, DEL and each C1 control, spelt as JSON spells it, such
+       as ``\\r`` or ``\\u001b``, though a backslash is not escaped, and a
+       string on rows of its own drops one :meth:`str.rstrip` counts as
+       whitespace where a row ends in it. It wrote them raw, so a line break in
+       a key or a block name broke the tree, and an escape sequence acted on the
+       terminal showing the file (:issue:`354`).
+
+       Cuts a word longer than a row where it keeps together a character with
+       the combining marks, emoji modifiers and tag characters after it, a
+       zero-width-joiner sequence and a regional-indicator pair, by a rule of
+       thumb over :mod:`unicodedata`, so a row can hold fewer characters than
+       the width, and one of these longer than a row stays whole on one. It cut
+       after 40 characters, so a combining mark could start a row and a flag be
+       split across two (:issue:`355`).
 
     """
 
@@ -250,11 +358,13 @@ class Tree(Dumper):
     ##########################################################################
 
     @staticmethod
-    def check_newline(value: Any) -> bool:
+    def check_newline(value: Any, *, width: int = 40) -> bool:
         """Check if newline is needed.
 
         Args:
             value: value to check if new line is needed
+            width: characters a string's row holds, which a dumper passes as
+                its own ``width``
 
         Returns:
             If ``value`` is written on lines of its own.
@@ -264,9 +374,10 @@ class Tree(Dumper):
 
             1. ``value`` is a non-empty :obj:`dict` or :obj:`list`
             2. ``value`` is string (:obj:`str`) and its length is greater than
-               40 characters, or it holds a newline
+               ``width`` characters, or it holds a newline
             3. ``value`` is bytestring (:obj:`bytes`) and the length of its hex
-               representation is greater than 32 characters
+               representation is greater than 32 characters, whatever the
+               ``width``
 
         .. versionadded:: 0.8.0
 
@@ -279,11 +390,14 @@ class Tree(Dumper):
            An empty :obj:`dict` needs none, and a non-empty :obj:`list` or a
            string holding a newline needs one (:issue:`141`, :issue:`164`).
 
+           Takes ``width``, past which a string needs a newline, where it was
+           always 40 characters (:issue:`355`).
+
         """
         if isinstance(value, (dict, list)):
             return bool(value)
         if isinstance(value, str):
-            return len(value) > 40 or '\n' in value
+            return len(value) > width or '\n' in value
         if isinstance(value, bytes):
             return len(value.hex()) > 32
         return False
@@ -303,7 +417,7 @@ class Tree(Dumper):
         if self._nctr > 0:
             file.write('\n')
         file.write(_text(name))
-        if not self.check_newline(value):
+        if not self.check_newline(value, width=self._width):
             file.write(' ')
 
         self._bctx = []  # blank branch indent context
@@ -325,6 +439,37 @@ class Tree(Dumper):
     _hsrt = _HEADER_START
     #: Tree-view tail string.
     _hend = _HEADER_END
+
+    #: Characters a string's row holds.
+    _width: int
+
+    ##########################################################################
+    # Data models.
+    ##########################################################################
+
+    def __init__(self, fname: str, *, width: int = 40) -> None:
+        """Initialise dumper.
+
+        Args:
+            fname: output file name
+            width: characters a string's row holds, and past which a string
+                goes on rows of its own; bytes keep 16 to a row
+
+        Raises:
+            TypeError: ``width`` is no :obj:`int`, or is a :obj:`bool`
+            ValueError: ``width`` is below 1
+
+        .. versionchanged:: 1.0.0
+
+           Takes ``width``, where a row held 40 characters (:issue:`355`).
+
+        """
+        if isinstance(width, bool) or not isinstance(width, int):
+            raise TypeError(f'{type(self).__name__} takes its width as an int, not {width!r}')
+        if width < 1:
+            raise ValueError(f'{type(self).__name__} takes a width of at least 1, not {width!r}')
+        self._width = width
+        super().__init__(fname)
 
     ##########################################################################
     # Functions.
@@ -349,7 +494,7 @@ class Tree(Dumper):
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(text)
-                if not self.check_newline(enc_text):
+                if not self.check_newline(enc_text, width=self._width):
                     file.write(' ')
 
                 writer(enc_text, file)
@@ -373,7 +518,7 @@ class Tree(Dumper):
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(item)
 
-                if self.check_newline(enc_text):
+                if self.check_newline(enc_text, width=self._width):
                     file.write('-> --')
 
                 writer(enc_text, file)
@@ -390,19 +535,19 @@ class Tree(Dumper):
             self._append_none(None, file)
             return
 
-        if not self.check_newline(value):
+        if not self.check_newline(value, width=self._width):
             file.write(f'-> {_text(value)}')
             return
 
         # NOTE: a line's leading whitespace is dropped only where it would fill a row alone (#343); each row drops the
         # whitespace it ends in, which textwrap can keep, and a whitespace-only line is an empty row (#141, #346).
         rows: list[str] = []
+        wrapper = _Wrapper(self._width, expand_tabs=False, replace_whitespace=False)
         for line in value.split('\n'):
-            wrapped = textwrap.wrap(line.rstrip(), 40, expand_tabs=False, replace_whitespace=False)
-            rows.extend([text for text in (row.rstrip() for row in wrapped) if text] or [''])
+            rows.extend([text for text in (row.rstrip() for row in wrapper.wrap(line.rstrip())) if text] or [''])
 
-        # NOTE: rows are cut by characters, as check_newline counts them, and
-        # spelt after, so an escape is never cut (#251).
+        # NOTE: rows are cut and stripped by characters, as check_newline counts them, and spelt after, so an escape
+        # is never cut, and a line break a row ends in, a CRLF line's CR among them, is dropped (#251, #346, #354).
         labs = ''
         prefix = '  |--> '
         for text in rows:

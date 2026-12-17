@@ -162,13 +162,15 @@ class TestSignatures(unittest.TestCase):
         """Name and kind of each parameter of ``func``, past the first ``skip``."""
         return [(param.name, param.kind) for param in list(inspect.signature(func).parameters.values())[skip:]]
 
-    def test_constructors_take_fname_alone(self) -> None:
+    def test_constructors_take_fname_then_keywords(self) -> None:
+        """Each constructor takes ``fname``, and Tree its ``width`` after it, keyword-only (#355)."""
         fname = [('fname', inspect.Parameter.POSITIONAL_OR_KEYWORD)]
         for cls in self.CLASSES:
+            want = fname + [('width', inspect.Parameter.KEYWORD_ONLY)] * (cls is dictdumper.Tree)
             with self.subTest(cls=cls.__name__):
-                self.assertEqual(self.params(cls, skip=0), fname)
+                self.assertEqual(self.params(cls, skip=0), want)
                 self.assertIs(cls.__new__, object.__new__)  # so `__init__` alone holds the keyword set
-                self.assertEqual(self.params(cls.__init__), fname)
+                self.assertEqual(self.params(cls.__init__), want)
                 self.assertEqual(self.params(cls._dump_header), [])  # pylint: disable=protected-access
 
     def test_name_is_keyword_only(self) -> None:
