@@ -122,6 +122,29 @@ From conda:
 
    conda install -c jarryshaw dictdumper
 
+.. _extras:
+
+Extras
+------
+
+Both extras are for working on :mod:`dictdumper` itself, installed from a clone as
+``pip install -e '.[test,docs]'``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 40 46
+
+   * - Extra
+     - Installs
+     - For
+   * - ``docs``
+     - ``Sphinx>=7.3``, ``furo``, ``sphinx-autodoc-typehints``,
+       ``sphinxext-opengraph``, ``sphinx-copybutton`` and ``sphinxcontrib-mermaid``
+     - building these docs, and the tests gated on Sphinx, furo or Jinja2
+   * - ``test``
+     - ``pytest``, ``coverage``, ``isort``, ``PyYAML``, ``packaging`` and ``wheel``
+     - running :doc:`the test suite <contributing/testing>`
+
 Indices and Tables
 ==================
 

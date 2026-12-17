@@ -71,15 +71,6 @@ class Tree(Dumper):
         ............
 
 
-    Attributes:
-        _file: output file name
-        _sptr: indicates start of appending point (file pointer)
-        _tctr: tab level counter
-        _hsrt: start string (:data:`~dictdumper.formats.tree._HEADER_START`)
-        _hend: end string (:data:`~dictdumper.formats.tree._HEADER_END`)
-        _bctx: blank branch (indentation) context record
-        _nctr: branch number counter
-
     .. note::
 
         Terminology:

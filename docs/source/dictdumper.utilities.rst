@@ -18,3 +18,4 @@ from :mod:`dictdumper` outside itself.
    dictdumper.utilities.datetime
    dictdumper.utilities.io
    dictdumper.utilities.textwrap
+   dictdumper.utilities.registry

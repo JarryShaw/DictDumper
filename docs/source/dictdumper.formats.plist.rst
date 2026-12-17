@@ -34,11 +34,6 @@ Dumper Class
 
    .. automethod:: write_block
 
-   .. rubric:: Attributes
-
-   .. autoattribute:: _hsrt
-   .. autoattribute:: _hend
-
    .. rubric:: Functions
 
    .. automethod:: _append_dict

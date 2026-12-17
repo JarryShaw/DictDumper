@@ -9,7 +9,8 @@ wrote. :func:`fences` reads the README, the PyPI page, as :func:`blocks` reads a
 page: a fence opening on ``$ cat <file>`` shows that file, tabs and all.
 
 * :class:`ExampleTests` -- each page in :data:`PAGES` shows what its code writes,
-  and shows something.
+  and shows something, with no ``RegistryWarning``; a format name its code
+  registers ends with the test (#348).
 * :class:`ReadmeTests` -- so does the README. Its first example, made on a ``Tree``
   (:data:`TREE`), writes its ``out.txt``; its ``MyJSON`` records a ``UserList``
   registered with ``encode_items`` as it records a ``tuple``; and its encoder,
@@ -35,6 +36,7 @@ import tokenize
 import unittest
 import warnings
 from typing import TYPE_CHECKING
+from unittest import mock
 
 from dictdumper.utilities.warnings import RegistryWarning
 from tests.project.test_docs_diagram_sources_unit import README, SOURCE_DIR, docs
@@ -127,13 +129,23 @@ def check(found: 'list[tuple[str, str, str]]', root: 'pathlib.Path', *, tabsize:
 class ExampleTests(unittest.TestCase):
     """Each page's code, run, writes what the page shows."""
 
+    def setUp(self) -> None:
+        # NOTE: ext.rst's dumper registers its format name, which would outlast the test.
+        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_each_page_shows_what_its_code_writes(self) -> None:
         docs()
         for name in PAGES:
             with self.subTest(page=name), tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
                 page = SOURCE_DIR / name
                 self.assertTrue(page.is_file(), f'docs/source/{name} is missing')
-                shown = check(blocks(page.read_text(encoding='utf-8')), pathlib.Path(tmp))
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter('always')
+                    shown = check(blocks(page.read_text(encoding='utf-8')), pathlib.Path(tmp))
+                self.assertEqual([str(warning.message) for warning in caught
+                                  if issubclass(warning.category, RegistryWarning)], [])
                 self.assertTrue(shown, f'{name} shows no output')
                 for caption, body, written in shown:
                     self.assertEqual(body, written, f'{name}: {caption}')

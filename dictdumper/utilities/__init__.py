@@ -15,6 +15,7 @@ Module                                    Holds
 :mod:`~dictdumper.utilities.datetime`     property list dates
 :mod:`~dictdumper.utilities.io`           the in-memory record of a block
 :mod:`~dictdumper.utilities.textwrap`     tree-view indentation
+:mod:`~dictdumper.utilities.registry`     the dumpers by the name of their format
 ========================================= ==========================================
 
 """

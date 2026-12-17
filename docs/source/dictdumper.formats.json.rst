@@ -35,12 +35,6 @@ Dumper Class
 
    .. automethod:: write_block
 
-   .. rubric:: Attributes
-
-   .. autoattribute:: _hsrt
-   .. autoattribute:: _hend
-   .. autoattribute:: _vctr
-
    .. rubric:: Data Models
 
    .. automethod:: __init__
