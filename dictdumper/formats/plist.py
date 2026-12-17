@@ -276,9 +276,6 @@ class PLIST(XML):
             file: output file
 
         """
-        # binascii.b2a_base64(value) -> plistlib.Data
-        # binascii.a2b_base64(Data) -> value(bytes)
-
         tabs = '\t' * self._tctr
         text = base64.b64encode(value).decode()
         labs = f'{tabs}<data>{text}</data>\n'

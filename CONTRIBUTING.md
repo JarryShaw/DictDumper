@@ -62,7 +62,7 @@ python util/changelog_md.py --check    # exit non-zero, with a diff, if it has d
 Documentation is reStructuredText under `docs/source/`, and the docstrings in `dictdumper/` are
 reStructuredText too, since the API reference renders from them. The Markdown files at the
 repository root and the templates under `.github/` are Markdown because GitHub renders them rather
-than Sphinx. Anything added under `docs/source/` is `.rst`. Build the documentation as the Docs
+than Sphinx. Any page added under `docs/source/` is `.rst`. Build the documentation as the Docs
 build job does, with warnings as errors:
 
 ```shell

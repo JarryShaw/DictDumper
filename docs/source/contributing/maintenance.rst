@@ -100,7 +100,8 @@ only once that sweep's enumeration has returned.
 #. **A verdict landed**: swap to ``review: good-to-go`` or ``review: needs-changes``.
    **Read the head's checks at job level before calling it ready**: a red job means it
    is not, whatever the verdict. ``NEEDS CHANGES`` goes back to the original worker,
-   which holds its context.
+   which holds its context, and the pull request's CI runs are cancelled
+   (`After a Merge`_).
 #. **A merge into** ``develop`` (`After a Merge`_).
 #. **CI**: read ``develop``'s runs at job level, and fix a red ``develop`` on the same
    sweep: straight to ``develop`` where *What may go straight to develop*
@@ -198,7 +199,7 @@ From the cross-review to the merge:
 
    flowchart TD
        accTitle: Pull request lifecycle, cross-review to merge
-       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict or a red job sends the pull request back to the original worker to amend and push under a queue of 40, then back to cross-review, until GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
+       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker to amend and push under a queue of 40, then back to cross-review, until GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
 
        R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"] --> VD{"Verdict"}
        VD -->|NEEDS CHANGES| NC["review: needs-changes,<br/>its CI runs cancelled"]
@@ -305,10 +306,10 @@ After a Merge
    Compatibility and CodeQL on every sha of ``develop`` or ``main`` older than its
    head, whose results the head makes moot. The head is read afresh from the API in the
    same script, since a stale local ``origin/develop`` would cancel the real head's
-   runs. **Never cancelled**: Project Status, Milestone, CI Reports, Create Release,
-   a head's own runs, and another pull request's runs, since a cancelled run leaves a
-   red mark on its commit. A cancelled Project Status run is repaired by one dispatch
-   of Project Status, which reconciles the whole board.
+   runs. **Never cancelled**: Project Status, Project Status on Release, Milestone, CI
+   Reports, Coverage Comment, Create Release and the head's own runs. A cancelled
+   Project Status run is repaired by one dispatch of Project Status, which reconciles
+   the whole board.
 #. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
    under the fix-round queue threshold. A rebase or a branch update keeps the verdict
    when the patch's ``git patch-id --stable`` is unchanged, and resets the label to
@@ -326,6 +327,12 @@ After a Merge
    :issue:`311`). The branch of one closed unmerged is deleted through the REST API,
    one branch per call. ``main``, ``develop``, ``gh-pages``, ``stable`` and ``rtd/*``
    are never deleted, nor ``sync/main`` while its pull request is open.
+
+**The coordinator cancels no run on a pull request**, as a cancelled run leaves a red
+mark on its commit. **A** ``review: needs-changes`` **pull request is the exception**,
+since the fix round replaces its head: its unfinished runs of Unit Tests, Python
+Compatibility, CodeQL, GitHub Pages and Lint are cancelled on every sha of its head
+branch, except one pushed after the verdict.
 
 Throttles and Guards
 --------------------

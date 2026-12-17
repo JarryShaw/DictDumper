@@ -33,20 +33,26 @@ Raising Coverage
 ~~~~~~~~~~~~~~~~
 
 **Every change keeps or raises coverage, and each new test is shown to fail without
-its fix.** A test that also passes on the unfixed tree cannot tell the fix from its
-absence, so it pins nothing. Before handing the change over, take the fix out, run
-the new test, put the fix back, and say that you did: in the pull request, or for a
-direct change (:doc:`../maintenance`) in its report to the coordinator. Diff the
-committed fix from the merge base, with three dots, against ``origin/<base>``, the
-branch the change targets: a two-dot ``git diff origin/<base>`` also carries the
-commits the base has and the branch lacks, as reverse deltas.
+its fix, or to catch a named mutation where the behaviour already holds.** A test of a
+fix that also passes on the unfixed tree cannot tell the fix from its absence, so it
+pins nothing. For a fix, before handing the change over, take it out, run the new
+test, put it back, and say that you did: in the pull request, or for a direct change
+(:doc:`../maintenance`) in its report to the coordinator. Diff the committed fix from
+the merge base, with three dots, against ``origin/<base>``, the branch the change
+targets: a two-dot ``git diff origin/<base>`` also carries the commits the base has
+and the branch lacks, as reverse deltas. The diff goes in the worktree's own git
+directory, so parallel worktrees on one host never overwrite each other's. Each recipe
+here starts at the worktree's top level, since ``git diff`` reads its pathspec
+relative to the current directory and ``git apply`` skips the paths outside it.
 
 .. code-block:: shell
 
-   git diff origin/<base>...HEAD -- dictdumper/ > /tmp/fix.diff
-   git apply -R /tmp/fix.diff
+   cd "$(git rev-parse --show-toplevel)"
+   fix="$(git rev-parse --git-dir)/fix.diff"
+   git diff origin/<base>...HEAD -- dictdumper/ > "$fix"
+   git apply -R "$fix"
    python -m pytest tests/test_<name>_unit.py -q    # must fail
-   git apply /tmp/fix.diff
+   git apply "$fix"
    python -m pytest tests/test_<name>_unit.py -q    # must pass
 
 A pin under :file:`tests/project/` proves the same against the base branch's tree,
@@ -62,9 +68,11 @@ the break in a tracked file, since ``git diff`` leaves out a new one, then:
 
 .. code-block:: shell
 
-   git diff > /tmp/mutation.diff
+   cd "$(git rev-parse --show-toplevel)"
+   mutation="$(git rev-parse --git-dir)/mutation.diff"
+   git diff > "$mutation"
    python -m pytest tests/test_<name>_unit.py -q    # must fail
-   git apply -R /tmp/mutation.diff
+   git apply -R "$mutation"
    python -m pytest tests/test_<name>_unit.py -q    # must pass
 
 The Coverage Floor and the No-Drop Gate
