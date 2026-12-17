@@ -34,10 +34,11 @@ Raising Coverage
 
 **Every change keeps or raises coverage, and each new test is shown to fail without
 its fix.** A test that also passes on the unfixed tree cannot tell the fix from its
-absence, so it pins nothing. Before opening the pull request, take the fix out, run
-the new test, put the fix back, and say in the pull request that you did. Diff the
+absence, so it pins nothing. Before handing the change over, take the fix out, run
+the new test, put the fix back, and say that you did: in the pull request, or for a
+direct change (:doc:`../maintenance`) in its report to the coordinator. Diff the
 committed fix from the merge base, with three dots, against ``origin/<base>``, the
-branch the pull request targets: a two-dot ``git diff origin/<base>`` also carries the
+branch the change targets: a two-dot ``git diff origin/<base>`` also carries the
 commits the base has and the branch lacks, as reverse deltas.
 
 .. code-block:: shell

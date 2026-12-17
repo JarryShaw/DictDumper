@@ -6,8 +6,9 @@ Release Process
    The **operational contract** for cutting a release: what a maintainer touches by
    hand, and what Create Release does on its own.
 
-   **The manual steps are the version bump, the tag, the approval and, at a minor or
-   major release, merging** ``develop`` **into** ``main`` **from a**
+   **The manual steps are the central changelog pull request, the docs sweep, the
+   version bump, the tag, the approval and, at a minor or major release, the
+   test-suite audit, merging** ``develop`` **into** ``main`` **from a**
    ``merge/develop-X.Y.0`` **copy, opening the next line's milestone before the
    release is published and closing its own once it is.** The bump moves
    ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
@@ -199,13 +200,27 @@ write, scoped to this repository and revoked when the job ends, and "Create Rele
 spends it. While ``vars.RELEASE_APP_CLIENT_ID`` is unset the step skips and
 ``GITHUB_TOKEN`` is spent instead.
 
-One-time setup:
+One-time setup (:issue:`127`), which also serves the App's other jobs, Python
+Versions' and Sync Develop's ``pr`` and Stable Branch's ``mirror`` (:doc:`workflows`):
 
-#. A GitHub App with the **Contents** and **Workflows** repository permissions at
-   read and write, installed on this repository.
-#. The repository variable ``RELEASE_APP_CLIENT_ID``, the App's Client ID.
-#. The App's private key as the ``RELEASE_APP_PRIVATE_KEY`` secret of the
-   ``github-release`` environment, so no job reads it before the approval.
+#. A GitHub App with the **Contents**, **Pull requests** and **Workflows** repository
+   permissions at read and write, installed on this repository. Each job mints its
+   token with only the scopes it needs: contents and workflows write for ``github``
+   and ``mirror``, contents and pull requests write for Python Versions' ``pr``, and
+   contents, pull requests and workflows write for Sync Develop's ``pr``.
+#. The repository variables ``RELEASE_APP_CLIENT_ID``, the App's Client ID, and
+   ``RELEASE_APP_BOT_ID``, its bot's user id
+   (``gh api "/users/<app-slug>[bot]" --jq .id``), which Python Versions' ``pr``
+   writes into the author email of its commit, and leaves out while unset.
+#. The App's private key as the ``RELEASE_APP_PRIVATE_KEY`` secret of each
+   environment below, the same value in each, since an environment's secrets reach
+   only the jobs naming it:
+
+   *  ``github-release``, for ``github``, which reads it only once the release is
+      approved;
+   *  ``release-app``, for the other jobs, created with no required reviewer and its
+      deployment branches limited to ``main``, where they run. Where it holds no key,
+      each warns and skips.
 
 A refused release, a 404 or a 403 "Resource not accessible by integration", is
 explained by "Explain a refused release" according to the token spent. For a final
@@ -216,8 +231,10 @@ in the same step, and a re-run would reuse the draft.
 Environments and Credentials
 ----------------------------
 
-Each publisher names an environment, so a credential stored there reaches that job
-alone. The release's approval is ``github-release``'s required reviewer, and no other
+Each publisher names an environment, and a credential stored in one reaches only the
+jobs naming it: its publisher alone, but for ``conda-tag``, which Sync Develop's
+``merge`` names too, to push ``develop`` with the same deploy key (:doc:`workflows`).
+The release's approval is ``github-release``'s required reviewer, and no other
 environment needs one.
 
 .. list-table::

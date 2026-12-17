@@ -222,7 +222,10 @@ checking that no open pull request edits the same hunk, and closes any issue it
 covers. Every other change goes through a pull request. A direct push lands as one
 commit per logical change, never a stack of worker or fix commits, its squashed tree
 checked against the verified tree. All of ``tests/project/`` runs first, not only the
-docs tests.
+docs tests, and the Docs build (:doc:`testing`) where Sphinx renders the change.
+Where it touches :file:`dictdumper/`, ``make pycodestyle`` runs too, with ``RUN=``
+outside pipenv: it is Lint's blocking step for the code, and no push runs Lint, so a
+line it refuses would turn the next pull request's ``Lint`` red.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail
@@ -308,10 +311,11 @@ After a Merge
 #. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
    under the fix-round queue threshold. A rebase or a branch update keeps the verdict
    when the patch's ``git patch-id --stable`` is unchanged, and resets the label to
-   ``review: pending``, with a re-review dispatched, when it is not
-   (:ref:`process`). Sync Develop's pull request from
-   ``sync/main`` is neither rebased nor updated: it merges with a merge commit, never
-   a squash, so ``develop`` keeps ``main``'s history (:doc:`workflows`).
+   ``review: pending``, with a re-review dispatched, when it is not. Pushed while a
+   review runs, it returns the label to ``review: pending`` whatever the patch, and
+   the next review is dispatched on the new head (:ref:`process`). Sync Develop's pull
+   request from ``sync/main`` is neither rebased nor updated: it merges with a merge
+   commit, never a squash, so ``develop`` keeps ``main``'s history (:doc:`workflows`).
 #. **The changelog fold**: the merged pull request's entry, or each issue's for a
    pair, goes into the release's central changelog pull request (:ref:`release-lines`).
 #. **Worktrees and branches**: the merged pull request's worktree is removed, and its
