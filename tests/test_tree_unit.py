@@ -11,28 +11,43 @@ import collections
 import datetime
 import decimal
 import enum
+import itertools
 import json
 import os
 import re
 import types
-import unicodedata
 import unittest
 import uuid
+from unittest import mock
 
 import dictdumper
+from dictdumper.formats.tree import _Wrapper
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
                             read_text)
 
-#: The bidirectional classes of the explicit embeddings, overrides and isolates and of the pops ending them (UAX #9).
-EXPLICIT = {'LRE', 'RLE', 'LRO', 'RLO', 'PDF', 'LRI', 'RLI', 'FSI', 'PDI'}
-#: Each character Tree escapes but a lone surrogate: those ``str.splitlines()`` breaks at, found by trying every code
-#: point, the other C0 controls but tab, DEL and the C1 controls (#354), and the bidi controls, the characters of an
-#: ``EXPLICIT`` class and the Arabic letter, left-to-right and right-to-left marks (#362).
-ESCAPED = sorted({chr(code) for code in range(0x110000)
-                  if len(f'a{chr(code)}b'.splitlines()) > 1 or unicodedata.bidirectional(chr(code)) in EXPLICIT}
-                 | {chr(code) for code in (*range(0x09), *range(0x0A, 0x20), *range(0x7F, 0xA0))}
-                 | {'\u061c', '\u200e', '\u200f'})
+#: Characters ``str.isprintable()`` rejects, which Tree escapes but a value's line feed (#354, #362, #370), of each
+#: class: the C0 controls, DEL and the C1 controls, format characters, the bidi controls among them, the space
+#: separators but U+0020, the line and paragraph separators, and private-use and unassigned code points, each of one
+#: category in Unicode 14.0 and 17.0. ``test_every_non_printable_character_escaped`` tries every code point.
+ESCAPED = [chr(code) for code in (
+    *range(0x20), *range(0x7F, 0xA0), 0x00AD, 0x0600, 0x180E, 0x200B, 0x200D, 0x2060, 0xFEFF, 0xFFF9, 0x110BD, 0x1D173,
+    0xE0001, 0xE0041, 0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x00A0, 0x1680, 0x2000,
+    0x200A, 0x202F, 0x205F, 0x3000, 0x2028, 0x2029, 0xE000, 0xF8FF, 0xF0000, 0x10FFFD, 0x0378, 0xFDD0, 0xFDD1, 0xFFFE,
+    0xFFFF, 0xE0080, 0x10FFFF)]
+
+#: An escape ``repr`` writes that Tree does not: of a backslash or a quote, which Tree writes raw, and ``\\xXX``, which
+#: Tree spells as JSON does.
+REPR_ONLY = re.compile(r"\\(?:[\\']|x[0-9a-f]{2})")
+
+
+def written(text: str) -> str:
+    """``text`` as Tree writes it, from its ``repr``, which escapes each character ``str.isprintable()`` rejects and
+    spells one past U+FFFF ``\\U`` and eight hex digits, as Tree does (#370)."""
+    def escape(match: re.Match[str]) -> str:
+        return match[0][1] if len(match[0]) == 2 else json.dumps(chr(int(match[0][2:], 16)))[1:-1]
+
+    return REPR_ONLY.sub(escape, repr(text)[1:-1])
 
 
 def read_raw(path: str) -> str:
@@ -288,9 +303,33 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(self.dump({}), 'x -> NIL\n')
 
     def test_no_trailing_spaces(self) -> None:
-        """No line ends in a space when no value does (#163)."""
-        text = self.dump({'a': {'b': {'c': 1}, 'd': [{'e': 'f'}, [3], 2]}, 'g': {}, 'h': ['y' * 45, 'z']})
+        """No line ends in a space when no key or value does, an empty key included (#163, #369)."""
+        text = self.dump({'': {'n': 1}, 'a': {'b': {'c': 1}, 'd': [{'e': 'f'}, [3], 2]}, 'g': {}, 'h': ['y' * 45, 'z'],
+                          'i': {'': [1]}, 'l': [{'': {'m': 2}}], 's': {'': 'y' * 45}})
         self.assertNotRegex(text, re.compile(r' $', re.M))
+
+    def test_empty_key_rows(self) -> None:
+        """An empty key whose value goes on rows of its own ends its row at ``|--``, at any depth and in a list's dict,
+        while a key holding text, a space included, keeps ``|-- <key>``, and an empty key whose value is on its row
+        keeps the space before ``->`` (#369)."""
+        self.assertEqual(self.dump({'': {'a': 1}, 'k': {'': [1]}, 'l': [{'': {'b': 2}}], 'o': {'': 1},
+                                    'w': {' ': {'c': 3}}}), (
+            'x\n'
+            '  |--\n'
+            '  |     |-- a -> 1\n'
+            '  |-- k\n'
+            '  |     |--\n'
+            '  |           |--> 1\n'
+            '  |-- l\n'
+            '  |     |--> --\n'
+            '  |           |--\n'
+            '  |                 |-- b -> 2\n'
+            '  |-- o\n'
+            '  |     |--  -> 1\n'
+            '  |-- w\n'
+            '        |--  \n'
+            '              |-- c -> 3\n'
+        ))
 
     def test_bytes_like(self) -> None:
         """``bytes`` is its hex digits; other bytes-like values become a branch adding their text."""
@@ -413,11 +452,11 @@ class TestTreeValues(unittest.TestCase):
         ))
 
     def test_long_whitespace_string(self) -> None:
-        """A long string of spaces is a whitespace-only line, so one empty row, rather than failing (#141, #346)."""
+        """A long string of spaces is a line of spaces alone, so one empty row, rather than failing (#141, #346)."""
         self.assertEqual(self.dump({'s': ' ' * 50}), 'x\n  |-- s\n        |-->\n')
 
     def test_newlines_and_whitespace_kept(self) -> None:
-        """Each line of a string starts a row, keeping the whitespace inside it (#141)."""
+        """Each line of a string starts a row, keeping the whitespace inside it, a tab as its escape (#141, #370)."""
         value = {'s': 'line one\nline two ' + 'x' * 40, 't': 'a\tb\n\nc', 'l': ['d\ne', 'f']}
         self.assertEqual(self.dump(value), (
             'x\n'
@@ -426,7 +465,7 @@ class TestTreeValues(unittest.TestCase):
             '  |          line two\n'
             f'  |          {"x" * 40}\n'
             '  |-- t\n'
-            '  |     |--> a\tb\n'
+            '  |     |--> a\\tb\n'
             '  |\n'
             '  |          c\n'
             '  |-- l\n'
@@ -436,22 +475,24 @@ class TestTreeValues(unittest.TestCase):
             '        |--> f\n'
         ))
 
-    def test_trailing_whitespace_dropped(self) -> None:
-        """No row of a string ends in whitespace, wrapped or not, a tab included (#346)."""
+    def test_trailing_spaces_dropped(self) -> None:
+        """No row of a string ends in a space, wrapped or not, and a row keeps a tab it ends in as its escape (#346,
+        #370)."""
         self.assertEqual(self.dump({'s': 'p \nq\t', 'l': 'y' * 45 + '  \t', 'c': 'y' * 38 + ' ' * 5}), (
             'x\n'
             '  |-- s\n'
             '  |     |--> p\n'
-            '  |          q\n'
+            '  |          q\\t\n'
             '  |-- l\n'
             f'  |     |--> {"y" * 40}\n'
-            '  |          yyyyy\n'
+            '  |          yyyyy  \\t\n'
             '  |-- c\n'
             f'        |--> {"y" * 38}\n'
         ))
 
-    def test_no_row_ends_in_whitespace(self) -> None:
-        """#346's input: no row ends in whitespace, a CRLF line's CR included, and a whitespace-only line is empty."""
+    def test_no_row_ends_in_a_space(self) -> None:
+        """#346's input: no row ends in a space, a row keeps a tab or a CRLF line's CR it ends in as its escape, and a
+        line of spaces alone is empty (#370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
         dictdumper.Tree(path)({'s': 'p \nq\t', 'c': 'y' * 38 + ' ' * 5, 'w': 'x\r\ny', 'o': 'x\n   \ny',
                                'b': ' ' * 38 + 'abcdef'}, name='k')
@@ -461,11 +502,11 @@ class TestTreeValues(unittest.TestCase):
             'k\n'
             '  |-- s\n'
             '  |     |--> p\n'
-            '  |          q\n'
+            '  |          q\\t\n'
             '  |-- c\n'
             f'  |     |--> {"y" * 38}\n'
             '  |-- w\n'
-            '  |     |--> x\n'
+            '  |     |--> x\\r\n'
             '  |          y\n'
             '  |-- o\n'
             '  |     |--> x\n'
@@ -476,12 +517,14 @@ class TestTreeValues(unittest.TestCase):
         ))
 
     def test_whitespace_textwrap_leaves(self) -> None:
-        """A row drops the whitespace textwrap leaves at its end, and a line of no-break spaces is empty (#346).
+        """A row drops the spaces textwrap leaves at its end and keeps the escapes, and a line of no-break spaces is a
+        row of their escapes (#346, #370).
 
-        Textwrap splits only at ASCII whitespace, so a no-break space can end a row, fill one alone or, at a line's
-        end, move the wrap, and where textwrap drops one at a row's end it leaves the space before it. On Python
-        3.11 and 3.12 it keeps the whitespace that fills a row before a word longer than the row.
+        Tree escapes all other whitespace first, so textwrap splits only at spaces: an escaped no-break space is text,
+        which can end a row, fill one alone or, at a line's end, move the wrap. On Python 3.11 and 3.12 textwrap keeps
+        the whitespace that fills a row before a word longer than the row.
         """
+        nbsp = '\\u00a0'
         self.assertEqual(self.dump({'r': 'x' * 39 + ' ' + 'y' * 41, 'l': ' ' * 40 + 'y' * 41,
                                     'n': 'y' * 41 + ' abc\xa0', 'b': 'y' * 40 + ' abc \xa0',
                                     'a': 'x' * 40 + ' ' + '\xa0' * 5 + ' ' + 'y' * 40, 'e': 'a' * 35 + ' bbbb\xa0',
@@ -496,17 +539,19 @@ class TestTreeValues(unittest.TestCase):
             '  |          y\n'
             '  |-- n\n'
             f'  |     |--> {"y" * 40}\n'
-            '  |          y abc\n'
+            f'  |          y abc{nbsp}\n'
             '  |-- b\n'
             f'  |     |--> {"y" * 40}\n'
-            '  |          abc\n'
+            f'  |          abc {nbsp}\n'
             '  |-- a\n'
             f'  |     |--> {"x" * 40}\n'
+            f'  |          {nbsp * 5}\n'
             f'  |          {"y" * 40}\n'
             '  |-- e\n'
-            f'  |     |--> {"a" * 35} bbbb\n'
+            f'  |     |--> {"a" * 35}\n'
+            f'  |          bbbb{nbsp}\n'
             '  |-- o\n'
-            '        |-->\n'
+            f'        |--> {nbsp * 5}\n'
             f'             {"y" * 40}\n'
         ))
 
@@ -627,12 +672,15 @@ class TestTreeValues(unittest.TestCase):
     def test_cut_keeps_marks_sequences_and_pairs_whole(self) -> None:
         """#355's input: a word longer than a row is cut at the start of the cluster the cut would split.
 
-        A combining mark stays with its base, a flag's regional indicators stay paired, and a zero-width-joiner
-        sequence stays whole, so a row can hold fewer than 40 characters.
+        A combining mark stays with its base and a flag's regional indicators stay paired, so a row can hold fewer
+        than 40 characters, while a zero-width-joiner sequence's joiners are escaped, so a row can end between an emoji
+        and the escape after it (#370).
         """
         acute, flag = 'e\u0301', '\U0001F1FA\U0001F1F8'
-        family = '\U0001F468\u200d\U0001F469\u200d\U0001F467'
-        self.assertEqual(self.dump({'m': 'a' + acute * 30, 'f': 'x' + flag * 30, 'j': 'x' * 38 + family + 'y'}), (
+        man, woman, girl = '\U0001F468', '\U0001F469', '\U0001F467'
+        family = f'{man}\u200d{woman}\u200d{girl}'
+        self.assertEqual(self.dump({'m': 'a' + acute * 30, 'f': 'x' + flag * 30, 's': family,
+                                    'j': 'x' * 38 + family + 'y'}), (
             'x\n'
             '  |-- m\n'
             f'  |     |--> a{acute * 19}\n'
@@ -640,14 +688,16 @@ class TestTreeValues(unittest.TestCase):
             '  |-- f\n'
             f'  |     |--> x{flag * 19}\n'
             f'  |          {flag * 11}\n'
+            f'  |-- s -> {man}\\u200d{woman}\\u200d{girl}\n'
             '  |-- j\n'
-            f'        |--> {"x" * 38}\n'
-            f'             {family}y\n'
+            f'        |--> {"x" * 38}{man}\n'
+            f'             \\u200d{woman}\\u200d{girl}y\n'
         ))
 
     def test_cluster_extenders(self) -> None:
-        """A variation selector, an emoji modifier and a tag sequence stay with their base, regional indicators pair
-        from the start of their run, and a cluster longer than a row stays whole on a row of its own (#355)."""
+        """A variation selector and an emoji modifier stay with their base, a tag sequence's tags are escaped, so a row
+        can end between its flag and them, regional indicators pair from the start of their run, and a cluster longer
+        than a row stays whole on a row of its own (#355, #370)."""
         heart, thumb = '\u2764\ufe0f', '\U0001F44D\U0001F3FD'
         england = '\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F'
         run, marks = '\U0001F1FA' + '\U0001F1FA\U0001F1F8' * 20, 'e' + '\u0301' * 45
@@ -661,8 +711,9 @@ class TestTreeValues(unittest.TestCase):
             f'  |     |--> {"x" * 39}\n'
             f'  |          {thumb}y\n'
             '  |-- t\n'
-            f'  |     |--> {"x" * 37}\n'
-            f'  |          {england}y\n'
+            f'  |     |--> {"x" * 37}\U0001F3F4\n'
+            '  |          \\U000e0067\\U000e0062\\U000e0065\\U000e006e\n'
+            '  |          \\U000e0067\\U000e007fy\n'
             '  |-- r\n'
             f'  |     |--> {run[:40]}\n'
             f'  |          {run[40:]}\n'
@@ -675,11 +726,9 @@ class TestTreeValues(unittest.TestCase):
 
     def test_cut_keeps_each_kind_of_extender_whole(self) -> None:
         """A cut keeps with its base a spacing and an enclosing mark, as it does a nonspacing one, the lightest and
-        darkest emoji modifiers, the first and last tag characters, and the first and last regional indicators on
-        either side of a pair (#355)."""
+        darkest emoji modifiers, and the first and last regional indicators on either side of a pair (#355)."""
         for case, cluster in {'Mc': '\u0915\u093f', 'Me': '1\u20e3', 'U+1F3FB': '\U0001F44D\U0001F3FB',
-                              'U+1F3FF': '\U0001F44D\U0001F3FF', 'U+E0020': '\U0001F3F4\U000E0020\U000E007F',
-                              'U+E007F': '\U0001F3F4\U000E007F', 'AU': '\U0001F1E6\U0001F1FA',
+                              'U+1F3FF': '\U0001F44D\U0001F3FF', 'AU': '\U0001F1E6\U0001F1FA',
                               'NZ': '\U0001F1F3\U0001F1FF', 'ZA': '\U0001F1FF\U0001F1E6'}.items():
             with self.subTest(case=case):
                 self.assertEqual(self.dump({'k': 'x' * 39 + cluster + 'y'}), (
@@ -734,12 +783,13 @@ class TestTreeValues(unittest.TestCase):
                     ))
 
     def test_lone_surrogate_in_a_long_string(self) -> None:
-        """A long string is cut into rows by its characters before it is spelt, so no escape is cut (#251)."""
+        """A long string is cut into rows from its escaped text, so a lone surrogate's escape counts towards a row's
+        width and is not cut (#251, #370)."""
         self.assertEqual(self.dump({'s': 'x' * 38 + '\ud800' + 'y' * 10, 't': 'a\udc80\nb'}), (
             'x\n'
             '  |-- s\n'
-            f'  |     |--> {"x" * 38}\\ud800y\n'
-            f'  |          {"y" * 9}\n'
+            f'  |     |--> {"x" * 38}\n'
+            f'  |          \\ud800{"y" * 10}\n'
             '  |-- t\n'
             '        |--> a\\udc80\n'
             '             b\n'
@@ -753,19 +803,19 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_text(path),
                          '\U0001F600\n  |-- \U0001F600 -> \\u0000\\u001b\\u007f\\u0085\U0001F600\\ud83d\\ude00\n')
 
-    def test_line_breaks_and_controls_escaped(self) -> None:
-        """Each character ``str.splitlines()`` breaks at, each other C0 control but tab, DEL, each C1 control and each
-        bidi control is spelt as JSON spells it, in a block name, a key at any depth and a value, short or long (#354,
-        #362).
+    def test_non_printable_characters_escaped(self) -> None:
+        """Each character ``str.isprintable()`` rejects, a tab, a format character, a space separator but U+0020 and a
+        private-use or unassigned code point among them, is escaped as ``written`` gives it, in a block name, a key at
+        any depth and a value, short or long (#354, #362, #370).
 
-        A value's line feed starts a row instead (#141), so the values leave it out, and a tab stays as it is.
+        A value's line feed starts a row instead (#141), so the values leave it out.
         """
         path = os.path.join(self.tmpdir, 'out.txt')
         for char in ESCAPED:
-            escape = json.dumps(char)[1:-1]
+            escape = written(char)
             value = {f'k{char}': {f'i{char}': 1}} if char == '\n' else {f'k{char}': f'v{char}w', 'o': {f'i{char}': [
                 f'v{char}w ' + 'y' * 40]}}
-            with self.subTest(escape=escape):
+            with self.subTest(char=f'U+{ord(char):04X}'):
                 dictdumper.Tree(path)(value, name=f'n{char}')
                 self.assertEqual(read_raw(path), (
                     f'n{escape}\n'
@@ -780,11 +830,40 @@ class TestTreeValues(unittest.TestCase):
                     f'                    |--> v{escape}w\n'
                     f'                         {"y" * 40}\n'
                 ))
-        dictdumper.Tree(path)({'k\tx': 'a\tb'}, name='n\tm')
-        self.assertEqual(read_raw(path), 'n\tm\n  |-- k\tx -> a\tb\n')
+
+    def test_every_non_printable_character_escaped(self) -> None:
+        """Tree escapes a character exactly where ``str.isprintable()`` rejects it, as ``repr`` does, by the running
+        Python's Unicode database: every code point in a key, and every one in the BMP but a line feed in a value on
+        its key's row (#370)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        key, value = ''.join(map(chr, range(0x110000))), ''.join(map(chr, range(0x10000))).replace('\n', '')
+        dictdumper.Tree(path, width=10 ** 6)({key: value}, name='x')
+        self.assertEqual(read_raw(path), f'x\n  |-- {written(key)} -> {written(value)}\n')
+
+    def test_astral_escapes(self) -> None:
+        """A character past U+FFFF that ``str.isprintable()`` rejects is ``\\U`` and eight hex digits, as Python spells
+        it, and two lone surrogates are two ``\\u`` escapes, so U+E0041 and the surrogate pair JSON spells it with are
+        written apart (#251, #370)."""
+        self.assertEqual(self.dump({'t': '\U000e0041', 'p': '\udb40\udc41', 'o': '\U000f0000\U0010ffff'}), (
+            'x\n'
+            '  |-- t -> \\U000e0041\n'
+            '  |-- p -> \\udb40\\udc41\n'
+            '  |-- o -> \\U000f0000\\U0010ffff\n'
+        ))
+
+    def test_line_feed_starts_a_row(self) -> None:
+        """A value's line feed starts a row, the characters around it escaped, while a key's is escaped (#141, #354,
+        #370)."""
+        self.assertEqual(self.dump({'k\nl': 'a\tb\nc\u3000d'}), (
+            'x\n'
+            '  |-- k\\nl\n'
+            '        |--> a\\tb\n'
+            '             c\\u3000d\n'
+        ))
 
     def test_rows_of_the_tree(self) -> None:
-        """#354's input: a key, a block name or a value breaks no row, and no escape sequence reaches the file."""
+        """#354's input: a key, a block name or a value breaks no row, and no escape sequence, nor any other character
+        ``str.isprintable()`` rejects but a line feed, reaches the file (#370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
         dumper = dictdumper.Tree(path)
         dumper({'a\nb': 1, 'c': 2}, name='blk')
@@ -800,30 +879,38 @@ class TestTreeValues(unittest.TestCase):
             'blk\n  |-- k -> \\u001b[31mred\\u001b[0m',
         ])
         self.assertEqual(text.splitlines(), text.split('\n')[:-1])
-        self.assertEqual(set(text) & set(ESCAPED), {'\n'})
+        self.assertEqual({char for char in text if not char.isprintable()}, {'\n'})
 
     def test_rows_keep_their_order(self) -> None:
-        """#362's input: a bidi control is escaped, so it reorders no row, and a zero-width character is written as it
-        is, so two keys it tells apart look alike."""
+        """#362's input: a bidi control is escaped, so it reorders no row, and so is a zero-width character, so the two
+        keys it tells apart are written apart (#370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
         dictdumper.Tree(path)({'\u202eab': 'cd', 'admin\u200b': 1, 'admin': 2}, name='blk')
-        self.assertEqual(read_raw(path), 'blk\n  |-- \\u202eab -> cd\n  |-- admin\u200b -> 1\n  |-- admin -> 2\n')
+        self.assertEqual(read_raw(path), 'blk\n  |-- \\u202eab -> cd\n  |-- admin\\u200b -> 1\n  |-- admin -> 2\n')
 
-    def test_zero_width_characters_selectors_and_tags_kept(self) -> None:
-        """A zero-width character, the zero-width joiner, a variation selector and a tag character are written as they
-        are in a block name, a key at any depth and a value, short or long (#355, #362)."""
+    def test_printable_default_ignorables_kept(self) -> None:
+        """Each default-ignorable character ``str.isprintable()`` accepts, such as U+3164 HANGUL FILLER or a variation
+        selector, is written as it is in a block name, a key at any depth and a value, short or long, and each other one
+        is escaped: #370's, a zero-width character, a joiner, the soft hyphen, an invisible operator, a tag character or
+        an unassigned one, as the bidi controls are (#355, #362, #370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
-        for char in ('\u200b', '\u2060', '\ufeff', '\u200d', '\ufe0f', '\U000E0041'):
+        kept = [chr(code) for code in (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180D, 0x180F, 0x3164, 0xFE00,
+                                       0xFE0F, 0xFFA0, 0xE0100, 0xE01EF)]
+        escaped = [chr(code) for code in (0x00AD, 0x061C, 0x180E, *range(0x200B, 0x2010), *range(0x202A, 0x202F),
+                                          *range(0x2060, 0x2070), 0xFEFF, 0xFFF0, 0xFFF8, 0x1BCA0, 0x1D173, 0xE0000,
+                                          0xE0001, 0xE0041, 0xE007F, 0xE0080, 0xE0FFF)]
+        for char in kept + escaped:
+            spelling = char if char in kept else written(char)
             with self.subTest(char=f'U+{ord(char):04X}'):
                 dictdumper.Tree(path)({f'k{char}': f'v{char}w', 'o': {f'i{char}': [f'v{char}w ' + 'y' * 40]}},
                                       name=f'n{char}')
                 self.assertEqual(read_raw(path), (
-                    f'n{char}\n'
-                    f'  |-- k{char} -> v{char}w\n'
+                    f'n{spelling}\n'
+                    f'  |-- k{spelling} -> v{spelling}w\n'
                     '  |-- o\n'
-                    f'        |-- i{char}\n'
+                    f'        |-- i{spelling}\n'
                     '              |--> --\n'
-                    f'                    |--> v{char}w\n'
+                    f'                    |--> v{spelling}w\n'
                     f'                         {"y" * 40}\n'
                 ))
 
@@ -845,9 +932,9 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_raw(path), 'alike\n  |-- a\\nb -> 1\n  |-- a\\nb -> 2\n')
 
     def test_values_written_alike(self) -> None:
-        """Each case Tree's docstring and the formats page list as written alike writes the same file, but a zero-width
-        character, which the file holds and a viewer shows as nothing, as ``test_rows_keep_their_order`` and
-        ``test_zero_width_characters_selectors_and_tags_kept`` pin (#346, #356)."""
+        """Each case Tree's docstring and the formats page list as written alike writes the same file, but a printable
+        default-ignorable character, which the file holds and a viewer can show as nothing, as
+        ``test_printable_default_ignorables_kept`` pins (#346, #356, #370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
         self.assertEqual(self.dump({'a -> b': 'c'}), 'x\n  |-- a -> b -> c\n')
         for case, width, blocks in (
@@ -860,8 +947,9 @@ class TestTreeValues(unittest.TestCase):
                 ('an escape', 40, [{'a\nb': 1}, {'a\\nb': 1}]),
                 ('a row break', 2, [{'v': 'ab\ncd'}, {'v': 'ab cd'}, {'v': 'abcd'}]),
                 ('a hyphen', 4, [{'v': 'ab-\ncde'}, {'v': 'ab-cde'}]),
-                ('a CRLF', 40, [{'v': 'a\r\nb'}, {'v': 'a\nb'}]),
-                ('a whitespace-only line', 40, [{'v': 'a\n \nb'}, {'v': 'a\n\nb'}]),
+                ('a tab break', 4, [{'v': 'ab\t\ncd'}, {'v': 'ab\tcd'}]),
+                ('a trailing space', 40, [{'v': 'a \nb'}, {'v': 'a\nb'}]),
+                ('a line of spaces', 40, [{'v': 'a\n \nb'}, {'v': 'a\n\nb'}]),
                 ('one row', 2, [{'v': 'ab '}, {'v': ['ab']}])):
             with self.subTest(case=case):
                 texts = []
@@ -870,47 +958,189 @@ class TestTreeValues(unittest.TestCase):
                     texts.append(read_raw(path))
                 self.assertEqual(texts, texts[:1] * len(blocks))
 
-    def test_rows_drop_the_line_breaks_they_end_in(self) -> None:
-        """A row of a string on rows of its own drops the whitespace it ends in, the characters Tree escapes that
-        ``str.rstrip`` counts as whitespace among them, at the string's end or where a long word is cut, and a string
-        on its key's row is written whole, with them escaped (#346, #354)."""
-        stripped = [char for char in ESCAPED if char.isspace() and char != '\n']
-        self.assertEqual(''.join(stripped), '\x0b\x0c\r\x1c\x1d\x1e\x1f\x85\u2028\u2029')
-        self.assertEqual(self.dump({'s': 'a' * 41 + ' ', 'l': 'a \nb', 'c': 'a\r\nb', 'w': 'a '}), (
-            'x\n'
-            '  |-- s\n'
-            f'  |     |--> {"a" * 40}\n'
-            '  |          a\n'
-            '  |-- l\n'
-            '  |     |--> a\n'
-            '  |          b\n'
-            '  |-- c\n'
-            '  |     |--> a\n'
-            '  |          b\n'
-            '  |-- w -> a \n'
-        ))
-        for char in stripped:
+    def test_rows_keep_the_escapes_they_end_in(self) -> None:
+        """A row of a string on rows of its own drops the spaces it ends in and keeps the escape of any other
+        whitespace character, one of those ``str.rstrip`` strips, at the string's end, where it wraps or where a long
+        word is cut, as at a row's start, and a string on its key's row is written whole (#346, #354, #370)."""
+        blanks = [chr(code) for code in range(0x110000) if chr(code).isspace() and chr(code) not in ' \n']
+        self.assertEqual(''.join(blanks), '\t\x0b\x0c\r\x1c\x1d\x1e\x1f\x85\xa0\u1680' + ''.join(
+            map(chr, range(0x2000, 0x200B))) + '\u2028\u2029\u202f\u205f\u3000')
+        with self.subTest(case='spaces and a CRLF'):
+            self.assertEqual(self.dump({'s': 'a' * 41 + ' ', 'l': 'a \nb', 'c': 'a\r\nb', 'w': 'a '}), (
+                'x\n'
+                '  |-- s\n'
+                f'  |     |--> {"a" * 40}\n'
+                '  |          a\n'
+                '  |-- l\n'
+                '  |     |--> a\n'
+                '  |          b\n'
+                '  |-- c\n'
+                '  |     |--> a\\r\n'
+                '  |          b\n'
+                '  |-- w -> a \n'
+            ))
+        for char in blanks:
+            escape = written(char)
             with self.subTest(char=f'U+{ord(char):04X}'):
-                self.assertEqual(self.dump({'r': 'a' * 41 + char, 'c': 'a' * 39 + char + 'b' * 10, 'k': 'a' + char}), (
+                self.assertEqual(self.dump({'r': 'a' * 41 + char, 'p': 'a' * 30 + char + ' ' + 'b' * 20,
+                                            'c': 'a' * (40 - len(escape)) + char + 'b' * 10,
+                                            's': 'a' * 39 + char + 'b' * 10, 'k': 'a' + char}), (
                     'x\n'
                     '  |-- r\n'
                     f'  |     |--> {"a" * 40}\n'
-                    '  |          a\n'
+                    f'  |          a{escape}\n'
+                    '  |-- p\n'
+                    f'  |     |--> {"a" * 30}{escape}\n'
+                    f'  |          {"b" * 20}\n'
                     '  |-- c\n'
-                    f'  |     |--> {"a" * 39}\n'
+                    f'  |     |--> {"a" * (40 - len(escape))}{escape}\n'
                     f'  |          {"b" * 10}\n'
-                    f'  |-- k -> a{json.dumps(char)[1:-1]}\n'
+                    '  |-- s\n'
+                    f'  |     |--> {"a" * 39}\n'
+                    f'  |          {escape}{"b" * 10}\n'
+                    f'  |-- k -> a{escape}\n'
                 ))
 
-    def test_row_width_counts_before_escaping(self) -> None:
-        """A row's width counts characters before they are escaped, so a row holding an escape can be written wider
-        than the width (#354)."""
-        self.assertEqual(self.dump({'k': 'a\x00' + 'b' * 41}), (
+    def test_rows_end_after_a_break_escape(self) -> None:
+        """A row can end after the escape of a tab, vertical tab, form feed or carriage return, which stays on the row,
+        as after a hyphen, so tab-separated text wraps between its fields (#370)."""
+        fields = '\t'.join(['id', 'name', 'city', 'state', 'zip', 'country', 'phone', 'email'])
+        with self.subTest(case='tab-separated'):
+            self.assertEqual(self.dump({'t': fields}), (
+                'x\n'
+                '  |-- t\n'
+                '        |--> id\\tname\\tcity\\tstate\\tzip\\tcountry\\t\n'
+                '             phone\\temail\n'
+            ))
+        with self.subTest(case='a tab ending a row'):
+            self.assertEqual(self.dump({'t': 'abcdefgh\tijklmnop'}, width=10), (
+                'x\n'
+                '  |-- t\n'
+                '        |--> abcdefgh\\t\n'
+                '             ijklmnop\n'
+            ))
+        for char in '\t\x0b\x0c\r':
+            with self.subTest(case=f'U+{ord(char):04X}'):
+                self.assertEqual(self.dump({'k': 'x' * 30 + char + 'y' * 20}), (
+                    'x\n'
+                    '  |-- k\n'
+                    f'        |--> {"x" * 30}{written(char)}\n'
+                    f'             {"y" * 20}\n'
+                ))
+
+    def test_no_break_after_other_escapes(self) -> None:
+        """An escape of a character but a tab, vertical tab, form feed or carriage return, such as a no-break space's
+        or an ideographic space's, is part of its word, which is cut outside it, and a row keeps one it ends in
+        (#370)."""
+        with self.subTest(case='U+00A0'):
+            nbsp = '\\u00a0'
+            self.assertEqual(self.dump({'n': 'x' * 20 + '\xa0' + 'y' * 34 + '\xa0'}), (
+                'x\n'
+                '  |-- n\n'
+                f'        |--> {"x" * 20}{nbsp}{"y" * 14}\n'
+                f'             {"y" * 20}{nbsp}\n'
+            ))
+        with self.subTest(case='U+3000'):
+            self.assertEqual(self.dump({'i': 'abcd\u3000efghij'}, width=10), (
+                'x\n'
+                '  |-- i\n'
+                '        |--> abcd\\u3000\n'
+                '             efghij\n'
+            ))
+
+    def test_line_ends_keep_escapes(self) -> None:
+        """A line of a string on rows of its own drops only the spaces it ends in, so a long line ending in a tab and a
+        line of tabs alone keep their escapes, as a string on its key's row does, while a line of spaces alone is an
+        empty row (#141, #346, #370)."""
+        with self.subTest(case='a long line ending in a tab'):
+            self.assertEqual(self.dump({'e': 'abcdefghijkl\t'}, width=10), (
+                'x\n'
+                '  |-- e\n'
+                '        |--> abcdefghij\n'
+                '             kl\\t\n'
+            ))
+        with self.subTest(case='a line of tabs'):
+            self.assertEqual(self.dump({'t': 'x' * 41 + '\n\t\t\ny'}), (
+                'x\n'
+                '  |-- t\n'
+                f'        |--> {"x" * 40}\n'
+                '             x\n'
+                '             \\t\\t\n'
+                '             y\n'
+            ))
+        with self.subTest(case='a line of spaces'):
+            self.assertEqual(self.dump({'s': 'x' * 41 + '\n   \ny', 'k': 'abc\t'}), (
+                'x\n'
+                '  |-- s\n'
+                f'  |     |--> {"x" * 40}\n'
+                '  |          x\n'
+                '  |\n'
+                '  |          y\n'
+                '  |-- k -> abc\\t\n'
+            ))
+
+    def test_row_width_counts_escapes(self) -> None:
+        """A row's width counts the characters written, each escape's included, and ``check_newline`` counts a string
+        so, so one whose escaped text passes the width goes on rows of its own (#370)."""
+        null = '\\u0000'
+        self.assertEqual(self.dump({'k': 'a\x00' + 'b' * 41, '40': '\x00' * 6 + 'abcd', '41': '\x00' * 6 + 'abcde'}), (
             'x\n'
             '  |-- k\n'
-            f'        |--> a\\u0000{"b" * 38}\n'
-            '             bbb\n'
+            f'  |     |--> a{null}{"b" * 33}\n'
+            f'  |          {"b" * 8}\n'
+            f'  |-- 40 -> {null * 6}abcd\n'
+            '  |-- 41\n'
+            f'        |--> {null * 6}abcd\n'
+            '             e\n'
         ))
+        self.assertFalse(dictdumper.Tree.check_newline('\x00' * 6 + 'abcd'))
+        self.assertTrue(dictdumper.Tree.check_newline('\x00' * 6 + 'abcde'))
+        self.assertTrue(dictdumper.Tree.check_newline('\t' * 3, width=5))
+        self.assertFalse(dictdumper.Tree.check_newline('\U000e0041', width=10))
+        self.assertTrue(dictdumper.Tree.check_newline('\U000e0041', width=9))
+
+    def test_escapes_never_cut(self) -> None:
+        """At any width a row ends outside an escape, and passes the width only where it is one escape, with the
+        combining marks after it, longer than a row, so a mark after an escape stays with it (#355, #370)."""
+        units = ['a', 'b', '\\u0000', 'c', '\\U000e0041', 'd', 'e', '\\u200b\u0301', 'f']
+        value, ends = 'ab\x00c\U000e0041de\u200b\u0301f', set(itertools.accumulate(map(len, units)))
+        for width in range(1, 16):
+            with self.subTest(width=width):
+                rows = [row[13:] for row in self.dump({'k': value}, width=width).split('\n')[2:-1]]
+                self.assertEqual(''.join(rows), ''.join(units))
+                self.assertLessEqual(set(itertools.accumulate(map(len, rows))), ends)
+                self.assertEqual([row for row in rows if len(row) > width and row not in units], [])
+        self.assertEqual(self.dump({'k': value}, width=6), (
+            'x\n'
+            '  |-- k\n'
+            '        |--> ab\n'
+            '             \\u0000\n'
+            '             c\n'
+            '             \\U000e0041\n'
+            '             de\n'
+            '             \\u200b\u0301\n'
+            '             f\n'
+        ))
+
+    def test_long_word_cut_in_linear_time(self) -> None:
+        """A word longer than a row is cut without copying the rest of it for each row: what each cut puts on its row
+        and leaves for the next comes to about the word's length, where a copy per row would come to its square over
+        twice the width (#370)."""
+        cut, copied = _Wrapper._handle_long_word, []
+
+        def counted(wrapper: _Wrapper, chunks: list[str], line: list[str], length: int, width: int) -> None:
+            held = len(line)
+            cut(wrapper, chunks, line, length, width)
+            copied.append(sum(map(str.__len__, line[held:])) + (str.__len__(chunks[-1]) if chunks else 0))
+
+        with mock.patch.object(_Wrapper, '_handle_long_word', counted):
+            for case, value, size in (('word', 'a' * 20_000, 20_000), ('escapes', '\x1b' * 5_000, 30_000),
+                                      ('hyphens', '12-' * 7_000, 21_000)):
+                with self.subTest(case=case):
+                    copied.clear()
+                    self.dump({'k': value})
+                    self.assertGreater(len(copied), 100)
+                    self.assertLess(sum(copied), 2 * size)
 
     def test_nan_and_infinity(self) -> None:
         self.assertEqual(self.dump({'nan': float('nan'), 'inf': float('inf'), 'ninf': float('-inf')}), (
