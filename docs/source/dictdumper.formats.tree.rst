@@ -35,6 +35,10 @@ Dumper Class
    .. automethod:: check_newline
    .. automethod:: write_block
 
+   .. rubric:: Data Models
+
+   .. automethod:: __init__
+
    .. rubric:: Functions
 
    .. automethod:: _append_branch

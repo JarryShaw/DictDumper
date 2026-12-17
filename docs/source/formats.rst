@@ -20,7 +20,9 @@ since a value takes the entry of the first type in its MRO that has one
 
    :class:`str`, ✅ string, ✅ string, ✅ text
    :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ text, escaped"
+   :class:`str` holding a control character XML forbids, ✅ string, "❌ data, UTF-8", "❌ text, escaped"
    :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", ✅ text
+   :class:`str` holding another character Tree escapes, ✅ string, ✅ string, "❌ text, escaped"
    :class:`bytes`, ❌ record, ✅ data, ✅ hex
    ":class:`bytearray`, :class:`memoryview`", ❌ record, ❌ record, ❌ record
    :class:`bool`, ✅ boolean, ✅ boolean, ✅ boolean
@@ -32,7 +34,9 @@ since a value takes the entry of the first type in its MRO that has one
    :class:`list`, ✅ array, ✅ array, ✅ list
    :class:`dict` keyed by :class:`str`, ✅ object, ✅ dict, ✅ branch
    :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
+   :class:`dict` keyed by :class:`str` holding a control character XML forbids, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
    :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", ✅ branch
+   :class:`dict` keyed by :class:`str` holding another character Tree escapes, ✅ object, ✅ dict, "❌ branch, keys escaped"
    :class:`dict` keyed by another type, "❌ object, keys as text", "❌ dict, keys as text", "❌ branch, keys as text"
    ":class:`tuple`, :class:`set`, :class:`frozenset`", ❌ record, ❌ record, ❌ record
    ":class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`", ❌ record, ❌ record, ❌ record
@@ -73,11 +77,15 @@ What a ❌ cell's words mean:
 *  **keys as text** -- each key written as the text
    :func:`~dictdumper.utilities.spelling.spell` gives it, so a reader gets a string:
    a number's by its type, a mixin enumeration member's by its mixed-in type, and
-   any other key's by its ``str()``.
-*  **keys escaped** -- each key holding a code point the format cannot write
-   written with that code point's ``\uXXXX`` escape, so a reader gets the escape:
-   in PLIST any code point XML 1.0 forbids, warning with :exc:`UnicodeWarning`,
-   and in Tree a lone surrogate, as **escaped** is.
+   any other key's by its ``str()``. Two keys of one spelling, such as ``1`` and
+   ``'1'``, are both written, and :func:`json.load` and :func:`plistlib.load` keep
+   the last.
+*  **keys escaped** -- each key holding a code point the format escapes written
+   with that code point's escape, so a reader gets the escape: in PLIST any code
+   point XML 1.0 forbids, as ``\uXXXX``, warning with :exc:`UnicodeWarning`, and
+   in Tree what **escaped** names, a line feed included. Two keys of one spelling,
+   such as ``'a\x00'`` and ``'a\\u0000'``, are both written, and
+   :func:`plistlib.load` keeps the last.
 *  **ISO 8601** -- the value's ``isoformat()``.
 *  **at midnight**, **whole seconds**, **in UTC** -- a ``<date>`` holds a UTC time
    to the second (:func:`~dictdumper.utilities.datetime.format_date`), so a date
@@ -88,12 +96,41 @@ What a ❌ cell's words mean:
 *  **data, surrogatepass** -- a lone surrogate has no UTF-8 encoding, so the
    ``<data>`` holds what the ``surrogatepass`` error handler encodes it to, which
    UTF-8 does not decode.
-*  **escaped** -- a lone surrogate written as its ``\uXXXX`` escape, as JSON writes it.
+*  **escaped** -- in Tree, each character :meth:`str.splitlines` breaks at but a
+   value's line feed, which starts a row, each other C0 control but tab, DEL, each
+   C1 control and each lone surrogate written as its escape, spelt as JSON spells
+   it: ``\b``, ``\f``, ``\n`` or ``\r``, and ``\uXXXX`` for the rest. A backslash
+   is not escaped, and one :meth:`str.rstrip` counts as whitespace is dropped where
+   it ends a row of a string on rows of its own (below).
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
 
-Tree also writes :obj:`None` and an empty :class:`str`, :class:`bytes`,
-:class:`list` or :class:`dict` alike, as ``NIL``, and a number and a string of the
-same text alike. Where it writes a string on rows of its own, each row drops the
-whitespace it ends in, and a line's leading whitespace is dropped only where it
-would fill a row alone. :doc:`ext` shows how a subclass writes a type its own way.
+Tree also writes some values alike:
+
+*  :obj:`None` and an empty :class:`str`, :class:`bytes`, :class:`list` or
+   :class:`dict`, as ``NIL``;
+*  a number, or any other value, such as ``True`` or a date, and a string of its
+   text;
+*  a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
+   ``{'a': 'b -> c'}``;
+*  an escape and its text, as the keys ``'a\nb'`` and ``'a\\nb'``, since Tree
+   does not escape a backslash.
+
+Tree writes a string past 40 characters, or past the ``width`` its dumper is given,
+on rows of that width:
+
+*  A row's width counts characters before they are escaped, so a row holding an
+   escape is written wider than ``width``.
+*  A row drops the whitespace it ends in, the characters Tree escapes that
+   :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D, U+001C to
+   U+001F, U+0085, U+2028 and U+2029. A string on its key's row is written whole,
+   with them escaped.
+*  A line's leading whitespace is dropped only where it would fill a row alone.
+*  A word longer than a row is cut where it keeps together a character with the
+   combining marks, variation selectors among them, emoji modifiers and tag
+   characters after it, a zero-width-joiner sequence and a regional-indicator pair,
+   and one of these longer than a row stays whole on one. This is a rule of thumb
+   over :mod:`unicodedata`, not UAX #29, so the cut can split Hangul conjoining
+   jamo, an Indic conjunct or a prepend character.
+
+:doc:`ext` shows how a subclass writes a type its own way.

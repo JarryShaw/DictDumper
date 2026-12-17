@@ -109,7 +109,8 @@ Tree View
 ---------
 
 :class:`~dictdumper.formats.tree.Tree` writes text to read rather than parse: each
-block is its name over a branch per key, and a string past 40 characters wraps:
+block is its name over a branch per key, and a string past 40 characters, or past
+the ``width`` the dumper is given, wraps:
 
 .. code-block:: python
 
@@ -133,6 +134,8 @@ block is its name over a branch per key, and a string past 40 characters wraps:
      |-- notes
            |--> Moved to the Paris office after two
                 years in the London one.
+
+``Tree('out.txt', width=72)`` would write ``notes`` on its key's row.
 
 Appending Blocks
 ----------------
@@ -205,8 +208,9 @@ Naming a Block
 --------------
 
 ``name`` is keyword-only, and defaults to :obj:`None`, which is written as
-``None``. A dumper does not check that names differ, and :mod:`json` and
-:mod:`plistlib` keep the last block of a repeated name:
+``None``. A dumper does not check that names differ, or that keys written as text
+do, such as ``1`` and ``'1'`` (:doc:`formats`), and :mod:`json` and :mod:`plistlib`
+keep the last block of a repeated name and the last value of a repeated key:
 
 .. code-block:: python
 
