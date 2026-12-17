@@ -42,7 +42,7 @@ ACTIONLINT = 'actionlint'
 #: messages it must not. A pattern is matched against the message alone.
 IGNORES = {
     # rhysd/actionlint#657: GitHub documents ``concurrency.queue``, which
-    # project-status.yml sets; no actionlint release knows the key yet.
+    # project-status.yml sets; the pinned actionlint does not know the key.
     r'^unexpected key "queue" for "concurrency" section\.': (
         'unexpected key "queue" for "concurrency" section. expected one of '
         '"cancel-in-progress", "group"',
@@ -54,7 +54,7 @@ IGNORES = {
         ),
     ),
     # GitHub documents ``status_changed`` for ``issues``, which project-status.yml
-    # listens for (#157); no actionlint release knows the type yet.
+    # listens for (#157); the pinned actionlint does not know the type.
     r'^invalid activity type "status_changed" for "issues" Webhook event\.': (
         'invalid activity type "status_changed" for "issues" Webhook event. available types are '
         '"assigned", "closed"',
