@@ -79,7 +79,7 @@ ROWS = {
     ':class:`bytes`': [b'\x00\xff'],
     ':class:`bytearray`, :class:`memoryview`': [bytearray(b'ab'), memoryview(b'ab')],
     ':class:`bool`': [True, False],
-    ':class:`int`': [7, -1],
+    ':class:`int`': [7, -1, 2 ** 64, -2 ** 63 - 1],
     ':class:`float`': [1.5],
     ':class:`float`, NaN or infinite': [math.nan, math.inf, -math.inf],
     ':class:`complex`': [1 + 2j],

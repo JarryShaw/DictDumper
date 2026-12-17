@@ -654,6 +654,22 @@ class TestTreeValues(unittest.TestCase):
             f'             {marks}\n'
         ))
 
+    def test_cut_keeps_each_kind_of_extender_whole(self) -> None:
+        """A cut keeps with its base a spacing and an enclosing mark, as it does a nonspacing one, the lightest and
+        darkest emoji modifiers, the first and last tag characters, and the first and last regional indicators on
+        either side of a pair (#355)."""
+        for case, cluster in {'Mc': '\u0915\u093f', 'Me': '1\u20e3', 'U+1F3FB': '\U0001F44D\U0001F3FB',
+                              'U+1F3FF': '\U0001F44D\U0001F3FF', 'U+E0020': '\U0001F3F4\U000E0020\U000E007F',
+                              'U+E007F': '\U0001F3F4\U000E007F', 'AU': '\U0001F1E6\U0001F1FA',
+                              'NZ': '\U0001F1F3\U0001F1FF', 'ZA': '\U0001F1FF\U0001F1E6'}.items():
+            with self.subTest(case=case):
+                self.assertEqual(self.dump({'k': 'x' * 39 + cluster + 'y'}), (
+                    'x\n'
+                    '  |-- k\n'
+                    f'        |--> {"x" * 39}\n'
+                    f'             {cluster}y\n'
+                ))
+
     def test_cut_between_clusters_at_any_width(self) -> None:
         """At a small width as at 40, a cut moves back to the start of a cluster, and a cluster longer than a row
         stays whole (#355)."""
@@ -783,10 +799,32 @@ class TestTreeValues(unittest.TestCase):
         dictdumper.Tree(path)({'a\nb': 1, 'a\\nb': 2}, name='alike')
         self.assertEqual(read_raw(path), 'alike\n  |-- a\\nb -> 1\n  |-- a\\nb -> 2\n')
 
+    def test_values_written_alike(self) -> None:
+        """Each case Tree's docstring and the formats page list as written alike writes the same file (#346, #356)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        self.assertEqual(self.dump({'a -> b': 'c'}), 'x\n  |-- a -> b -> c\n')
+        for case, width, blocks in (
+                ('NIL', 40, [{'v': None}, {'v': ''}, {'v': b''}, {'v': []}, {'v': {}}]),
+                ('a number', 40, [{'v': 1.5}, {'v': '1.5'}]),
+                ('a bool', 40, [{'v': True}, {'v': 'True'}]),
+                ('a date', 40, [{'v': datetime.date(2020, 1, 31)}, {'v': '2020-01-31'}]),
+                ("' -> '", 40, [{'a -> b': 'c'}, {'a': 'b -> c'}]),
+                ('an escape', 40, [{'a\nb': 1}, {'a\\nb': 1}]),
+                ('a row break', 2, [{'v': 'ab\ncd'}, {'v': 'ab cd'}, {'v': 'abcd'}]),
+                ('a CRLF', 40, [{'v': 'a\r\nb'}, {'v': 'a\nb'}]),
+                ('a whitespace-only line', 40, [{'v': 'a\n \nb'}, {'v': 'a\n\nb'}]),
+                ('one row', 2, [{'v': 'ab '}, {'v': ['ab']}])):
+            with self.subTest(case=case):
+                texts = []
+                for block in blocks:
+                    dictdumper.Tree(path, width=width)(block, name='x')
+                    texts.append(read_raw(path))
+                self.assertEqual(texts, texts[:1] * len(blocks))
+
     def test_rows_drop_the_line_breaks_they_end_in(self) -> None:
         """A row of a string on rows of its own drops the whitespace it ends in, the characters Tree escapes that
-        ``str.rstrip`` counts as whitespace among them, and a string on its key's row is written whole, with them
-        escaped (#346, #354)."""
+        ``str.rstrip`` counts as whitespace among them, at the string's end or where a long word is cut, and a string
+        on its key's row is written whole, with them escaped (#346, #354)."""
         stripped = [char for char in ESCAPED if char.isspace() and char != '\n']
         self.assertEqual(''.join(stripped), '\x0b\x0c\r\x1c\x1d\x1e\x1f\x85\u2028\u2029')
         self.assertEqual(self.dump({'s': 'a' * 41 + ' ', 'l': 'a \nb', 'c': 'a\r\nb', 'w': 'a '}), (
@@ -804,17 +842,20 @@ class TestTreeValues(unittest.TestCase):
         ))
         for char in stripped:
             with self.subTest(char=f'U+{ord(char):04X}'):
-                self.assertEqual(self.dump({'r': 'a' * 41 + char, 'k': 'a' + char}), (
+                self.assertEqual(self.dump({'r': 'a' * 41 + char, 'c': 'a' * 39 + char + 'b' * 10, 'k': 'a' + char}), (
                     'x\n'
                     '  |-- r\n'
                     f'  |     |--> {"a" * 40}\n'
                     '  |          a\n'
+                    '  |-- c\n'
+                    f'  |     |--> {"a" * 39}\n'
+                    f'  |          {"b" * 10}\n'
                     f'  |-- k -> a{json.dumps(char)[1:-1]}\n'
                 ))
 
     def test_row_width_counts_before_escaping(self) -> None:
-        """A row's width counts characters before they are escaped, so a row holding an escape is written wider than
-        the width (#354)."""
+        """A row's width counts characters before they are escaped, so a row holding an escape can be written wider
+        than the width (#354)."""
         self.assertEqual(self.dump({'k': 'a\x00' + 'b' * 41}), (
             'x\n'
             '  |-- k\n'
