@@ -470,8 +470,13 @@ Python Versions' ``pr``, Sync Develop's ``pr`` and Stable Branch's ``mirror`` de
 ``github-release``, so the key reaches it only once the release is approved. Sync
 Develop's ``merge`` and Create Release's ``tag`` declare ``conda-tag``, for the
 deploy key they push with. GitHub gives an environment's secrets only to a job that
-names it. Where the App is not configured, the ``release-app`` jobs skip their
-writes with a warning, and ``github`` spends ``GITHUB_TOKEN`` (`Create Release`_).
+names it. Where ``vars.RELEASE_APP_CLIENT_ID`` is unset, ``github`` spends
+``GITHUB_TOKEN`` (`Create Release`_) and the ``release-app`` jobs are skipped.
+A skipped job logs nothing, so a job that runs warns instead: the job each ``pr``
+needs, from its ``Say why no pull request opens`` step, and Stable Branch's ``explain``
+(:issue:`364`). Where the variable is set but ``release-app`` holds no key, each job
+naming it warns from its ``Check for the release App's key`` step and skips its other
+steps.
 
 .. _documentation-hosting:
 
