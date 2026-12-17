@@ -13,9 +13,9 @@ token, or updates the open one. The head is that mirror rather than ``main`` so 
 
 * :class:`TestTheWorkflow` pins the triggers, the permissions, the bounds, the
   credential each job spends and the guards on ``merge`` and ``pr``.
-* :class:`TestTheReleaseAppSteps` pins, in ``pr`` and in Stable Branch's ``mirror``,
-  the environment, the key check, the mint step and its scopes, and runs the key
-  check's shell under :program:`bash`.
+* :class:`TestTheReleaseAppSteps` pins the environment, the key check, the mint step
+  and its scopes of each job minting the release App's token in ``release-app``, which
+  :data:`APP_READERS` lists, and runs the key check's shell under :program:`bash`.
 * :class:`TestTheMerge` runs ``--merge`` against scratch repositories: a clean
   merge pushed, a level ``develop`` left alone, a conflict aborted and handed to
   ``pr``, a push refused while ``develop`` moved merged afresh once, and the
@@ -71,10 +71,11 @@ DEPLOY_KEY = 'DICTDUMPER_ACTIONS_DEPLOY_KEY'
 GIT = shutil.which('git')
 BASH = shutil.which('bash')
 
-#: The jobs minting the release App's token: what each warns there is none of
-#: without the key, and the scopes, each ``write``, its token holds.
-APP_READERS = {('sync-develop.yml', 'pr'): ('pull request', ('contents', 'pull-requests', 'workflows')),
-               ('stable-branch.yml', 'mirror'): ('stable mirror', ('contents', 'workflows'))}
+#: The jobs minting the release App's token in ``release-app``: what each warns
+#: there is none of without the key, and the scopes, each ``write``, its token holds.
+APP_READERS = {('cron-python-versions.yml', 'pr'): ('pull request', ('contents', 'pull-requests')),
+               ('stable-branch.yml', 'mirror'): ('stable mirror', ('contents', 'workflows')),
+               ('sync-develop.yml', 'pr'): ('pull request', ('contents', 'pull-requests', 'workflows'))}
 CHECK_STEP = "Check for the release App's key"
 CHECK_ENV = {'KEY_SET': "${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}"}
 GATED = "${{ steps.key.outputs.set == 'true' }}"
@@ -370,6 +371,19 @@ class TestTheReleaseAppSteps(unittest.TestCase):
     @staticmethod
     def readers() -> 'list[tuple[str, str, dict[str, Any]]]':
         return [(name, job_id, workflow(name)['jobs'][job_id]) for name, job_id in sorted(APP_READERS)]
+
+    def test_every_job_minting_in_release_app_is_listed(self) -> None:
+        """Found in the files, so a job :data:`APP_READERS` leaves out is not left unchecked."""
+        workflow(WORKFLOW)  # skips without .github/
+        found = set()  # type: set[tuple[str, str]]
+        for path in sorted(_workflows.WORKFLOWS.glob('*.y*ml')):
+            for job_id, job in (_workflows.load(path.name).get('jobs') or {}).items():
+                given = job.get('environment')
+                mints = any(str(entry.get('uses', '')).startswith(MINT_ACTION + '@')
+                            for entry in job.get('steps') or [])
+                if mints and (given.get('name') if isinstance(given, dict) else given) == 'release-app':
+                    found.add((path.name, job_id))
+        self.assertEqual(found, set(APP_READERS))
 
     def test_each_reader_names_release_app(self) -> None:
         """It has no reviewer, so the job never waits for an approval, and deploys from ``main`` alone."""

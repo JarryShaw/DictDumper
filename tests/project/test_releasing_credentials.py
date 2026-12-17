@@ -10,7 +10,9 @@ Nothing else reads either, so either can drift from the workflow files unnoticed
   for (``permission-pull-requests`` as **Pull requests**), each
   ``vars.RELEASE_APP_*`` a workflow reads, and each job reading the App's key, by its
   environment, its id and, outside Create Release, its workflow. It names no other
-  permission, variable, environment or workflow.
+  permission, variable, environment or workflow, and gives each of those jobs the
+  scopes its own token asks for, naming the job as Sync Develop's ``pr``, or bare
+  where it is Create Release's or the only such job of its id.
 * :class:`TestTheEnvironments` -- *Environments and Credentials* tabulates each
   Create Release job naming an environment, with that environment, and its prose
   names each job of another workflow naming one of them, as Sync Develop's
@@ -47,6 +49,13 @@ APP_NAME = re.compile(r'``(?P<name>RELEASE_APP_\w+)``')
 LITERAL = re.compile(r'``(?P<text>[^`]+)``')
 #: A job of another workflow, as the prose names it: Sync Develop's ``merge``.
 NAMED_JOB = re.compile(r"(?P<workflow>[A-Z]\w*(?: [A-Z]\w*)*)'s? ``(?P<job>[\w-]+)``")
+#: A job as the setup gives it scopes, by its workflow or bare: Sync Develop's ``pr``, or ``github``.
+SCOPED_JOB = re.compile(r"(?:(?P<workflow>[A-Z]\w*(?: [A-Z]\w*)*)'s? )?``(?P<job>[\w-]+)``")
+#: :data:`SCOPED_JOB` without its groups, which :data:`SCOPES` repeats.
+_JOB = r"(?:[A-Z]\w*(?: [A-Z]\w*)*'s? )?``[\w-]+``"
+#: A clause giving jobs their token's scopes: contents and workflows write for ``github`` and ``mirror``.
+SCOPES = re.compile(r"(?:\band )?(?P<scopes>[a-z]+(?: [a-z]+)?(?:(?:, | and )[a-z]+(?: [a-z]+)?)*) "
+                    r"(?P<level>read|write) for (?P<jobs>" + _JOB + r"(?:(?:,? and |, )" + _JOB + r")*)")
 #: A row of the environments table: its job and that job's environment.
 ROW = re.compile(r'(?m)^   \* - ``(?P<job>[\w-]+)``\n     - ``(?P<environment>[\w-]+)``')
 
@@ -96,11 +105,32 @@ def label(scope: 'str') -> 'str':
     return scope.replace('-', ' ').capitalize()
 
 
+def spelt(scopes: 'frozenset[tuple[str, str]]') -> 'str':
+    """``scopes``, each a scope and its access, as the setup lists them: *contents and workflows write*."""
+    parts = []  # type: list[str]
+    for level in sorted({level for _, level in scopes}):
+        names = sorted(name for name, given in scopes if given == level)
+        parts.append(' and '.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names) + f' {level}')
+    return ' and '.join(parts) or 'no scopes'
+
+
+def stated_scopes(text: 'str') -> 'dict[tuple[Optional[str], str], frozenset[tuple[str, str]]]':
+    """The scopes ``text`` gives each job a clause of :data:`SCOPES` names, keyed by its workflow, or
+    :data:`None` where it is named bare, and its id."""
+    found = {}  # type: dict[tuple[Optional[str], str], frozenset[tuple[str, str]]]
+    for clause in SCOPES.finditer(text):
+        scopes = frozenset((name, clause['level']) for name in re.split(r', | and ', clause['scopes']))
+        for job in SCOPED_JOB.finditer(clause['jobs']):
+            found[(job['workflow'], job['job'])] = found.get((job['workflow'], job['job']), frozenset()) | scopes
+    return found
+
+
 def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
     """Every way the setup disagrees with ``documents``, the parsed workflow files by name."""
     text, problems = setup_text(page), []  # type: str, list[str]
     labels, variables, environments = set(), set(), set()  # type: set[str], set[str], set[str]
     readers, every_environment = set(), set()  # type: set[tuple[str, str]], set[str]
+    minted = {}  # type: dict[tuple[str, str], frozenset[tuple[str, str]]]
     for name, document in sorted(documents.items()):
         variables.update(found for value in strings(document) for found in VARIABLE.findall(value))
         for job_id, job in (document.get('jobs') or {}).items():
@@ -112,6 +142,9 @@ def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
                     problems.append(f"{name}: {job_id} reads the App's key in no environment")
                 environments.add(environment(job) or '')
                 readers.add((document['name'], job_id))
+                minted[(document['name'], job_id)] = frozenset(
+                    (key[len('permission-'):].replace('-', ' '), str(level)) for inputs in app_tokens(job).values()
+                    for key, level in inputs.items() if key.startswith('permission-'))
 
     bold = {match['label'] for match in BOLD.finditer(text)}
     problems += [f'the setup names no **{found}** permission, which a token of the App asks for'
@@ -135,6 +168,26 @@ def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
                  if job_id not in literals or (workflow != release and workflow not in workflows)]
     problems += [f"the setup names {workflow}, which has no job reading the App's key"
                  for workflow in sorted(workflows - {workflow for workflow, _ in readers})]
+
+    given = {}  # type: dict[tuple[str, str], frozenset[tuple[str, str]]]
+    for (workflow, job_id), scopes in stated_scopes(text).items():
+        # A job named bare is Create Release's, as elsewhere on the page, or the one reader of its id.
+        if workflow is not None:
+            matches = [(workflow, job_id)] if (workflow, job_id) in readers else []
+        elif (release, job_id) in readers:
+            matches = [(release, job_id)]
+        else:
+            matches = [reader for reader in sorted(readers) if reader[1] == job_id]
+        if len(matches) != 1:
+            named_as = f'{possessive(workflow)} ``{job_id}``' if workflow else f'``{job_id}``'
+            problems.append(f"the setup gives scopes to {named_as}, which is not one job reading the App's key")
+            continue
+        given[matches[0]] = given.get(matches[0], frozenset()) | scopes
+    for reader in sorted(readers):
+        stated = given.get(reader, frozenset())
+        if stated != minted[reader]:
+            problems.append(f'the setup gives {possessive(reader[0])} ``{reader[1]}`` {spelt(stated)}, where its '
+                            f'token asks for {spelt(minted[reader])}')
     return problems
 
 
@@ -231,9 +284,42 @@ class TestTheAppSetup(_PageTests):
             'the setup names no **Issues** permission, which a token of the App asks for',
             'the setup names no ``RELEASE_APP_OTHER_ID``, which a workflow reads',
             "the setup does not name Milestone's ``app``, which reads the App's key",
+            "the setup gives Milestone's ``app`` no scopes, where its token asks for issues write",
         ])
         del documents['milestone.yml']['jobs']['app']['environment']
         self.assertIn("milestone.yml: app reads the App's key in no environment", setup_problems(self.page, documents))
+
+    def test_a_job_given_the_wrong_scopes_is_caught(self) -> 'None':
+        """Each job's scopes are held to its own token, so two jobs swapping theirs are caught."""
+        versions, develop = "Python Versions' ``pr``", "Sync Develop's ``pr``"
+        cases = {
+            'two jobs swapped': (
+                f'{versions}, and\n   contents, pull requests and workflows write for {develop}',
+                f'{develop}, and\n   contents, pull requests and workflows write for {versions}',
+                [f'the setup gives {versions} contents, pull requests and workflows write, where its token asks for '
+                 'contents and pull requests write',
+                 f'the setup gives {develop} contents and pull requests write, where its token asks for contents, '
+                 'pull requests and workflows write']),
+            'a job left out': ('``github``\n   and ``mirror``,', '``github``,',
+                               ["the setup gives Stable Branch's ``mirror`` no scopes, where its token asks for "
+                                'contents and workflows write']),
+            'a bare id two jobs share': (f'write for {versions}', 'write for ``pr``', [
+                "the setup gives scopes to ``pr``, which is not one job reading the App's key",
+                f'the setup gives {versions} no scopes, where its token asks for contents and pull requests write']),
+        }
+        for case, (old, new, want) in cases.items():
+            with self.subTest(case):
+                self.assertEqual(setup_problems(self.edited(old, new), self.documents), want)
+
+    def test_a_scope_one_token_gains_is_caught(self) -> 'None':
+        """Caught job by job: another token asks for the scope too, so the setup's permissions already name it."""
+        documents = self.copied()
+        mint = next(step for step in documents['cron-python-versions.yml']['jobs']['pr']['steps']
+                    if step.get('id') == 'app')
+        mint['with']['permission-workflows'] = 'write'
+        self.assertEqual(setup_problems(self.page, documents), [
+            "the setup gives Python Versions' ``pr`` contents and pull requests write, where its token asks for "
+            'contents, pull requests and workflows write'])
 
 
 class TestTheEnvironments(_PageTests):

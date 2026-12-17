@@ -12,6 +12,12 @@
   with a stand-in ``gh`` on ``PATH``.
 * :class:`TestFetching` retries a source, with :mod:`requests` stood in for.
 * :class:`TestTheWorkflow` pins :file:`.github/workflows/cron-python-versions.yml`.
+* :class:`TestTheGuard` walks a run on ``main`` with a change to propose, without the
+  release App's client id or its key, through :func:`guard_problems`: either way the
+  run says which is missing and mints no token. Its fault rows break each half.
+
+:class:`tests.project.test_sync_develop.TestTheReleaseAppSteps` pins ``pr``'s key
+check and mint step too.
 
 """
 
@@ -24,6 +30,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess  # nosec: B404
 import sys
@@ -34,10 +41,11 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests.project.test_sync_develop import BASH, CHECK_ENV, CHECK_STEP, MINT_STEP, evaluate_condition
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any
+    from typing import Any, Callable, Optional
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'update_python_versions.py'
@@ -86,6 +94,18 @@ FAKE_GH = textwrap.dedent('''\
         sys.exit('unexpected arguments: %r' % (argv,))
 ''')
 
+#: A client id and a key of the release App.
+CLIENT, KEY = 'Iv23example', 'a private key'
+#: ``detect``'s step saying why no pull request opens, and its step writing the run report.
+WARN, REPORT = 'Say why no pull request opens', 'Write the run report'
+#: Each warning of the guard: its title, and the name its message says is missing.
+NO_APP = ('No pull request without the release App', 'vars.RELEASE_APP_CLIENT_ID')
+NO_KEY = ("No pull request without the release App's key", 'RELEASE_APP_PRIVATE_KEY')
+#: A warning a step prints, by its title and its message.
+WARNING = re.compile(r'^::warning title=(?P<title>[^:\n]*)::(?P<message>.*)$', re.M)
+#: An expression of one context path: ``${{ vars.RELEASE_APP_CLIENT_ID }}``.
+CONTEXT_PATH = re.compile(r'\$\{\{\s*(?P<path>[A-Za-z_][\w-]*(?:\.[\w-]+)*)\s*\}\}')
+
 
 def load_script() -> 'ModuleType':
     """:file:`util/update_python_versions.py`, which is a script and not a package."""
@@ -103,6 +123,128 @@ def checkout() -> 'None':
     """Skip the caller where :file:`.github/` is missing, as in the source distribution."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+
+
+def named_step(job: 'dict[str, Any]', name: 'str') -> 'Optional[dict[str, Any]]':
+    return next((entry for entry in job.get('steps') or [] if entry.get('name') == name), None)
+
+
+def step_name(entry: 'dict[str, Any]') -> 'str':
+    """A step's name, or the action it uses where it has none."""
+    return entry.get('name') or str(entry.get('uses')).partition('@')[0]
+
+
+def env_value(value: 'Any', context: 'dict[str, Any]') -> 'str':
+    """An ``env`` entry as the runner sets it, for the forms these steps use.
+
+    One context path gives that property's text, empty where it is missing; any other
+    expression is a condition, ``true`` or ``false``; anything else is its own text.
+
+    """
+    text = '' if value is None else str(value).strip()
+    path = CONTEXT_PATH.fullmatch(text)
+    if path is not None:
+        node = context  # type: Any
+        for part in path['path'].split('.'):
+            node = node.get(part) if isinstance(node, dict) else None
+        return '' if node is None else str(node)
+    if text.startswith('${{') and text.endswith('}}'):
+        return str(evaluate_condition(text, context)).lower()
+    return text
+
+
+def shell(run: 'str', env: 'dict[str, str]') -> 'tuple[int, str, dict[str, str]]':
+    """``run`` as a step's :program:`bash` runs it, with ``env``: its exit status, what it prints and its outputs.
+
+    Copied from :mod:`tests.project.test_stable_branch`, since importing from it would make
+    this module no project pin: :mod:`tests._pins` follows it to a script loaded by a
+    computed path.
+
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        output = pathlib.Path(tmp, 'output')
+        output.write_text('', encoding='utf-8')
+        result = subprocess.run([BASH, '--noprofile', '--norc', '-eo', 'pipefail', '-c', run],  # nosec: B603
+                                env={'PATH': os.environ.get('PATH', ''), **env, 'GITHUB_OUTPUT': str(output)},
+                                capture_output=True, text=True, check=False, timeout=30)
+        written = output.read_text(encoding='utf-8')
+    return result.returncode, result.stdout, dict(line.split('=', 1) for line in written.splitlines() if '=' in line)
+
+
+def scheduled_run(spec: 'dict[str, Any]', client: 'str', key: 'str',
+                  publish: 'str' = 'true') -> 'tuple[list[str], str, str]':
+    """The guarded steps a run on ``main`` runs, what they print, and the ``APP`` its report reads.
+
+    ``detect`` has a change to propose where ``publish`` is ``true``, and the App's
+    ``client`` id and ``key`` are unset where empty. Of ``detect``'s steps,
+    :data:`WARN` runs under :program:`bash` where its ``if:`` holds. Then ``pr``'s run:
+    its key check under :program:`bash`, any other step only listed.
+
+    """
+    jobs = spec.get('jobs') or {}
+    outputs = {'changed': publish, 'publish': publish}
+    context = {'github': {'ref': 'refs/heads/main'}, 'vars': {'RELEASE_APP_CLIENT_ID': client},
+               'secrets': {'RELEASE_APP_PRIVATE_KEY': key}, 'needs': {'detect': {'outputs': outputs}},
+               'steps': {'update': {'outputs': outputs}}}  # type: dict[str, Any]
+    detect, pr = jobs.get('detect') or {}, jobs.get('pr') or {}
+    ran, printed = [], ''  # type: list[str], str
+    warn = named_step(detect, WARN)
+    if warn is not None and evaluate_condition(warn.get('if', 'true'), context):
+        code, stdout, _ = shell(warn.get('run', ''), {})
+        ran.append(WARN + (' (failed)' if code else ''))
+        printed += stdout
+    app = env_value(((named_step(detect, REPORT) or {}).get('env') or {}).get('APP'), context)
+    if evaluate_condition(pr.get('if', 'true'), context):
+        context['steps'] = {}
+        for entry in pr.get('steps') or []:
+            if not evaluate_condition(entry.get('if', 'true'), context):
+                continue
+            ran.append(step_name(entry))
+            if entry.get('name') != CHECK_STEP:
+                continue
+            env = {name: env_value(value, context) for name, value in (entry.get('env') or {}).items()}
+            code, stdout, written = shell(entry.get('run', ''), env)
+            printed += stdout
+            context['steps'][entry.get('id', '')] = {'outputs': written}
+            if code:
+                ran[-1] += ' (failed)'
+                break
+    return ran, printed, app
+
+
+def guard_problems(spec: 'dict[str, Any]') -> 'list[str]':
+    """Every way a run on ``main`` without the release App's client id or its key breaks the rule.
+
+    With a change to propose: without the client id, ``detect`` warns, its report reads
+    ``APP`` as ``false`` and ``pr`` skips; with it but no key, the key check warns and
+    every step after it skips. Either way no step mints the token. With both, ``pr`` runs
+    every step and nothing warns; with nothing to propose, nothing runs or warns. The key
+    reaches its check as whether it is set, never itself.
+
+    """
+    pr = (spec.get('jobs') or {}).get('pr') or {}
+    env = (named_step(pr, CHECK_STEP) or {}).get('env')
+    found = [] if env == CHECK_ENV else [f"the key check's env is {env!r}, not whether the key is set"]
+    every = [step_name(entry) for entry in pr.get('steps') or []]
+    for client, key, publish, steps, warnings in ((CLIENT, KEY, 'true', every, []),
+                                                  ('', KEY, 'true', [WARN], [NO_APP]),
+                                                  (CLIENT, '', 'true', [CHECK_STEP], [NO_KEY]),
+                                                  ('', '', 'true', [WARN], [NO_APP]),
+                                                  ('', '', 'false', [], [])):
+        missing = ' or '.join(name for (_, name), value in ((NO_APP, client), (NO_KEY, key)) if not value)
+        given = f'without {missing}' if missing else 'with both'
+        if publish != 'true':
+            given += ', with nothing to propose'
+        ran, printed, app = scheduled_run(spec, client, key, publish)
+        if ran != steps:
+            found.append(f'{given}, a run on main runs {ran}, not {steps}')
+        said = [(match['title'], match['message']) for match in WARNING.finditer(printed)]
+        if [title for title, _ in said] != [title for title, _ in warnings] or \
+                any(name not in message for (_, message), (_, name) in zip(said, warnings)):
+            found.append(f'{given}, a run on main warns {said}, not {warnings}')
+        if app != ('true' if client else 'false'):
+            found.append(f'{given}, the run report reads APP as {app!r}')
+    return found
 
 
 class _Tree(unittest.TestCase):
@@ -504,6 +646,22 @@ class TestTheCommands(_Tree):
         self.assertEqual((status, self.gh_calls()), (0, []))
         self.assertIn('::notice title=Nothing to propose::', printed)
 
+    def test_publish_leaves_out_a_bot_id_that_is_no_user_id(self) -> None:
+        """Unset, empty as the workflow passes an unset ``RELEASE_APP_BOT_ID``, or not a number."""
+        self.update()
+        proposal = str(self.tmp / 'proposal')
+        self.main('body', proposal)
+        del self.env['APP_BOT_ID']
+        for env in ({}, {'APP_BOT_ID': ''}, {'APP_BOT_ID': 'Iv23example'}):
+            with self.subTest(bot_id=env.get('APP_BOT_ID')):
+                status, printed = self.main('publish', proposal, **env)
+                self.assertEqual(status, 0, printed)
+                self.assertEqual(self.git(self.origin, 'rev-parse', upv.BRANCH),
+                                 self.git(self.root, 'rev-parse', 'HEAD'), "not this run's commit")
+                self.assertEqual(self.git(self.origin, 'log', '-1', '--format=%an <%ae>', upv.BRANCH),
+                                 'dictdumper-release[bot] <dictdumper-release[bot]@users.noreply.github.com>\n')
+                self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
+
     def test_publish_recreates_a_branch_whose_pull_request_closed(self) -> None:
         self.update()
         proposal = str(self.tmp / 'proposal')
@@ -720,6 +878,75 @@ class TestTheWorkflow(unittest.TestCase):
         self.assertIn("--title 'cron-python-versions: Python version update report'", run)
         self.assertIn('--mode scheduled', run)
         self.assertEqual(self.spec['env'], {'REPORT_CATEGORY': 'CI reports'})
+
+
+@unittest.skipIf(not BASH, 'needs bash on PATH')
+class TestTheGuard(unittest.TestCase):
+    """Without the release App's client id or its key, a run with a change to propose warns and mints no token."""
+
+    def setUp(self) -> None:
+        checkout()
+
+    def test_the_guard_holds(self) -> None:
+        self.assertEqual(guard_problems(_workflows.load(WORKFLOW)), [])
+
+    def test_each_fault_is_caught(self) -> None:
+        def edit(job_id: 'str', name: 'str', changes: 'dict[str, Any]') -> 'Callable[[dict[str, Any]], None]':
+            """Set ``changes`` on step ``name`` of ``job_id``, or on the job if ``name`` is empty; ``None`` drops."""
+            def mutate(spec: 'dict[str, Any]') -> None:
+                node = named_step(spec['jobs'][job_id], name) if name else spec['jobs'][job_id]
+                assert node is not None, name  # nosec: B101
+                for key, value in changes.items():
+                    if value is None:
+                        node.pop(key, None)
+                    else:
+                        node[key] = value
+            return mutate
+
+        def check_run(old: 'str', new: 'str') -> 'Callable[[dict[str, Any]], None]':
+            """Replace ``old``, which the key check's script holds, by ``new``."""
+            def mutate(spec: 'dict[str, Any]') -> None:
+                node = named_step(spec['jobs']['pr'], CHECK_STEP)
+                assert node is not None and old in node['run'], old  # nosec: B101
+                node['run'] = node['run'].replace(old, new)
+            return mutate
+
+        def report_app(value: 'str') -> 'Callable[[dict[str, Any]], None]':
+            def mutate(spec: 'dict[str, Any]') -> None:
+                node = named_step(spec['jobs']['detect'], REPORT)
+                assert node is not None, REPORT  # nosec: B101
+                node['env']['APP'] = value
+            return mutate
+
+        def drop_warning(spec: 'dict[str, Any]') -> None:
+            spec['jobs']['detect']['steps'].remove(named_step(spec['jobs']['detect'], WARN))
+
+        written = 'echo "set=$KEY_SET" >> "$GITHUB_OUTPUT"'
+        faults = {
+            # The client id's half.
+            'pr without the client id': edit('pr', '', {
+                'if': "${{ needs.detect.outputs.publish == 'true' && github.ref == 'refs/heads/main' }}"}),
+            'no warning without the client id': drop_warning,
+            'the warning saying nothing': edit('detect', WARN, {'run': 'true'}),
+            'the warning naming no variable': edit('detect', WARN, {
+                'run': 'echo "::warning title=No pull request without the release App::Set up the App."'}),
+            'the warning with nothing to propose': edit('detect', WARN, {
+                'if': "${{ vars.RELEASE_APP_CLIENT_ID == '' }}"}),
+            'the report told the App is set': report_app('true'),
+            'the report given the client id itself': report_app('${{ vars.RELEASE_APP_CLIENT_ID }}'),
+            # The key's half.
+            "the key itself in the check's env": edit('pr', CHECK_STEP, {
+                'env': {'KEY_SET': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'}}),
+            'the check saying nothing': edit('pr', CHECK_STEP, {'run': written}),
+            'the check passing without the key': check_run(written, 'echo "set=true" >> "$GITHUB_OUTPUT"'),
+            'the check failing without the key': edit('pr', CHECK_STEP, {'run': f'{written}\n[ "$KEY_SET" = true ]'}),
+            'the mint without the key': edit('pr', MINT_STEP, {'if': None}),
+        }
+        for fault, mutate in sorted(faults.items()):
+            with self.subTest(fault=fault):
+                spec = _workflows.load(WORKFLOW)
+                mutate(spec)
+                self.assertTrue(guard_problems(spec), fault)
 
 
 if __name__ == '__main__':
