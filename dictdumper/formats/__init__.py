@@ -67,7 +67,7 @@ def get_dumper(format: str) -> type[Dumper]:  # pylint: disable=redefined-builti
 
     Raises:
         FormatError: no dumper is registered or advertised as ``format``, or
-            more than one distribution advertises it
+            more than one entry point advertises it
         TypeError: ``format`` is no :obj:`str`, or the entry point advertising
             it loads no subclass of :class:`~dictdumper.dumper.Dumper`
 

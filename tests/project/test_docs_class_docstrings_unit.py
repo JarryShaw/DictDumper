@@ -3,10 +3,11 @@
 
 Napoleon renders a class docstring's ``Attributes`` section, Google-style or
 NumPy-style, as a *Variables* field list, because :file:`docs/source/conf.py` sets
-``napoleon_use_ivar``. On a dumper, such a section lists private state that its API
-page documents from each attribute's ``#:`` comment as well (#352). :func:`sections`
-finds the section's header as Napoleon does, in any case. The check reads
-:file:`dictdumper/`, which the source distribution ships, so it runs there too.
+``napoleon_use_ivar``. On a dumper, such a section lists private attributes, which
+their ``#:`` comments document instead and its API page lists only if something
+public links to them (#352). :func:`sections` finds the section's header as Napoleon
+does, in any case. The check reads :file:`dictdumper/`, which the source
+distribution ships, so it runs there too.
 
 """
 

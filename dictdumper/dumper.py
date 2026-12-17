@@ -104,10 +104,10 @@ class Dumper(abc.ABC):
 
     .. versionchanged:: 0.8.0
 
-       A value no writer takes raises
-       :exc:`~dictdumper.utilities.exceptions.DumperError`, where it was written
-       as a string. A dumper is hashable, where :func:`hash` raised
-       :exc:`TypeError`.
+       No longer warns that it is deprecated when instantiated. A value no
+       writer takes raises :exc:`~dictdumper.utilities.exceptions.DumperError`,
+       where it was written as a string. A dumper is hashable, where
+       :func:`hash` raised :exc:`TypeError`.
 
     .. versionchanged:: 1.0.0
 
