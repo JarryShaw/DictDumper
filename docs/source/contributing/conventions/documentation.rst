@@ -187,6 +187,10 @@ For the same reason, add no inline ``.. contents::``: ``furo`` already renders a
 sticky page-local table of contents on every page. The one in
 :file:`docs/source/index.rst` is commented out and stays so.
 
+**The toctree on** :doc:`/dictdumper` **takes** ``:maxdepth: 1``, so it lists only
+the pages it names: furo's sidebar already lists every page under them
+(:issue:`363`).
+
 Paraphrasing a Ruling
 ~~~~~~~~~~~~~~~~~~~~~
 
