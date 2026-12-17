@@ -53,8 +53,8 @@ extensions = [
     'sphinxcontrib.mermaid',
 ]
 
-# Roles for tracker references, since a bare ``#NNN`` renders as plain text. Both
-# captions are ``#%s``, so converting a bare citation keeps its rendered text, and
+# Roles for tracker references, since a bare ``#NNN`` renders as plain text. Each
+# caption is ``#%s``, so converting a bare citation keeps its rendered text, and
 # ``:discussion:`` links a number that is a GitHub Discussion rather than an issue.
 extlinks = {
     'issue': ('https://github.com/JarryShaw/DictDumper/issues/%s', '#%s'),
@@ -108,9 +108,12 @@ typehints_document_rtype = True
 # NOTE: a ``:rtype: None`` repeats the signature, and one inserted before a
 # docstring's trailing directive splits that directive from its content.
 typehints_document_rtype_none = False
+# NOTE: a union renders as ``X | Y``, as annotated. Otherwise, on Python 3.11,
+# sphinx-autodoc-typehints links ``typing.Union`` as data, which ``-n`` fails.
+always_use_bars_union = True
 
-# NOTE: ``True`` adds every documented object to furo's page-local table of contents;
-# measured, a dumper page's goes from its 3 headings to 12-27 entries.
+# NOTE: ``True`` adds every documented object to furo's page-local table of contents,
+# where a dumper page's headings would be lost among its members' entries.
 toc_object_entries = False
 
 # Add any paths that contain templates here, relative to this directory.
