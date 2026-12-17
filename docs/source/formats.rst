@@ -104,10 +104,11 @@ What a ❌ cell's words mean:
    character.
 *  **escaped** -- in Tree, each character :meth:`str.splitlines` breaks at but a
    value's line feed, which starts a row, each other C0 control but tab, DEL, each
-   C1 control and each lone surrogate written as its escape, spelt as JSON spells
-   it: ``\b``, ``\f``, ``\n`` or ``\r``, and ``\uXXXX`` for the rest. A backslash
-   is not escaped, and one :meth:`str.rstrip` counts as whitespace is dropped where
-   it ends a row of a string on rows of its own (below).
+   C1 control, each bidi control (U+061C, U+200E, U+200F, U+202A to U+202E and
+   U+2066 to U+2069) and each lone surrogate written as its escape, spelt as JSON
+   spells it: ``\b``, ``\f``, ``\n`` or ``\r``, and ``\uXXXX`` for the rest. A
+   backslash is not escaped, and one :meth:`str.rstrip` counts as whitespace is
+   dropped where it ends a row of a string on rows of its own (below).
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
 
@@ -138,6 +139,9 @@ Tree also writes some values alike:
    ``{'a': 'b -> c'}``;
 *  an escape and its text, as the keys ``'a\nb'`` and ``'a\\nb'``, since Tree
    does not escape a backslash;
+*  a string and the same with a zero-width character, U+200B, U+2060 or U+FEFF,
+   which Tree writes as it is and a viewer shows as nothing, as the keys
+   ``'admin'`` and ``'admin\u200b'``;
 *  a line feed, whitespace where the text wraps and a cut in a long word, each of
    which ends a row, as ``'ab\ncd'``, ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2;
 *  strings on rows of their own that differ only in the whitespace a row drops, as
