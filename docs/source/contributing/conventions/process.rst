@@ -102,13 +102,16 @@ issue is being worked and one sub-question is held for the owner. ``pending`` ex
 because an unlabelled issue cannot tell *accepted but untouched* from *nobody has
 looked at the labels*; an open issue with no state label is a gap to close.
 
-**Review -- the cross-review verdict, at the current head.** Separate from CI, which
+**Review -- the cross-review verdict on the current patch.** Separate from CI, which
 has a status of its own. ``review: pending`` means no verdict **and nobody producing
-one** -- never reviewed, or the head moved since the last verdict;
+one** -- never reviewed, or the patch changed since the last verdict;
 ``review: running`` means a cross-review is in flight against this head;
-``review: good-to-go`` and ``review: needs-changes`` are the verdicts. All of them are
-keyed on the head, so a new push invalidates the label. ``review: running`` keeps a
-sweep from dispatching a second reviewer on top of one already at work.
+``review: good-to-go`` and ``review: needs-changes`` are the verdicts. A verdict is
+keyed on the pull request's patch, as ``git patch-id --stable`` identifies it: a push
+that leaves the id unchanged, such as a rebase or a branch update, keeps the verdict,
+and one that changes it resets the label to ``review: pending``, with a re-review
+dispatched. ``review: running`` keeps a sweep from dispatching a second reviewer on
+top of one already at work.
 
 **Scope.** ``dependencies``, ``python`` and ``github_actions`` say which files a pull
 request updates. They are Dependabot's default labels on its own pull requests, and
