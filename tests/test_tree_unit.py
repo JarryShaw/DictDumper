@@ -542,6 +542,19 @@ class TestTreeValues(unittest.TestCase):
             f'             {"y" * 30}\n'
         ))
 
+    def test_rows_end_after_a_hyphen(self) -> None:
+        """A row can end after a hyphen in a word, where textwrap breaks it, so a word longer than a row can be cut
+        short of the width."""
+        self.assertEqual(self.dump({'w': 'ab-cde', 'l': 'a-bcde'}, width=4), (
+            'x\n'
+            '  |-- w\n'
+            '  |     |--> ab-\n'
+            '  |          cde\n'
+            '  |-- l\n'
+            '        |--> a-\n'
+            '             bcde\n'
+        ))
+
     def test_strings_wrap_past_40_characters(self) -> None:
         """A string of 40 characters stays on its key's or item's line, and one of 41 wraps onto rows below it."""
         self.assertEqual(self.dump({'40': 'y' * 40, '41': 'y' * 41, 'l': ['y' * 40, 'y' * 41]}), (
@@ -796,7 +809,7 @@ class TestTreeValues(unittest.TestCase):
         dictdumper.Tree(path)({'\u202eab': 'cd', 'admin\u200b': 1, 'admin': 2}, name='blk')
         self.assertEqual(read_raw(path), 'blk\n  |-- \\u202eab -> cd\n  |-- admin\u200b -> 1\n  |-- admin -> 2\n')
 
-    def test_format_characters_kept(self) -> None:
+    def test_zero_width_characters_selectors_and_tags_kept(self) -> None:
         """A zero-width character, the zero-width joiner, a variation selector and a tag character are written as they
         are in a block name, a key at any depth and a value, short or long (#355, #362)."""
         path = os.path.join(self.tmpdir, 'out.txt')
@@ -832,7 +845,9 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_raw(path), 'alike\n  |-- a\\nb -> 1\n  |-- a\\nb -> 2\n')
 
     def test_values_written_alike(self) -> None:
-        """Each case Tree's docstring and the formats page list as written alike writes the same file (#346, #356)."""
+        """Each case Tree's docstring and the formats page list as written alike writes the same file, but a zero-width
+        character, which the file holds and a viewer shows as nothing, as ``test_rows_keep_their_order`` and
+        ``test_zero_width_characters_selectors_and_tags_kept`` pin (#346, #356)."""
         path = os.path.join(self.tmpdir, 'out.txt')
         self.assertEqual(self.dump({'a -> b': 'c'}), 'x\n  |-- a -> b -> c\n')
         for case, width, blocks in (
@@ -840,9 +855,11 @@ class TestTreeValues(unittest.TestCase):
                 ('a number', 40, [{'v': 1.5}, {'v': '1.5'}]),
                 ('a bool', 40, [{'v': True}, {'v': 'True'}]),
                 ('a date', 40, [{'v': datetime.date(2020, 1, 31)}, {'v': '2020-01-31'}]),
+                ('a record', 40, [{'v': (1, 2)}, {'v': {'type': 'tuple', 'value': [1, 2]}}]),
                 ("' -> '", 40, [{'a -> b': 'c'}, {'a': 'b -> c'}]),
                 ('an escape', 40, [{'a\nb': 1}, {'a\\nb': 1}]),
                 ('a row break', 2, [{'v': 'ab\ncd'}, {'v': 'ab cd'}, {'v': 'abcd'}]),
+                ('a hyphen', 4, [{'v': 'ab-\ncde'}, {'v': 'ab-cde'}]),
                 ('a CRLF', 40, [{'v': 'a\r\nb'}, {'v': 'a\nb'}]),
                 ('a whitespace-only line', 40, [{'v': 'a\n \nb'}, {'v': 'a\n\nb'}]),
                 ('one row', 2, [{'v': 'ab '}, {'v': ['ab']}])):
