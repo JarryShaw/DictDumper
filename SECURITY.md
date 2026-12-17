@@ -62,9 +62,8 @@ Out of scope:
 - the output path. A dumper opens the path it is given and truncates it, and never
   derives a path from a value; keeping untrusted input out of that path is the
   caller's job,
-- `Tree` output, which writes values verbatim as a view for people to read rather than
-  a format to parse back, so a value that imitates the lines around it is not a
-  vulnerability,
+- `Tree` output, which writes values as a view for people to read rather than a format
+  to parse back, so a value that imitates the lines around it is not a vulnerability,
 - output that is wrong, or that a standard reader such as `json` or `plistlib` rejects,
   without the input choosing its structure; that is an ordinary bug and belongs in a
   public issue.

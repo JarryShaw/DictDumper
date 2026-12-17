@@ -127,7 +127,7 @@ From conda:
 Extras
 ------
 
-Both extras are for working on :mod:`dictdumper` itself, installed from a clone as
+The extras are for working on :mod:`dictdumper` itself, installed from a clone as
 ``pip install -e '.[test,docs]'``:
 
 .. list-table::

@@ -21,8 +21,8 @@ def make_object(o: Any, value: Any, **fields: Any) -> collections.OrderedDict[st
         **fields: additional information for the conversion
 
     Returns:
-        Information context of the conversion: ``o``'s type name as ``type``, then
-        ``value``, then ``fields`` in order.
+        The record, holding ``o``'s type name as ``type``, then ``value``, then
+        ``fields`` in order.
 
     """
     obj: collections.OrderedDict[str, Any] = collections.OrderedDict()
