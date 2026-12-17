@@ -465,8 +465,8 @@ Python Versions' ``pr``, Sync Develop's ``pr`` and Stable Branch's ``mirror`` de
 ``github-release``, so the key reaches it only once the release is approved. Sync
 Develop's ``merge`` and Create Release's ``tag`` declare ``conda-tag``, for the
 deploy key they push with. GitHub gives an environment's secrets only to a job that
-names it. Where the App is not configured, the ``release-app`` jobs warn and skip
-their writes, and ``github`` spends ``GITHUB_TOKEN`` (`Create Release`_).
+names it. Where the App is not configured, the ``release-app`` jobs skip their
+writes with a warning, and ``github`` spends ``GITHUB_TOKEN`` (`Create Release`_).
 
 .. _documentation-hosting:
 

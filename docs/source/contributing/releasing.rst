@@ -220,7 +220,7 @@ Versions' and Sync Develop's ``pr`` and Stable Branch's ``mirror`` (:doc:`workfl
       approved;
    *  ``release-app``, for the other jobs, created with no required reviewer and its
       deployment branches limited to ``main``, where they run. Where it holds no key,
-      each warns and skips.
+      or ``RELEASE_APP_CLIENT_ID`` is unset, each skips with a warning.
 
 A refused release, a 404 or a 403 "Resource not accessible by integration", is
 explained by "Explain a refused release" according to the token spent. For a final
