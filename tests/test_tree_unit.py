@@ -15,6 +15,7 @@ import json
 import os
 import re
 import types
+import unicodedata
 import unittest
 import uuid
 
@@ -23,10 +24,15 @@ from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
                             read_text)
 
-#: Each character Tree escapes but a lone surrogate (#354): those ``str.splitlines()`` breaks at, found by trying
-#: every code point, the other C0 controls but tab, DEL and the C1 controls.
-ESCAPED = sorted({chr(code) for code in range(0x110000) if len(f'a{chr(code)}b'.splitlines()) > 1}
-                 | {chr(code) for code in (*range(0x09), *range(0x0A, 0x20), *range(0x7F, 0xA0))})
+#: The bidirectional classes of the explicit embeddings, overrides and isolates and of the pops ending them (UAX #9).
+EXPLICIT = {'LRE', 'RLE', 'LRO', 'RLO', 'PDF', 'LRI', 'RLI', 'FSI', 'PDI'}
+#: Each character Tree escapes but a lone surrogate: those ``str.splitlines()`` breaks at, found by trying every code
+#: point, the other C0 controls but tab, DEL and the C1 controls (#354), and the bidi controls, the characters of an
+#: ``EXPLICIT`` class and the Arabic letter, left-to-right and right-to-left marks (#362).
+ESCAPED = sorted({chr(code) for code in range(0x110000)
+                  if len(f'a{chr(code)}b'.splitlines()) > 1 or unicodedata.bidirectional(chr(code)) in EXPLICIT}
+                 | {chr(code) for code in (*range(0x09), *range(0x0A, 0x20), *range(0x7F, 0xA0))}
+                 | {'\u061c', '\u200e', '\u200f'})
 
 
 def read_raw(path: str) -> str:
@@ -735,8 +741,9 @@ class TestTreeValues(unittest.TestCase):
                          '\U0001F600\n  |-- \U0001F600 -> \\u0000\\u001b\\u007f\\u0085\U0001F600\\ud83d\\ude00\n')
 
     def test_line_breaks_and_controls_escaped(self) -> None:
-        """Each character ``str.splitlines()`` breaks at, each other C0 control but tab, DEL and each C1 control is
-        spelt as JSON spells it, in a block name, a key at any depth and a value, short or long (#354).
+        """Each character ``str.splitlines()`` breaks at, each other C0 control but tab, DEL, each C1 control and each
+        bidi control is spelt as JSON spells it, in a block name, a key at any depth and a value, short or long (#354,
+        #362).
 
         A value's line feed starts a row instead (#141), so the values leave it out, and a tab stays as it is.
         """
@@ -781,6 +788,31 @@ class TestTreeValues(unittest.TestCase):
         ])
         self.assertEqual(text.splitlines(), text.split('\n')[:-1])
         self.assertEqual(set(text) & set(ESCAPED), {'\n'})
+
+    def test_rows_keep_their_order(self) -> None:
+        """#362's input: a bidi control is escaped, so it reorders no row, and a zero-width character is written as it
+        is, so two keys it tells apart look alike."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({'\u202eab': 'cd', 'admin\u200b': 1, 'admin': 2}, name='blk')
+        self.assertEqual(read_raw(path), 'blk\n  |-- \\u202eab -> cd\n  |-- admin\u200b -> 1\n  |-- admin -> 2\n')
+
+    def test_format_characters_kept(self) -> None:
+        """A zero-width character, the zero-width joiner, a variation selector and a tag character are written as they
+        are in a block name, a key at any depth and a value, short or long (#355, #362)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for char in ('\u200b', '\u2060', '\ufeff', '\u200d', '\ufe0f', '\U000E0041'):
+            with self.subTest(char=f'U+{ord(char):04X}'):
+                dictdumper.Tree(path)({f'k{char}': f'v{char}w', 'o': {f'i{char}': [f'v{char}w ' + 'y' * 40]}},
+                                      name=f'n{char}')
+                self.assertEqual(read_raw(path), (
+                    f'n{char}\n'
+                    f'  |-- k{char} -> v{char}w\n'
+                    '  |-- o\n'
+                    f'        |-- i{char}\n'
+                    '              |--> --\n'
+                    f'                    |--> v{char}w\n'
+                    f'                         {"y" * 40}\n'
+                ))
 
     def test_backslash_not_escaped(self) -> None:
         """A backslash is written as itself in a block name, a key at any depth and a value, short or long, so a key

@@ -43,9 +43,11 @@ _HEADER_END = ''    # tail
 
 #: Each character Tree escapes but a lone surrogate, by code point, spelt as JSON
 #: spells it: those :meth:`str.splitlines` breaks at, the other C0 controls but
-#: tab, DEL and the C1 controls (:issue:`354`). A backslash is not among them.
+#: tab, DEL and the C1 controls (:issue:`354`), and the bidi controls, which can
+#: reorder the rest of a row (:issue:`362`). A backslash is not among them.
 _ESCAPES = {code: ESCAPE_DCT.get(chr(code), f'\\u{code:04x}')
-            for code in (*range(0x09), *range(0x0A, 0x20), *range(0x7F, 0xA0), 0x2028, 0x2029)}
+            for code in (*range(0x09), *range(0x0A, 0x20), *range(0x7F, 0xA0), 0x061C, 0x200E, 0x200F, 0x2028, 0x2029,
+                         *range(0x202A, 0x202F), *range(0x2066, 0x206A))}
 
 
 def _text(value: object) -> str:
@@ -56,9 +58,10 @@ def _text(value: object) -> str:
 
     Returns:
         The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``, a
-        line break or a control character spelt as JSON spells it, and a lone
-        surrogate, which UTF-8 cannot encode, as its ``\\uXXXX`` escape; a
-        backslash is left as it is (:issue:`251`, :issue:`354`).
+        line break, a control character other than tab or a bidi control spelt
+        as JSON spells it, and a lone surrogate, which UTF-8 cannot encode, as
+        its ``\\uXXXX`` escape; a backslash is left as it is (:issue:`251`,
+        :issue:`354`, :issue:`362`).
 
     """
     return spell(value).translate(_ESCAPES).encode('utf-8', 'backslashreplace').decode('utf-8')
@@ -123,11 +126,11 @@ class _Wrapper(textwrap.TextWrapper):
 class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
-    Tree writes for reading, where JSON and PLIST keep the data. A line break or
-    a control character other than tab is escaped, in a key, a block name and a
-    value, but a value's line feed starts a row (:issue:`354`). A string past
-    the dumper's ``width`` goes on rows of that width (:issue:`343`,
-    :issue:`346`, :issue:`355`):
+    Tree writes for reading, where JSON and PLIST keep the data. A line break, a
+    control character other than tab or a bidi control is escaped, in a key, a
+    block name and a value, but a value's line feed starts a row (:issue:`354`,
+    :issue:`362`). A string past the dumper's ``width`` goes on rows of that
+    width (:issue:`343`, :issue:`346`, :issue:`355`):
 
     * Each row drops the whitespace it ends in, the escaped characters
       :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D,
@@ -153,6 +156,9 @@ class Tree(Dumper):
       ``{'a': 'b -> c'}``;
     * an escape and its text, as the keys ``'a\\nb'`` and ``'a\\\\nb'``, since
       Tree does not escape a backslash;
+    * a string and the same with a zero-width character, U+200B, U+2060 or
+      U+FEFF, which Tree writes as it is and a viewer shows as nothing, as
+      the keys ``'admin'`` and ``'admin\\u200b'``;
     * a line feed, whitespace where the text wraps and a cut in a long word,
       each of which ends a row, as ``'ab\\ncd'``, ``'ab cd'`` and ``'abcd'`` at a
       ``width`` of 2;
@@ -296,6 +302,12 @@ class Tree(Dumper):
        the width, and one of these longer than a row stays whole on one. It cut
        after 40 characters, so a combining mark could start a row and a flag be
        split across two (:issue:`355`).
+
+       Escapes each bidi control, U+061C, U+200E, U+200F, U+202A to U+202E and
+       U+2066 to U+2069, in a value, a key at any depth and a block name, as its
+       ``\\uXXXX`` escape, such as ``\\u202e``. It wrote them raw, so one could
+       reorder the rest of its row in a viewer applying the Unicode
+       bidirectional algorithm (:issue:`362`).
 
     """
 
