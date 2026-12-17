@@ -176,7 +176,7 @@ The Pull Request Lifecycle
 
    flowchart TD
        accTitle: Pull request lifecycle, issue to cross-review or direct push
-       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change that may go straight to develop goes to the coordinator, which verifies it and either pushes it straight to develop, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that do not fail on develop send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
+       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change that may go straight to develop goes to the coordinator, which verifies it and either pushes it straight to develop, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that neither fail on develop nor, where the behaviour already holds, catch a named mutation send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
 
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
        D --> W["Worker: one commit<br/>in its own worktree,<br/>new tests, a report"]
@@ -184,7 +184,7 @@ The Pull Request Lifecycle
        K -->|no| Q{"Actions queue<br/>under 20?"}
        Q -->|no| H["Worker reports held"] --> Q
        Q -->|yes| P["Worker pushes<br/>its branch and<br/>opens the pull request<br/>into develop, from<br/>the repository template"]
-       P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on develop?"}
+       P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on develop, or catch<br/>a named mutation<br/>where the behaviour<br/>already holds?"}
        K -->|yes| V
        V -->|"no, a pull request"| FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
        V -->|"yes, a pull request"| R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"]
@@ -229,7 +229,8 @@ line it refuses would turn the next pull request's ``Lint`` red.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail
-   on the base, as :ref:`test-coverage` asks.
+   on the base, or catch a named mutation where the behaviour already holds, as
+   :ref:`test-coverage` asks.
 *  **The pull request** follows :file:`.github/PULL_REQUEST_TEMPLATE.md` verbatim,
    ticking only what holds and exactly one commit type, and ends with a
    ``Closes #N`` line per issue, which a pull request into ``develop`` keeps for the
@@ -363,7 +364,8 @@ Briefs
 own inference, with unsettled questions brought back as options and a
 recommendation; the base to branch from; the issue, read in full; the test recipe, run
 from inside its worktree with ``dictdumper.__file__`` asserted to resolve there, and
-the new tests shown to fail on the base; the rules -- one commit on its own branch,
+the new tests shown to fail on the base, or to catch a named mutation where the
+behaviour already holds; the rules -- one commit on its own branch,
 its conventional subject ending ``(#N)``, or ``(#A, #B)`` for a pair, the queue
 threshold before the push and the pull request from the template into ``develop``
 (a direct change stops at the local commit), and no label, link, comment, changelog
