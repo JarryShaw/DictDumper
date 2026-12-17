@@ -588,8 +588,9 @@ class TestTreeValues(unittest.TestCase):
         ))
 
     def test_rows_end_after_a_hyphen(self) -> None:
-        """A row can end after a hyphen in a word, where textwrap breaks it, so a word longer than a row can be cut
-        short of the width."""
+        """A row can end after a hyphen in a word, where textwrap breaks it, a word that fits a row included, so a word
+        longer than a row can be cut short of the width, after its last hyphen that fits if a character but a hyphen is
+        before it."""
         self.assertEqual(self.dump({'w': 'ab-cde', 'l': 'a-bcde'}, width=4), (
             'x\n'
             '  |-- w\n'
@@ -598,6 +599,16 @@ class TestTreeValues(unittest.TestCase):
             '  |-- l\n'
             '        |--> a-\n'
             '             bcde\n'
+        ))
+        self.assertEqual(self.dump({'f': 'xxxx abc-def', 'h': '---' + 'x' * 20}, width=9), (
+            'x\n'
+            '  |-- f\n'
+            '  |     |--> xxxx abc-\n'
+            '  |          def\n'
+            '  |-- h\n'
+            '        |--> ---xxxxxx\n'
+            f'             {"x" * 9}\n'
+            '             xxxxx\n'
         ))
 
     def test_strings_wrap_past_40_characters(self) -> None:
@@ -669,12 +680,12 @@ class TestTreeValues(unittest.TestCase):
         self.assertFalse(dictdumper.Tree.check_newline('y' * 10, width=10))
         self.assertFalse(dictdumper.Tree.check_newline(b'z' * 16, width=1))
 
-    def test_cut_keeps_marks_sequences_and_pairs_whole(self) -> None:
-        """#355's input: a word longer than a row is cut at the start of the cluster the cut would split.
+    def test_cut_keeps_marks_and_pairs_whole(self) -> None:
+        """#355's input: a word longer than a row is cut where it keeps a character with its combining marks and a
+        flag's regional indicators together, so a row can hold fewer than 40 characters.
 
-        A combining mark stays with its base and a flag's regional indicators stay paired, so a row can hold fewer
-        than 40 characters, while a zero-width-joiner sequence's joiners are escaped, so a row can end between an emoji
-        and the escape after it (#370).
+        A zero-width-joiner sequence's joiners are escaped, so a row can end between an emoji and the escape after it
+        (#370).
         """
         acute, flag = 'e\u0301', '\U0001F1FA\U0001F1F8'
         man, woman, girl = '\U0001F468', '\U0001F469', '\U0001F467'
@@ -738,6 +749,21 @@ class TestTreeValues(unittest.TestCase):
                     f'             {cluster}y\n'
                 ))
 
+    def test_non_extenders_start_a_row(self) -> None:
+        """Of the characters written raw, only a combining mark, an emoji modifier and a pair's second regional
+        indicator stay with what is before them, so a cut before any other, such as a modifier letter or symbol, a
+        symbol beside the emoji modifiers or one after a lone regional indicator, starts the next row (#355)."""
+        for case, before, after in (('Sk', 'x' * 40, '^'), ('Lm', 'x' * 40, '\u02b0'),
+                                    ('U+1F3FA', 'x' * 40, '\U0001F3FA'), ('U+1F400', 'x' * 40, '\U0001F400'),
+                                    ('U+1F200', 'x' * 39 + '\U0001F1FA', '\U0001F200')):
+            with self.subTest(case=case):
+                self.assertEqual(self.dump({'k': before + after + 'y'}), (
+                    'x\n'
+                    '  |-- k\n'
+                    f'        |--> {before}\n'
+                    f'             {after}y\n'
+                ))
+
     def test_cut_between_clusters_at_any_width(self) -> None:
         """At a small width as at 40, a cut moves back to the start of a cluster, and a cluster longer than a row
         stays whole (#355)."""
@@ -795,9 +821,9 @@ class TestTreeValues(unittest.TestCase):
             '             b\n'
         ))
 
-    def test_non_bmp_kept_and_controls_escaped(self) -> None:
-        """A non-BMP character is written as itself, a control as its escape, and two surrogates as two escapes (#251,
-        #354)."""
+    def test_printable_non_bmp_kept_and_controls_escaped(self) -> None:
+        """A non-BMP character ``str.isprintable()`` accepts, such as U+1F600, is written as itself, a control as its
+        escape, and two surrogates as two escapes (#251, #354, #370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
         dictdumper.Tree(path)({'\U0001F600': '\x00\x1b\x7f\x85\U0001F600\ud83d\ude00'}, name='\U0001F600')
         self.assertEqual(read_text(path),
@@ -914,6 +940,34 @@ class TestTreeValues(unittest.TestCase):
                     f'                         {"y" * 40}\n'
                 ))
 
+    def test_trailing_spaces_kept_where_written_whole(self) -> None:
+        """A block name, a key at any depth whose value goes on rows of its own and a string on its key's or item's
+        row keep the raw spaces they end in, which end their row, so each is written apart from the same without
+        them, though a viewer shows the spaces as nothing: the values ``'admin '`` and ``'admin'``, alone or in a
+        list, or the keys ``' '`` and ``''`` over a branch; a string on rows of its own drops the spaces its rows end
+        in (#346, #356, #369)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({'k': 'admin ', 'l': 'admin', 'v': ['admin ', 'admin', 'y' * 40 + ' admin '],
+                               ' ': {'a': 1}, '': {'b': 2}, 'o': {'i ': {'c': 3}}}, name='n ')
+        self.assertEqual(read_raw(path), (
+            'n \n'
+            '  |-- k -> admin \n'
+            '  |-- l -> admin\n'
+            '  |-- v\n'
+            '  |     |--> admin \n'
+            '  |     |--> admin\n'
+            '  |     |--> --\n'
+            f'  |           |--> {"y" * 40}\n'
+            '  |                admin\n'
+            '  |--  \n'
+            '  |     |-- a -> 1\n'
+            '  |--\n'
+            '  |     |-- b -> 2\n'
+            '  |-- o\n'
+            '        |-- i \n'
+            '              |-- c -> 3\n'
+        ))
+
     def test_backslash_not_escaped(self) -> None:
         """A backslash is written as itself in a block name, a key at any depth and a value, short or long, so a key
         holding a line feed and one holding a backslash and an ``n`` are written alike (#354, #356)."""
@@ -932,9 +986,11 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_raw(path), 'alike\n  |-- a\\nb -> 1\n  |-- a\\nb -> 2\n')
 
     def test_values_written_alike(self) -> None:
-        """Each case Tree's docstring and the formats page list as written alike writes the same file, but a printable
-        default-ignorable character, which the file holds and a viewer can show as nothing, as
-        ``test_printable_default_ignorables_kept`` pins (#346, #356, #370)."""
+        """Each case Tree's docstring and the formats page list as written alike writes the same file, but where the
+        file holds what a viewer can show as nothing: a printable default-ignorable character, as
+        ``test_printable_default_ignorables_kept`` pins, and the raw spaces ending the row of a key, a block name or a
+        string on its key's row or in a list, as ``test_trailing_spaces_kept_where_written_whole`` pins (#346, #356,
+        #369, #370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
         self.assertEqual(self.dump({'a -> b': 'c'}), 'x\n  |-- a -> b -> c\n')
         for case, width, blocks in (
@@ -1029,9 +1085,9 @@ class TestTreeValues(unittest.TestCase):
                 ))
 
     def test_no_break_after_other_escapes(self) -> None:
-        """An escape of a character but a tab, vertical tab, form feed or carriage return, such as a no-break space's
-        or an ideographic space's, is part of its word, which is cut outside it, and a row keeps one it ends in
-        (#370)."""
+        """An escape of a character but a tab, vertical tab, form feed or carriage return, such as a backspace's, a
+        no-break space's or an ideographic space's, is part of its word, which is cut outside it, and a row keeps one
+        it ends in (#370)."""
         with self.subTest(case='U+00A0'):
             nbsp = '\\u00a0'
             self.assertEqual(self.dump({'n': 'x' * 20 + '\xa0' + 'y' * 34 + '\xa0'}), (
@@ -1040,13 +1096,15 @@ class TestTreeValues(unittest.TestCase):
                 f'        |--> {"x" * 20}{nbsp}{"y" * 14}\n'
                 f'             {"y" * 20}{nbsp}\n'
             ))
-        with self.subTest(case='U+3000'):
-            self.assertEqual(self.dump({'i': 'abcd\u3000efghij'}, width=10), (
-                'x\n'
-                '  |-- i\n'
-                '        |--> abcd\\u3000\n'
-                '             efghij\n'
-            ))
+        for char in [char for char in ESCAPED if char not in '\t\n\x0b\x0c\r']:
+            escape = written(char)
+            with self.subTest(char=f'U+{ord(char):04X}'):
+                self.assertEqual(self.dump({'k': 'x' * 20 + char + 'y' * 30}), (
+                    'x\n'
+                    '  |-- k\n'
+                    f'        |--> {"x" * 20}{escape}{"y" * (20 - len(escape))}\n'
+                    f'             {"y" * (10 + len(escape))}\n'
+                ))
 
     def test_line_ends_keep_escapes(self) -> None:
         """A line of a string on rows of its own drops only the spaces it ends in, so a long line ending in a tab and a
@@ -1102,8 +1160,8 @@ class TestTreeValues(unittest.TestCase):
     def test_escapes_never_cut(self) -> None:
         """At any width a row ends outside an escape, and passes the width only where it is one escape, with the
         combining marks after it, longer than a row, so a mark after an escape stays with it (#355, #370)."""
-        units = ['a', 'b', '\\u0000', 'c', '\\U000e0041', 'd', 'e', '\\u200b\u0301', 'f']
-        value, ends = 'ab\x00c\U000e0041de\u200b\u0301f', set(itertools.accumulate(map(len, units)))
+        units = ['a', 'b', '\\u0000', 'c', '\\b', '\\U000e0041', 'd', 'e', '\\u200b\u0301', 'f']
+        value, ends = 'ab\x00c\x08\U000e0041de\u200b\u0301f', set(itertools.accumulate(map(len, units)))
         for width in range(1, 16):
             with self.subTest(width=width):
                 rows = [row[13:] for row in self.dump({'k': value}, width=width).split('\n')[2:-1]]
@@ -1115,7 +1173,7 @@ class TestTreeValues(unittest.TestCase):
             '  |-- k\n'
             '        |--> ab\n'
             '             \\u0000\n'
-            '             c\n'
+            '             c\\b\n'
             '             \\U000e0041\n'
             '             de\n'
             '             \\u200b\u0301\n'
