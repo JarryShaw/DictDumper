@@ -215,7 +215,7 @@ Issue status    When
 closed, has its ``vX.Y.0`` tag, so a closed line without its tag holds back every
 line above it (:issue:`128`). A closed issue's status is never written.
 ``status_for`` and ``issue_status_for`` in :file:`util/project_status.py` apply the
-two tables, which its docstring repeats.
+tables, which its docstring repeats.
 
 **Milestone and Project Status depend on a repository Actions policy** allowing
 ``pull_request_target`` for them (:issue:`127`): without it their runs on that event

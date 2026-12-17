@@ -7,9 +7,10 @@ Release Process
    hand, and what Create Release does on its own.
 
    **The manual steps are the version bump, the tag, the approval and, at a minor or
-   major release, opening the next line's milestone before the release is published
-   and closing its own once it is.** The bump
-   moves ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
+   major release, merging** ``develop`` **into** ``main`` **from a**
+   ``merge/develop-X.Y.0`` **copy, opening the next line's milestone before the
+   release is published and closing its own once it is.** The bump moves
+   ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
    to match (`The Version Bump`_); pushing the ``v*`` tag starts
    :file:`.github/workflows/create-release.yml`; and a reviewer of the
    ``github-release`` environment approves the release once its test gate has passed.
@@ -43,10 +44,11 @@ A final release runs these steps in order (:issue:`126`):
 #. **A docs sweep** runs once they have closed and before the bump: the documentation
    re-checked against the code and the rules on :ref:`documentation`.
 #. **At a minor or major release, a test-suite audit** runs beside the docs sweep
-   (:issue:`295`). Its pull requests merge into ``develop`` before ``develop`` merges
-   into ``main``. Each keeps the coverage of every :mod:`dictdumper` module it
-   touches, and drops a test only when a named mutation shows another still catches
-   what it guarded.
+   (:issue:`295`). Its changes land in ``develop`` before ``develop`` merges into
+   ``main``: straight to ``develop`` where *What may go straight to develop* on
+   :doc:`maintenance` allows them, and through a pull request otherwise. Each keeps
+   the coverage of every :mod:`dictdumper` module it touches, and drops a test only
+   when a named mutation shows another still catches what it guarded.
 #. **At a minor or major release,** ``develop`` **merges into** ``main``, once
    everything the scope issue lists as holding before that merge does. The merge's
    pull request is opened from ``merge/develop-X.Y.0``, a copy of ``develop`` kept at

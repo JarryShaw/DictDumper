@@ -103,8 +103,9 @@ only once that sweep's enumeration has returned.
    which holds its context.
 #. **A merge into** ``develop`` (`After a Merge`_).
 #. **CI**: read ``develop``'s runs at job level, and fix a red ``develop`` on the same
-   sweep: straight to ``develop`` when the fix touches only docs or tests, and
-   through a pull request otherwise.
+   sweep: straight to ``develop`` where *What may go straight to develop*
+   (`The Pull Request Lifecycle`_) allows the fix, and through a pull request
+   otherwise.
 #. **Dispatch the next wave** that the throttles allow: a worker for each ``pending``
    issue or same-lane pair (`Throttles and Guards`_).
 #. **Keep in step with PyPCAPKit** (`Following PyPCAPKit`_).
@@ -175,11 +176,11 @@ The Pull Request Lifecycle
 
    flowchart TD
        accTitle: Pull request lifecycle, issue to cross-review or direct push
-       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change to only docs or tests that needs no review by the owner goes to the coordinator, which verifies it and either pushes it straight to develop, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that do not fail on develop send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
+       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change that may go straight to develop goes to the coordinator, which verifies it and either pushes it straight to develop, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that do not fail on develop send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
 
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
        D --> W["Worker: one commit<br/>in its own worktree,<br/>new tests, a report"]
-       W --> K{"Only docs or tests,<br/>needing no review<br/>by the owner?"}
+       W --> K{"May it go straight<br/>to develop?"}
        K -->|no| Q{"Actions queue<br/>under 20?"}
        Q -->|no| H["Worker reports held"] --> Q
        Q -->|yes| P["Worker pushes<br/>its branch and<br/>opens the pull request<br/>into develop, from<br/>the repository template"]
@@ -212,15 +213,16 @@ From the cross-review to the merge:
 
 **What may go straight to** ``develop``. A change that touches only docs -- pages,
 docstrings and comments, under :file:`dictdumper/` as anywhere else, conventions and
-process pages included -- or only tests, or only both, needs no issue and no pull
-request, unless it needs the owner's review: the coordinator alone pushes such a
-*direct change* straight to ``develop``, first checking that no open pull request
-edits the same hunk, and closes any issue it covers. A pull request is for a change
-to code or behaviour, to :file:`.github/`, to packaging or configuration, or to the
-changelog (:file:`CHANGELOG.md` and :file:`docs/source/changelog/`), and for a rule
-the owner has not ruled on. A direct push lands as one commit per logical change,
-never a stack of worker or fix commits, its squashed tree checked against the
-verified tree. All of ``tests/project/`` runs first, not only the docs tests.
+process pages included -- or only tests, or only both, and none of :file:`.github/`,
+packaging, configuration or the changelog (:file:`CHANGELOG.md` and
+:file:`docs/source/changelog/`), is a *direct change* unless it needs the owner's
+review, as a rule the owner has not ruled on does. A direct change needs no issue and
+no pull request: the coordinator alone pushes it straight to ``develop``, first
+checking that no open pull request edits the same hunk, and closes any issue it
+covers. Every other change goes through a pull request. A direct push lands as one
+commit per logical change, never a stack of worker or fix commits, its squashed tree
+checked against the verified tree. All of ``tests/project/`` runs first, not only the
+docs tests.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail

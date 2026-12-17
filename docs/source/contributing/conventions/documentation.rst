@@ -109,7 +109,7 @@ draw.io optional rather than required. What each does well:
    resolves no relative path and should show released files (:issue:`291`), and a
    diagram there is a ``<picture>`` whose ``(prefers-color-scheme: dark)``
    ``<source>`` is its twin: GitHub follows it, and PyPI drops it for the ``<img>``.
-   :file:`tests/project/test_docs_diagram_sources_unit.py` pins all three
+   :file:`tests/project/test_docs_diagram_sources_unit.py` pins these rules
    (:issue:`167`), and fails on a file without its pair or its twin, an export
    not drawing its source's cells or not carrying an uncompressed copy of its
    current source, a cell or an export styled off its theme, and a twin that
@@ -275,6 +275,17 @@ module members it documents in the order the module defines them.
 ``:members:`` despite its section comments or is out of step with its body under
 these rules, naming the page and the class, and on a page section out of its
 module's order. It finds the links by scanning the docstrings and the pages.
+
+Whatever the list's form:
+
+*  **A** ``__type__`` **entry takes** ``:no-value:``, as the owner ruled on
+   :issue:`347`: the registry's value names private writers and helps no reader, and
+   the option drops it but keeps the type hint.
+   :file:`tests/project/test_docs_type_registry_unit.py` fails on an entry without it.
+*  **A class docstring carries no** ``Attributes`` **section**, as the owner ruled on
+   :issue:`352`: Napoleon renders one as a *Variables* field list of private state,
+   and each attribute keeps its ``#:`` comment instead.
+   :file:`tests/project/test_docs_class_docstrings_unit.py` fails on one.
 
 Version Directives
 ~~~~~~~~~~~~~~~~~~

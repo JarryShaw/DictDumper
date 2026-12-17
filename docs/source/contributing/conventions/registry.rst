@@ -15,7 +15,7 @@ registry looked up along the MRO on :issue:`165`, and ruled in review of :pr:`18
 Entries
 ~~~~~~~
 
-An entry maps a type to one of two things (:issue:`165`):
+An entry maps a type to a writer or an encoder (:issue:`165`):
 
 *  **a writer**, named by a string: the dumper method that writes the value. It is
    named rather than held, so a subclass overriding the method overrides the writer
@@ -122,7 +122,7 @@ The last two warn independently, so a clash on a shipped dumper warns twice.
 and code under :mod:`dictdumper` that adds one after the class is defined calls
 :meth:`~dictdumper.dumper.Dumper._register`, which warns on a clash alone.
 
-This departs from PyPCAPKit's registry protocol in two ways. No validating wrapper, as
+This departs from PyPCAPKit's registry protocol in these ways. No validating wrapper, as
 in ``pcapkit.foundation.registry``, sits in front of ``register``, which checks its own
 arguments. And where PyPCAPKit's wrappers register onto the shipped class, registering
 on a shipped dumper here warns and points to a subclass.
