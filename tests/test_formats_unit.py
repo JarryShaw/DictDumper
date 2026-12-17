@@ -28,7 +28,7 @@ from dictdumper.utilities.registry import hold
 from dictdumper.utilities.warnings import RegistryWarning
 from tests._support import make_tempdir, read_text
 
-#: Source of a module defining a third-party format, and a name that is no dumper.
+#: Source of a module defining a third-party format, and names that are no dumper: a class, and no class at all.
 FORMAT_SOURCE = '''\
 import dictdumper
 
@@ -53,6 +53,7 @@ class Lines(dictdumper.Dumper):
 
 
 NotADumper = dict
+NotAClass = len
 '''
 
 
@@ -176,9 +177,13 @@ class TestAdvertisedFormats(unittest.TestCase):
             dictdumper.get_dumper('Lines')
 
     def test_entry_point_loading_no_dumper_raises(self) -> None:
-        self.install('dd-broken', broken='dd_formats_plugin:NotADumper')
-        with self.assertRaisesRegex(TypeError, "'broken' loads dd_formats_plugin:NotADumper, which is not a Dumper"):
-            dictdumper.get_dumper('broken')
+        """An entry point loading a class that is no dumper, or no class at all, raises naming the entry point."""
+        self.install('dd-broken', broken='dd_formats_plugin:NotADumper', unclassed='dd_formats_plugin:NotAClass')
+        for format_, value in (('broken', 'NotADumper'), ('unclassed', 'NotAClass')):
+            with self.subTest(format=format_):
+                message = f"^format '{format_}' loads dd_formats_plugin:{value}, which is not a Dumper subclass$"
+                with self.assertRaisesRegex(TypeError, message):
+                    dictdumper.get_dumper(format_)
 
 
 class TestRegisteredFormats(unittest.TestCase):
@@ -313,10 +318,17 @@ class TestRegisteredFormats(unittest.TestCase):
                 self.assertEqual(self.formats, before)
 
     def test_refused_body_registers_nothing(self) -> None:
-        with self.assertRaisesRegex(TypeError, 'maps types to entries'):
-            class Bad(dictdumper.Dumper, format='bad'):
-                __type__ = [int]  # type: ignore[assignment]
-        self.assertNotIn('bad', self.formats)
+        """A ``__type__`` that is no dict, and each entry ``register`` refuses, leave the name unregistered."""
+        before = dict(self.formats)
+        for declared, message in (([int], 'Bad.__type__ maps types to entries, not a list'),
+                                  ({'int': 'write_number'}, "Bad registers a type, not 'int'"),
+                                  ({int: 'nosuch'}, "Bad has no method 'nosuch' to write int"),
+                                  ({int: 1}, 'Bad needs an encoder or a method name for int, not 1')):
+            with self.subTest(declared=declared):
+                with self.assertRaisesRegex(TypeError, f'^{re.escape(message)}$'):
+                    class Bad(dictdumper.Dumper, format='bad'):
+                        __type__ = declared  # type: ignore[assignment]
+                self.assertEqual(self.formats, before)
 
 
 class TestRegisterDumper(unittest.TestCase):

@@ -37,7 +37,7 @@ every edit to the source.
   an export paints each role in its colour, sets each label as :data:`TEXT` or
   :data:`HTML`, draws each link at its edge's width, undashed, with its arrowhead and
   label where draw.io puts them, and draws no opacity, filter, text decoration or border
-  (#338).
+  (#338). Each link label's background sits round its text, as draw.io fits it (#319).
 
 The checks read the tree's files, and import nothing of the package.
 
@@ -914,8 +914,13 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
     :func:`_heads` where :func:`_head` draws it, and each line of a link's ``<text>`` label
     off where ``plainText`` (``mxSvgCanvas2D.js``) sets it about the link's
     :func:`_middle`, read in its link's ``<path>`` coordinates, as draw.io draws text
-    outside the translation it draws shapes under. A cell inside a vertex is placed from
-    that vertex's corner, as draw.io stores it. Both twins are read against
+    outside the translation it draws shapes under. So is the label's background, each
+    ``<rect>`` beside its ``<text>`` in a ``<g>``, off the box ``addTextBackground``
+    (``mxSvgCanvas2D.js``) fits round the text: centred on it within 1, since its width
+    is the text's as measured, which an export does not record; its top a ``fontSize``
+    above the first line's baseline, give or take a quarter of one; and its bottom below
+    the last line's by at most half of one. A cell inside a vertex is placed from that
+    vertex's corner, as draw.io stores it. Both twins are read against
     ``<name>.drawio``, as in :func:`_undrawn`.
 
     """
@@ -932,6 +937,7 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
         links = []  # type: list[tuple[str, Optional[list[tuple[float, float]]]]]
         heads = {}  # type: dict[str, list[tuple[float, float]]]
         labels = {}  # type: dict[str, list[tuple[str, tuple[float, float]]]]
+        sizes = {}  # type: dict[str, float]
         for cell in cells:
             if cell.get('edge') != '1':
                 continue
@@ -965,6 +971,7 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                 top = y + size - 1 - (size + (len(lines) - 1) * step) / 2
                 labels[ident] = [(line.strip(), (x, top + index * step)) for index, line in enumerate(lines)
                                  if line.strip()]
+                sizes[ident] = size
         for export in (source.with_suffix(EXPORT), source.with_name(f'{source.stem}{TWIN}{EXPORT}')):
             if not export.is_file():
                 continue
@@ -1004,11 +1011,12 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                 found.append(f'{export.name}: draws {len(paths)} links for the {len(links)} edges '
                              f'of {source.name}')
                 continue
-            texts = {}  # type: dict[tuple[str, ...], list[list[ET.Element]]]
+            texts = {}  # type: dict[tuple[str, ...], list[tuple[list[ET.Element], list[ET.Element]]]]
             for group in root.iter():
                 lines = [child for child in group if child.tag == f'{SVG}text']
                 if lines:
-                    texts.setdefault(tuple(''.join(line.itertext()).strip() for line in lines), []).append(lines)
+                    texts.setdefault(tuple(''.join(line.itertext()).strip() for line in lines), []).append(
+                        (lines, [child for child in group if child.tag == f'{SVG}rect']))
             for (ident, route), (path, shift) in zip(links, paths):
                 if route is None:
                     continue
@@ -1022,12 +1030,23 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                 group = texts.get(tuple(line for line, _ in labels[ident]))
                 if shift is None or not group:
                     continue
-                for text, (line, (x, y)) in zip(group.pop(0), labels[ident]):
+                lines, backgrounds = group.pop(0)
+                for text, (line, (x, y)) in zip(lines, labels[ident]):
                     at = (float(text.get('x', '0')), float(text.get('y', '0')))
                     there = (x + offset[0] - shift[0], y + offset[1] - shift[1])
                     if not _same([at], [there]):
                         found.append(f'{export.name}: labels {ident} of {source.name} with "{line}" at {_point(at)}, '
                                      f'not {_point(there)}')
+                size, label = sizes[ident], ' '.join(line for line, _ in labels[ident])
+                x, first, last = (float(lines[0].get('x', '0')), float(lines[0].get('y', '0')),
+                                  float(lines[-1].get('y', '0')))
+                for rect in backgrounds:
+                    left, top, width, height = (float(rect.get(key, '0')) for key in ('x', 'y', 'width', 'height'))
+                    if abs(left + width / 2 - x) > 1 + EPS or abs(top - (first - size)) > size / 4 \
+                            or not last < top + height <= last + size / 2:
+                        found.append(f'{export.name}: backs {ident} of {source.name} from {_point((left, top))} to '
+                                     f'{_point((left + width, top + height))}, not round "{label}" at '
+                                     f'{_point((x, first))}')
     return found
 
 
@@ -1998,7 +2017,7 @@ class DiagramThemeTests(unittest.TestCase):
 
     def test_a_misplaced_head_or_label_is_named(self) -> 'None':
         """In either twin, an arrowhead deleted, drawn larger or moved off its link's end, and a link's label moved
-        off its midpoint, each fail."""
+        off its midpoint, away from its background too, each fail."""
         head = ('<path d="m198 88.88-4-8h8z" fill="#333333" stroke="#333333" stroke-miterlimit="10" '
                 'pointer-events="all" style="fill:#333;stroke:#333"/>')
         directory = self._write_cycle({
@@ -2012,8 +2031,24 @@ class DiagramThemeTests(unittest.TestCase):
             f'write-cycle.svg: ends init-header {ends} (198.5, 89.38) (194.5, 81.38) (202.5, 81.38)',
             f'write-cycle.svg: ends header-done {ends} (198.5, 189.38) (194.5, 181.38) (202.5, 181.38)',
             'write-cycle.svg: labels encode-undo of write-cycle.drawio with "raises" at (147, 80), not (447, 380)',
+            'write-cycle.svg: backs encode-undo of write-cycle.drawio from (423, 364) to (472, 384), '
+            'not round "raises" at (147, 80)',
             f'write-cycle-dark.svg: ends undo-done {ends} (349.62, 213.5) (357.62, 209.5) (357.62, 217.5)',
         ])
+
+    def test_a_label_background_off_its_text_is_named(self) -> 'None':
+        """A link label's background moved or shrunk alike in both twins fails, though the twins still draw the same
+        shapes."""
+        anchors = {f'write-cycle{EXPORT}': '<rect fill="#E8E8E8"', f'write-cycle{TWIN}{EXPORT}': '<rect fill="#585858"'}
+        for fault, old, new, box in (('moved', 'x="423" y="364"', 'x="100" y="100"', '(100, 100) to (149, 120)'),
+                                     ('shrunk', 'width="49" height="20"', 'width="5" height="2"',
+                                      '(423, 364) to (428, 366)')):
+            with self.subTest(fault=fault):
+                directory = self._write_cycle({name: ((anchor, old, new),) for name, anchor in anchors.items()})
+                self.assertEqual(_twin_faults(directory), [])
+                self.assertEqual(_misplaced(directory), [
+                    f'write-cycle{side}{EXPORT}: backs encode-undo of write-cycle.drawio from {box}, '
+                    'not round "raises" at (447, 380)' for side in ('', TWIN)])
 
     def test_a_route_is_read_in_each_form(self) -> 'None':
         """Each link command is read absolute or relative and repeated, as draw.io writes it, a rounded corner

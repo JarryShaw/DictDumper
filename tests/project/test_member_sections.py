@@ -23,7 +23,8 @@ annotation binds under ``# Attributes.``. One anywhere else is misfiled.
 :func:`audit` reads a class from source, importing nothing it scans: a section
 comment is a ``# Title.`` line between two lines of ``#``, and a member is a
 ``def``, its decorators included, consecutive ones of one name -- a property and
-its setter -- being one member, or a name an assignment or annotation binds. The
+its setter -- being one member, or a name an assignment binds, plain, augmented or
+annotated, through a tuple, a list or a starred target too (:func:`bound`). The
 source distribution ships :file:`dictdumper/` but no :file:`docs/`, so there only
 the checks of the page skip.
 
@@ -96,6 +97,17 @@ def kind(node: 'ast.FunctionDef | ast.AsyncFunctionDef') -> 'str':
     return 'Utilities.' if node.name.startswith('_') else 'Methods.'
 
 
+def bound(target: 'ast.expr') -> 'Iterator[str]':
+    """Each name an assignment to ``target`` binds, through a tuple, a list or a starred target."""
+    if isinstance(target, ast.Name):
+        yield target.id
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for element in target.elts:
+            yield from bound(element)
+    elif isinstance(target, ast.Starred):
+        yield from bound(target.value)
+
+
 def members(node: 'ast.ClassDef') -> 'list[tuple[str, int, str]]':
     """The members of ``node`` in body order, as ``(name, first line, the comment it belongs under)``."""
     found = []  # type: list[tuple[str, int, str]]
@@ -105,11 +117,10 @@ def members(node: 'ast.ClassDef') -> 'list[tuple[str, int, str]]':
                 continue
             first = min([stmt.lineno] + [decorator.lineno for decorator in stmt.decorator_list])
             found.append((stmt.name, first, kind(stmt)))
-        elif isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+        elif isinstance(stmt, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
             for target in stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]:
-                if isinstance(target, ast.Name):
-                    section = 'Type registry.' if target.id == '__type__' else 'Attributes.'
-                    found.append((target.id, stmt.lineno, section))
+                for name in bound(target):
+                    found.append((name, stmt.lineno, 'Type registry.' if name == '__type__' else 'Attributes.'))
     return found
 
 
@@ -161,8 +172,10 @@ def banner(title: 'str') -> 'str':
 #: files each kind under another's comment, out of order; ``Swapped`` binds
 #: ``__type__`` and an annotation each under the other's section; ``Misplaced`` has
 #: the meanings in order and every placed topic section out of place, beside a title
-#: :data:`ORDER` skips; ``Unfiled`` has members above its first comment; ``Plain``
-#: has no section comments.
+#: :data:`ORDER` skips; ``Unfiled`` has members above its first comment; ``Unpacked``
+#: binds names by unpacking and by augmented assignment above its first comment and
+#: under ``# Methods.``, where it also assigns to a subscript and an attribute, which
+#: bind none; ``Plain`` has no section comments.
 FIXTURE = textwrap.dedent('''\
     class Sound:
     {properties}
@@ -249,6 +262,18 @@ FIXTURE = textwrap.dedent('''\
         def read(self): ...
 
 
+    class Unpacked:
+        lead, (tail, *rest) = None, (None, None)
+        count += 1
+
+    {methods}
+        def read(self): ...
+
+        [first, second] = None, None
+        total += 1
+        table[0], holder.name = None, None
+
+
     class Plain:
         def read(self): ...
 ''').format(properties=banner('Properties.'), registry=banner('Type registry.'), methods=banner('Methods.'),
@@ -295,6 +320,14 @@ class TestAudit(unittest.TestCase):
 
     def test_a_member_above_the_first_comment_is_found(self) -> None:
         self.assertEqual(self.found['Unfiled']['unfiled'], ['lead', '__init__'])
+
+    def test_each_name_an_assignment_binds_is_found(self) -> None:
+        """Each name an unpacked target or an augmented assignment binds is a member, unfiled or misfiled."""
+        self.assertEqual(self.found['Unpacked'], {'misfiled': [
+            'first is under # Methods. but belongs under # Attributes.',
+            'second is under # Methods. but belongs under # Attributes.',
+            'total is under # Methods. but belongs under # Attributes.',
+        ], 'unfiled': ['lead', 'tail', 'rest', 'count'], 'order': []})
 
     def test_a_class_without_comments_is_not_audited(self) -> None:
         self.assertEqual(self.found['Plain'], {'misfiled': [], 'unfiled': [], 'order': []})
