@@ -26,11 +26,14 @@ def spell(value: object) -> str:
         ``str(value)``.
 
     Notes:
-        A subclass's own ``str()`` may differ: a mixin enum member's is its
-        name, ``D.A`` where its :class:`datetime.timedelta` gives ``0:00:01``
-        (:issue:`242`, :issue:`248`, :issue:`256`). A member whose mixed-in
-        type has no ``__str__`` of its own, a plain :class:`enum.Enum`'s
-        included, keeps ``str(value)``, as does a subclass of another type.
+        A subclass's own ``str()`` may differ: a mixin enum member's is ``D.A``
+        for a member ``A`` of an enum ``D``, where its
+        :class:`datetime.timedelta` gives ``0:00:01``, but an
+        :class:`enum.IntEnum`, :class:`enum.IntFlag` or :class:`enum.StrEnum`
+        member's is its value (:issue:`242`, :issue:`248`, :issue:`256`). A
+        member whose mixed-in type has no ``__str__`` of its own, a plain
+        :class:`enum.Enum`'s included, keeps ``str(value)``, as does a subclass
+        of another type.
 
     """
     if isinstance(value, str):

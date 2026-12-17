@@ -109,8 +109,8 @@ Tree View
 ---------
 
 :class:`~dictdumper.formats.tree.Tree` writes text to read rather than parse: each
-block is its name over a branch per key, and a string past 40 characters, or past
-the ``width`` the dumper is given, wraps:
+block is its name over a branch per key, and a string whose escaped text passes 40
+characters, or the ``width`` the dumper is given, wraps (:doc:`formats`):
 
 .. code-block:: python
 

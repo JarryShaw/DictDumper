@@ -109,8 +109,8 @@ What a ❌ cell's words mean:
    character, a separator but U+0020, a private-use or unassigned code point or a
    lone surrogate, by the running Python's Unicode database. A backspace, tab, line
    feed, form feed or carriage return is ``\b``, ``\t``, ``\n``, ``\f`` or ``\r``,
-   as JSON spells it, another character ``\uXXXX`` in the BMP and ``\UXXXXXXXX``
-   past it. A backslash is not escaped.
+   as :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells it, another character
+   ``\uXXXX`` in the BMP and ``\UXXXXXXXX`` past it. A backslash is not escaped.
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
 
@@ -119,7 +119,8 @@ dumper is given, on rows of that width:
 
 *  A row's width counts the characters written, escapes included.
 *  A row drops the spaces it ends in, and keeps an escape it ends in, such as a
-   tab's ``\t``. A string on its key's row is written whole.
+   tab's ``\t``. A string on its key's row is written whole, as is one in a list
+   that is not on rows of its own.
 *  A line's leading spaces are dropped only where they would fill a row alone.
 *  A row can end after a hyphen in a word, where :mod:`textwrap` breaks it, so a
    word longer than a row can be cut short of ``width``, and after the escape of a
@@ -155,6 +156,10 @@ Tree also writes some values alike:
    at a ``width`` of 4, or ``'ab\t\ncd'`` and ``'ab\tcd'`` at a ``width`` of 4;
 *  strings on rows of their own that differ only in the spaces a row drops, as
    ``'a \nb'`` and ``'a\nb'``, or ``'a\n \nb'`` and ``'a\n\nb'``;
+*  a key, a block name or a string on its key's row or in a list, and the same with
+   trailing spaces where they end its row, which a viewer can show as nothing, as
+   ``{'k': 'admin '}`` and ``{'k': 'admin'}``, or the keys ``' '`` and ``''`` over a
+   branch;
 *  a string on rows of its own that comes to one row, such as one whose trailing
    spaces take it past ``width``, and a list holding that row, as ``'ab '`` and
    ``['ab']`` at a ``width`` of 2.

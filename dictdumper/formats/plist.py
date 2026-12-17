@@ -82,6 +82,29 @@ class PLIST(XML):
        objects; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
 
+    .. versionchanged:: 0.8.1
+
+       Writes a subclass of a type it writes, such as an
+       :class:`~collections.OrderedDict` or a member of an enum mixing in
+       :obj:`str`, with that type's writer; it raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError`.
+
+    .. versionchanged:: 0.8.5
+
+       Escapes ``&``, ``<`` and ``>`` in a string value, a key at any depth and
+       a block name. They were written raw, so an ``&`` or a ``<`` broke the
+       document (:issue:`121`).
+
+       Writes a subclass of :obj:`str`, such as a member of an enum mixing it
+       in, by its characters, as a value, a key at any depth and a block name;
+       it was written by its own ``str()``, ``S.X`` for a member ``X`` of an
+       enum ``S`` (:issue:`121`).
+
+       Writes a ``<date>`` as ``YYYY-MM-DDThh:mm:ssZ``, in whole seconds with
+       a four-digit year, so :mod:`plistlib` reads it. It was written as
+       :meth:`~datetime.date.strftime` gives ``%Y-%m-%dT%H:%M:%S.%fZ``, whose
+       fractional seconds :mod:`plistlib` cannot read (:issue:`122`).
+
     .. versionchanged:: 1.0.0
 
        Writes ``None`` as a ``NoneType`` record, and a string value holding a
@@ -103,15 +126,17 @@ class PLIST(XML):
        Writes a subclass of :obj:`int` or :obj:`float` other than :obj:`bool`,
        such as a member of an enum mixing one in, as its number: as a value, a
        key at any depth and a block name, and a :obj:`complex` one as a key or
-       a block name. It was written by its own ``str()``, the member's name for
-       an enum, which :mod:`plistlib` cannot read as a value (:issue:`248`). A
-       :obj:`bool` key or block name is spelt ``True`` or ``False``.
+       a block name. It was written by its own ``str()``: ``N.A`` for a member
+       ``A`` of an enum ``N``, which :mod:`plistlib` cannot read as a value,
+       but the value of an :class:`~enum.IntEnum` or :class:`~enum.IntFlag`
+       member (:issue:`248`). A :obj:`bool` key or block name is spelt
+       ``True`` or ``False``.
 
        Writes a key or a block name that is a member of an enum mixing in
        another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
        as that type's ``str()`` gives it: ``0:00:01`` for a
-       :class:`datetime.timedelta` one. It was written as the member's name
-       (:issue:`256`).
+       :class:`datetime.timedelta` one. It was written by its own ``str()``,
+       ``D.X`` for a member ``X`` of an enum ``D`` (:issue:`256`).
 
        Writes a carriage return as ``&#13;`` in a string value, a key and a
        block name, so :mod:`plistlib` reads it back. It was written raw, which

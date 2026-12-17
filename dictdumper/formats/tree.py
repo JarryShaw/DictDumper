@@ -224,7 +224,8 @@ class Tree(Dumper):
 
     * A row's width counts the characters written, escapes included.
     * Each row drops the spaces it ends in, and keeps an escape it ends in,
-      such as a tab's ``\\t``. A string on its key's row is written whole.
+      such as a tab's ``\\t``. A string on its key's row is written whole, as
+      is one in a list that is not on rows of its own.
     * A line's leading spaces are dropped only where they would fill a row
       alone.
     * A row can end after a hyphen in a word, where :mod:`textwrap` breaks it,
@@ -264,6 +265,10 @@ class Tree(Dumper):
     * strings on rows of their own that differ only in the spaces a row
       drops, as ``'a \\nb'`` and ``'a\\nb'``, or ``'a\\n \\nb'`` and
       ``'a\\n\\nb'``;
+    * a key, a block name or a string on its key's row or in a list, and the
+      same with trailing spaces where they end its row, which a viewer can
+      show as nothing, as ``{'k': 'admin '}`` and ``{'k': 'admin'}``, or the
+      keys ``' '`` and ``''`` over a branch;
     * a string on rows of its own that comes to one row, such as one whose
       trailing spaces take it past ``width``, and a list holding that row, as
       ``'ab '`` and ``['ab']`` at a ``width`` of 2.
@@ -315,13 +320,23 @@ class Tree(Dumper):
 
        Writes :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`, :obj:`set` and
        :obj:`frozenset` as :meth:`~dictdumper.dumper.Dumper.make_object`
-       objects, dates and times by their ``isoformat()``, and no header line or
-       blank line before its first block; a :obj:`range` raises
-       :exc:`~dictdumper.utilities.exceptions.DumperError`.
+       objects, dates and times by their ``isoformat()``, a NaN or infinite
+       :obj:`float` as ``NaN``, ``Infinity`` or ``-Infinity``, and no header
+       line or blank line before its first block; a :obj:`range` raises
+       :exc:`~dictdumper.utilities.exceptions.DumperError`, a :obj:`complex`
+       raises :exc:`TypeError`, and an :obj:`int` too large for a
+       :obj:`float` raises :exc:`OverflowError`.
 
     .. versionremoved:: 0.8.0
 
        ``quiet``, which 0.6.5 added to leave out the header line.
+
+    .. versionchanged:: 0.8.1
+
+       Writes a subclass of a type it writes, such as an
+       :class:`~collections.OrderedDict` or a member of an enum mixing in
+       :obj:`str`, with that type's writer; it raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError`.
 
     .. versionchanged:: 1.0.0
 
@@ -370,9 +385,14 @@ class Tree(Dumper):
        :obj:`complex` other than :obj:`bool`, such as a member of an enum
        mixing one in, as its base type, as a value, a key at any depth and a
        block name: a :obj:`str` by its characters, a number by its type's
-       :func:`repr`. It was written by its own ``str()``, the member's name for
-       an enum (:issue:`242`). A :obj:`bool` value, key or block name is spelt
-       ``True`` or ``False``.
+       :func:`repr`. A key, a :obj:`str` value of up to 40 characters and an
+       :obj:`int` or :obj:`float` value were written by their own ``str()``:
+       ``S.X`` for a member ``X`` of an enum ``S``, but the value of an
+       :class:`~enum.IntEnum`, :class:`~enum.IntFlag` or :class:`~enum.StrEnum`
+       member (:issue:`242`). A longer :obj:`str` value and a :obj:`str` block
+       name were written by their characters, and a :obj:`complex` value and a
+       number block name raised :exc:`TypeError` (:issue:`139`, :issue:`140`).
+       A :obj:`bool` value, key or block name is spelt ``True`` or ``False``.
 
        Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
        escape in a value, a key at any depth and a block name; it raised
@@ -381,16 +401,18 @@ class Tree(Dumper):
        Writes a key or a block name that is a member of an enum mixing in
        another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
        as that type's ``str()`` gives it: ``0:00:01`` for a
-       :class:`datetime.timedelta` one. It was written as the member's name
-       (:issue:`256`).
+       :class:`datetime.timedelta` one. As a key it was written by its own
+       ``str()``, ``D.X`` for a member ``X`` of an enum ``D``, and as a block
+       name it raised :exc:`TypeError` (:issue:`139`, :issue:`256`).
 
        Escapes, in a value, a key at any depth and a block name, each character
        :meth:`str.isprintable` rejects but a value's line feed: ``\\b``,
-       ``\\t``, ``\\n``, ``\\f`` and ``\\r`` as JSON spells them, another in the
-       BMP as ``\\uXXXX``, such as ``\\u001b`` or ``\\u202e``, and one past it
-       as ``\\UXXXXXXXX``, though a backslash is not escaped. A string goes on
-       rows of its own once its escaped text passes the width, and its rows are
-       cut from that text, never inside an escape; a row can end after the
+       ``\\t``, ``\\n``, ``\\f`` and ``\\r`` as
+       :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells them, another in
+       the BMP as ``\\uXXXX``, such as ``\\u001b`` or ``\\u202e``, and one past
+       it as ``\\UXXXXXXXX``, though a backslash is not escaped. A string goes
+       on rows of its own once its escaped text passes the width, and its rows
+       are cut from that text, never inside an escape; a row can end after the
        escape of a tab, vertical tab, form feed or carriage return, and keeps
        an escape it ends in. It wrote them raw, so a line break in a key or a
        block name broke the tree, an escape sequence acted on the terminal
