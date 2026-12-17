@@ -51,7 +51,9 @@ _ESCAPES = {code: ESCAPE_DCT.get(chr(code), f'\\u{code:04x}')
 
 
 def _text(value: object) -> str:
-    """The text Tree writes for ``value`` as a string, a number, a key or a block name.
+    """The text Tree writes for ``value`` as a string, a key or a block name.
+
+    A number's text starts from it, and Tree then respells NaN and infinity.
 
     Args:
         value: object to write
@@ -130,14 +132,18 @@ class Tree(Dumper):
     control character other than tab or a bidi control is escaped, in a key, a
     block name and a value, but a value's line feed starts a row (:issue:`354`,
     :issue:`362`). A string past the dumper's ``width`` goes on rows of that
-    width (:issue:`343`, :issue:`346`, :issue:`355`):
+    width (:issue:`343`, :issue:`346`, :issue:`354`, :issue:`355`):
 
+    * A row's width counts characters before they are escaped, so a row
+      holding an escape can be written wider than ``width``.
     * Each row drops the whitespace it ends in, the escaped characters
       :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D,
       U+001C to U+001F, U+0085, U+2028 and U+2029. A string on its key's row is
       written whole, with them escaped.
     * A line's leading whitespace is dropped only where it would fill a row
       alone.
+    * A row can end after a hyphen in a word, where :mod:`textwrap` breaks it,
+      so a word longer than a row can be cut short of ``width``.
     * A word longer than a row is cut where it keeps together a character with
       the combining marks, variation selectors among them, emoji modifiers and
       tag characters after it, a zero-width-joiner sequence and a
@@ -152,6 +158,8 @@ class Tree(Dumper):
       :obj:`dict`, as ``NIL``;
     * a number, or any other value, such as ``True`` or a date, and a string
       of its text;
+    * a value written as a record and a :obj:`dict` holding the record's
+      fields, as ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
     * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
       ``{'a': 'b -> c'}``;
     * an escape and its text, as the keys ``'a\\nb'`` and ``'a\\\\nb'``, since
@@ -159,9 +167,10 @@ class Tree(Dumper):
     * a string and the same with a zero-width character, U+200B, U+2060 or
       U+FEFF, which Tree writes as it is and a viewer shows as nothing, as
       the keys ``'admin'`` and ``'admin\\u200b'``;
-    * a line feed, whitespace where the text wraps and a cut in a long word,
-      each of which ends a row, as ``'ab\\ncd'``, ``'ab cd'`` and ``'abcd'`` at a
-      ``width`` of 2;
+    * a line feed, whitespace where the text wraps, a hyphen it wraps after
+      and a cut in a long word, each of which ends a row, as ``'ab\\ncd'``,
+      ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2, or ``'ab-\\ncde'`` and
+      ``'ab-cde'`` at a ``width`` of 4;
     * strings on rows of their own that differ only in the whitespace a row
       drops, as ``'a\\r\\nb'`` and ``'a\\nb'``, or ``'a\\n \\nb'`` and
       ``'a\\n\\nb'``;
@@ -386,8 +395,8 @@ class Tree(Dumper):
 
         Args:
             value: value to check if new line is needed
-            width: characters a string's row holds, which a dumper passes as
-                its own ``width``
+            width: characters a string's row holds, counted before escaping,
+                which a dumper passes as its own ``width``
 
         Returns:
             If ``value`` is written on lines of its own.
@@ -463,7 +472,7 @@ class Tree(Dumper):
     #: Tree-view tail string.
     _hend = _HEADER_END
 
-    #: Characters a string's row holds.
+    #: Characters a string's row holds, counted before escaping.
     _width: int
 
     ##########################################################################
@@ -475,8 +484,9 @@ class Tree(Dumper):
 
         Args:
             fname: output file name
-            width: characters a string's row holds, and past which a string
-                goes on rows of its own; bytes keep 16 to a row
+            width: characters a string's row holds, counted before escaping,
+                and past which a string goes on rows of its own; bytes keep 16
+                to a row
 
         Raises:
             TypeError: ``width`` is no :obj:`int`, or is a :obj:`bool`

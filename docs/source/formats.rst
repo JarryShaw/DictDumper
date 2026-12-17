@@ -73,7 +73,9 @@ What a ❌ cell's words mean:
    for one, keeps their ``hex`` beside their text, which has U+FFFD for what does
    not decode as UTF-8. JSON writes a NaN or infinite float's record itself, its
    ``value`` null and its number in ``number``, as ``NaN``, ``Infinity`` or
-   ``-Infinity``. Tree writes a record as a branch.
+   ``-Infinity``. Each dumper writes a record as it writes a :class:`dict` of the
+   same fields, Tree as a branch, so the two are written alike, as ``(1, 2)`` and
+   ``{'type': 'tuple', 'value': [1, 2]}``.
 *  **repr** -- the value's :func:`repr`, written as text.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
 *  **keys as text** -- each key written as the text
@@ -122,6 +124,8 @@ on rows of that width:
    U+001F, U+0085, U+2028 and U+2029. A string on its key's row is written whole,
    with them escaped.
 *  A line's leading whitespace is dropped only where it would fill a row alone.
+*  A row can end after a hyphen in a word, where :mod:`textwrap` breaks it, so a
+   word longer than a row can be cut short of ``width``.
 *  A word longer than a row is cut where it keeps together a character with the
    combining marks, variation selectors among them, emoji modifiers and tag
    characters after it, a zero-width-joiner sequence and a regional-indicator pair,
@@ -135,6 +139,8 @@ Tree also writes some values alike:
    :class:`dict`, as ``NIL``;
 *  a number, or any other value, such as ``True`` or a date, and a string of its
    text;
+*  a value written as a record and a :class:`dict` holding the record's fields, as
+   ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
 *  a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
    ``{'a': 'b -> c'}``;
 *  an escape and its text, as the keys ``'a\nb'`` and ``'a\\nb'``, since Tree
@@ -142,8 +148,10 @@ Tree also writes some values alike:
 *  a string and the same with a zero-width character, U+200B, U+2060 or U+FEFF,
    which Tree writes as it is and a viewer shows as nothing, as the keys
    ``'admin'`` and ``'admin\u200b'``;
-*  a line feed, whitespace where the text wraps and a cut in a long word, each of
-   which ends a row, as ``'ab\ncd'``, ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2;
+*  a line feed, whitespace where the text wraps, a hyphen it wraps after and a cut
+   in a long word, each of which ends a row, as ``'ab\ncd'``, ``'ab cd'`` and
+   ``'abcd'`` at a ``width`` of 2, or ``'ab-\ncde'`` and ``'ab-cde'`` at a ``width``
+   of 4;
 *  strings on rows of their own that differ only in the whitespace a row drops, as
    ``'a\r\nb'`` and ``'a\nb'``, or ``'a\n \nb'`` and ``'a\n\nb'``;
 *  a string on rows of its own that comes to one row, such as one whose trailing
