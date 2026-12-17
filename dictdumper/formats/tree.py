@@ -20,12 +20,13 @@ import fractions
 import ipaddress
 import os
 import pathlib
+import re
 import textwrap
 import types
 import unicodedata
 import uuid
 import zoneinfo
-from typing import Any, Literal, TextIO
+from typing import Any, Literal, Self, TextIO
 
 from dictdumper.dumper import Dumper
 from dictdumper.toolkit.tree import encode_buffer
@@ -41,13 +42,56 @@ _HEADER_START = ''  # head
 #: Tree-view tail string.
 _HEADER_END = ''    # tail
 
-#: Each character Tree escapes but a lone surrogate, by code point, spelt as JSON
-#: spells it: those :meth:`str.splitlines` breaks at, the other C0 controls but
-#: tab, DEL and the C1 controls (:issue:`354`), and the bidi controls, which can
-#: reorder the rest of a row (:issue:`362`). A backslash is not among them.
-_ESCAPES = {code: ESCAPE_DCT.get(chr(code), f'\\u{code:04x}')
-            for code in (*range(0x09), *range(0x0A, 0x20), *range(0x7F, 0xA0), 0x061C, 0x200E, 0x200F, 0x2028, 0x2029,
-                         *range(0x202A, 0x202F), *range(0x2066, 0x206A))}
+#: What follows the backslash of each escape
+#: :data:`~dictdumper.utilities.escape.ESCAPE_DCT` holds for a character
+#: :meth:`str.isprintable` rejects, by that character.
+_SHORT = {char: escape[1:] for char, escape in ESCAPE_DCT.items() if not char.isprintable()}
+#: What stands for an escape's backslash while a string is cut into rows: a
+#: noncharacter, which Tree escapes, so it is never raw text, and an escape is
+#: told apart from a backslash the text holds.
+_MARK = '\ufdd0'
+#: The characters an escape holds, by the one after its backslash.
+_LENGTHS = {'b': 2, 'f': 2, 'n': 2, 'r': 2, 't': 2, 'u': 6, 'U': 10}
+#: Where a row can end inside a word, as after a hyphen: after the escape of a
+#: tab, vertical tab, form feed or carriage return, the characters but a space
+#: and a line feed that :mod:`textwrap` ends a row at (:issue:`370`).
+_BREAKS = re.compile(f'(?<={_MARK}[tfr])|(?<={_MARK}u000b)')
+
+
+def _escape(char: str) -> str:
+    """The escape of ``char``, with ``_MARK`` for its backslash.
+
+    Args:
+        char: character :meth:`str.isprintable` rejects
+
+    Returns:
+        Its :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as
+        ``\\t``, else ``\\uXXXX`` in the BMP, a lone surrogate's included, or
+        ``\\UXXXXXXXX`` past it.
+
+    """
+    code = ord(char)
+    return _MARK + (_SHORT.get(char) or (f'u{code:04x}' if code <= 0xFFFF else f'U{code:08x}'))
+
+
+def _escaped(text: str) -> str:
+    """``text`` with each character :meth:`str.isprintable` rejects escaped, as ``_escape`` spells it.
+
+    Args:
+        text: text to escape
+
+    Returns:
+        ``text`` itself if it is printable.
+
+    """
+    if text.isprintable():
+        return text
+    return ''.join([char if char.isprintable() else _escape(char) for char in text])
+
+
+def _written(text: str) -> str:
+    """``text`` as Tree writes it, a backslash for each ``_MARK``."""
+    return text.replace(_MARK, '\\')
 
 
 def _text(value: object) -> str:
@@ -59,98 +103,142 @@ def _text(value: object) -> str:
         value: object to write
 
     Returns:
-        The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``, a
-        line break, a control character other than tab or a bidi control spelt
-        as JSON spells it, and a lone surrogate, which UTF-8 cannot encode, as
-        its ``\\uXXXX`` escape; a backslash is left as it is (:issue:`251`,
-        :issue:`354`, :issue:`362`).
+        The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``,
+        each character :meth:`str.isprintable` rejects escaped, a line feed and
+        a lone surrogate among them; a backslash is left as it is (:issue:`251`,
+        :issue:`354`, :issue:`362`, :issue:`370`).
 
     """
-    return spell(value).translate(_ESCAPES).encode('utf-8', 'backslashreplace').decode('utf-8')
+    return _written(_escaped(spell(value)))
 
 
-def _continues(text: str, index: int) -> bool:
+def _continues(text: str, index: int, start: int = 0) -> bool:
     """Whether a cut before ``text[index]`` would split what Tree keeps together.
 
     Args:
-        text: word being cut
-        index: position of a character after the first
+        text: escaped text holding the word being cut
+        index: position of a character of the word after its first
+        start: position of the word's first character
 
     Returns:
-        If the character continues the cluster: a combining mark, the variation
-        selectors among them, an emoji modifier, a tag character, a zero-width
-        joiner and the character after it, or the second regional indicator of
-        a pair. A rule of thumb over :mod:`unicodedata`, not UAX #29
-        (:issue:`355`).
+        If the character is inside an escape, or continues the character or
+        escape before it: a combining mark, the variation selectors among them,
+        an emoji modifier, or the second regional indicator of a pair. A rule of
+        thumb over :mod:`unicodedata`, not UAX #29 (:issue:`355`, :issue:`370`).
 
     """
-    char = text[index]
-    if '\u200d' in (char, text[index - 1]) or unicodedata.category(char) in ('Mn', 'Mc', 'Me'):
+    # NOTE: an escape holds at most 10 characters, so one holding text[index] starts among the 9 before it (#370).
+    escape = text.rfind(_MARK, max(index - 9, start), index)
+    if escape >= 0 and index < escape + _LENGTHS[text[escape + 1]]:
         return True
-    if '\U0001F3FB' <= char <= '\U0001F3FF' or '\U000E0020' <= char <= '\U000E007F':
+    char = text[index]
+    if unicodedata.category(char) in ('Mn', 'Mc', 'Me') or '\U0001F3FB' <= char <= '\U0001F3FF':
         return True
     if not '\U0001F1E6' <= char <= '\U0001F1FF':
         return False
-    start = index
-    while start and '\U0001F1E6' <= text[start - 1] <= '\U0001F1FF':
-        start -= 1
-    return (index - start) % 2 == 1
+    first = index
+    while first > start and '\U0001F1E6' <= text[first - 1] <= '\U0001F1FF':
+        first -= 1
+    return (index - first) % 2 == 1
 
 
-class _Wrapper(textwrap.TextWrapper):
-    """A :class:`textwrap.TextWrapper` that cuts a word longer than a row where ``_continues`` lets it.
+class _Rest(str):
+    """What is left of a word longer than a row once a row is cut from it, held without a copy.
 
-    The cut moves back to keep together a character with the combining marks,
-    emoji modifiers and tag characters after it, a zero-width-joiner sequence
-    and a regional-indicator pair, and one of these longer than a row stays
-    whole on one. It is a rule of thumb over :mod:`unicodedata`, not UAX #29
-    (:issue:`355`).
+    :mod:`textwrap` reads only the length of a chunk it has not put on a row,
+    and whether the chunk is whitespace, so the text of one is the first
+    character left and :func:`len` gives the number left; ``_Wrapper`` cuts
+    each row from the word itself, so a word is cut in time linear in its
+    length (:issue:`370`).
 
     """
 
+    chunk: str
+    start: int
+
+    def __new__(cls, chunk: str, start: int) -> Self:
+        rest = super().__new__(cls, chunk[start])
+        rest.chunk, rest.start = chunk, start
+        return rest
+
+    def __len__(self) -> int:
+        return len(self.chunk) - self.start
+
+
+class _Wrapper(textwrap.TextWrapper):
+    """A :class:`textwrap.TextWrapper` that can end a row at ``_BREAKS`` too, and cuts a word longer than a row.
+
+    The cut moves back to keep an escape whole, and together a character or an
+    escape with the combining marks and emoji modifiers after it and a
+    regional-indicator pair, and one of these longer than a row stays whole on
+    one. It is a rule of thumb over :mod:`unicodedata`, not UAX #29
+    (:issue:`355`, :issue:`370`).
+
+    """
+
+    def _split(self, text: str) -> list[str]:
+        chunks = super()._split(text)
+        if _MARK not in text:
+            return chunks
+        return [piece for chunk in chunks for piece in _BREAKS.split(chunk) if piece]
+
     def _handle_long_word(self, reversed_chunks: list[str], cur_line: list[str], cur_len: int, width: int) -> None:
-        word, held = reversed_chunks[-1], len(cur_line)
-        super()._handle_long_word(reversed_chunks, cur_line, cur_len, width)
-        cut = start = len(cur_line[-1]) if len(cur_line) > held else 0
-        while start and _continues(word, start):
-            start -= 1
-        if start == cut:
+        chunk, space = reversed_chunks[-1], width - cur_len
+        if space < 1:
+            super()._handle_long_word(reversed_chunks, cur_line, cur_len, width)
             return
-        if not start and not cur_len:
-            start = cut
-            while start < len(word) and _continues(word, start):
-                start += 1
-        del cur_line[held:]
-        cur_line.extend([word[:start]] if start else [])
-        reversed_chunks[-1:] = [word[start:]] if start < len(word) else []
+        # NOTE: the cut starts where textwrap's does, after the last hyphen that fits if a character but a hyphen is
+        # before it, else where the row ends; what is left is a _Rest while it is longer than a row (#355, #370).
+        text, start = (chunk.chunk, chunk.start) if isinstance(chunk, _Rest) else (chunk, 0)
+        end = start + space
+        hyphen = text.rfind('-', start, end)
+        if hyphen > start and any(char != '-' for char in text[start:hyphen]):
+            end = hyphen + 1
+        cut = end
+        while cut > start and _continues(text, cut, start):
+            cut -= 1
+        if cut == start and not cur_len:
+            cut = end
+            while cut < len(text) and _continues(text, cut, start):
+                cut += 1
+        if cut > start:
+            cur_line.append(text[start:cut])
+        rest = len(text) - cut
+        if rest > width:
+            reversed_chunks[-1] = _Rest(text, cut)
+        elif rest:
+            reversed_chunks[-1] = text[cut:]
+        else:
+            del reversed_chunks[-1]
 
 
 class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
-    Tree writes for reading, where JSON and PLIST keep the data. A line break, a
-    control character other than tab or a bidi control is escaped, in a key, a
-    block name and a value, but a value's line feed starts a row (:issue:`354`,
-    :issue:`362`). A string past the dumper's ``width`` goes on rows of that
-    width (:issue:`343`, :issue:`346`, :issue:`354`, :issue:`355`):
+    Tree writes for reading, where JSON and PLIST keep the data. Each character
+    :meth:`str.isprintable` rejects is escaped, in a key, a block name and a
+    value, but a value's line feed starts a row (:issue:`354`, :issue:`362`,
+    :issue:`370`). A string whose escaped text passes the dumper's ``width``
+    goes on rows of that width (:issue:`343`, :issue:`346`, :issue:`354`,
+    :issue:`355`, :issue:`370`):
 
-    * A row's width counts characters before they are escaped, so a row
-      holding an escape can be written wider than ``width``.
-    * Each row drops the whitespace it ends in, the escaped characters
-      :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D,
-      U+001C to U+001F, U+0085, U+2028 and U+2029. A string on its key's row is
-      written whole, with them escaped.
-    * A line's leading whitespace is dropped only where it would fill a row
+    * A row's width counts the characters written, escapes included.
+    * Each row drops the spaces it ends in, and keeps an escape it ends in,
+      such as a tab's ``\\t``. A string on its key's row is written whole.
+    * A line's leading spaces are dropped only where they would fill a row
       alone.
     * A row can end after a hyphen in a word, where :mod:`textwrap` breaks it,
-      so a word longer than a row can be cut short of ``width``.
-    * A word longer than a row is cut where it keeps together a character with
-      the combining marks, variation selectors among them, emoji modifiers and
-      tag characters after it, a zero-width-joiner sequence and a
+      so a word longer than a row can be cut short of ``width``, and after the
+      escape of a tab, vertical tab, form feed or carriage return, which stays
+      on the row. Any other escape, such as U+00A0's, is part of its word.
+    * A word longer than a row is cut outside its escapes, where it keeps
+      together a character or an escape with the combining marks, variation
+      selectors among them, and emoji modifiers after it, and a
       regional-indicator pair, and one of these longer than a row stays whole
-      on one. This is a rule of thumb over :mod:`unicodedata`, not UAX #29, so
-      the cut can split Hangul conjoining jamo, an Indic conjunct or a prepend
-      character.
+      on one; an emoji sequence's zero-width joiners and tag characters are
+      escapes, so it can be cut at one. This is a rule of thumb over
+      :mod:`unicodedata`, not UAX #29, so the cut can split Hangul conjoining
+      jamo, an Indic conjunct or a prepend character.
 
     So Tree writes some values alike (:issue:`356`):
 
@@ -164,19 +252,21 @@ class Tree(Dumper):
       ``{'a': 'b -> c'}``;
     * an escape and its text, as the keys ``'a\\nb'`` and ``'a\\\\nb'``, since
       Tree does not escape a backslash;
-    * a string and the same with a zero-width character, U+200B, U+2060 or
-      U+FEFF, which Tree writes as it is and a viewer shows as nothing, as
-      the keys ``'admin'`` and ``'admin\\u200b'``;
-    * a line feed, whitespace where the text wraps, a hyphen it wraps after
-      and a cut in a long word, each of which ends a row, as ``'ab\\ncd'``,
-      ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2, or ``'ab-\\ncde'`` and
-      ``'ab-cde'`` at a ``width`` of 4;
-    * strings on rows of their own that differ only in the whitespace a row
-      drops, as ``'a\\r\\nb'`` and ``'a\\nb'``, or ``'a\\n \\nb'`` and
+    * a string and the same with a default-ignorable character
+      :meth:`str.isprintable` accepts, such as U+3164 HANGUL FILLER or a
+      variation selector, which Tree writes as it is and a viewer can show as
+      nothing, as the keys ``'admin'`` and ``'admin\\u3164'``;
+    * a line feed, a space where the text wraps, a hyphen or an escape it wraps
+      after and a cut in a long word, each of which ends a row, as
+      ``'ab\\ncd'``, ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2,
+      ``'ab-\\ncde'`` and ``'ab-cde'`` at a ``width`` of 4, or ``'ab\\t\\ncd'``
+      and ``'ab\\tcd'`` at a ``width`` of 4;
+    * strings on rows of their own that differ only in the spaces a row
+      drops, as ``'a \\nb'`` and ``'a\\nb'``, or ``'a\\n \\nb'`` and
       ``'a\\n\\nb'``;
     * a string on rows of its own that comes to one row, such as one whose
-      trailing whitespace takes it past ``width``, and a list holding that
-      row, as ``'ab '`` and ``['ab']`` at a ``width`` of 2.
+      trailing spaces take it past ``width``, and a list holding that row, as
+      ``'ab '`` and ``['ab']`` at a ``width`` of 2.
 
     .. code:: python
 
@@ -244,16 +334,15 @@ class Tree(Dumper):
        its digits; it raised :exc:`OverflowError` (:issue:`140`).
 
        Writes a string holding a newline on rows of its own, each line
-       wrapping on its own and a whitespace-only line as an empty row, and
-       keeps a long string's tabs. A row drops the whitespace it ends in, and
-       a line's leading whitespace is dropped only where it would fill a row
-       alone. It wrote a short string's newline raw, putting the next line at
-       column 0. A long string's newlines and tabs became spaces, a
-       whitespace-only line in it was dropped, and one of whitespace alone
-       raised :exc:`IndexError`, but :mod:`textwrap` could keep whitespace it
-       does not split at, such as U+00A0, and leave whitespace at a row's end
-       beside it or, on Python 3.11 and 3.12, before a word longer than a row
-       (:issue:`141`, :issue:`346`).
+       wrapping on its own and a line of spaces alone as an empty row. A row
+       drops the spaces it ends in, and a line's leading spaces are dropped
+       only where they would fill a row alone. It wrote a short string's
+       newline raw, putting the next line at column 0. A long string's
+       newlines and tabs became spaces, a whitespace-only line in it was
+       dropped, and one of whitespace alone raised :exc:`IndexError`, but
+       :mod:`textwrap` could keep whitespace it does not split at, such as
+       U+00A0, and leave whitespace at a row's end beside it or, on Python 3.11
+       and 3.12, before a word longer than a row (:issue:`141`, :issue:`346`).
 
        Writes :obj:`range`, :class:`decimal.Decimal` and the other types
        :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds a
@@ -263,8 +352,9 @@ class Tree(Dumper):
 
        Writes the space before ``->`` only for a value on its key's row: an
        empty value's row is ``|-- b -> NIL``, and a key whose value is drawn
-       below it ends at the key. It was written ``|-- b  -> NIL``, and such a
-       key was followed by a space (:issue:`163`).
+       below it ends at the key, an empty key's row at ``|--``. It was written
+       ``|-- b  -> NIL``, and such a key was followed by a space, making an
+       empty key's row ``|--`` and two spaces (:issue:`163`, :issue:`369`).
 
        Writes an empty :obj:`dict`, :obj:`list`, :obj:`str` or :obj:`bytes` in
        a list as ``|--> NIL``, as ``None``, and opens a non-empty list in a
@@ -295,28 +385,28 @@ class Tree(Dumper):
        (:issue:`256`).
 
        Escapes, in a value, a key at any depth and a block name, each character
-       :meth:`str.splitlines` breaks at but a value's line feed, each other C0
-       control but tab, DEL and each C1 control, spelt as JSON spells it, such
-       as ``\\r`` or ``\\u001b``, though a backslash is not escaped, and a
-       string on rows of its own drops one :meth:`str.rstrip` counts as
-       whitespace where a row ends in it. It wrote them raw, so a line break in
-       a key or a block name broke the tree, and an escape sequence acted on the
-       terminal showing the file; a carriage return, vertical tab or form feed
-       in a string past 40 characters became a space (:issue:`354`).
+       :meth:`str.isprintable` rejects but a value's line feed: ``\\b``,
+       ``\\t``, ``\\n``, ``\\f`` and ``\\r`` as JSON spells them, another in the
+       BMP as ``\\uXXXX``, such as ``\\u001b`` or ``\\u202e``, and one past it
+       as ``\\UXXXXXXXX``, though a backslash is not escaped. A string goes on
+       rows of its own once its escaped text passes the width, and its rows are
+       cut from that text, never inside an escape; a row can end after the
+       escape of a tab, vertical tab, form feed or carriage return, and keeps
+       an escape it ends in. It wrote them raw, so a line break in a key or a
+       block name broke the tree, an escape sequence acted on the terminal
+       showing the file, a bidi control could reorder the rest of its row in a
+       viewer applying the Unicode bidirectional algorithm, and a character
+       such as U+200B or U+00A0 could pass for nothing or a space; a carriage
+       return, vertical tab or form feed in a string past 40 characters became
+       a space (:issue:`354`, :issue:`362`, :issue:`370`).
 
        Cuts a word longer than a row where it keeps together a character with
-       the combining marks, emoji modifiers and tag characters after it, a
-       zero-width-joiner sequence and a regional-indicator pair, by a rule of
-       thumb over :mod:`unicodedata`, so a row can hold fewer characters than
-       the width, and one of these longer than a row stays whole on one. It cut
-       after 40 characters, so a combining mark could start a row and a flag be
-       split across two (:issue:`355`).
-
-       Escapes each bidi control, U+061C, U+200E, U+200F, U+202A to U+202E and
-       U+2066 to U+2069, in a value, a key at any depth and a block name, as its
-       ``\\uXXXX`` escape, such as ``\\u202e``. It wrote them raw, so one could
-       reorder the rest of its row in a viewer applying the Unicode
-       bidirectional algorithm (:issue:`362`).
+       the combining marks and emoji modifiers after it and a
+       regional-indicator pair, by a rule of thumb over :mod:`unicodedata`, so
+       a row can hold fewer characters than the width, and one of these longer
+       than a row stays whole on one. It cut after 40 characters, so a
+       combining mark could start a row and a flag be split across two
+       (:issue:`355`).
 
     """
 
@@ -395,8 +485,8 @@ class Tree(Dumper):
 
         Args:
             value: value to check if new line is needed
-            width: characters a string's row holds, counted before escaping,
-                which a dumper passes as its own ``width``
+            width: characters a string's row holds, escapes included, which a
+                dumper passes as its own ``width``
 
         Returns:
             If ``value`` is written on lines of its own.
@@ -405,8 +495,9 @@ class Tree(Dumper):
             Newline is needed if
 
             1. ``value`` is a non-empty :obj:`dict` or :obj:`list`
-            2. ``value`` is string (:obj:`str`) and its length is greater than
-               ``width`` characters, or it holds a newline
+            2. ``value`` is string (:obj:`str`) and its escaped text, as Tree
+               writes it, is longer than ``width`` characters, or it holds a
+               newline
             3. ``value`` is bytestring (:obj:`bytes`) and the length of its hex
                representation is greater than 32 characters, whatever the
                ``width``
@@ -425,11 +516,15 @@ class Tree(Dumper):
            Takes ``width``, past which a string needs a newline, where it was
            always 40 characters (:issue:`355`).
 
+           Counts a string's escaped text, where it counted its characters
+           (:issue:`370`).
+
         """
         if isinstance(value, (dict, list)):
             return bool(value)
         if isinstance(value, str):
-            return len(value) > width or '\n' in value
+            # NOTE: escaping only lengthens a string, so one past width needs no escaping to tell (#370).
+            return len(value) > width or '\n' in value or len(_text(value)) > width
         if isinstance(value, bytes):
             return len(value.hex()) > 32
         return False
@@ -472,7 +567,7 @@ class Tree(Dumper):
     #: Tree-view tail string.
     _hend = _HEADER_END
 
-    #: Characters a string's row holds, counted before escaping.
+    #: Characters a string's row holds, escapes included.
     _width: int
 
     ##########################################################################
@@ -484,9 +579,8 @@ class Tree(Dumper):
 
         Args:
             fname: output file name
-            width: characters a string's row holds, counted before escaping,
-                and past which a string goes on rows of its own; bytes keep 16
-                to a row
+            width: characters a string's row holds, escapes included, and past
+                which a string goes on rows of its own; bytes keep 16 to a row
 
         Raises:
             TypeError: ``width`` is no :obj:`int`, or is a :obj:`bool`
@@ -523,12 +617,16 @@ class Tree(Dumper):
         vlen = len(value)
         for (vctr, (item, text)) in enumerate(value.items(), start=1):
             file.write('\n' + ''.join(self._bctx))
-            file.write(f'  |-- {_text(item)}')
+            key = _text(item)
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(text)
-                if not self.check_newline(enc_text, width=self._width):
-                    file.write(' ')
+                # NOTE: a value on rows of its own ends its key's row at the key, so an empty key's row ends at '|--'
+                # rather than in a space neither the key nor the value holds (#163, #369).
+                if self.check_newline(enc_text, width=self._width):
+                    file.write(f'  |-- {key}' if key else '  |--')
+                else:
+                    file.write(f'  |-- {key} ')
 
                 writer(enc_text, file)
 
@@ -572,20 +670,21 @@ class Tree(Dumper):
             file.write(f'-> {_text(value)}')
             return
 
-        # NOTE: a line's leading whitespace is dropped only where it would fill a row alone (#343); each row drops the
-        # whitespace it ends in, which textwrap can keep, and a whitespace-only line is an empty row (#141, #346).
+        # NOTE: a line's leading spaces are dropped only where they would fill a row alone (#343); its rows drop the
+        # spaces they end in, never an escape, and a line of spaces alone is an empty row (#141, #346, #370).
         rows: list[str] = []
         wrapper = _Wrapper(self._width, expand_tabs=False, replace_whitespace=False)
         for line in value.split('\n'):
-            rows.extend([text for text in (row.rstrip() for row in wrapper.wrap(line.rstrip())) if text] or [''])
+            texts = (row.rstrip(' ') for row in wrapper.wrap(_escaped(line.rstrip(' '))))
+            rows.extend([text for text in texts if text] or [''])
 
-        # NOTE: rows are cut and stripped by characters, as check_newline counts them, and spelt after, so an escape
-        # is never cut, and a line break a row ends in, a CRLF line's CR among them, is dropped (#251, #346, #354).
+        # NOTE: rows are cut from the escaped text, as check_newline counts it, never inside an escape, and hold
+        # _MARK for each escape's backslash until written (#251, #354, #370).
         labs = ''
         prefix = '  |--> '
         for text in rows:
             row = ''.join(self._bctx) + prefix
-            labs += '\n' + (row + _text(text) if text else row.rstrip())
+            labs += '\n' + (row + _written(text) if text else row.rstrip())
             prefix = '       '
         file.write(labs)
 

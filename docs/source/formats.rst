@@ -22,7 +22,7 @@ since a value takes the entry of the first type in its MRO that has one
    :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ text, escaped"
    :class:`str` holding a high surrogate directly before a low one, "❌ string, paired", "❌ data, surrogatepass", "❌ text, escaped"
    :class:`str` holding a control character XML forbids, ✅ string, "❌ data, UTF-8", "❌ text, escaped"
-   :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", ✅ text
+   :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", "❌ text, escaped"
    :class:`str` holding another character Tree escapes, ✅ string, ✅ string, "❌ text, escaped"
    :class:`bytes`, ❌ record, ✅ data, ✅ hex
    ":class:`bytearray`, :class:`memoryview`", ❌ record, ❌ record, ❌ record
@@ -37,7 +37,7 @@ since a value takes the entry of the first type in its MRO that has one
    :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
    :class:`dict` keyed by :class:`str` holding a high surrogate directly before a low one, "❌ object, keys paired", "❌ dict, keys escaped", "❌ branch, keys escaped"
    :class:`dict` keyed by :class:`str` holding a control character XML forbids, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
-   :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", ✅ branch
+   :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
    :class:`dict` keyed by :class:`str` holding another character Tree escapes, ✅ object, ✅ dict, "❌ branch, keys escaped"
    :class:`dict` keyed by another type, "❌ object, keys as text", "❌ dict, keys as text", "❌ branch, keys as text"
    ":class:`tuple`, :class:`set`, :class:`frozenset`", ❌ record, ❌ record, ❌ record
@@ -104,34 +104,34 @@ What a ❌ cell's words mean:
    string or a key, is written as two ``\uXXXX`` escapes, as JSON writes the
    character above U+FFFF they encode in UTF-16, so :func:`json.load` reads back that
    character.
-*  **escaped** -- in Tree, each character :meth:`str.splitlines` breaks at but a
-   value's line feed, which starts a row, each other C0 control but tab, DEL, each
-   C1 control, each bidi control (U+061C, U+200E, U+200F, U+202A to U+202E and
-   U+2066 to U+2069) and each lone surrogate written as its escape, spelt as JSON
-   spells it: ``\b``, ``\f``, ``\n`` or ``\r``, and ``\uXXXX`` for the rest. A
-   backslash is not escaped, and one :meth:`str.rstrip` counts as whitespace is
-   dropped where it ends a row of a string on rows of its own (below).
+*  **escaped** -- in Tree, each character :meth:`str.isprintable` rejects but a
+   value's line feed, which starts a row, written as its escape: a control, a format
+   character, a separator but U+0020, a private-use or unassigned code point or a
+   lone surrogate, by the running Python's Unicode database. A backspace, tab, line
+   feed, form feed or carriage return is ``\b``, ``\t``, ``\n``, ``\f`` or ``\r``,
+   as JSON spells it, another character ``\uXXXX`` in the BMP and ``\UXXXXXXXX``
+   past it. A backslash is not escaped.
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
 
-Tree writes a string past 40 characters, or past the ``width`` its dumper is given,
-on rows of that width:
+Tree writes a string whose escaped text passes 40 characters, or the ``width`` its
+dumper is given, on rows of that width:
 
-*  A row's width counts characters before they are escaped, so a row holding an
-   escape can be written wider than ``width``.
-*  A row drops the whitespace it ends in, the characters Tree escapes that
-   :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D, U+001C to
-   U+001F, U+0085, U+2028 and U+2029. A string on its key's row is written whole,
-   with them escaped.
-*  A line's leading whitespace is dropped only where it would fill a row alone.
+*  A row's width counts the characters written, escapes included.
+*  A row drops the spaces it ends in, and keeps an escape it ends in, such as a
+   tab's ``\t``. A string on its key's row is written whole.
+*  A line's leading spaces are dropped only where they would fill a row alone.
 *  A row can end after a hyphen in a word, where :mod:`textwrap` breaks it, so a
-   word longer than a row can be cut short of ``width``.
-*  A word longer than a row is cut where it keeps together a character with the
-   combining marks, variation selectors among them, emoji modifiers and tag
-   characters after it, a zero-width-joiner sequence and a regional-indicator pair,
-   and one of these longer than a row stays whole on one. This is a rule of thumb
-   over :mod:`unicodedata`, not UAX #29, so the cut can split Hangul conjoining
-   jamo, an Indic conjunct or a prepend character.
+   word longer than a row can be cut short of ``width``, and after the escape of a
+   tab, vertical tab, form feed or carriage return, which stays on the row. Any
+   other escape, such as U+00A0's, is part of its word.
+*  A word longer than a row is cut outside its escapes, where it keeps together a
+   character or an escape with the combining marks, variation selectors among
+   them, and emoji modifiers after it, and a regional-indicator pair, and one of
+   these longer than a row stays whole on one; an emoji sequence's zero-width
+   joiners and tag characters are escapes, so it can be cut at one. This is a rule
+   of thumb over :mod:`unicodedata`, not UAX #29, so the cut can split Hangul
+   conjoining jamo, an Indic conjunct or a prepend character.
 
 Tree also writes some values alike:
 
@@ -145,17 +145,18 @@ Tree also writes some values alike:
    ``{'a': 'b -> c'}``;
 *  an escape and its text, as the keys ``'a\nb'`` and ``'a\\nb'``, since Tree
    does not escape a backslash;
-*  a string and the same with a zero-width character, U+200B, U+2060 or U+FEFF,
-   which Tree writes as it is and a viewer shows as nothing, as the keys
-   ``'admin'`` and ``'admin\u200b'``;
-*  a line feed, whitespace where the text wraps, a hyphen it wraps after and a cut
-   in a long word, each of which ends a row, as ``'ab\ncd'``, ``'ab cd'`` and
-   ``'abcd'`` at a ``width`` of 2, or ``'ab-\ncde'`` and ``'ab-cde'`` at a ``width``
-   of 4;
-*  strings on rows of their own that differ only in the whitespace a row drops, as
-   ``'a\r\nb'`` and ``'a\nb'``, or ``'a\n \nb'`` and ``'a\n\nb'``;
+*  a string and the same with a default-ignorable character :meth:`str.isprintable`
+   accepts, such as U+3164 HANGUL FILLER or a variation selector, which Tree writes
+   as it is and a viewer can show as nothing, as the keys ``'admin'`` and
+   ``'admin\u3164'``;
+*  a line feed, a space where the text wraps, a hyphen or an escape it wraps after
+   and a cut in a long word, each of which ends a row, as ``'ab\ncd'``,
+   ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2, ``'ab-\ncde'`` and ``'ab-cde'``
+   at a ``width`` of 4, or ``'ab\t\ncd'`` and ``'ab\tcd'`` at a ``width`` of 4;
+*  strings on rows of their own that differ only in the spaces a row drops, as
+   ``'a \nb'`` and ``'a\nb'``, or ``'a\n \nb'`` and ``'a\n\nb'``;
 *  a string on rows of its own that comes to one row, such as one whose trailing
-   whitespace takes it past ``width``, and a list holding that row, as ``'ab '`` and
+   spaces take it past ``width``, and a list holding that row, as ``'ab '`` and
    ``['ab']`` at a ``width`` of 2.
 
 :doc:`ext` shows how a subclass writes a type its own way.
