@@ -182,11 +182,11 @@ jobs:
       # file; Dependabot does not see it, so bump both together.
       #
       # Each `-ignore` hides a false positive on a name GitHub documents.
-      # project-status.yml sets `concurrency.queue`; the pinned actionlint does
-      # not know the key (reported in rhysd/actionlint#657; rhysd/actionlint#654
-      # proposes a fix). project-status.yml listens for the `status_changed`
-      # type of `issues` (#157); the pinned actionlint does not know the type.
-      # Drop each once a pinned release knows it.
+      # milestone.yml and project-status.yml set `concurrency.queue`; the pinned
+      # actionlint does not know the key (reported in rhysd/actionlint#657;
+      # rhysd/actionlint#654 proposes a fix). project-status.yml listens for the
+      # `status_changed` type of `issues` (#157); the pinned actionlint does not
+      # know the type. Drop each once a pinned release knows it.
       - name: actionlint
         id: actionlint
         if: ${{ !cancelled() }}
