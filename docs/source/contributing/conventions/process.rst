@@ -142,6 +142,12 @@ Changes* section of :doc:`1.0.0's changelog </changelog/1.0.0>`. A change to wha
 dumper writes for an input it already accepted is breaking too, as PLIST writing a
 ``None`` rather than dropping it (:issue:`138`).
 
+**Changing which of two refusals a call meets first is not breaking**, though a caller
+sees another raise, since the call fails before the change and after it: a
+:func:`~dictdumper.formats.register_dumper` call whose ``format`` is no :class:`str`
+and whose ``dumper`` is no :class:`~dictdumper.dumper.Dumper` subclass. Ruled in
+review of PyPCAPKit's pull request 3823 (issue 3816).
+
 When a pull request's prose and its label disagree, settle it on what a caller can
 observe, and fix whichever of the two is wrong.
 
