@@ -124,10 +124,10 @@ class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
     Tree writes for reading, where JSON and PLIST keep the data. A line break or
-    a control character is escaped, in a key, a block name and a value, but a
-    value's line feed starts a row (:issue:`354`). A string past the dumper's
-    ``width`` goes on rows of that width (:issue:`343`, :issue:`346`,
-    :issue:`355`):
+    a control character other than tab is escaped, in a key, a block name and a
+    value, but a value's line feed starts a row (:issue:`354`). A string past
+    the dumper's ``width`` goes on rows of that width (:issue:`343`,
+    :issue:`346`, :issue:`355`):
 
     * Each row drops the whitespace it ends in, the escaped characters
       :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D,
@@ -152,7 +152,16 @@ class Tree(Dumper):
     * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
       ``{'a': 'b -> c'}``;
     * an escape and its text, as the keys ``'a\\nb'`` and ``'a\\\\nb'``, since
-      Tree does not escape a backslash.
+      Tree does not escape a backslash;
+    * a line feed, whitespace where the text wraps and a cut in a long word,
+      each of which ends a row, as ``'ab\\ncd'``, ``'ab cd'`` and ``'abcd'`` at a
+      ``width`` of 2;
+    * strings on rows of their own that differ only in the whitespace a row
+      drops, as ``'a\\r\\nb'`` and ``'a\\nb'``, or ``'a\\n \\nb'`` and
+      ``'a\\n\\nb'``;
+    * a string on rows of its own that comes to one row, such as one whose
+      trailing whitespace takes it past ``width``, and a list holding that
+      row, as ``'ab '`` and ``['ab']`` at a ``width`` of 2.
 
     .. code:: python
 
@@ -216,7 +225,8 @@ class Tree(Dumper):
 
        Writes a :obj:`complex`, spelling a NaN or infinite part ``NaN`` or
        ``Infinity`` as for a :obj:`float`, such as ``(NaN+1j)``; it raised
-       :exc:`TypeError` (:issue:`140`).
+       :exc:`TypeError`. Writes an :obj:`int` too large for a :obj:`float` by
+       its digits; it raised :exc:`OverflowError` (:issue:`140`).
 
        Writes a string holding a newline on rows of its own, each line
        wrapping on its own and a whitespace-only line as an empty row, and
@@ -276,7 +286,8 @@ class Tree(Dumper):
        string on rows of its own drops one :meth:`str.rstrip` counts as
        whitespace where a row ends in it. It wrote them raw, so a line break in
        a key or a block name broke the tree, and an escape sequence acted on the
-       terminal showing the file (:issue:`354`).
+       terminal showing the file; a carriage return, vertical tab or form feed
+       in a string past 40 characters became a space (:issue:`354`).
 
        Cuts a word longer than a row where it keeps together a character with
        the combining marks, emoji modifiers and tag characters after it, a

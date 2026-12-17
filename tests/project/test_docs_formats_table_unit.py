@@ -71,7 +71,8 @@ EAST = datetime.timezone(datetime.timedelta(hours=8))
 #: Each row's label as the page writes it, and an example of each type it names.
 ROWS = {
     ':class:`str`': ['text', 'a\tb'],
-    ':class:`str` holding a lone surrogate': ['a\ud800b', 'a\udfffb'],
+    ':class:`str` holding a lone surrogate': ['a\ud800b', 'a\udfffb', 'a\udfff\ud800b'],
+    ':class:`str` holding a high surrogate directly before a low one': ['a\ud800\udc00b', 'a\udbff\udfffb'],
     ':class:`str` holding a control character XML forbids': ['a\x00b', 'a\x0bb', 'a\x1bb'],
     ':class:`str` holding another code point XML forbids': ['a\ufffeb', 'a\uffffb'],
     ':class:`str` holding another character Tree escapes': ['a\rb', 'a\x7fb', 'a\x85b', 'a\u2028b'],
@@ -86,6 +87,8 @@ ROWS = {
     ':class:`list`': [[1, 'a']],
     ':class:`dict` keyed by :class:`str`': [{'a': 1}, {'a\tb': 1}],
     ':class:`dict` keyed by :class:`str` holding a lone surrogate': [{'a\ud800b': 1}, {'a\udfffb': 1}],
+    ':class:`dict` keyed by :class:`str` holding a high surrogate directly before a low one': [
+        {'a\ud800\udc00b': 1}, {'a\udbff\udfffb': 1}],
     ':class:`dict` keyed by :class:`str` holding a control character XML forbids': [{'a\x00b': 1}, {'a\x1bb': 1}],
     ':class:`dict` keyed by :class:`str` holding another code point XML forbids': [{'a\ufffeb': 1}],
     ':class:`dict` keyed by :class:`str` holding another character Tree escapes': [
@@ -141,6 +144,12 @@ def tree_escaped(text: 'str') -> 'str':
     return TREE_ESCAPED.sub(lambda match: json.dumps(match[0])[1:-1], text)
 
 
+def paired(text: 'str') -> 'str':
+    """``text`` with each high surrogate directly before a low one read as the character the pair encodes in UTF-16,
+    as :func:`json.load` reads JSON's two escapes for them."""
+    return text.encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'surrogatepass')
+
+
 def tree_keys(text: 'str') -> 'list[str]':
     """The keys Tree wrote for the flat dict under ``value``, a row each."""
     return [row.split('|-- ', 1)[1].split(' -> ', 1)[0] for row in text.split('\n')[2:] if row]
@@ -161,6 +170,8 @@ def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
         return f'{form}, keys as text'
     if isinstance(value, dict) and back == {plist_escaped(str(key)): item for key, item in value.items()}:
         return f'{form}, keys escaped'
+    if isinstance(value, dict) and back == {paired(str(key)): item for key, item in value.items()}:
+        return f'{form}, keys paired'
     if isinstance(value, (datetime.date, datetime.time)) and back == value.isoformat():
         return 'string, ISO 8601'
     if isinstance(value, datetime.datetime):
@@ -170,6 +181,8 @@ def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
             return 'date, in UTC'
     if isinstance(value, datetime.date) and back == datetime.datetime.combine(value, datetime.time()):
         return 'date, at midnight'
+    if isinstance(value, str) and back == paired(value):
+        return f'{form}, paired'
     if isinstance(value, str) and back == value.encode('utf-8', 'surrogatepass'):
         return 'data, UTF-8' if back.decode('utf-8', 'replace') == value else 'data, surrogatepass'
     raise AssertionError(f'no word for {value!r} read back as {back!r}: name it here and on the page')

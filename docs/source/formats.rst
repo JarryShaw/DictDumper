@@ -20,6 +20,7 @@ since a value takes the entry of the first type in its MRO that has one
 
    :class:`str`, ✅ string, ✅ string, ✅ text
    :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ text, escaped"
+   :class:`str` holding a high surrogate directly before a low one, "❌ string, paired", "❌ data, surrogatepass", "❌ text, escaped"
    :class:`str` holding a control character XML forbids, ✅ string, "❌ data, UTF-8", "❌ text, escaped"
    :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", ✅ text
    :class:`str` holding another character Tree escapes, ✅ string, ✅ string, "❌ text, escaped"
@@ -34,6 +35,7 @@ since a value takes the entry of the first type in its MRO that has one
    :class:`list`, ✅ array, ✅ array, ✅ list
    :class:`dict` keyed by :class:`str`, ✅ object, ✅ dict, ✅ branch
    :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
+   :class:`dict` keyed by :class:`str` holding a high surrogate directly before a low one, "❌ object, keys paired", "❌ dict, keys escaped", "❌ branch, keys escaped"
    :class:`dict` keyed by :class:`str` holding a control character XML forbids, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped"
    :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", ✅ branch
    :class:`dict` keyed by :class:`str` holding another character Tree escapes, ✅ object, ✅ dict, "❌ branch, keys escaped"
@@ -96,6 +98,10 @@ What a ❌ cell's words mean:
 *  **data, surrogatepass** -- a lone surrogate has no UTF-8 encoding, so the
    ``<data>`` holds what the ``surrogatepass`` error handler encodes it to, which
    UTF-8 does not decode.
+*  **paired**, **keys paired** -- a high surrogate directly before a low one, in a
+   string or a key, is written as two ``\uXXXX`` escapes, as JSON writes the
+   character above U+FFFF they encode in UTF-16, so :func:`json.load` reads back that
+   character.
 *  **escaped** -- in Tree, each character :meth:`str.splitlines` breaks at but a
    value's line feed, which starts a row, each other C0 control but tab, DEL, each
    C1 control and each lone surrogate written as its escape, spelt as JSON spells
@@ -105,22 +111,11 @@ What a ❌ cell's words mean:
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
 
-Tree also writes some values alike:
-
-*  :obj:`None` and an empty :class:`str`, :class:`bytes`, :class:`list` or
-   :class:`dict`, as ``NIL``;
-*  a number, or any other value, such as ``True`` or a date, and a string of its
-   text;
-*  a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
-   ``{'a': 'b -> c'}``;
-*  an escape and its text, as the keys ``'a\nb'`` and ``'a\\nb'``, since Tree
-   does not escape a backslash.
-
 Tree writes a string past 40 characters, or past the ``width`` its dumper is given,
 on rows of that width:
 
 *  A row's width counts characters before they are escaped, so a row holding an
-   escape is written wider than ``width``.
+   escape can be written wider than ``width``.
 *  A row drops the whitespace it ends in, the characters Tree escapes that
    :meth:`str.rstrip` counts as whitespace among them: U+000B to U+000D, U+001C to
    U+001F, U+0085, U+2028 and U+2029. A string on its key's row is written whole,
@@ -132,5 +127,23 @@ on rows of that width:
    and one of these longer than a row stays whole on one. This is a rule of thumb
    over :mod:`unicodedata`, not UAX #29, so the cut can split Hangul conjoining
    jamo, an Indic conjunct or a prepend character.
+
+Tree also writes some values alike:
+
+*  :obj:`None` and an empty :class:`str`, :class:`bytes`, :class:`list` or
+   :class:`dict`, as ``NIL``;
+*  a number, or any other value, such as ``True`` or a date, and a string of its
+   text;
+*  a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
+   ``{'a': 'b -> c'}``;
+*  an escape and its text, as the keys ``'a\nb'`` and ``'a\\nb'``, since Tree
+   does not escape a backslash;
+*  a line feed, whitespace where the text wraps and a cut in a long word, each of
+   which ends a row, as ``'ab\ncd'``, ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2;
+*  strings on rows of their own that differ only in the whitespace a row drops, as
+   ``'a\r\nb'`` and ``'a\nb'``, or ``'a\n \nb'`` and ``'a\n\nb'``;
+*  a string on rows of its own that comes to one row, such as one whose trailing
+   whitespace takes it past ``width``, and a list holding that row, as ``'ab '`` and
+   ``['ab']`` at a ``width`` of 2.
 
 :doc:`ext` shows how a subclass writes a type its own way.
