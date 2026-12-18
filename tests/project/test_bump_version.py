@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """#129: :file:`util/bump_version.py` reads the tree, and moves :file:`CITATION.cff`.
 
-Every test but :class:`RepositoryCitationTests` works on scratch files, and
-:func:`~bump_version.main` is always given ``--init``, ``--citation`` and
-``--build``, so no test rewrites the checkout running it.
+Every test but :class:`RepositoryCitationTests` works on scratch files:
+:func:`~bump_version.main` is given ``--init`` and ``--citation``, or a copy of
+the script runs in a scratch tree, so no test rewrites the checkout running it.
 :class:`RepositoryCitationTests` reads the real files and fails when the citation
 drifts from ``__version__``, as a hand-made bump leaves it.
 
@@ -19,6 +19,7 @@ import io
 import os
 import pathlib
 import re
+import shutil
 import subprocess  # nosec: B404
 import sys
 import tempfile
@@ -368,11 +369,10 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
         super().setUp()
         self.citation = self.write(FIXTURE, 'CITATION.cff')
         self.init = self.write(INIT_TAIL, 'init.py')
-        self.build = self.tmp_path / 'build'
         self.output = self.write('', 'github-output')
 
     def args(self, *extra: str) -> list[str]:
-        return ['--init', str(self.init), '--citation', str(self.citation), '--build', str(self.build), *extra]
+        return ['--init', str(self.init), '--citation', str(self.citation), *extra]
 
     def main(self, *extra: str) -> int:
         with mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(self.output)}):
@@ -381,10 +381,9 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
     def assertUntouched(self, init: str = INIT_TAIL) -> None:
         self.assertEqual(self.init.read_text(encoding='utf-8'), init)
         self.assertEqual(self.citation.read_text(encoding='utf-8'), FIXTURE)
-        self.assertFalse(self.build.exists(), 'the build number was written')
         self.assertEqual(self.output.read_text(encoding='utf-8'), '')
 
-    def test_a_bump_moves_the_version_the_citation_and_the_build_number(self) -> None:
+    def test_a_bump_moves_the_version_and_the_citation(self) -> None:
         opened = utc_today()
         self.assertEqual(self.main(), 0)
         closed = utc_today()
@@ -394,7 +393,6 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
         self.assertIn('\nversion: 0.8.5.post1\n', written)
         self.assertTrue(any(f"\ndate-released: '{day.isoformat()}'\n" in written for day in (opened, closed)),
                         written)
-        self.assertEqual(self.build.read_text(encoding='utf-8'), '0')
         self.assertEqual(self.output.read_text(encoding='utf-8'), '', 'an output was written unasked')
 
     def test_an_absent_citation_does_not_stop_the_bump(self) -> None:
@@ -440,7 +438,6 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
 
                 self.assertEqual(self.init.read_text(encoding='utf-8'), init)
                 self.assertEqual(self.citation.read_text(encoding='utf-8'), citation)
-                self.assertFalse(self.build.exists(), 'the build number was written')
 
     def test_the_script_runs_from_outside_the_checkout(self) -> None:
         env = dict(os.environ, GITHUB_OUTPUT=str(self.output))
@@ -450,7 +447,24 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.output.read_text(encoding='utf-8'), 'version=0.8.5.post1\n')
-        self.assertEqual(self.build.read_text(encoding='utf-8'), '0')
+
+    def test_a_bump_writes_no_conda_build(self) -> None:
+        # #378: Create Release sets the conda build number, so the bump writes none. A copy
+        # of the script runs on its defaults in a scratch tree holding a conda recipe.
+        (self.tmp_path / 'util').mkdir()
+        for name in ('bump_version.py', '_actions.py'):
+            shutil.copy(SCRIPT.parent / name, self.tmp_path / 'util' / name)
+        (self.tmp_path / 'dictdumper').mkdir()
+        init = self.write(INIT_TAIL, 'dictdumper/__init__.py')
+        (self.tmp_path / 'conda' / 'dictdumper').mkdir(parents=True)
+
+        result = subprocess.run(  # nosec: B603
+            [sys.executable, str(self.tmp_path / 'util' / 'bump_version.py')],
+            cwd=self.tmp_path, capture_output=True, text=True, check=False, timeout=60)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(bump_version.current_version(init), '0.8.5.post1')
+        self.assertEqual(sorted(path.name for path in (self.tmp_path / 'conda').iterdir()), ['dictdumper'])
 
 
 class RepositoryCitationTests(unittest.TestCase):

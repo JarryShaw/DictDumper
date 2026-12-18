@@ -10,8 +10,7 @@ gains ``.post1``. The script then
 * rewrites the ``__version__`` assignment in :data:`INIT`, refusing, before
   anything is written, a rewrite that would not read back as the new version;
 * moves the ``version`` and ``date-released`` fields of :data:`CITATION`, the
-  latter to the bump's UTC date rather than the later publication date;
-* resets :data:`BUILD`, the conda build number, to ``0``.
+  latter to the bump's UTC date rather than the later publication date.
 
 The citation rewrite is line-oriented rather than a YAML round trip, which would
 reorder keys, normalise quoting and drop the comment header. Each field keeps its
@@ -56,9 +55,6 @@ INIT = ROOT / 'dictdumper' / '__init__.py'
 
 #: Citation metadata, in Citation File Format 1.2.0.
 CITATION = ROOT / 'CITATION.cff'
-
-#: The conda build number.
-BUILD = ROOT / 'conda' / 'build'
 
 #: Top-level citation key naming the version. Matched at column zero, so neither
 #: an indented key nor ``cff-version`` matches it.
@@ -251,8 +247,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help='module carrying __version__ (default: %(default)s)')
     parser.add_argument('--citation', type=pathlib.Path, default=CITATION,
                         help='citation file to keep in step (default: %(default)s)')
-    parser.add_argument('--build', type=pathlib.Path, default=BUILD,
-                        help='conda build number file to reset (default: %(default)s)')
     parser.add_argument('--github-output', action='store_true',
                         help='append the new version to $GITHUB_OUTPUT as the step output "version"')
     parser.add_argument('--print-version', action='store_true',
@@ -275,8 +269,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if planned is not None:
         with open(args.citation, 'w', encoding='utf-8', newline='') as file:
             file.write(planned)
-
-    args.build.write_text('0', encoding='utf-8')
 
     if args.github_output:
         _actions.set_output('version', new_ver)
