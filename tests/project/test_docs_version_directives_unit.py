@@ -17,7 +17,7 @@ A directive is read where reST runs one: opening its line, past any indent, so n
 an inline literal, and not in a literal block's body, after a paragraph ending in
 ``::`` or a ``code-block``, ``code`` or ``sourcecode`` directive, where a page shows an
 example. One indented in another directive, a docstring or a ``#:`` doc-comment is
-read.
+read. A directive's name matches in any case, as reST matches it (PyPCAPKit#3901).
 
 * :class:`ReleaseTests` -- how a page's lead gives its pre- and post-releases.
 * :class:`ReadingTests` -- which lines are read as directives.
@@ -43,11 +43,13 @@ ROOT = _workflows.ROOT
 PACKAGE = ROOT / 'dictdumper'
 CHANGELOG = SOURCE_DIR / 'changelog'
 
-#: A version directive opening its line, capturing its name and the version it names;
-#: reST allows any whitespace after the ``..``, and an empty version is captured to be refused.
-DIRECTIVE = re.compile(r'^\s*\.\.\s+(?P<name>version(?:added|changed|removed)|deprecated)::[ \t]*(?P<version>\S*)')
-#: A directive whose body is a literal block, shown as code rather than run as reST.
-CODE = re.compile(r'^\s*\.\.\s+(?:code-block|code|sourcecode)::')
+#: A version directive opening its line, capturing its name and the version it names; reST
+#: matches a name in any case and allows any whitespace after the ``..``, and an empty version
+#: is captured to be refused.
+DIRECTIVE = re.compile(r'^\s*\.\.\s+(?P<name>version(?:added|changed|removed)|deprecated)::[ \t]*(?P<version>\S*)',
+                       re.IGNORECASE)
+#: A directive whose body is a literal block, shown as code rather than run as reST; its name matches in any case.
+CODE = re.compile(r'^\s*\.\.\s+(?:code-block|code|sourcecode)::', re.IGNORECASE)
 #: Explicit markup, such as a directive, which may end in ``::`` without opening a literal block.
 MARKUP = re.compile(r'^\s*\.\.\s')
 #: A doc-comment's ``#:`` and the space after it, which Sphinx drops from its text.
@@ -164,8 +166,9 @@ class ReadingTests(unittest.TestCase):
             return directives(path)
 
     def test_a_literal_block_is_not_read(self) -> 'None':
-        """A literal block's body, after a paragraph ending in ``::``, expanded or alone, or a ``code-block``,
-        ``code`` or ``sourcecode`` directive, is skipped to its last line indented past the one opening it."""
+        """A literal block's body, after a paragraph ending in ``::``, expanded or alone and with a space after it
+        or not, or a ``code-block``, ``code`` or ``sourcecode`` directive, is skipped to its last line indented past
+        the one opening it, by a space or more."""
         self.assertEqual(self.read(
             'page.rst',
             '.. code-block:: rst', '', '   .. versionadded:: 1.0.0rc1', '',            # 1
@@ -176,11 +179,24 @@ class ReadingTests(unittest.TestCase):
             '.. note::', '', '   Example::', '', '      .. versionadded:: 9.9.9', '',   # 21
             '   .. versionchanged:: 9.9.8',                                            # 27
         ), [('page.rst:27: versionchanged', '9.9.8')])
+        self.assertEqual(self.read(
+            'page.rst',
+            'For example:: ', '', '   .. versionadded:: 1.0.0rc1', '',                 # 1
+            'For example::', '', ' .. versionchanged:: 9.9.9', '',                     # 5
+            '.. deprecated:: 9.9.8',                                                   # 9
+        ), [('page.rst:9: deprecated', '9.9.8')])
 
     def test_an_inline_literal_is_not_read(self) -> 'None':
         """An inline literal showing a directive is no directive, within a line or opening it."""
         self.assertEqual(self.read('page.rst', 'Write ``.. versionadded:: 9.9.9`` in the docstring.',
                                    '``.. versionchanged:: 1.0.0rc1`` names a release candidate.'), [])
+
+    def test_a_plain_comment_is_not_read(self) -> 'None':
+        """Only a module's ``#:`` doc-comment is read: not a plain ``#`` comment beside it, nor a ``#:`` on a page,
+        which reST reads as a paragraph."""
+        self.assertEqual(self.read('module.py', '# .. versionadded:: 1.0.0rc1', '#: .. versionchanged:: 9.9.9'),
+                         [('module.py:2: versionchanged', '9.9.9')])
+        self.assertEqual(self.read('page.rst', '#: .. versionadded:: 1.0.0rc1'), [])
 
     def test_a_directive_inside_another_is_read(self) -> 'None':
         """One indented in a note or a list item, in a docstring or in a ``#:`` doc-comment is read."""
@@ -190,6 +206,12 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.read('module.py', 'class A:', '    """Doc.', '', '    .. versionadded:: 9.9.9',
                                    '    """', '', '    #: .. versionchanged:: 9.9.8', '    x = 1'),
                          [('module.py:4: versionadded', '9.9.9'), ('module.py:7: versionchanged', '9.9.8')])
+
+    def test_a_directive_name_is_matched_in_any_case(self) -> 'None':
+        """reST matches a directive's name in any case, so a ``Code-Block``'s body is skipped and a ``VersionAdded``
+        is read."""
+        self.assertEqual(self.read('page.rst', '.. Code-Block:: rst', '', '   .. versionadded:: 1.0.0rc1', '',
+                                   '.. VersionAdded:: 9.9.9'), [('page.rst:5: VersionAdded', '9.9.9')])
 
 
 class DirectiveTests(unittest.TestCase):
