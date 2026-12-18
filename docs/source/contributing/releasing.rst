@@ -212,11 +212,13 @@ succeeded.
    distribution.
    It publishes to PyPI and TestPyPI by trusted publishing, skipping
    files already there, a TestPyPI failure leaving the leg green, and attaches the
-   files to the release through :file:`util/release_upload.py`. After each upload,
-   :file:`util/index_listed.py` reads the index's simple API, retrying briefly for
+   files to the release through :file:`util/release_upload.py`. Then, for each
+   index, :file:`util/index_listed.py` reads its simple API, retrying briefly for
    its lag, and fails where it does not list each of the leg's files by name,
    since skipping a file already there also passes a refused one; TestPyPI's
-   check leaves the leg green too.
+   check leaves the leg green too. Both checks follow the GitHub upload, so an
+   index the leg cannot read fails the leg without holding back that upload
+   (:issue:`406`).
 *  ``conda-build`` builds :file:`conda/dictdumper/` once, as build ``0`` of one
    ``noarch: python`` package, through :file:`util/release_conda.py`, on Ubuntu with
    ``latest`` as the recipe's host Python (:issue:`384`).

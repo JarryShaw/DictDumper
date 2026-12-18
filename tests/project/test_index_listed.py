@@ -7,9 +7,9 @@
   re-run, whose file the index holds with other bytes.
 * :class:`TestFetch` reads the page, and a failure, through :mod:`urllib`.
 * :class:`TestTheSteps` holds the ``pypi`` job of
-  :file:`.github/workflows/create-release.yml` to a check after each upload. It
-  reads :file:`.github/`, which the source distribution does not ship, so it
-  skips there.
+  :file:`.github/workflows/create-release.yml` to a check of each index after
+  the GitHub upload (#406). It reads :file:`.github/`, which the source
+  distribution does not ship, so it skips there.
 
 """
 
@@ -176,7 +176,7 @@ class TestFetch(unittest.TestCase):
 
 
 class TestTheSteps(unittest.TestCase):
-    """The checks in the ``pypi`` job: one after each upload, the TestPyPI one non-blocking as its upload is."""
+    """The checks in the ``pypi`` job: after the GitHub upload, the TestPyPI one non-blocking as its upload is."""
 
     def setUp(self) -> None:
         if not _workflows.WORKFLOWS.is_dir():
@@ -187,14 +187,16 @@ class TestTheSteps(unittest.TestCase):
     def step(self, name: 'str') -> 'dict[str, Any]':
         return self.steps[self.names.index(name)]
 
-    def test_each_upload_is_followed_by_its_check(self) -> None:
+    def test_each_check_follows_the_github_upload(self) -> None:
+        # #406: an index the leg cannot read must not hold back the GitHub upload.
         upload = self.step('Upload package to GitHub Release')
         for publish, check, index in (('Publish to PyPI', "Check PyPI lists this leg's files",
                                        'https://pypi.org/simple/'),
                                       ('Publish package to TestPyPI', "Check TestPyPI lists this leg's files",
                                        'https://test.pypi.org/simple/')):
             with self.subTest(index=index):
-                self.assertEqual(self.names.index(check), self.names.index(publish) + 1)
+                self.assertLess(self.names.index(publish), self.names.index(upload['name']))
+                self.assertGreater(self.names.index(check), self.names.index(upload['name']))
                 self.assertIs(self.step(publish)['with']['skip-existing'], True)
                 step = self.step(check)
                 self.assertEqual(step['run'], 'python3 util/index_listed.py')
