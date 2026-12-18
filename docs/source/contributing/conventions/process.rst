@@ -110,7 +110,8 @@ one** -- never reviewed, or the patch changed since the last verdict;
 keyed on the pull request's patch, as ``git patch-id --stable`` identifies it: a push
 that leaves the id unchanged, such as a rebase or a branch update, keeps the verdict,
 and one that changes it resets the label to ``review: pending``, with a re-review
-dispatched. ``review: running`` keeps a sweep from dispatching a second reviewer on
+dispatched, since a verdict that outlives the patch it was given on is worse than none
+(:issue:`358`). ``review: running`` keeps a sweep from dispatching a second reviewer on
 top of one already at work. It is not a verdict, so a push while it runs returns the
 label to ``review: pending`` whatever the patch, and the next review is dispatched on
 the new head.

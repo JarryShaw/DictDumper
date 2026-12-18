@@ -305,11 +305,11 @@ After a Merge
 #. **Superseded runs**: cancel the queued and running push runs of Unit Tests, Python
    Compatibility and CodeQL on every sha of ``develop`` or ``main`` older than its
    head, whose results the head makes moot. The head is read afresh from the API in the
-   same script, since a stale local ``origin/develop`` would cancel the real head's
-   runs. **Never cancelled**: Project Status, Project Status on Release, Milestone, CI
-   Reports, Coverage Comment, Create Release and the head's own runs. A cancelled
-   Project Status run is repaired by one dispatch of Project Status, which reconciles
-   the whole board.
+   same script, since a stale local ``origin/main`` or ``origin/develop`` would cancel
+   the real head's runs. **This step never cancels**: Project Status, Project Status on
+   Release, Milestone, CI Reports, Coverage Comment, Create Release, Sync Develop, any
+   scheduled run and the head's own runs. A cancelled Project Status run is repaired
+   by one dispatch of Project Status, which reconciles the whole board.
 #. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
    under the fix-round queue threshold. A rebase or a branch update keeps the verdict
    when the patch's ``git patch-id --stable`` is unchanged, and resets the label to

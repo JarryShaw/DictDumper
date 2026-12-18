@@ -59,10 +59,12 @@ A final release runs these steps in order (:issue:`126`):
    a merged pull request's head branch, which removes the copy and leaves
    ``develop``, so nothing is deleted by hand (:issue:`311`).
 #. **At a minor or major release, the next line's milestone opens** by hand unless
-   it is open already, before the release is published, since on publication the
-   Project Status reconcile counts a line as started only once its milestone is open
-   (``started_milestones`` in :file:`util/project_status.py`). Milestone creates
-   none, and gives it to new items once this line's closes (:ref:`process`).
+   it is open already, with that line's scope issue in it (:ref:`process`), before
+   the release is published, since on publication the Project Status reconcile counts
+   a line as started only once its milestone is open (``started_milestones`` in
+   :file:`util/project_status.py`). Milestone creates none: once this line's closes,
+   it gives new items the lowest open one above it (``target_milestone`` in
+   :file:`util/milestone.py`).
 #. **The version-bump push, which dates the release's changelog entry**
    (`The Version Bump`_), with the changelog pull request merged no later, **then the
    owner's tag** (`Starting a Release`_).
