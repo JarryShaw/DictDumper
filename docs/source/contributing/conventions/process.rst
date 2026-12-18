@@ -116,7 +116,9 @@ on its first sha, and otherwise to ``review: pending`` until a re-review is
 dispatched. ``review: running`` keeps a sweep from dispatching a second reviewer on
 top of one already at work. It is not a verdict, so a push while it runs returns the
 label to ``review: pending`` whatever the patch, and the next review is dispatched on
-the new head.
+the new head. During a fix round the label is the verdict that started it, not
+``review: running``, and the squash folds the commits under review into the new head,
+so ``review: running`` then covers that head.
 
 **Scope.** ``dependencies``, ``python`` and ``github_actions`` say which files a pull
 request updates. They are Dependabot's default labels on its own pull requests, and
