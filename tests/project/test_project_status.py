@@ -17,10 +17,13 @@ pull requests and milestone. What the tree can check:
   a secret in scope, so it must never check out code, never splice an expression
   into a ``run:`` script, a ``shell:`` command, a Docker ``options:`` string or a
   ``working-directory:``, and never read the event payload outside ``env:`` beyond
-  the item number. Asserted over the file as PyYAML reads it, because nothing at
-  run time would announce the mistake; :class:`TestTheGuard` shows each guard
-  tripping. :class:`TestConcurrency` evaluates the ``concurrency:`` expressions per
-  event and pins that no run is cancelled.
+  the item number. Asserted over the file as :func:`scan` reads it, without PyYAML,
+  because nothing at run time would announce the mistake.
+  :class:`TestScannerFailsClosed` holds that line scan to refusing any YAML it
+  cannot read with certainty and shows each guard tripping, and
+  :class:`TestYAMLAgreesWithTheScanner` holds it to PyYAML where that is installed.
+  :class:`TestConcurrency` evaluates the ``concurrency:`` expressions per event and
+  pins that no run is cancelled.
 
 :class:`TestBoardSync` and :class:`TestIssueStatusSync` drive the script against a
 fake GraphQL endpoint, since the tests have no network and no token and nothing
@@ -52,7 +55,7 @@ from tests import _workflows
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Iterable, Iterator
+    from typing import Any, Iterable, Iterator, Optional
 
 ROOT = _workflows.ROOT
 WORKFLOW = 'project-status.yml'
@@ -450,8 +453,132 @@ def expression_spliced(path: 'tuple[str, ...]') -> 'bool':
     return len(path) >= 3 and path[-3] == 'services' and path[-1] == 'options'
 
 
+_KEY_RE = re.compile(r'''(?P<key>[\w-]+|'[^']*'|"[^"\\]*"):(?:[ ]+(?P<rest>.*))?$''')
+_BLOCK_INDICATORS = {'|', '|-', '|+', '>', '>-', '>+'}
+#: Characters a plain scalar may not start with: anchors, aliases, tags, flow
+#: collections, block-scalar headers, comments and directives (YAML 1.2 §5.3).
+_NOT_PLAIN = frozenset('&*!{}[],|>#%@`?:')
+
+
+class UnsupportedYAML(ValueError):
+    """A line :func:`scan` cannot read with certainty, so it refuses the file."""
+
+
+def _scalar(value: 'str', lineno: 'int') -> 'str':
+    """``value`` unquoted, or :exc:`UnsupportedYAML` if it is not a one-line scalar.
+
+    Single-quoted, double-quoted without escapes, and plain scalars that YAML would
+    read as one string are accepted. Anything else -- an alias, an anchor, a flow
+    mapping, an unterminated quote that would continue on the next line, a ``\\``
+    escape that could spell ``$`` -- could hide a value from the scan, so it fails.
+
+    """
+    value = value.strip()
+    if re.fullmatch(r"'(?:[^']|'')*'", value):
+        return value[1:-1].replace("''", "'")
+    if re.fullmatch(r'"[^"\\]*"', value):
+        return value[1:-1]
+    if (not value or value[0] in _NOT_PLAIN or value[0] in '\'"'
+            or ': ' in value or value.endswith(':') or ' #' in value):
+        raise UnsupportedYAML(f'line {lineno}: not a scalar scan() can read: {value!r}')
+    return value
+
+
+def scan(text: 'str') -> 'list[tuple[tuple[str, ...], str]]':
+    """Every scalar in a workflow, as ``(key path, value)``; list indices dropped.
+
+    A line scan rather than a YAML parser, because it is the guard and a guard
+    must not depend on an optional import: it runs wherever the tests run, and
+    :class:`TestYAMLAgreesWithTheScanner` is the cross-check, holding it to
+    PyYAML's safe loader wherever PyYAML is installed. It understands the subset
+    these workflows use: block mappings, ``- `` sequence items, block scalars
+    (``|``, ``>`` and their chomping forms), one-line quoted and plain scalars,
+    ``{}``, and flow sequences of such scalars.
+
+    It *fails closed*: any line outside that subset raises :exc:`UnsupportedYAML`
+    rather than being read as something it is not. A value the scan misreads is a
+    ``run:`` script the safety tests never see -- as a flow-mapping step, ``run :``,
+    ``run: |2`` or ``run: *alias`` is to a laxer scan -- and a run without PyYAML has
+    nothing to catch the disagreement, so refusing is the only answer that cannot
+    pass vacuously.
+
+    """
+    lines = text.splitlines()
+    out = []  # type: list[tuple[tuple[str, ...], str]]
+    stack = []  # type: list[tuple[int, str]]
+    #: Column a line must not be deeper than, when the line before ended in a scalar.
+    inline = None  # type: Optional[int]
+    i = 0
+    # NOTE: not PyPCAPKit's `line` and `item`: tests/_pins.py reads names without their
+    # scope, and those name this module's fixtures, so an importer would be no pin.
+    while i < len(lines):
+        current = lines[i]
+        i += 1
+        lineno = i
+        if not current.strip() or current.strip().startswith('#'):
+            continue
+        if '\t' in current[:len(current) - len(current.lstrip())]:
+            raise UnsupportedYAML(f'line {lineno}: tab in indentation')
+        indent = len(current) - len(current.lstrip(' '))
+        if inline is not None and indent > inline:
+            # Deeper than the line before, which ended in a scalar: YAML folds
+            # this line into that scalar -- even a ``- `` line, which the scan
+            # would otherwise read as a sequence item of its own.
+            raise UnsupportedYAML(f'line {lineno}: continues the scalar on the line above')
+        inline = None
+        content = current.strip()
+        listed = False
+        while content.startswith('- ') or content == '-':
+            content = content[2:].lstrip()
+            indent += 2
+            listed = True
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        path = tuple(key for _, key in stack)
+        match = _KEY_RE.match(content)
+        if match is None:
+            # A bare scalar is only a sequence item; on a line of its own it is
+            # the continuation of a multi-line scalar, whose key the scan has lost.
+            if not listed:
+                raise UnsupportedYAML(f'line {lineno}: neither a key nor a sequence item: {content!r}')
+            out.append((path, _scalar(content, lineno)))
+            inline = indent - 2  # the column of its ``- ``
+            continue
+        key = match.group('key')
+        key = key[1:-1] if key[0] in '\'"' else key
+        rest = (match.group('rest') or '').strip()
+        if rest[:1] in ('|', '>') and rest not in _BLOCK_INDICATORS:
+            # An indentation indicator or a trailing comment: the block that
+            # follows would be read as stray scalars, outside this key.
+            raise UnsupportedYAML(f'line {lineno}: block scalar header {rest!r}')
+        if rest in _BLOCK_INDICATORS:
+            block = []
+            while i < len(lines) and (not lines[i].strip()
+                                      or len(lines[i]) - len(lines[i].lstrip(' ')) > indent):
+                block.append(lines[i].strip())
+                i += 1
+            out.append((path + (key,), '\n'.join(block).strip()))
+        elif not rest:
+            stack.append((indent, key))
+        elif rest.startswith('[') and rest.endswith(']'):
+            out.extend((path + (key,), _scalar(entry, lineno))
+                       for entry in rest[1:-1].split(',') if entry.strip())
+            inline = indent
+        elif rest != '{}':
+            out.append((path + (key,), _scalar(rest, lineno)))
+            inline = indent
+        else:
+            inline = indent
+    return out
+
+
 def yaml_pairs(node: 'Any', path: 'tuple[str, ...]' = ()) -> 'Iterator[tuple[tuple[str, ...], str]]':
-    """Every scalar of a parsed workflow, as ``(key path, value)``; list indices dropped."""
+    """Every scalar of a parsed workflow, as ``(key path, value)``; list indices dropped.
+
+    :func:`scan`'s output, computed from PyYAML's reading instead, for the
+    cross-check of :class:`TestYAMLAgreesWithTheScanner`.
+
+    """
     if isinstance(node, dict):
         for key, value in node.items():
             key = 'on' if key is True else str(key)
@@ -501,26 +628,30 @@ def evaluate_expression(value: 'str', context: 'dict') -> 'object':
     return ''.join(part if n % 2 == 0 else str(one(part)) for n, part in enumerate(parts))
 
 
+def workflow_text(name: 'str') -> 'str':
+    """The text of the workflow ``name``; the caller skips where :file:`.github/` is not shipped."""
+    if not _workflows.WORKFLOWS.is_dir():
+        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+    return (_workflows.WORKFLOWS / name).read_text(encoding='utf-8')
+
+
 class TestWorkflowSafety(unittest.TestCase):
-    """The ``pull_request_target`` job runs no code from the pull request."""
+    """The ``pull_request_target`` job runs no code from the pull request, read without PyYAML."""
 
     def setUp(self) -> None:
-        self.doc = workflow(WORKFLOW)
-        self.raw = (_workflows.WORKFLOWS / WORKFLOW).read_text(encoding='utf-8')
+        self.raw = workflow_text(WORKFLOW)
         self.text = strip_comments(self.raw)
-        self.pairs = list(yaml_pairs(self.doc))
+        self.pairs = scan(self.raw)
 
     def test_runs_on_pull_request_target(self) -> None:
         # Without this the tests below would pass vacuously on a workflow that
         # had dropped the trigger they exist to guard.
-        self.assertIn('pull_request_target', self.doc['on'])
+        self.assertRegex(self.text, r'(?m)^  pull_request_target:')
 
     def test_no_checkout(self) -> None:
         self.assertNotIn('actions/checkout', self.text)
-        for job_id, job in self.doc['jobs'].items():
-            for step in job['steps']:
-                with self.subTest(job=job_id, step=step.get('name')):
-                    self.assertNotIn('uses', step)
+        self.assertNotRegex(self.text, r'(?m)^\s*-?\s*uses:', 'no action may run in this job')
+        self.assertEqual([path for path, _ in self.pairs if path[:1] == ('jobs',) and path[-1] == 'uses'], [])
 
     def test_nothing_from_the_pull_request_head(self) -> None:
         for marker in ('github.event.pull_request.head', 'github.head_ref'):
@@ -533,7 +664,7 @@ class TestWorkflowSafety(unittest.TestCase):
         # reach the script through `env:` only. `shell:`, Docker `options:` and
         # `working-directory:` are spliced the same way.
         guarded = spliced(self.pairs)
-        self.assertTrue([path for path, _ in guarded if path[-1] == 'run'], 'no run: block to check')
+        self.assertTrue([path for path, _ in guarded if path[-1] == 'run'], 'the scanner found no run: block to check')
         for path, value in guarded:
             with self.subTest(path='.'.join(path)):
                 self.assertNotIn('${{', value)
@@ -543,77 +674,148 @@ class TestWorkflowSafety(unittest.TestCase):
                          'an event-payload reference outside env: other than the item number')
 
     def test_script_fetched_at_the_base_sha(self) -> None:
-        (step,) = self.doc['jobs']['status']['steps']
-        self.assertEqual(step['env']['SCRIPT_REF'], '${{ github.sha }}')
-        self.assertIn('ref=${SCRIPT_REF}', step['run'])
+        runs = [value for path, value in self.pairs if path == ('jobs', 'status', 'steps', 'run')]
+        self.assertEqual(len(runs), 1, 'one step')
+        self.assertIn((('jobs', 'status', 'steps', 'env', 'SCRIPT_REF'), '${{ github.sha }}'), self.pairs)
+        self.assertIn('ref=${SCRIPT_REF}', runs[0])
 
     def test_least_privilege(self) -> None:
-        self.assertEqual(self.doc['permissions'], {})
-        self.assertIsInstance(self.doc['jobs']['status']['timeout-minutes'], int)
-        self.assertNotIn('permissions', self.doc['jobs']['status'])
+        self.assertRegex(self.text, r'(?m)^permissions: \{\}$')
+        self.assertTrue([value for path, value in self.pairs
+                         if path == ('jobs', 'status', 'timeout-minutes') and value.isdigit()])
+        self.assertEqual([path for path, _ in self.pairs if path[:1] == ('jobs',) and path[2:3] == ('permissions',)],
+                         [])
 
     def test_the_issue_events(self) -> None:
         # Milestones move an issue into a started line, and a status change is how a
         # pull request linked by hand is seen.
-        self.assertEqual(sorted(self.doc['on']['issues']['types']),
-                         sorted(['opened', 'reopened', 'labeled', 'unlabeled', 'closed',
-                                 'milestoned', 'demilestoned', 'status_changed']))
+        types = [value for path, value in self.pairs if path == ('on', 'issues', 'types')]
+        self.assertEqual(sorted(types), sorted(['opened', 'reopened', 'labeled', 'unlabeled', 'closed',
+                                                'milestoned', 'demilestoned', 'status_changed']))
 
 
 _TITLE = '${{ github.event.issue.title }}'
 _INPUT = '${{ inputs.x }}'
 _STEPS = 'jobs:\n  j:\n    steps:\n'
 
-#: Steps that splice :data:`_TITLE` into a ``run:`` script in forms a line scan
-#: would misread. PyYAML reads each as GitHub does, so each must trip the guard.
+#: Workflows that splice :data:`_TITLE` into a ``run:`` script in a form a laxer
+#: line scan reads as something else. Each must make :func:`scan` raise.
 BYPASSES = {
     'flow-mapping step': f'      - {{name: x, run: "echo {_TITLE}"}}\n',
     'space before the colon': f'      - name: x\n        run : echo {_TITLE}\n',
     'indentation indicator': f'      - name: x\n        run: |2\n          echo {_TITLE}\n',
     'alias': f'      - name: x\n        env:\n          T: &a echo {_TITLE}\n        run: *a\n',
+    'block header with a comment': f'      - name: x\n        run: | # c\n          echo {_TITLE}\n',
     'multi-line plain scalar': f'      - name: x\n        run: echo\n          {_TITLE}\n',
+    'continuation that looks like an item': f'      - name: x\n        run: echo\n          - {_TITLE}\n',
+    'multi-line quoted scalar': f'      - name: x\n        run: "echo\n          {_TITLE}"\n',
     'escaped dollar': '      - name: x\n        run: "echo \\x24{{ github.event.issue.title }}"\n',
     'escaped key': f'      - name: x\n        "r\\x75n": echo {_TITLE}\n',
-    'an expression in shell': f'      - name: x\n        shell: bash {_INPUT} {{0}}\n        run: echo\n',
 }
 
-#: The safe shape of the same steps: the values reach the script through ``env:``.
-SAFE = (f'      - name: x\n        shell: bash -e {{0}}\n'
-        f'        env:\n          T: {_TITLE}\n          options: {_INPUT}\n        run: |\n          echo "$T"\n')
+#: The safe shape of the same step: the title reaches the script through ``env:``.
+SAFE = f'      - name: x\n        env:\n          T: {_TITLE}\n        run: |\n          echo "$T"\n'
+
+#: An expression in ``shell:``, which the runner evaluates as it does ``run:``. It
+#: is in the subset :func:`scan` reads, so it must trip the guard rather than be
+#: refused; ``inputs.*`` is not the event payload, so :func:`payload_outside_env`
+#: does not catch it either.
+SHELL_BYPASS = f'      - name: x\n        shell: bash {_INPUT} {{0}}\n        run: echo\n'
+
+#: The safe shape of that step: a literal ``shell:``, the value through ``env:``.
+SHELL_SAFE = (f'      - name: x\n        shell: bash -e {{0}}\n'
+              f'        env:\n          X: {_INPUT}\n        run: echo "$X"\n')
+
+
+def _spliced_key_fixtures(value: 'str') -> 'dict[str, tuple[str, tuple[str, ...]]]':
+    """A workflow per :data:`SPLICED_SUFFIXES` key holding ``value``, with its path."""
+    return {
+        'container options': (f'jobs:\n  j:\n    container:\n      image: alpine\n      options: {value}\n',
+                              ('jobs', 'j', 'container', 'options')),
+        'service options': (f'jobs:\n  j:\n    services:\n      db:\n        image: postgres\n'
+                            f'        options: {value}\n',
+                            ('jobs', 'j', 'services', 'db', 'options')),
+        'step working-directory': (f'{_STEPS}      - name: x\n        working-directory: {value}\n        run: echo\n',
+                                   ('jobs', 'j', 'steps', 'working-directory')),
+        'defaults working-directory': (f'defaults:\n  run:\n    working-directory: {value}\n',
+                                       ('defaults', 'run', 'working-directory')),
+        'job defaults working-directory': (f'jobs:\n  j:\n    defaults:\n      run:\n'
+                                           f'        working-directory: {value}\n',
+                                           ('jobs', 'j', 'defaults', 'run', 'working-directory')),
+    }
+
 
 #: An expression in each key Docker or the runner splices into a command line.
-SPLICED_KEYS = {
-    'container options': f'jobs:\n  j:\n    container:\n      image: alpine\n      options: --cpus 1 {_INPUT}\n',
-    'service options': (f'jobs:\n  j:\n    services:\n      db:\n        image: postgres\n'
-                        f'        options: --cpus 1 {_INPUT}\n'),
-    'step working-directory': f'{_STEPS}      - name: x\n        working-directory: {_INPUT}\n        run: echo\n',
-    'defaults working-directory': f'defaults:\n  run:\n    working-directory: {_INPUT}\n',
-    'job defaults working-directory': f'jobs:\n  j:\n    defaults:\n      run:\n        working-directory: {_INPUT}\n',
-}
+#: Each is in the subset :func:`scan` reads, so it must trip the guard rather than
+#: be refused.
+SPLICED_BYPASSES = _spliced_key_fixtures(f'--cpus 1 {_INPUT}')
+
+#: The same keys holding a literal, which must pass.
+SPLICED_SAFE = _spliced_key_fixtures('--cpus 1')
+
+#: An ``env:`` name that matches a guarded key but is the safe channel, so the
+#: guard must not trip on it.
+ENV_NAMED_OPTIONS = f'{_STEPS}      - name: x\n        env:\n          options: {_INPUT}\n        run: echo\n'
 
 
 def guard_trips(text: 'str') -> 'bool':
     """Whether :meth:`TestWorkflowSafety.test_no_expression_inside_a_run_script` fails on ``text``."""
-    return any('${{' in value for _, value in spliced(yaml_pairs(_workflows.loads(text))))
+    try:
+        pairs = scan(text)
+    except UnsupportedYAML:
+        return True
+    return any('${{' in value for _, value in spliced(pairs))
 
 
-class TestTheGuard(unittest.TestCase):
-    """The checks of :class:`TestWorkflowSafety` trip on what they exist to catch."""
+class TestScannerFailsClosed(unittest.TestCase):
+    """:func:`scan` refuses what it cannot read, with or without PyYAML installed."""
 
     def test_each_bypass_trips_the_guard(self) -> None:
         for form, step in BYPASSES.items():
             with self.subTest(form=form):
-                self.assertTrue(guard_trips(_STEPS + step), 'the expression went unseen')
+                self.assertTrue(guard_trips(_STEPS + step), 'the expression in run: went unseen')
+
+    def test_each_bypass_is_refused(self) -> None:
+        for form, step in BYPASSES.items():
+            with self.subTest(form=form):
+                self.assertRaises(UnsupportedYAML, scan, _STEPS + step)
+
+    def test_the_safe_form_is_read(self) -> None:
+        # Without this, a scanner that refused everything would pass the two above.
+        pairs = scan(_STEPS + SAFE)
+        self.assertFalse(guard_trips(_STEPS + SAFE))
+        self.assertIn((('jobs', 'j', 'steps', 'env', 'T'), _TITLE), pairs)
+        self.assertIn((('jobs', 'j', 'steps', 'run'), 'echo "$T"'), pairs)
+
+    def test_an_expression_in_shell_trips_the_guard(self) -> None:
+        pairs = scan(_STEPS + SHELL_BYPASS)
+        self.assertIn((('jobs', 'j', 'steps', 'shell'), f'bash {_INPUT} {{0}}'), pairs)
+        self.assertEqual(payload_outside_env(pairs), [])
+        self.assertTrue(guard_trips(_STEPS + SHELL_BYPASS), 'the expression in shell: went unseen')
+
+    def test_the_safe_shell_form_is_read(self) -> None:
+        pairs = scan(_STEPS + SHELL_SAFE)
+        self.assertIn((('jobs', 'j', 'steps', 'shell'), 'bash -e {0}'), pairs)
+        self.assertIn((('jobs', 'j', 'steps', 'env', 'X'), _INPUT), pairs)
+        self.assertFalse(guard_trips(_STEPS + SHELL_SAFE))
 
     def test_an_expression_in_each_spliced_key_trips_the_guard(self) -> None:
-        for form, text in SPLICED_KEYS.items():
+        for form, (text, path) in SPLICED_BYPASSES.items():
             with self.subTest(form=form):
-                self.assertTrue(guard_trips(text), 'the expression went unseen')
+                pairs = scan(text)
+                self.assertIn((path, f'--cpus 1 {_INPUT}'), pairs)
+                self.assertEqual(payload_outside_env(pairs), [])
+                self.assertTrue(guard_trips(text), f'the expression in {path[-1]}: went unseen')
 
-    def test_the_safe_form_passes(self) -> None:
-        # Without this, a guard that refused everything would pass the tests above.
-        self.assertFalse(guard_trips(_STEPS + SAFE))
-        self.assertEqual(payload_outside_env(yaml_pairs(_workflows.loads(_STEPS + SAFE))), [])
+    def test_a_literal_in_each_spliced_key_is_read(self) -> None:
+        for form, (text, path) in SPLICED_SAFE.items():
+            with self.subTest(form=form):
+                self.assertIn((path, '--cpus 1'), scan(text))
+                self.assertFalse(guard_trips(text))
+
+    def test_an_env_name_matching_a_spliced_key_is_not_guarded(self) -> None:
+        self.assertIn((('jobs', 'j', 'steps', 'env', 'options'), _INPUT), scan(ENV_NAMED_OPTIONS))
+        self.assertFalse(guard_trips(ENV_NAMED_OPTIONS))
 
     def test_the_env_exemption_is_the_value_s_own_mapping(self) -> None:
         # A job or step key merely *under* something named ``env`` is not in an
@@ -621,15 +823,74 @@ class TestTheGuard(unittest.TestCase):
         text = (f'jobs:\n  env:\n    runs-on: {_TITLE}\n'
                 f'    steps:\n      - name: x\n        if: {_TITLE}\n'
                 f'        env:\n          T: {_TITLE}\n')
-        self.assertEqual(payload_outside_env(yaml_pairs(_workflows.loads(text))),
+        self.assertEqual(payload_outside_env(scan(text)),
                          [('jobs', 'env', 'runs-on'), ('jobs', 'env', 'steps', 'if')])
+
+    def test_the_workflow_is_inside_the_subset(self) -> None:
+        self.assertTrue(scan(workflow_text(WORKFLOW)))
+
+
+class TestYAMLAgreesWithTheScanner(unittest.TestCase):
+    """The hand-rolled :func:`scan` reads the workflow as PyYAML does.
+
+    A cross-check and not the guard: it skips without PyYAML, as
+    :func:`tests._workflows.loads` does, and :class:`TestScannerFailsClosed` is what
+    holds without it.
+
+    """
+
+    def setUp(self) -> None:
+        self.raw = workflow_text(WORKFLOW)
+        self.doc = _workflows.loads(self.raw)
+
+    def test_same_scalars(self) -> None:
+        def norm(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list[tuple[tuple[str, ...], str]]':
+            return sorted((path, ' '.join(str(value).split()).lower()) for path, value in pairs)
+        self.assertEqual(norm(scan(self.raw)), norm(yaml_pairs(self.doc)))
+
+    def test_each_bypass_is_real(self) -> None:
+        # Each fixture really does put the expression into a run: script, so
+        # TestScannerFailsClosed is testing bypasses and not malformed YAML.
+        for form, step in BYPASSES.items():
+            with self.subTest(form=form):
+                runs = [value for path, value in yaml_pairs(_workflows.loads(_STEPS + step)) if path[-1] == 'run']
+                self.assertTrue(any('${{' in value for value in runs), runs)
+
+    def test_the_shell_fixtures_are_real(self) -> None:
+        for step, want in ((SHELL_BYPASS, f'bash {_INPUT} {{0}}'), (SHELL_SAFE, 'bash -e {0}')):
+            with self.subTest(step=step):
+                self.assertIn((('jobs', 'j', 'steps', 'shell'), want),
+                              list(yaml_pairs(_workflows.loads(_STEPS + step))))
+
+    def test_the_spliced_key_fixtures_are_real(self) -> None:
+        fixtures = [(text, path, f'--cpus 1 {_INPUT}') for text, path in SPLICED_BYPASSES.values()]
+        fixtures += [(text, path, '--cpus 1') for text, path in SPLICED_SAFE.values()]
+        fixtures.append((ENV_NAMED_OPTIONS, ('jobs', 'j', 'steps', 'env', 'options'), _INPUT))
+        for text, path, want in fixtures:
+            with self.subTest(text=text):
+                pairs = list(yaml_pairs(_workflows.loads(text)))
+                self.assertIn((path, want), pairs)
+                self.assertEqual(sorted(scan(text)), sorted(pairs))
+
+    def test_no_step_uses_an_action(self) -> None:
+        self.assertIn('pull_request_target', self.doc['on'])
+        for name, job in self.doc['jobs'].items():
+            for step in job['steps']:
+                with self.subTest(job=name, step=step.get('name')):
+                    self.assertNotIn('uses', step)
+
+    def test_the_permissions_are_none(self) -> None:
+        self.assertEqual(self.doc['permissions'], {})
+        self.assertNotIn('permissions', self.doc['jobs']['status'])
+        self.assertIsInstance(self.doc['jobs']['status']['timeout-minutes'], int)
 
 
 class TestConcurrency(unittest.TestCase):
     """Runs serialize per item, or per reconcile, and none is cancelled."""
 
     def setUp(self) -> None:
-        self.concurrency = workflow(WORKFLOW)['concurrency']
+        self.concurrency = {path[1]: value for path, value in scan(workflow_text(WORKFLOW))
+                            if path[:1] == ('concurrency',)}
 
     def group(self, context: 'dict') -> 'object':
         return evaluate_expression(self.concurrency['group'], context)

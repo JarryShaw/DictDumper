@@ -191,7 +191,7 @@ safe: anything it cannot classify is code (:issue:`149`).
 *  **A test-only diff** runs ``test``'s ``latest`` leg alone, which measures coverage
    as on any other diff.
 *  **On either**, each Compat leg runs by name and passes without checking, since
-   :file:`dictdumper/` is as on the base branch.
+   :file:`dictdumper/` and :file:`util/` are as on the base branch.
 
 CodeQL skips a pull request whose diff is only :file:`docs/`, :file:`tests/` or
 Markdown through ``paths-ignore``: no ruleset requires one of its checks, so a run
@@ -333,7 +333,11 @@ any setup-python step, on the runner's own ``python3``, is standard library only
 :file:`util/_actions.py` holds the plumbing they share: workflow commands,
 ``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY`` writes. ``util/python_versions.py``
 gives every matrix and every single-interpreter job its version, from
-:file:`.github/python-versions.toml` (`Python Versions`_).
+:file:`.github/python-versions.toml` (`Python Versions`_). Create Release's ``pypi``
+legs run scripts on each of their interpreters, the floor's included, so each Python
+Compatibility leg compiles :file:`util/` in its ``Compile the util scripts`` step, as
+``Verify package`` compiles :mod:`dictdumper`, and
+:file:`tests/project/test_compat_util_floor.py` pins it (:issue:`428`).
 
 CI Reports
 ----------
@@ -422,11 +426,15 @@ comment.
 **Milestone** and **Project Status** run on ``pull_request_target``, which runs the
 default branch's copy of a workflow with a write token on an event a fork can cause,
 so neither runs anything the pull request supplies (:issue:`157`). Both take only the
-item number from the payload and re-read the item through the API.
+item number from the payload and re-read the item through the API. Whatever the pull
+request's base, GitHub runs ``main``'s copy, at its tip (`Events that trigger workflows
+<https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target>`__),
+so a change to either workflow, or to a script it runs, reaches that event once it is
+on ``main``.
 
 *  **Milestone** writes with ``GITHUB_TOKEN``, scoped to ``issues: write`` and
-   ``pull-requests: write``. It checks out ``github.sha``, the base branch's tip under
-   that event, without persisted credentials, and reads the version from
+   ``pull-requests: write``. It checks out ``github.sha``, the default branch's tip
+   under that event, without persisted credentials, and reads the version from
    :file:`dictdumper/__init__.py` as text, importing nothing.
 *  **Project Status** writes the board's Status field, and each open issue's own
    status, with ``PROJECT_TOKEN``, a classic token with the

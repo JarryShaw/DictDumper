@@ -14,7 +14,7 @@ name: Milestone
 # supplies. The job below:
 #
 #   * checks out `github.sha`, which under `pull_request_target` is the tip of
-#     the *base* branch, never the PR head, and only the files it reads,
+#     the *default* branch, never the PR head, and only the files it reads,
 #     without persisting the token;
 #   * reads `__version__` from dictdumper/__init__.py as text, importing nothing;
 #   * takes nothing from the event payload but the item number, passed through
@@ -69,7 +69,7 @@ jobs:
       pull-requests: write
 
     steps:
-      # The base branch, or a dispatch's ref, and only the files the next step reads.
+      # The default branch, or a dispatch's ref, and only the files the next step reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}

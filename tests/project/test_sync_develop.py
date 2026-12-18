@@ -24,7 +24,8 @@ token, or updates the open one. The head is that mirror rather than ``main`` so 
   a missing ``develop``, a level one, one behind, the mirror created, moved, kept
   while it holds ``main``'s head or left alone, ``stable`` moved where the mirror is
   kept, an open pull request it updates rather than duplicating, one from ``main``
-  itself it closes, a failed read or write, and the body on either branch's template.
+  itself it closes, a failed read or write, and the body on either branch's template,
+  its changelog box answered where it has one.
 
 :func:`evaluate_condition` reads the ``if:`` forms these workflows use.
 
@@ -1019,6 +1020,22 @@ class TestTheScript(unittest.TestCase):
                     self.assertNotIn('&emsp; Explanation', body)
                     self.assertTrue(body.endswith('Opened by the Sync Develop workflow.\n'), body[-80:])
                     self.assertEqual(body.count('Merges `main` at'), 1)
+
+    def test_the_changelog_box_is_answered_where_the_template_has_one(self) -> None:
+        """Found by its link, as in PyPCAPKit's script; ``main``'s template has none, and gains no answer (#429)."""
+        template = pull_request_template().read_text(encoding='utf-8')
+        boxes = re.findall(r'(?m)^- \[ \] .*\[changelog entry\].*$', template)
+        self.assertEqual(len(boxes), 1, 'the template has one changelog box')
+        without = template.replace(boxes[0] + '\n', '')
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, text, answered in (('develop', template, [boxes[0] + ': N/A — centralised']),
+                                          ('main', without, [])):
+                path = pathlib.Path(tmp, f'{label}.md')
+                path.write_text(text, encoding='utf-8')
+                with self.subTest(template=label):
+                    body = sync_develop.body(3, SHA, '', path)
+                    self.assertEqual(re.findall(r'(?m)^.*\bN/A\b.*$', body), answered)
+                    self.assertNotIn('- [x] Described', body)
 
     def test_a_template_without_the_placeholder_gets_the_description_appended(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -23,8 +23,8 @@ another. Nothing else reads either, so either can drift from the files unnoticed
   deploy key or the App's ``contents: write``.
 
 Each check has a fault test on a copy of the page or the files with one fact broken.
-The source distribution ships neither :file:`docs/` nor :file:`.github/`, so there these
-skip, as they do without PyYAML.
+The source distribution ships neither the workflows page nor :file:`.github/`, so there
+these skip, as they do without PyYAML.
 
 """
 
