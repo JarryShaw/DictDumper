@@ -13,12 +13,12 @@ applies:
 2. The version is a ``.devN``, which skips the gate and every publisher on
    purpose: a notice.
 3. The release test gate failed or was cancelled: a warning.
-4. Every publisher succeeded: a notice.
-5. A publisher failed or was cancelled, or ``github``'s approval was rejected:
-   a warning naming each job's result.
-6. Otherwise a publisher skipped with nothing upstream to explain it: an
+4. Every job of :data:`JOBS` succeeded: a notice.
+5. A release job failed or was cancelled, or ``github``'s approval was
+   rejected: a warning naming each job's result.
+6. Otherwise a release job skipped with nothing upstream to explain it: an
    ``::error``, and status 1, the one outcome that fails the job, since every
-   publisher runs whenever the gate and ``github`` succeed.
+   release job runs whenever the gate and ``github`` succeed.
 
 A variable the step's ``env:`` names that is unset, which Actions never leaves
 it, ends the script with ``<name>: unbound variable`` and status 1, as a shell's
@@ -42,13 +42,16 @@ except ImportError:  # imported as util.release_status, or loaded by path
 if TYPE_CHECKING:
     from typing import Optional
 
-__all__ = ['PUBLISHERS', 'Unbound', 'var', 'report', 'main']
+__all__ = ['JOBS', 'Unbound', 'var', 'report', 'main']
 
-#: Each publisher, by the variable carrying its ``needs.<job>.result``.
-PUBLISHERS = (
+#: Each release job, by the variable carrying its ``needs.<job>.result``: the
+#: publishers, with the build and the install test ``conda`` publishes after (#384).
+JOBS = (
     ('github', 'DICTDUMPER_GITHUB_JOB'),
     ('tag', 'DICTDUMPER_TAG_JOB'),
     ('pypi', 'DICTDUMPER_PYPI_JOB'),
+    ('conda-build', 'DICTDUMPER_CONDA_BUILD_JOB'),
+    ('conda-test', 'DICTDUMPER_CONDA_TEST_JOB'),
     ('conda', 'DICTDUMPER_CONDA_JOB'),
 )
 
@@ -87,7 +90,7 @@ def report() -> 'int':
             f"the release test gate concluded '{var('DICTDUMPER_UNIT_TESTS')}', so no release job ran for "
             f'{version}.')
         return 0
-    results = {job: var(name) for job, name in PUBLISHERS}
+    results = {job: var(name) for job, name in JOBS}
     jobs = ' '.join(f'{job}={result}' for job, result in results.items())
     if all(result == 'success' for result in results.values()):
         say('notice', 'Release complete', f'dictdumper {version} is released: {jobs}.')
@@ -98,7 +101,7 @@ def report() -> 'int':
             "after it skipped; see its log, then re-run this run's failed jobs.")
         return 0
     say('error', 'Release skipped without a cause',
-        f"{jobs} for {version}, with the gate '{var('DICTDUMPER_UNIT_TESTS')}': a publisher skipped though nothing "
+        f"{jobs} for {version}, with the gate '{var('DICTDUMPER_UNIT_TESTS')}': a release job skipped though nothing "
         "before it failed. Check the jobs' needs and if: conditions.")
     return 1
 

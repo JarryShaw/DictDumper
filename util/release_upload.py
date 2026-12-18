@@ -8,8 +8,8 @@ The step "Upload package to GitHub Release" of the ``pypi`` and ``conda`` jobs o
 
 with ``GH_TOKEN``, ``DICTDUMPER_RELEASE_TAG``, the release's tag, and
 ``DICTDUMPER_ASSETS``, one pattern per line, in the environment: ``dist/*`` in
-``pypi``, the built package's path in ``conda``. It reads the release's assets
-with ``gh release view``, then, for each file each pattern names:
+``pypi``, the downloaded package's path in ``conda``. It reads the release's
+assets with ``gh release view``, then, for each file each pattern names:
 
 * a name the release holds in state ``uploaded`` is left alone, with a
   ``::notice``, since a rebuild is not byte-identical to it;

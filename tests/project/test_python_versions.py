@@ -352,9 +352,12 @@ class TestEveryVersionComesFromTheFile(unittest.TestCase):
     def test_create_release_builds_what_the_file_lists(self) -> None:
         self.assertEqual([leg['python-version'] for leg in legs(matrix('create-release.yml', 'pypi'))],
                          self.cpython + self.pypy)
-        conda = matrix('create-release.yml', 'conda')
+        # #384: the one noarch package, installed on linux-64, linux-aarch64, osx-64,
+        # osx-arm64 and win-64 for each CPython.
+        conda = matrix('create-release.yml', 'conda-test')
         self.assertEqual(conda['python-version'], self.cpython)
-        self.assertEqual(conda['os'], ['macos-latest', 'ubuntu-latest'])
+        self.assertEqual(conda['os'], ['ubuntu-latest', 'ubuntu-24.04-arm', 'macos-26-intel', 'macos-latest',
+                                       'windows-latest'])
 
     def test_every_setup_python_reads_the_matrix_or_latest(self) -> None:
         for name in SERVED:
