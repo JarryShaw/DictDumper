@@ -22,11 +22,13 @@ an inline literal, not on the next line of a paragraph or of explicit markup's t
 not past an enumerator above a line at its column that does not open with the next
 enumerator or ``#``, where docutils' ``is_enumerated_list_item`` starts a paragraph,
 not in a doctest block, a line block's text past its ``|``, a comment's indented
-block, the field list opening a page past blank lines, comments, targets and
-substitution definitions, which Sphinx keeps as the page's metadata, an overline's
+block, the field list opening a page past blank lines, comments, targets,
+substitution definitions and directives such as ``meta`` or ``index`` writing no
+node docutils' ``DocInfo`` transform stops at, nor any in an ``rst-class``'s or a
+``py:module``'s content, which Sphinx keeps as the page's metadata, an overline's
 title at a page's or a docstring's margin or a simple table docutils refuses, and
-not in a literal block's body, after a paragraph ending in
-``::`` or a ``code-block``, ``code`` or ``sourcecode`` directive, where a page shows
+not in a literal block's body, after a paragraph ending in ``::`` or a
+``code-block``, ``code`` or ``sourcecode`` directive, where a page shows
 an example. That body is the lines indented past where its opening line's text starts,
 or in a field or an option past the least indent of its lines after the marker, as
 docutils indents a list item's body and a field's; after a paragraph, the lines at
@@ -154,6 +156,13 @@ QUOTE = re.compile(r'[!-/:-@\[-`{-~]')
 UNDERLINE = re.compile(r'(?P<mark>[!-/:-@\[-`{-~])(?P=mark)* *$')
 #: An anonymous target, as in docutils' ``Body.patterns``.
 ANONYMOUS = re.compile(r'__(?: |$)')
+#: A directive, after its ``..``, writing no node docutils' ``DocInfo`` transform stops at, so a page's field list
+#: after it is still its docinfo; one in :data:`HOLDING` also writes its content's nodes.
+QUIET = re.compile(r'(?:default-role|role|rst-class|cssclass|meta|sectionauthor|codeauthor|moduleauthor'
+                   r'|default-domain|index|py:module|(?:py:)?currentmodule|c:namespace|cpp:namespace|sectnum'
+                   r'|target-notes|title)[ ]?::(?:[ ]+|$)', re.IGNORECASE)
+#: A :data:`QUIET` directive writing its content's nodes, the lines past the blank one ending its arguments.
+HOLDING = re.compile(r'(?:rst-class|cssclass|py:module)[ ]?::(?:[ ]+|$)', re.IGNORECASE)
 #: A line no directive line below it continues: explicit markup, an anonymous target, a line block, a doctest
 #: block, a section adornment or a table's border, as in docutils' ``Body.patterns``.
 BREAK = re.compile(MARKUP.pattern + '|' + ANONYMOUS.pattern + '|' + UNDERLINE.pattern + r'|\+[-=+]+ *$|' + TOP.pattern)
@@ -314,21 +323,38 @@ def table(lines: 'list[str]', index: 'int', indent: 'int', limit: 'int') -> 'tup
     return end, any(row[stop:begin].strip() for row in cells for (_, stop), (begin, _) in zip(columns, columns[1:]))
 
 
-def docinfo(lines: 'list[str]') -> 'range':
-    """The rows of the field list opening a page's ``lines``, past blank lines and any comment, target or
-    substitution definition with its indented block: docutils' ``DocInfo`` transform takes it as the page's
-    docinfo, and Sphinx's ``MetadataCollector`` keeps it as the page's metadata rather than rendering it."""
+def passed(lines: 'list[str]') -> 'int':
+    """The first of ``lines`` past blank lines and any comment, target, substitution definition or :data:`QUIET`
+    directive with its indented block, the nodes docutils' ``DocInfo`` transform passes; a :data:`HOLDING` one
+    with an argument stops it if its content, dedented, does."""
     index = 0
     while index < len(lines):
         line = lines[index]
         if line.strip() and ANONYMOUS.match(line) is None:  # an anonymous target, as ``__ http://x``
             markup = EXPLICIT.match(line)
-            if (markup is None or line.startswith('[', markup.end())
-                    or CONSTRUCT.match(line) and not line.startswith('|', markup.end())):
+            if (markup is None or line.startswith('[', markup.end()) or CONSTRUCT.match(line)
+                    and not line.startswith('|', markup.end()) and not QUIET.match(line, markup.end())):
                 break
+            start = index
             while index + 1 < len(lines) and (not lines[index + 1].strip() or lines[index + 1][0] == ' '):
                 index += 1  # its indented block
+            if (holding := HOLDING.match(line, markup.end())) is not None:
+                block = lines[start + 1:index + 1]
+                below = next((row for row, text in enumerate(block) if not text.strip()), len(block))
+                content = [text for text in block[below + 1:] if text.strip()]
+                margin = min((len(text) - len(text.lstrip()) for text in content), default=0)
+                if ((line[holding.end():].strip() or below) and content  # no argument fails the directive
+                        and passed(body := [text[margin:] for text in content]) < len(body)):
+                    return start
         index += 1
+    return index
+
+
+def docinfo(lines: 'list[str]') -> 'range':
+    """The rows of the field list opening a page's ``lines``, past the lines :func:`passed` passes: docutils'
+    ``DocInfo`` transform takes it as the page's docinfo, and Sphinx's ``MetadataCollector`` keeps it as the page's
+    metadata rather than rendering it."""
+    index = passed(lines)
     if index == len(lines) or MARKER.match(lines[index]) is None:
         return range(0)
     end = index + 1
@@ -1789,6 +1815,45 @@ class ReadingTests(unittest.TestCase):
             with self.subTest(head=head[0]):
                 self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc1'),
                                  [(f'page.rst:{len(head) + 3}: versionadded', '1.0.0rc1')])
+
+    def test_a_directive_the_docinfo_transform_passes_before_a_page_s_field_list_leaves_it_docinfo(self) -> 'None':
+        """A directive writing no node docutils' ``DocInfo`` transform stops at, in any case and with or without the
+        content it fails on, such as ``default-role``, ``meta`` or ``index``, before a page's field list leaves it the
+        page's docinfo, so a directive in it does not run; after one writing such a node, such as ``highlight``,
+        ``only``, ``contents`` or a ``note`` naming ``index::`` in its text, it runs."""
+        failing = (['.. default-role:: code'], ['.. sectionauthor:: Someone'], ['.. default-domain:: py'],
+                   ['.. title:: T'], ['.. currentmodule:: m8'], ['.. py:currentmodule:: m8'], ['.. sectnum::'],
+                   ['.. target-notes::'], ['.. codeauthor:: Someone'], ['.. moduleauthor:: Someone'],
+                   ['.. c:namespace:: ns'], ['.. cpp:namespace:: ns'])
+        for head in (*failing, *([*head, '', '   Para.'] for head in failing), ['.. role:: custom'],
+                     ['.. rst-class:: x'], ['.. meta::', '   :description: x'], ['.. index:: single: x'],
+                     ['.. py:module:: m5'], ['.. cssclass:: x'], ['.. TITLE:: T'], ['.. INDEX:: single: x']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 9.9.9'), [])
+        for head in (['.. highlight:: python'], ['.. only:: html', '', '   Text.'], ['.. contents::'],
+                     ['.. note:: See the index:: directive.']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc1'),
+                                 [(f'page.rst:{len(head) + 3}: versionadded', '1.0.0rc1')])
+
+    def test_an_rst_class_or_a_py_module_whose_content_writes_a_node_ends_a_page_s_docinfo(self) -> 'None':
+        """An ``rst-class``, a ``cssclass`` or a ``py:module`` writes its content's nodes, the lines past the blank one
+        ending its arguments and options, so with content writing a node ``DocInfo`` stops at it leaves a page's field
+        list after it rendered; with no argument, no content, or content of comments and quiet directives only, the
+        field list stays the page's docinfo."""
+        for head in (['.. rst-class:: x', '', '   Para.'], ['.. cssclass:: x', '', '   Para.'],
+                     ['.. py:module:: m7', '', '   Para.'], ['.. py:module:: m7', '   :synopsis: s', '', '   Para.'],
+                     ['.. py:module:: m7', '   :no-index:', '', '   Para.'], ['.. rst-class::', '   x', '', '   Para.'],
+                     ['.. RST-CLASS:: x', '', '   Para.']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc2'),
+                                 [(f'page.rst:{len(head) + 3}: versionadded', '1.0.0rc2')])
+        for head in (['.. rst-class:: x', '   y'], ['.. py:module:: m7', '   Para.'],
+                     ['.. py:module:: m7', '   :synopsis: s', '   :platform: p'], ['.. rst-class::', '', '   Para.'],
+                     ['.. rst-class:: x', '', '   .. a comment'], ['.. py:module:: m7', '', '   .. a comment'],
+                     ['.. rst-class:: x', '', '   .. index:: single: y']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 9.9.8'), [])
 
     def test_an_enumerator_above_a_line_at_its_column_opens_a_paragraph(self) -> 'None':
         """docutils' ``is_enumerated_list_item`` takes an enumerator as a list item's only when the line below is
