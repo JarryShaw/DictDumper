@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""#149: the ported workflows hold the least token they need and run nothing they are handed.
+"""#149: every workflow holds the least token it needs and runs nothing it is handed.
+
+Each test reads every file under :file:`.github/workflows`, as :func:`paths` lists
+them, so a workflow added there is held to them all.
 
 * :class:`TestPermissions`: each declares top-level ``permissions:``, so no job
   inherits the repository default. Unit Tests is a reusable workflow whose
@@ -9,13 +12,14 @@
 * :class:`TestUntrustedInput`: no ``run:`` splices an expression into its shell
   text, which a branch name or an artifact could turn into code; values reach
   scripts through ``env:``. No checkout keeps its token in the repository's git
-  config, and none but Milestone runs on ``pull_request_target``, whose own pins
-  are :mod:`tests.project.test_milestone`. Coverage Comment checks out nothing and
-  renders its comment from the artifact's numbers alone.
+  config, and none but Milestone and Project Status run on
+  ``pull_request_target``, whose own pins are :mod:`tests.project.test_milestone`
+  and :mod:`tests.project.test_project_status`. Coverage Comment checks out nothing
+  and renders its comment from the artifact's numbers alone.
 * :class:`TestConcurrencyAndCaps`: Unit Tests', Python Compatibility's and
   Coverage Comment's runs supersede each other only on a pull request, and
   every job has a ``timeout-minutes`` but a call of a reusable workflow, which
-  cannot take one.
+  cannot take one, so it calls a workflow file here, held to the same test.
 
 """
 
@@ -26,12 +30,12 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
-from tests.project.test_actions_pinned import PINNED_WORKFLOWS
 
 if TYPE_CHECKING:
+    import pathlib
     from typing import Any, Iterator
 
-#: Each ported workflow's top-level ``permissions``.
+#: Each workflow's top-level ``permissions``.
 TOP_LEVEL = {
     'ci-reports.yml': {},
     'codeql-analysis.yml': {},
@@ -42,17 +46,32 @@ TOP_LEVEL = {
     'lint.yml': {},
     'milestone.yml': {},
     'project-status-on-release.yml': {},
+    'project-status.yml': {},
     'python-compatibility.yml': {'contents': 'read'},
     'stable-branch.yml': {},
     'sync-develop.yml': {},
     'unit-tests.yml': {'contents': 'read'},
 }
-#: The ported workflows that run on ``pull_request_target``, each pinned by its own tests.
-PULL_REQUEST_TARGET = frozenset({'milestone.yml'})
+#: The workflows that run on ``pull_request_target``, each pinned by its own tests.
+PULL_REQUEST_TARGET = frozenset({'milestone.yml', 'project-status.yml'})
+#: How a job-level ``uses:`` names a workflow of this repository.
+LOCAL = './.github/workflows/'
 #: An expression, ``${{ ... }}``.
 EXPRESSION = re.compile(r'\$\{\{')
 #: The marker Coverage Comment finds its own comment by.
 MARKER = '<!-- dictdumper-coverage-report -->'
+
+
+def paths() -> 'list[pathlib.Path]':
+    """Every workflow file, of either suffix GitHub reads, or the caller skipped where :file:`.github/` is missing."""
+    if not _workflows.WORKFLOWS.is_dir():
+        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+    return sorted([*_workflows.WORKFLOWS.glob('*.yml'), *_workflows.WORKFLOWS.glob('*.yaml')])
+
+
+def names() -> 'list[str]':
+    """The file name of each of :func:`paths`."""
+    return [path.name for path in paths()]
 
 
 def workflow(name: 'str') -> 'dict[str, Any]':
@@ -68,8 +87,8 @@ def uncapped(jobs: 'dict[str, Any]') -> 'list[str]':
 
 
 def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
-    """``(workflow, job, step)`` for every step of the ported workflows, each once."""
-    for name in PINNED_WORKFLOWS:
+    """``(workflow, job, step)`` for every step of every workflow, each once."""
+    for name in names():
         for job_id, job in workflow(name)['jobs'].items():
             for step in job.get('steps') or []:
                 yield name, job_id, step
@@ -82,7 +101,7 @@ class TestPermissions(unittest.TestCase):
         workflow('unit-tests.yml')  # skips the test, not each subtest, without .github/
 
     def test_each_workflow_declares_them_at_the_top(self) -> None:
-        self.assertEqual(set(TOP_LEVEL), set(PINNED_WORKFLOWS))
+        self.assertEqual(set(TOP_LEVEL), set(names()))
         for name, expected in TOP_LEVEL.items():
             with self.subTest(workflow=name):
                 self.assertEqual(workflow(name)['permissions'], expected)
@@ -123,7 +142,7 @@ class TestUntrustedInput(unittest.TestCase):
         self.assertTrue(found)
 
     def test_only_the_listed_ones_run_on_pull_request_target(self) -> None:
-        for name in PINNED_WORKFLOWS:
+        for name in names():
             with self.subTest(workflow=name):
                 self.assertIs('pull_request_target' in workflow(name)['on'], name in PULL_REQUEST_TARGET)
 
@@ -173,19 +192,23 @@ class TestConcurrencyAndCaps(unittest.TestCase):
                 })
 
     def test_every_job_is_capped(self) -> None:
-        """A call of a reusable workflow cannot take ``timeout-minutes``, so it calls one held to this test."""
-        for name in PINNED_WORKFLOWS:
+        """A call of a reusable workflow cannot take ``timeout-minutes``, so it calls a file here held to this test."""
+        found, calls = names(), 0
+        for name in found:
             jobs = workflow(name)['jobs']
             with self.subTest(workflow=name):
                 self.assertEqual(uncapped(jobs), [])
             for job_id, job in jobs.items():
                 if 'uses' in job:
+                    calls += 1
                     with self.subTest(workflow=name, job=job_id):
-                        self.assertIn(job['uses'].removeprefix('./.github/workflows/'), PINNED_WORKFLOWS)
+                        self.assertTrue(job['uses'].startswith(LOCAL), job['uses'])
+                        self.assertIn(job['uses'][len(LOCAL):], found, 'the called workflow file does not exist')
+        self.assertTrue(calls)
 
     def test_the_cap_check_exempts_a_call_alone(self) -> None:
         jobs = {
-            'call': {'uses': './.github/workflows/unit-tests.yml', 'with': {'gate-only': True}},
+            'call': {'uses': f'{LOCAL}unit-tests.yml', 'with': {'gate-only': True}},
             'capped': {'runs-on': 'ubuntu-latest', 'timeout-minutes': 5, 'steps': [{'run': 'true'}]},
             'uncapped': {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'true'}]},
             'gate': {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'true'}]},

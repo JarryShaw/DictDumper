@@ -70,6 +70,11 @@ MERGE_STEPS = [KEY_STEP, None, DEVELOP_STEP, CONFIGURE, MERGE, WARN]
 DEPLOY_KEY = 'DICTDUMPER_ACTIONS_DEPLOY_KEY'
 GIT = shutil.which('git')
 BASH = shutil.which('bash')
+#: git's automatic maintenance off in each repository :class:`TestTheMerge` builds, set in its
+#: own config, and receive-pack's in the bare ``origin``, which takes the pushes (#192).
+MAINTENANCE = {'maintenance.auto': 'false', 'maintenance.autoDetach': 'false', 'gc.auto': '0',
+               'gc.autoDetach': 'false'}
+BARE = {**MAINTENANCE, 'receive.autogc': 'false'}
 
 #: The jobs minting the release App's token in ``release-app``: what each warns
 #: there is none of without the key, and the scopes, each ``write``, its token holds.
@@ -458,14 +463,14 @@ class TestTheMerge(unittest.TestCase):
         home.mkdir()
         (home / '.gitconfig').write_text(
             '[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n'
-            '[maintenance]\n\tauto = false\n\tautoDetach = false\n'
-            '[gc]\n\tauto = 0\n\tautoDetach = false\n'
             '[user]\n\tname = Jarry Shaw\n\temail = jarryshaw@icloud.com\n', encoding='utf-8')
         self.env = {'PATH': os.environ.get('PATH', ''), 'HOME': str(home), 'XDG_CONFIG_HOME': str(home / '.config'),
                     'GIT_CONFIG_NOSYSTEM': '1', 'GIT_TERMINAL_PROMPT': '0', 'LC_ALL': 'C'}
         self.origin, self.seed, self.work = self.root / 'origin.git', self.root / 'seed', self.root / 'develop'
         self.git('init', '-q', '--bare', str(self.origin), cwd=self.root)
+        self.configure(self.origin, BARE)
         self.git('clone', '-q', str(self.origin), str(self.seed), cwd=self.root)
+        self.configure(self.seed, MAINTENANCE)
         (self.seed / 'shared.txt').write_text('base\n', encoding='utf-8')
         self.git('add', '.')
         self.git('commit', '-qm', 'base')
@@ -473,6 +478,7 @@ class TestTheMerge(unittest.TestCase):
         self.develop = self.commit('develop', 'next.txt', 'next release\n')
         self.main = self.commit('main', 'fix.txt', 'patch fix\n')
         self.git('clone', '-q', '--branch', 'develop', str(self.origin), str(self.work), cwd=self.root)
+        self.configure(self.work, MAINTENANCE)
         self.pushes = 0
 
     def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'str':
@@ -480,6 +486,11 @@ class TestTheMerge(unittest.TestCase):
                                 capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
+
+    def configure(self, repository: 'pathlib.Path', settings: 'dict[str, str]') -> None:
+        """``settings`` in ``repository``'s own config, before any command there that may start maintenance."""
+        for key, value in settings.items():
+            self.git('config', key, value, cwd=repository)
 
     def commit(self, branch: 'str', path: 'str', text: 'str') -> 'str':
         """Commit ``text`` to ``path`` on ``origin``'s ``branch``, from the seed clone; the new head."""

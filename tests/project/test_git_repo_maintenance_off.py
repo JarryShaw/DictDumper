@@ -13,15 +13,19 @@ makes under one of this test's and every git process it starts traced
 (``GIT_TRACE2_EVENT``). Pinned here:
 
 * every repository under that directory holds those settings;
-* no git process the ``setUp`` starts runs ``maintenance`` or ``gc``.
+* no git process the ``setUp`` starts runs ``maintenance`` or ``gc``;
+* every test module whose git commands make a repository is one of those, so a
+  new one is checked too.
 
 """
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess  # nosec: B404
 import tempfile
@@ -29,15 +33,16 @@ import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from tests.project import (test_classify_changes, test_pages_versions,
-                           test_release_scripts, test_update_python_versions)
+from tests.project import (test_classify_changes, test_pages_versions, test_release_scripts, test_sync_develop,
+                           test_update_python_versions)
 
 if TYPE_CHECKING:
     from types import ModuleType
     from typing import Any, Union
 
 #: The test modules that build git repositories.
-MODULES = (test_classify_changes, test_pages_versions, test_release_scripts, test_update_python_versions)
+MODULES = (test_classify_changes, test_pages_versions, test_release_scripts, test_sync_develop,
+           test_update_python_versions)
 
 #: What every repository sets. ``maintenance.auto`` is what a commit or fetch
 #: consults before starting maintenance, ``gc.auto`` what its ``gc`` reads, and
@@ -50,6 +55,20 @@ SETTINGS: 'dict[str, Union[bool, int]]' = {
 }
 #: What a bare repository sets on top: receive-pack's own switch, for the pushes it takes.
 BARE_SETTINGS: 'dict[str, Union[bool, int]]' = {'receive.autogc': False}
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+#: A word of a git command that makes a repository: a test module's text holds one
+#: before :func:`builds_repositories` parses it.
+MAKER_WORDS = re.compile(r'\b(?:init|clone|worktree)\b')
+#: A function name with a ``git`` part, as ``git``, ``_git`` and ``run_git`` are.
+GIT_NAME = re.compile(r'(?:^|_)git(?:_|$)', re.IGNORECASE)
+#: A git command line that makes a repository, as a shell is handed one.
+GIT_LINE = re.compile(r'\bgit\b[^\n;&|]*?\s(?:init|clone|worktree\s+add)\b')
+#: The test modules :func:`builds_repositories` flags that make no repository, each with why.
+NOT_BUILDERS = {
+    'tests/project/test_coverage_gate.py': "holds the text of Unit Tests' Compare with the base step, which adds "
+                                           'a worktree on the runner, and runs no git',
+}
 
 
 def fixtures(module: 'ModuleType') -> 'list[type[unittest.TestCase]]':
@@ -76,6 +95,61 @@ def setting(git_dir: 'pathlib.Path', key: 'str', value: 'Union[bool, int]') -> '
     result = subprocess.run(['git', 'config', '--file', str(git_dir / 'config'), f'--type={kind}',  # nosec: B603 B607
                              '--get', key], capture_output=True, text=True, check=False, timeout=30)
     return result.stdout.strip() or result.stderr.strip()
+
+
+def _spread(nodes: 'list[ast.expr]') -> 'list[ast.expr]':
+    """``nodes``, each starred list or tuple literal spread in its place."""
+    spread: 'list[ast.expr]' = []
+    for node in nodes:
+        if isinstance(node, ast.Starred) and isinstance(node.value, (ast.List, ast.Tuple)):
+            spread.extend(_spread(node.value.elts))
+        else:
+            spread.append(node)
+    return spread
+
+
+def _words(nodes: 'list[ast.expr]') -> 'list[str]':
+    return [node.value for node in _spread(nodes) if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+
+
+def _makes_a_repository(words: 'list[str]') -> 'bool':
+    return 'init' in words or 'clone' in words or ('worktree' in words and 'add' in words)
+
+
+def _text(node: 'ast.AST') -> 'str':
+    """The text of a string literal, an f-string's fields as ``{}``; ``''`` for any other node."""
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else ''
+    if isinstance(node, ast.JoinedStr):
+        return ''.join(_text(value) if isinstance(value, ast.Constant) else '{}' for value in node.values)
+    return ''
+
+
+def builds_repositories(tree: 'ast.Module') -> 'bool':
+    """Whether ``tree`` runs a git command that makes a repository or a worktree.
+
+    A call of a function with a ``git`` part to its name, or an argument list led
+    by ``'git'`` or ``GIT``, whose words, starred literals spread, hold ``init``,
+    ``clone``, or ``worktree`` and ``add``; or such a command line in a string
+    other than a docstring. It does not see words held in a name or built at run
+    time, nor a helper whose name has no ``git`` part.
+
+    """
+    docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', '')
+            if GIT_NAME.search(name) and _makes_a_repository(_words(node.args)):
+                return True
+        elif isinstance(node, (ast.List, ast.Tuple)):
+            elts = _spread(node.elts)
+            if elts and ((isinstance(elts[0], ast.Constant) and elts[0].value == 'git')
+                         or (isinstance(elts[0], ast.Name) and elts[0].id == 'GIT')) \
+                    and _makes_a_repository(_words(elts[1:])):
+                return True
+        elif id(node) not in docstrings and GIT_LINE.search(_text(node)):
+            return True
+    return False
 
 
 class TestTheFixtures(unittest.TestCase):
@@ -155,12 +229,58 @@ class TestTheFixtures(unittest.TestCase):
         self.assertTrue(any('receive-pack' in ' '.join(argv) for argv in starts),
                         'the trace never reached receive-pack')
 
+    def test_the_sync_develop_fixtures(self) -> None:
+        """Only :class:`TestTheMerge` builds any: a bare ``origin``, which takes the pushes, and two clones."""
+        built, starts = self.check(test_sync_develop)
+        self.assertEqual(built, {'TestTheMerge: origin.git': True, 'TestTheMerge: seed/.git': False,
+                                 'TestTheMerge: develop/.git': False})
+        self.assertTrue(any('receive-pack' in ' '.join(argv) for argv in starts),
+                        'the trace never reached receive-pack')
+
     def test_the_update_python_versions_fixtures(self) -> None:
         """Its ``origin`` is bare and takes a push, so ``receive.autogc`` is checked and receive-pack traced."""
         built, starts = self.check(test_update_python_versions)
         self.assertIn(True, built.values(), 'no bare repository, so receive.autogc goes unchecked')
         self.assertTrue(any('receive-pack' in ' '.join(argv) for argv in starts),
                         'the trace never reached receive-pack')
+
+
+class TestEveryBuilderIsChecked(unittest.TestCase):
+    """A test module whose git commands make a repository is one of :data:`MODULES`, so its fixtures are
+    checked above."""
+
+    def test_every_module_that_builds_one_is_listed(self) -> None:
+        listed = {pathlib.Path(module.__file__).resolve().relative_to(ROOT).as_posix() for module in MODULES}
+        # Past this module, whose probes below hold each form as text.
+        here = pathlib.Path(__file__).resolve().relative_to(ROOT).as_posix()
+        found = []
+        for path in sorted((ROOT / 'tests').rglob('test_*.py')):
+            name, text = path.relative_to(ROOT).as_posix(), path.read_text(encoding='utf-8')
+            if name != here and MAKER_WORDS.search(text) and builds_repositories(ast.parse(text, filename=name)):
+                found.append(name)
+        # Not vacuous: each listed module makes its repositories itself, so the scan sees it.
+        self.assertLessEqual(listed, set(found))
+        for name in found:
+            with self.subTest(module=name):
+                self.assertIn(name, listed | set(NOT_BUILDERS))
+        for name in NOT_BUILDERS:
+            with self.subTest(module=name):
+                self.assertIn(name, found, 'no longer flagged, so it leaves NOT_BUILDERS')
+
+    def test_the_check_sees_each_form(self) -> None:
+        """Each form a git command making a repository takes, and nothing else."""
+        for source, builds in (("git('init', str(path))", True),
+                               ("run_git('init', '-q', str(path))", True),
+                               ("self.git(self.tmp, 'init', '--quiet', '--bare', str(origin))", True),
+                               ("subprocess.run(['git', *['init', '-q'], str(path)])", True),
+                               ("subprocess.run([GIT, 'worktree', 'add', str(path)])", True),
+                               ("subprocess.run('git init x', shell=True)", True),
+                               ("subprocess.run(f'git -C {root} clone {url}', shell=True)", True),
+                               ('"""Runs ``git init x``."""', False),
+                               ("digit('init')", False),
+                               ("subprocess.run('git log --grep=init', shell=True)", False)):
+            with self.subTest(source=source):
+                self.assertIs(bool(MAKER_WORDS.search(source)) and builds_repositories(ast.parse(source)), builds)
 
 
 if __name__ == '__main__':

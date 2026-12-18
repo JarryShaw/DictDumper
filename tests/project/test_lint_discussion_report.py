@@ -8,6 +8,9 @@
   :func:`~tests.project.test_codeql_report.holds`, rather than read as text.
 * :class:`TestTheToolSteps` runs each linter step but actionlint with a
   stand-in ``make``: its summary block also lands in ``lint-summary.md``.
+* :class:`TestThePylintBlock` runs the ``pylint`` step with a stand-in ``make``
+  printing a log: the block counts the messages by class or says ``none``, and the
+  step exits with ``make``'s status.
 * :class:`TestTheReportStep` runs ``Write the run report``: each tool's outcome,
   then the summary blocks, and ``warning`` where an advisory step failed.
 * :class:`TestThePostStep` runs ``Post the report to Discussions`` with a
@@ -20,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess  # nosec: B404
 import tempfile
@@ -50,6 +54,19 @@ FAKE_MAKE = textwrap.dedent('''\
     print('make', *sys.argv[1:])
     sys.exit(int(os.environ.get('FAKE_MAKE_STATUS', '0')))
 ''')
+#: A stand-in ``make``: prints the file ``$FAKE_MAKE_LOG``, then exits ``$FAKE_MAKE_STATUS``.
+REPLAY_MAKE = textwrap.dedent('''\
+    import os, sys
+    with open(os.environ['FAKE_MAKE_LOG'], encoding='utf-8') as file:
+        sys.stdout.write(file.read())
+    sys.exit(int(os.environ['FAKE_MAKE_STATUS']))
+''')
+#: A clean ``make pylint`` run's output.
+CLEAN = '\n--------------------------------------------------------------------\nYour code has been rated at 10.00/10\n'
+#: Three messages of two classes, as ``make pylint`` prints them.
+FOUND = ('dictdumper/a.py:1:0: W1514: Using open without explicitly specifying an encoding (unspecified-encoding)\n'
+         'dictdumper/b.py:2:0: C0301: Line too long (121/120) (line-too-long)\n'
+         'dictdumper/c.py:3:0: W0611: Unused import os (unused-import)\n')
 BASH = shutil.which('bash') is not None and os.name != 'nt'
 
 
@@ -164,6 +181,42 @@ class TestTheToolSteps(unittest.TestCase):
                 self.assertEqual(copy, summary.read_text(encoding='utf-8'))
                 self.assertEqual([line for line in copy.splitlines() if line.startswith('### ')],
                                  [f'### {tool}' for tool in (*ADVISORY, *BLOCKING)])
+
+
+@unittest.skipIf(not BASH, 'needs bash and a POSIX shell')
+class TestThePylintBlock(unittest.TestCase):
+    """The ``pylint`` step's block, in the job summary and in ``lint-summary.md`` for the run report."""
+
+    def setUp(self) -> None:
+        lint()  # skips the test without .github/
+
+    def run_pylint(self, log: 'str', status: 'int') -> 'tuple[int, list[str]]':
+        """The step's exit status, and the lines of its block."""
+        with tempfile.TemporaryDirectory(prefix='dictdumper-193-pylint-') as tmp:
+            root = pathlib.Path(tmp)
+            (root / 'bin').mkdir()
+            write_launcher(root / 'bin', 'make', REPLAY_MAKE)
+            (root / 'make.log').write_text(log, encoding='utf-8')
+            summary = root / 'summary.md'
+            done = run_step(named('pylint')['run'], root, RUNNER_TEMP=str(root), GITHUB_STEP_SUMMARY=str(summary),
+                            FAKE_MAKE_LOG=str(root / 'make.log'), FAKE_MAKE_STATUS=str(status))
+            block = summary.read_text(encoding='utf-8')
+            self.assertEqual((root / 'lint-summary.md').read_text(encoding='utf-8'), block)
+            return done.returncode, block.splitlines()
+
+    def test_a_clean_run_says_none(self) -> None:
+        """Without ``pipefail`` a pipeline's status is ``uniq``'s, so only its empty output tells a clean run."""
+        self.assertEqual(self.run_pylint(CLEAN, 0),
+                         (0, ['### pylint', '```', 'messages by class (C/E/R/W):', 'none', '```']))
+
+    def test_messages_are_counted_by_class_and_the_status_kept(self) -> None:
+        """pylint's status is a bit mask, 4 for a warning; the step is ``continue-on-error``, so it only warns."""
+        status, lines = self.run_pylint(FOUND, 4)
+        self.assertEqual(status, 4)
+        self.assertEqual(lines[:3] + lines[-1:], ['### pylint', '```', 'messages by class (C/E/R/W):', '```'])
+        counts = [re.fullmatch(r'\s*(\d+) ([A-Z])', line) for line in lines[3:-1]]
+        self.assertTrue(all(counts), lines)
+        self.assertEqual({match[2]: int(match[1]) for match in counts if match}, {'C': 1, 'W': 2})
 
 
 @unittest.skipIf(not BASH, 'needs bash and a POSIX shell')

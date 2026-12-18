@@ -353,6 +353,34 @@ configuration in :file:`.github/codeql/codeql-config.yml`, which leaves
 :file:`tests/` out of the database. :file:`tests/` is not installed: the wheel leaves
 it out, so an alert there is noise (:issue:`156`).
 
+Workflow Hardening
+------------------
+
+Every workflow follows these rules, which
+:file:`tests/project/test_workflow_hardening.py` checks over each file under
+:file:`.github/workflows/` (:issue:`149`):
+
+*  **No persisted token.** Each ``actions/checkout`` sets ``persist-credentials:
+   false``, keeping the job's token out of :file:`.git/config`, where any later step
+   could reuse it. Sync Develop's ``merge`` and Create Release's ``tag`` push through
+   the maintenance deploy key over ssh, which needs none. Python Versions' ``pr``
+   pushes with the release App's token after ``gh auth setup-git``, which makes
+   :program:`gh` git's credential helper, reading the token from ``GH_TOKEN`` rather
+   than from disk. GitHub Pages' ``publish-pages`` hands ``GITHUB_TOKEN`` to its
+   deploy action as an input. Stable Branch's ``mirror`` and Sync Develop's ``pr``
+   move their branch through the API and push nothing.
+*  **A cap on every job.** Each job that runs steps sets ``timeout-minutes``, where
+   GitHub's default is six hours. A job-level ``uses:`` cannot take one, so it calls
+   a workflow here held to the same rule.
+*  **Scopes per job.** A workflow grants ``permissions: {}`` at the top and each job
+   the scopes it uses. Only Unit Tests, which Create Release and GitHub Pages call,
+   and Python Compatibility grant ``contents: read`` at the top, and none of their
+   jobs asks for a write scope: a called job may ask no more than its caller grants,
+   and Python Compatibility runs a pull request's code.
+*  **No expression in a script.** A ``run:`` reads a value through ``env:``, never
+   through ``${{ }}`` in its text, where a branch name or a matrix value would become
+   code.
+
 Action Pins and Workflow Lint
 -----------------------------
 
@@ -410,10 +438,12 @@ tree. ``pr`` runs only on ``main`` with the release App configured, and only whe
 rewrite changes something that no open pull request from ``bot/python-versions``
 already proposes: with the App's token, it pushes that branch and opens or updates one
 pull request, whose body lists each change, why, and the ruleset contexts to edit by
-hand. It never pushes ``main`` or edits a ruleset. Where ``bot/python-versions`` holds a
-commit Python Versions did not make and its open pull request does not already propose
-the rewrite, ``detect`` fails rather than overwrite the branch, and ``pr`` does not run
-until that pull request is merged or closed or the branch is deleted.
+hand. Its checkout keeps no token, so the push goes through ``gh auth setup-git``
+(`Workflow Hardening`_). It never pushes ``main`` or edits a ruleset. Where
+``bot/python-versions`` holds a commit Python Versions did not make and its open pull
+request does not already propose the rewrite, ``detect`` fails rather than overwrite
+the branch, and ``pr`` does not run until that pull request is merged or closed or the
+branch is deleted.
 
 Sync Develop
 ------------
