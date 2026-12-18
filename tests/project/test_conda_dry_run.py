@@ -111,6 +111,15 @@ def shared(job: 'dict[str, Any]') -> 'dict[str, Any]':
     return job
 
 
+def publishes(value: 'object') -> 'bool':
+    """Whether a string of ``value``, a part of a parsed workflow, holds a :data:`PUBLISHING` match.
+
+    Each string is searched as it stands: ``repr()`` writes a line break as ``\\n``,
+    which leaves no word boundary before a command or a read opening the next line.
+    """
+    return any(PUBLISHING.search(text) for text in _workflows._strings(value))
+
+
 def exposed(spec: 'dict[str, Any]') -> 'list[str]':
     """Each job of ``spec`` naming an environment, passing on secrets or holding more than ``contents: read``, and
     each publishing step.
@@ -118,13 +127,13 @@ def exposed(spec: 'dict[str, Any]') -> 'list[str]':
     What publishes outside the steps counts too: ``workflow`` for the workflow's own
     keys, as an ``env:`` reading a secret, and the job for its other keys.
     """
-    found = ['workflow'] if PUBLISHING.search(repr({k: v for k, v in spec.items() if k != 'jobs'})) else []
+    found = ['workflow'] if publishes({k: v for k, v in spec.items() if k != 'jobs'}) else []
     for job_id, job in spec['jobs'].items():
         if ('environment' in job or 'secrets' in job or job.get('permissions') != {'contents': 'read'}
-                or PUBLISHING.search(repr({k: v for k, v in job.items() if k != 'steps'}))):
+                or publishes({k: v for k, v in job.items() if k != 'steps'})):
             found.append(job_id)
         found += [f'{job_id}: {step.get("name") or step.get("uses")}' for step in job.get('steps') or []
-                  if PUBLISHING.search(repr(step))]
+                  if publishes(step)]
     return found
 
 
@@ -225,6 +234,29 @@ class TestItPublishesNothing(unittest.TestCase):
         for publisher in PUBLISHERS:
             with self.subTest(publisher=publisher):
                 self.assertIn(publisher, found)
+
+    def test_a_command_opening_a_later_line_of_a_run_is_caught(self) -> None:
+        step = 'Build the conda package'
+        for command in ('gh release upload v1 dictdumper.conda', 'git push origin v1', 'git tag v1'):
+            with self.subTest(command=command):
+                spec = workflow(NAME)
+                target = next(found for found in spec['jobs']['conda-build']['steps'] if found.get('name') == step)
+                target['run'] += '\n' + command
+                self.assertEqual(exposed(spec), [f'conda-build: {step}'])
+
+    def test_each_read_opening_a_later_line_is_caught(self) -> None:
+        """Each form of :data:`tests._workflows.READ`, on the line after its expression's ``${{``."""
+        step = 'Build the conda package'
+        flagged = {'workflow': 'workflow', 'job': 'conda-build', 'step': f'conda-build: {step}'}
+        for where, value, _ in _workflows.FORMS:
+            with self.subTest(where=where, value=value):
+                self.assertTrue(value.startswith('${{ '), value)
+                spec = workflow(NAME)
+                job = spec['jobs']['conda-build']
+                target = {'workflow': spec, 'job': job,
+                          'step': next(found for found in job['steps'] if found.get('name') == step)}[where]
+                target.setdefault('env', {})['LEAKED'] = '${{\n' + value[len('${{ '):]
+                self.assertEqual(exposed(spec), [flagged[where]])
 
     def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:
         """Create Release reads each secret by name in a step, so these have no publisher there to find."""
