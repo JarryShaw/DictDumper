@@ -63,8 +63,9 @@ A final release runs these steps in order (:issue:`126`):
    Project Status reconcile counts a line as started only once its milestone is open
    (``started_milestones`` in :file:`util/project_status.py`). Milestone creates
    none, and gives it to new items once this line's closes (:ref:`process`).
-#. **The version-bump push** (`The Version Bump`_), with the changelog pull request
-   merged no later, **then the owner's tag** (`Starting a Release`_).
+#. **The version-bump push, which dates the release's changelog entry**
+   (`The Version Bump`_), with the changelog pull request merged no later, **then the
+   owner's tag** (`Starting a Release`_).
 #. **At a minor or major release, the line's milestone closes once the release is
    published** (:issue:`295`, :ref:`process`). The published release also dispatches
    the Project Status reconcile, which moves the next line's issues to *Todo*
@@ -94,6 +95,23 @@ one commit sets ``__version__`` and moves :file:`CITATION.cff`'s ``version`` and
 :file:`tests/project/test_bump_version.py`'s
 ``test_the_citation_file_names_the_packaged_version`` fails where the citation names
 another version.
+
+**The same commit dates the release's changelog entry**, which reads ``unreleased``
+until then (:issue:`268`), with the commit's UTC date, as ``date-released``:
+
+*  :file:`docs/source/changelog/<version>.rst`'s title goes from
+   ``<version> -- unreleased`` to ``<version> -- YYYY-MM-DD``;
+*  the version's line in :file:`docs/source/changelog.rst` goes from
+   ``(unreleased)`` to ``(YYYY-MM-DD)``;
+*  ``python util/changelog_md.py`` regenerates :file:`CHANGELOG.md` from the entry.
+
+**The entry is dated before the tag**, since the release ships the tagged commit
+(`One Commit per Release`_): the source distribution's :file:`CHANGELOG.md`, the tag's
+Read the Docs build and the entry leading the release body all come from its tree.
+Nothing fails an undated entry: ``github``'s "Select release body" step warns, without
+failing, if its heading reads ``unreleased``.
+:file:`tests/project/test_changelog_md.py` fails a half-dated one, where a version's
+line is out of step with its page's title or :file:`CHANGELOG.md` is stale.
 
 Starting a Release
 ------------------
