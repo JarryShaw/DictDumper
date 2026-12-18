@@ -19,7 +19,7 @@ Actors and Roles
 
    flowchart TD
        accTitle: Maintenance actors
-       accDescr: Flowchart: the owner comments and merges on GitHub, which the coordinator reads on every sweep, and to which it posts comments, labels and links and pushes direct changes. A worker briefed by the coordinator pushes a branch, opens a pull request and reports back, or hands a direct change back as a local commit. The coordinator gives a read-only reviewer on another model the head sha and claims to test, and the reviewer returns a verdict. GitHub Actions answers GitHub's push and pull request events with check runs and reports.
+       accDescr: Flowchart: the owner comments and merges on GitHub, which the coordinator reads on every sweep, and to which it posts comments, labels and links and pushes direct changes. A worker briefed by the coordinator pushes a branch, opens a pull request and reports back, or hands a direct change back as local commits. The coordinator gives a read-only reviewer on another model the head sha and claims to test, and the reviewer returns a verdict. GitHub Actions answers GitHub's push and pull request events with check runs and reports.
 
        OWNER["Owner<br/>rules and merges"]
        GH["GitHub<br/>issues, pull requests, labels"]
@@ -32,7 +32,7 @@ Actors and Roles
        GH -->|"every channel,<br/>every sweep"| COORD
        COORD -->|"brief"| WORKER
        WORKER -->|"branch push,<br/>pull request"| GH
-       WORKER -->|"report, or a<br/>direct change's<br/>local commit"| COORD
+       WORKER -->|"report, or a<br/>direct change's<br/>local commits"| COORD
        COORD -->|"head sha,<br/>claims to test"| REVIEW
        REVIEW -->|"verdict"| COORD
        COORD -->|"direct pushes,<br/>comments,<br/>labels, links"| GH
@@ -56,11 +56,12 @@ Actors and Roles
      - The session's main thread. Runs the sweep below, dispatches, verifies every
        agent claim before acting on it, and **alone** sets labels, links issues,
        posts comments and pushes straight to ``main`` or ``develop``.
-     - Does the hands-on work itself, or merges, tags or releases.
+     - Does the hands-on work itself, or merges, tags or releases. The exception is a
+       nit in a pull request body or commit message, which it fixes itself.
    * - Worker
      - One issue, or a same-lane pair (`The Pull Request Lifecycle`_), in its own
        worktree, ending in one commit pushed to its own branch, its pull request
-       opened, and a report; a direct change stops at the local commit.
+       opened, and a report; a direct change stops at its local commits.
      - Pushes anywhere but its own branch, labels, links, comments, edits the
        changelog, or spawns agents of its own.
    * - Reviewer
@@ -109,7 +110,9 @@ only once that sweep's enumeration has returned.
    :ref:`a direct change <maintenance-direct-changes>` is allowed, and through a pull
    request otherwise.
 #. **Dispatch the next wave** that the throttles allow: a worker for each ``pending``
-   issue or same-lane pair (`Throttles and Guards`_).
+   issue or same-lane pair, and for each ``blocked`` follow-up whose parent pull
+   request is at ``review: good-to-go``, stacked on that parent's head
+   (`Throttles and Guards`_).
 #. **Keep in step with PyPCAPKit** (`Following PyPCAPKit`_).
 
 Label State Machines
@@ -122,7 +125,7 @@ are the sweep's moves.
 
    stateDiagram-v2
        accTitle: Issue state labels
-       accDescr: State diagram: an issue is filed pending, or blocked behind other work. From pending, dispatching a worker moves it to wip, a deferral to blocked and a question for the owner to needs: decision, from which the owner's ruling moves it to wip, pending or blocked. A cleared condition moves blocked to wip or pending, abandoned work returns wip to pending, and the issue closes from wip when its covering pull request merges or its direct change is pushed.
+       accDescr: State diagram: an issue is filed pending, or blocked behind other work. From pending, dispatching a worker moves it to wip, a deferral to blocked and a question for the owner to needs: decision, from which the owner's ruling moves it to wip, pending or blocked. A cleared condition moves blocked to wip or pending, a blocked follow-up moves to wip once its parent pull request is at good-to-go, abandoned work returns wip to pending, and the issue closes from wip when its covering pull request merges or its direct change is pushed.
 
        direction TB
        state "pending" as P
@@ -134,7 +137,7 @@ are the sweep's moves.
        P --> W : worker<br/>dispatched
        W --> P : work<br/>abandoned,<br/>issue open
        P --> B : deferred<br/>behind a<br/>checkable<br/>condition
-       B --> W : condition<br/>cleared, worker<br/>dispatched
+       B --> W : condition<br/>cleared or<br/>parent good<br/>to go, worker<br/>dispatched
        B --> P : condition<br/>cleared,<br/>nobody<br/>dispatched
        P --> D : question<br/>posted for<br/>the owner
        D --> W : ruled, work<br/>dispatched
@@ -178,18 +181,18 @@ The Pull Request Lifecycle
 
    flowchart TD
        accTitle: Pull request lifecycle, issue to cross-review or direct push
-       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change that may go straight to main or develop goes to the coordinator, which verifies it and either pushes it straight to the branch it targets, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, or into main for a fix to the released line, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that neither fail on the base nor, where the behaviour already holds, catch a named mutation send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
+       accDescr: Flowchart: from a pending issue, a dispatched worker's commits go on top in its own worktree, each sha sent before its report. A change that may go straight to main or develop goes to the coordinator, which verifies it and either pushes it straight to the branch it targets, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the coordinator checks merge-tree, rebasing only on a conflict, and the worker squashes its commits, pushes its branch and opens a pull request into develop, or into main for a fix to the released line, where CI runs. The coordinator verifies it, then labels and links the pull request, whose cross-review began on the first sha, unless new tests that neither fail on the base nor, where the behaviour already holds, catch a named mutation send it back to the original worker, which adds commits on top in its kept worktree. The cross-review, CI and that fix round continue in the next flowchart.
 
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
-       D --> W["Worker: one commit<br/>in its own worktree,<br/>new tests, a report"]
+       D --> W["Worker: commits on<br/>top in its worktree,<br/>new tests, each sha<br/>sent, then a report"]
        W --> K{"May it go straight<br/>to main or develop?"}
        K -->|no| Q{"Actions queue<br/>under 20?"}
        Q -->|no| H["Worker reports held"] --> Q
-       Q -->|yes| P["Worker pushes<br/>its branch and<br/>opens the pull request<br/>into develop, or main<br/>for a fix to the<br/>released line, from<br/>the repository template"]
+       Q -->|yes| P["Coordinator checks<br/>merge-tree, rebasing<br/>only on a conflict;<br/>worker squashes, pushes<br/>its branch and opens<br/>the pull request<br/>into develop, or main<br/>for a fix to the<br/>released line, from<br/>the repository template"]
        P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on the base, or catch<br/>a named mutation<br/>where the behaviour<br/>already holds?"}
        K -->|yes| V
-       V -->|"no, a pull request"| FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
-       V -->|"yes, a pull request"| R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"]
+       V -->|"no, a pull request"| FX["The original worker<br/>adds commits on top<br/>in its kept worktree"]
+       V -->|"yes, a pull request"| R["Labels, milestone,<br/>issue links, then<br/>review: running for<br/>the cross-review on<br/>another model, begun<br/>on the first sha"]
        V -->|"yes, a direct change"| DEV["Coordinator pushes it<br/>straight to the branch<br/>it targets,<br/>closes any issue"]
        V -->|"no, a direct change"| W
        P --> CI["CI runs"]
@@ -200,12 +203,13 @@ From the cross-review to the merge:
 
    flowchart TD
        accTitle: Pull request lifecycle, cross-review to merge
-       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker to amend and push under a queue of 40, then back to cross-review, until GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
+       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. Squashed and pushed under a queue of 40, then verified by the coordinator at review: pending, they go back to the cross-review as a delta review by the resumed previous reviewer, of 12 to 15 min, until GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
 
-       R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"] --> VD{"Verdict"}
+       R["Labels, milestone,<br/>issue links, then<br/>review: running for<br/>the cross-review on<br/>another model, begun<br/>on the first sha"] --> VD{"Verdict"}
        VD -->|NEEDS CHANGES| NC["review: needs-changes,<br/>its CI runs cancelled"]
-       NC --> FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
-       FX --> R
+       NC --> FX["The original worker<br/>adds commits on top<br/>in its kept worktree"]
+       FX --> PU["Squashed and pushed<br/>at queue under 40,<br/>then the coordinator<br/>verifies<br/>review: pending"]
+       PU -->|"delta review by the<br/>resumed previous<br/>reviewer, 12 to 15 min"| R
        VD -->|GOOD TO GO| GG["review: good-to-go"]
        GG --> RDY{"Every job<br/>at the head green?"}
        CI["CI runs"] --> RDY
@@ -248,7 +252,9 @@ that adds a test, the proof that it fails without its fix, or catches a named mu
    ticking only what holds and exactly one commit type, and ends with a
    ``Closes #N`` line per issue, which a pull request into ``develop`` keeps for the
    reader rather than for GitHub.
-*  **A push to an existing branch** uses ``--force-with-lease``.
+*  **At push time the work is checked against its base branch's head** with
+   ``git merge-tree``, and rebased only on a conflict, so a worker never restacks
+   mid-round. A push to an existing branch uses ``--force-with-lease``.
 *  **The verdict** is posted as its own short comment: the verdict, the head sha it
    covers, and what most needs knowing. A reviewer's correction of an earlier number
    is itself a claim, re-derived before it is relayed.
@@ -365,6 +371,19 @@ Throttles and Guards
    * - Host load
      - load, free memory and disk
      - a dispatch wave, staggered or held when the host is tight
+   * - Worker box, new work
+     - 45 to 60 min
+     - a new pull request, for one issue or a same-lane pair
+   * - Worker box, fix round
+     - 30 min
+     - a worker's fix round
+   * - Review budget
+     - about 20 to 25 min
+     - a reviewer, which checks its decisive claims first and marks any it has not
+       finished unverified
+   * - Review budget, delta
+     - 12 to 15 min
+     - a delta review, of a fix round's changes alone
    * - Prose budget
      - comments of 8 lines or fewer, bodies of 15 or fewer
      - every comment and pull request or issue body, as a recommendation rather than a
@@ -381,22 +400,28 @@ Briefs
 
 **A worker brief carries**: the conventions pages to read first and follow over its
 own inference, with unsettled questions brought back as options and a
-recommendation; the base to branch from; the issue, read in full; the test recipe, run
+recommendation; the base sha to branch from and stay on for the whole round; the
+issue, read in full; the test recipe, run
 from inside its worktree with ``dictdumper.__file__`` asserted to resolve there, and
 the new tests shown to fail on the base, or to catch a named mutation where the
 behaviour already holds; the rules -- one commit on its own branch,
-its conventional subject ending ``(#N)``, or ``(#A, #B)`` for a pair, the queue
+its conventional subject ending ``(#N)``, or ``(#A, #B)`` for a pair, later commits,
+a fix round's included, going on top until whoever pushes squashes them into it just
+before the push, so a delta review reads a fix round's alone, the queue
 threshold before the push and the pull request from the template into ``develop``,
 or ``main`` for a fix to the released line
-(a direct change stops at the local commit), and no label, link, comment, changelog
+(a direct change stops at its local commits), and no label, link, comment, changelog
 edit or sub-agent; the files each parallel worker owns, which are off limits; and
-what to report.
+what to report: each commit's sha as soon as it exists, so the cross-review starts on
+it while the worker finishes verifying, then the report, once the work is checked
+against the reviewer's checklist the brief carries.
 
 **A reviewer brief carries**: the head sha and the tree to read, read-only; a model
 other than the author's; the load-bearing claims, ranked, with an instruction to
 falsify rather than bless; and a report that opens with ``GOOD TO GO`` or
 ``NEEDS CHANGES`` at the sha, with each claim marked confirmed, refuted or
-unverified.
+unverified. A delta review goes to the previous round's reviewer, resumed with its
+context.
 
 **Treat an agent's report of an action as a finding.** What a worker did beyond its
 brief is verified and owned by the coordinator, and the next brief repeats the rule.
