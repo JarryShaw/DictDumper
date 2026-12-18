@@ -526,10 +526,10 @@ wait for in a release: the test gate, ``github``'s approval and ``tag``. So
 build ``0`` at its ``__version__``, a ``.devN`` version too, which Create Release
 never builds, and ``conda-test`` installs that package on every platform and
 CPython. :file:`tests/project/test_conda_dry_run.py` holds each job to Create
-Release's, so a change to one goes in both, and fails anything, in a step or outside
-one, that tags, uploads to an index or a release, posts or reads a secret or the job's
-token, a job naming an environment or passing on secrets, and a scope beyond
-``contents: read``.
+Release's, so a change to one goes in both and an ``if:`` on a job or step in neither,
+and fails anything, in a step or outside one, that tags, pushes, uploads to an index
+or a release, posts or reads a secret or the job's token, a job naming an environment
+or passing on secrets, and a scope beyond ``contents: read``.
 
 It runs on a dispatch, which :doc:`releasing` asks for on ``main`` before each tag,
 and on a pull request into any branch that changes a file its jobs read:
