@@ -232,21 +232,22 @@ From the cross-review to the merge:
 
    flowchart TD
        accTitle: Pull request lifecycle, cross-review to merge
-       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict on the pushed patch, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. A delta review by the resumed previous reviewer, of 12 to 15 min, begins on the round's first sha and returns the next verdict, while the commits are squashed, pushed under a queue of 40 and verified by the coordinator. Where a delta verdict is held for the push's patch, its git patch-id --stable matching, the label goes straight to it. Otherwise the push puts the pull request at review: running to wait on the delta review's verdict while that review is still running, and at review: pending once it has ended, so the next wave reviews the head. Either verdict on a stack the pushed patch does not match puts it at review: pending too. GOOD TO GO on the pushed patch with every job green is reported ready, the owner merges and the steps after a merge follow.
+       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict on the pushed patch, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. A delta review by the resumed previous reviewer, of 12 to 15 min, begins on the round's first sha and returns the next verdict, while the commits are squashed, pushed under a queue of 40 and verified by the coordinator. A delta verdict that lands before the push is held for it, the label staying the round's verdict until then. Where a delta verdict is held for the push's patch, its git patch-id --stable matching, the label goes straight to it. Otherwise the push puts the pull request at review: running to wait on the delta review's verdict while that review is still running, and at review: pending once it has ended, so the next wave reviews the head. Either verdict landing on a pushed head, on a stack the pushed patch does not match, puts it at review: pending too. GOOD TO GO on the pushed patch with every job green is reported ready, the owner merges and the steps after a merge follow.
 
        R["Labels, milestone,<br/>issue links, then<br/>review: running for<br/>the cross-review on<br/>another model, begun<br/>on the first sha"] --> VD{"Verdict"}
        VD -->|"NEEDS CHANGES<br/>on the pushed patch"| NC["review: needs-changes,<br/>its CI runs cancelled"]
        NC --> FX["The original worker<br/>adds commits on top<br/>in its kept worktree"]
-       FX -->|"delta review by the<br/>resumed previous<br/>reviewer, begun on<br/>the first sha,<br/>12 to 15 min"| VD
+       FX -->|"delta review by the<br/>resumed previous<br/>reviewer, begun on<br/>the first sha,<br/>12 to 15 min"| HD["A verdict landing<br/>before the push is<br/>held for it, the label<br/>left at the round's<br/>verdict"]
        FX --> PU["Squashed and pushed<br/>at queue under 40,<br/>verified by the<br/>coordinator"]
        PU --> HV{"Delta verdict held<br/>for the push's patch,<br/>its git patch-id<br/>--stable matching?"}
+       HD -->|"at the push"| HV
        HV -->|"yes, the label<br/>goes straight to it"| VD
        HV -->|no| SR{"Delta review<br/>still running?"}
        SR -->|yes| RUN["review: running for<br/>the delta review"]
        SR -->|no| PE["review: pending,<br/>so the next wave<br/>reviews the head"]
        RUN --> VD
        PE --> VD
-       VD -->|"either verdict on<br/>a stack the pushed<br/>patch does not match"| PE
+       VD -->|"either verdict landing<br/>on a pushed head, on<br/>a stack the pushed<br/>patch does not match"| PE
        VD -->|"GOOD TO GO<br/>on the pushed patch"| GG["review: good-to-go"]
        GG --> RDY{"Every job<br/>at the head green?"}
        CI["CI runs"] --> RDY
