@@ -544,8 +544,9 @@ class Dumper(abc.ABC):
 
            ``name`` is keyword-only again (:issue:`136`).
 
-           Writes the block in UTF-8, where it used the locale's encoding
-           (:issue:`143`).
+           Writes the block in UTF-8, where it used the locale's encoding and
+           raised :exc:`UnicodeEncodeError` on writing a character that
+           encoding lacks (:issue:`143`).
 
            A block that raises leaves the file as it was and restores the
            dumper's instance attributes, where its partial write stayed in the
