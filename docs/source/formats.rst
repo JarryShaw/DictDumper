@@ -125,9 +125,10 @@ dumper is given, on rows of that width:
    that is not on rows of its own.
 *  A line's leading spaces are dropped only where they would fill a row alone.
 *  A row can end after a hyphen in a word, where :mod:`textwrap` breaks it, so a
-   word longer than a row can be cut short of ``width``, and after the escape of a
-   tab, vertical tab, form feed or carriage return, which stays on the row. Any
-   other escape, such as U+00A0's, is part of its word.
+   word longer than a row can be cut short of ``width``, on either side of a run
+   of two or more hyphens that textwrap takes for a dash between words, and after
+   the escape of a tab, vertical tab, form feed or carriage return, which stays on
+   the row. Any other escape, such as U+00A0's, is part of its word.
 *  A word longer than a row is cut outside its escapes, where it keeps together a
    character or an escape with the combining marks, variation selectors among
    them, and emoji modifiers after it, and a regional-indicator pair, and one of
@@ -155,10 +156,11 @@ Tree also writes some values alike:
    accepts, such as U+3164 HANGUL FILLER or a variation selector, which Tree writes
    as it is and a viewer can show as nothing, as the keys ``'admin'`` and
    ``'admin\u3164'``;
-*  a line feed, a space where the text wraps, a hyphen or an escape it wraps after
-   and a cut in a long word, each of which ends a row, as ``'ab\ncd'``,
-   ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2, ``'ab-\ncde'`` and ``'ab-cde'``
-   at a ``width`` of 4, or ``'ab\t\ncd'`` and ``'ab\tcd'`` at a ``width`` of 4;
+*  a line feed, a space where the text wraps, a hyphen or an escape it wraps after,
+   a run of hyphens it wraps before and a cut in a long word, each of which ends a
+   row, as ``'ab\ncd'``, ``'ab cd'`` and ``'abcd'`` at a ``width`` of 2,
+   ``'ab-\ncde'`` and ``'ab-cde'``, ``'abc\n--d'`` and ``'abc--d'``, or
+   ``'ab\t\ncd'`` and ``'ab\tcd'`` at a ``width`` of 4;
 *  strings on rows of their own that differ only in the spaces a row drops, as
    ``'a \nb'`` and ``'a\nb'``, or ``'a\n \nb'`` and ``'a\n\nb'``;
 *  a key, a block name or a string on its key's row or in a list, and the same with

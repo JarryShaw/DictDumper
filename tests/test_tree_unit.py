@@ -653,6 +653,27 @@ class TestTreeValues(unittest.TestCase):
                     self.assertEqual(''.join(rows), word)
                     self.assertLessEqual(max(map(len, rows)), width)
 
+    def test_rows_end_beside_a_dash(self) -> None:
+        """A row can end on either side of a run of two or more hyphens that textwrap takes for a dash between words,
+        so the run can fill a row alone, and prose can wrap before one."""
+        self.assertEqual(self.dump({'d': 'abcd--efgh', 'r': 'abc---def'}, width=5), (
+            'x\n'
+            '  |-- d\n'
+            '  |     |--> abcd\n'
+            '  |          --\n'
+            '  |          efgh\n'
+            '  |-- r\n'
+            '        |--> abc\n'
+            '             ---\n'
+            '             def\n'
+        ))
+        self.assertEqual(self.dump({'p': 'see the well--known ones'}, width=12), (
+            'x\n'
+            '  |-- p\n'
+            '        |--> see the well\n'
+            '             --known ones\n'
+        ))
+
     def test_strings_wrap_past_40_characters(self) -> None:
         """A string of 40 characters stays on its key's or item's line, and one of 41 wraps onto rows below it."""
         self.assertEqual(self.dump({'40': 'y' * 40, '41': 'y' * 41, 'l': ['y' * 40, 'y' * 41]}), (
@@ -1060,6 +1081,7 @@ class TestTreeValues(unittest.TestCase):
                 ('an escape', 40, [{'a\nb': 1}, {'a\\nb': 1}]),
                 ('a row break', 2, [{'v': 'ab\ncd'}, {'v': 'ab cd'}, {'v': 'abcd'}]),
                 ('a hyphen', 4, [{'v': 'ab-\ncde'}, {'v': 'ab-cde'}]),
+                ('a run of hyphens', 4, [{'v': 'abc\n--d'}, {'v': 'abc--d'}]),
                 ('a tab break', 4, [{'v': 'ab\t\ncd'}, {'v': 'ab\tcd'}]),
                 ('a trailing space', 40, [{'v': 'a \nb'}, {'v': 'a\nb'}]),
                 ('a line of spaces', 40, [{'v': 'a\n \nb'}, {'v': 'a\n\nb'}]),
