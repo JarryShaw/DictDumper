@@ -58,6 +58,7 @@ import re
 import tempfile
 import tokenize
 import unittest
+from unittest import mock
 
 from packaging.version import Version
 
@@ -419,6 +420,22 @@ class ReleaseTests(unittest.TestCase):
         version = DUNDER.search((PACKAGE / '__init__.py').read_text(encoding='utf-8'))
         assert version is not None
         self.assertIn(Version(version['version']).base_version, known)
+
+    def test_the_release_in_progress_counts_before_its_page(self) -> 'None':
+        """The release a pre-release ``__version__`` leads up to counts before the changelog has its page, and the
+        pre-release does not; without the assignment, that release is unknown. Its page, which the tree may hold,
+        would hide a parse missing ``__version__``."""
+        with tempfile.TemporaryDirectory() as scratch:
+            changelog, package = pathlib.Path(scratch) / 'changelog', pathlib.Path(scratch) / 'dictdumper'
+            changelog.mkdir()
+            package.mkdir()
+            (changelog / '0.1.0.rst').write_text('0.1.0 -- 2020-01-01\n===================\n\n'
+                                                 '* **Added** -- A dumper.\n', encoding='utf-8')
+            with mock.patch.dict(globals(), CHANGELOG=changelog, PACKAGE=package):
+                (package / '__init__.py').write_text("__all__ = ['JSON']\n__version__ = '0.2.0a1'\n", encoding='utf-8')
+                self.assertEqual(releases(), {'0.1.0', '0.2.0'})
+                (package / '__init__.py').write_text("__all__ = ['JSON']\n", encoding='utf-8')
+                self.assertEqual(releases(), {'0.1.0'})
 
 
 class ReadingTests(unittest.TestCase):
