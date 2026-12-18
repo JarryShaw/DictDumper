@@ -97,10 +97,29 @@ class PLIST(XML):
        :obj:`bytes`, :obj:`int` or :obj:`float` was written with that type's
        writer.
 
+       Writes a value of a type it has no writer for, such as a
+       :class:`decimal.Decimal`, as a ``<string>`` of its :func:`repr`,
+       ``<string>Decimal('1.5')</string>``; one in a :obj:`dict` was a
+       ``<string>`` of its ``str()``, ``<string>1.5</string>``.
+
     .. versionchanged:: 0.6.1
 
        Writes ``<data>`` in Base64, as the property list format requires,
        where it wrote hexadecimal.
+
+    .. versionchanged:: 0.7.0.post2
+
+       Writes every value but ``None``, which it still drops, as a
+       ``<string>`` of its :func:`repr`, a :obj:`str`, a :obj:`dict`, a
+       :obj:`list` or a number included, such as ``<string>'abc'</string>``
+       or ``<string>[1, 2]</string>``; it did so only for a value of a type it
+       has no writer for.
+
+    .. versionchanged:: 0.7.1
+
+       Writes each value by its type again, and one of a type it has no writer
+       for as a ``<string>`` of its ``str()``, ``<string>1.5</string>`` for
+       ``Decimal('1.5')``, where 0.7.0 wrote one of its :func:`repr`.
 
     .. versionchanged:: 0.8.0
 
@@ -109,6 +128,10 @@ class PLIST(XML):
        objects, and a :class:`datetime.date` as a ``<date>`` at midnight,
        where it wrote a ``<string>`` of its ``str()``; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
+
+       Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a value
+       of a type it has no writer for, such as a :class:`decimal.Decimal` or a
+       :obj:`complex`, where it was written as a ``<string>`` of its ``str()``.
 
        Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a
        subclass of a written type other than :obj:`bool` and
@@ -198,6 +221,25 @@ class PLIST(XML):
     ##########################################################################
 
     #: Entries this class registers, by type.
+    #:
+    #: .. versionadded:: 0.6.0
+    #:
+    #:    A tuple of the types it writes.
+    #:
+    #: .. versionchanged:: 0.8.0
+    #:
+    #:    Maps each type to the code of its writer.
+    #:
+    #: .. versionchanged:: 0.8.1
+    #:
+    #:    A tuple of ``(type, code)`` pairs; a value takes the first whose type it
+    #:    is an instance of.
+    #:
+    #: .. versionchanged:: 1.0.0
+    #:
+    #:    Maps each type to an encoder or the name of a writer, holding only those
+    #:    this class registers, and a value takes the entry of the first type in
+    #:    its MRO (:issue:`165`).
     __type__ = {
         # string
         str: '_append_string',

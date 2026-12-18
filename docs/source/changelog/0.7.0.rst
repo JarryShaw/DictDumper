@@ -11,6 +11,5 @@ A licence change and packaging; no change to the dumpers but the ``Tree`` fix of
 * **Fixed** -- ``Tree`` can be constructed, and with ``quiet`` also leaves out the
   blank line before each block's name (``0.6.5.post1``).
 
-* **Changed** -- The source distribution ships ``README.md`` and ``LICENSE``
-  (``0.6.5.post3``). ``0.6.5.post2`` changed nothing in the source distribution but
-  its version.
+* **Changed** -- The source distribution ships ``LICENSE`` (``0.6.5.post3``).
+  ``0.6.5.post2`` changed nothing in the source distribution but its version.

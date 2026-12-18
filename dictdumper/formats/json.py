@@ -84,6 +84,24 @@ class JSON(Dumper):
        :obj:`tuple`, :obj:`str`, :obj:`bytes`, :obj:`int` or :obj:`float` was
        written with that type's writer.
 
+       Writes a value of a type it has no writer for, such as a
+       :class:`decimal.Decimal`, as the string of its :func:`repr`,
+       ``"Decimal('1.5')"``; one in a :obj:`dict` was written as the string of
+       its ``str()``, ``"1.5"``.
+
+    .. versionchanged:: 0.7.0.post2
+
+       Writes every value as the string of its :func:`repr`, a :obj:`str`, a
+       :obj:`dict`, a :obj:`list` or a number included, such as ``"'abc'"``
+       for ``'abc'`` or ``"[1, 2]"`` for ``[1, 2]``; it did so only for a
+       value of a type it has no writer for.
+
+    .. versionchanged:: 0.7.1
+
+       Writes each value by its type again, and one of a type it has no writer
+       for as the string of its ``str()``, ``"1.5"`` for ``Decimal('1.5')``,
+       where 0.7.0 wrote the string of its :func:`repr`.
+
     .. versionchanged:: 0.8.0
 
        Writes :obj:`bytes`, :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`,
@@ -95,6 +113,10 @@ class JSON(Dumper):
        as ``"key": value``, where it wrote ``"key" : value``, and an array
        holding an object with each item on a row of its own, where it wrote
        the items inline after its ``[``.
+
+       Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a value
+       of a type it has no writer for, such as a :class:`decimal.Decimal` or a
+       :obj:`complex`, where it was written as the string of its ``str()``.
 
        Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a
        subclass of a written type other than :obj:`bool` and
@@ -195,6 +217,25 @@ class JSON(Dumper):
     ##########################################################################
 
     #: Entries this class registers, by type.
+    #:
+    #: .. versionadded:: 0.6.0
+    #:
+    #:    A tuple of the types it writes.
+    #:
+    #: .. versionchanged:: 0.8.0
+    #:
+    #:    Maps each type to the code of its writer.
+    #:
+    #: .. versionchanged:: 0.8.1
+    #:
+    #:    A tuple of ``(type, code)`` pairs; a value takes the first whose type it
+    #:    is an instance of.
+    #:
+    #: .. versionchanged:: 1.0.0
+    #:
+    #:    Maps each type to an encoder or the name of a writer, holding only those
+    #:    this class registers, and a value takes the entry of the first type in
+    #:    its MRO (:issue:`165`).
     __type__ = {
         # string
         str: '_append_string',

@@ -54,7 +54,7 @@ dependencies = []
 homepage = "https://jarryshaw.github.io/DictDumper/"
 documentation = "https://jarryshaw.github.io/DictDumper/"
 repository = "https://github.com/JarryShaw/DictDumper"
-changelog = "https://github.com/JarryShaw/DictDumper/releases"
+changelog = "https://jarryshaw.github.io/DictDumper/changelog.html"
 
 # Every built-in format, so the group lists them all; ``get_dumper`` resolves
 # these names without reading the group.

@@ -279,11 +279,13 @@ class Dumper(abc.ABC):
         .. versionchanged:: 0.7.1
 
            Returns each value unchanged, so a dumper writes it by its type, and
-           one of a type it does not write as the string of its ``str()``.
+           one of a type it does not write as the string of its ``str()``,
+           where 0.7.0 returned the string of its :func:`repr`.
 
         .. versionchanged:: 0.8.0
 
-           An instance method, which a subclass overrides.
+           An instance method, which a subclass overrides, though no built-in
+           dumper calls it until 0.8.2.
 
         .. versionchanged:: 0.8.2
 
@@ -425,8 +427,12 @@ class Dumper(abc.ABC):
     _tctr: int = 1
 
     #: Dumper head string.
+    #:
+    #: .. versionadded:: 0.7.0.post2
     _hsrt: str = ''
     #: Dumper tail string.
+    #:
+    #: .. versionadded:: 0.7.0.post2
     _hend: str = ''
 
     ##########################################################################
@@ -487,7 +493,8 @@ class Dumper(abc.ABC):
         .. versionremoved:: 0.8.0
 
            The ``object_hook`` keyword, which 0.6.0 added; override
-           :meth:`object_hook` instead.
+           :meth:`default` in a subclass instead, or :meth:`object_hook` from
+           0.8.2.
 
         .. versionchanged:: 0.8.3
 
@@ -570,7 +577,24 @@ class Dumper(abc.ABC):
     ##########################################################################
 
     def _dump_header(self) -> None:
-        """Initially dump file heads and tails."""
+        """Initially dump file heads and tails.
+
+        .. versionchanged:: 0.8.3
+
+           Takes ``**kwargs``, the keywords given to :meth:`__init__`, so that a
+           subclass can write its header from them; this one ignores them.
+
+        .. versionchanged:: 1.0.0
+
+           Writes the file as UTF-8, whatever the locale (:issue:`143`).
+
+        .. versionremoved:: 1.0.0
+
+           ``**kwargs``: a dumper sets an option of its own on the instance
+           before ``super().__init__(fname)``, so that this can read it
+           (:issue:`136`).
+
+        """
         with open(self._file, 'w', encoding='utf-8') as file:
             file.write(self._hsrt)
             self._sptr = file.tell()
@@ -582,6 +606,8 @@ class Dumper(abc.ABC):
         Args:
             text: encoded block
             file: output file
+
+        .. versionadded:: 1.0.0
 
         """
         file.seek(self._sptr, os.SEEK_SET)
@@ -596,6 +622,8 @@ class Dumper(abc.ABC):
         Args:
             exc: what the failed block raised; a failure to restore is noted on
                 it rather than raised over it
+
+        .. versionadded:: 1.0.0
 
         """
         try:
@@ -614,6 +642,8 @@ class Dumper(abc.ABC):
             explicit: whether :meth:`register` writes it, which warns on a class
                 dictdumper ships; the shipped entries come in through the class
                 bodies, which :meth:`__init_subclass__` reads
+
+        .. versionadded:: 1.0.0
 
         """
         cls._check_entry(type_, entry)
@@ -638,6 +668,8 @@ class Dumper(abc.ABC):
             TypeError: ``type_`` is not a type, or ``entry`` is neither callable
                 nor the name of a method
 
+        .. versionadded:: 1.0.0
+
         """
         if not isinstance(type_, type):
             raise TypeError(f'{cls.__name__} registers a type, not {type_!r}')
@@ -657,6 +689,8 @@ class Dumper(abc.ABC):
             The entry of the first type in the MRO of ``o`` that has one,
             searching the dumper's own registry before its bases', else
             :obj:`None`.
+
+        .. versionadded:: 1.0.0
 
         """
         registries: list[dict[type, _Entry]] = [vars(klass)['__type__'] for klass in type(self).__mro__

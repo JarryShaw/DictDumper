@@ -7,7 +7,11 @@ Python 2.7 support, and type matching by ``isinstance()``.
   admitted since 0.6.2; ``tox`` tests every supported version.
 
 * **Changed** -- ``__type__`` is a sequence of ``(type, writer)`` pairs matched with
-  ``isinstance()`` in order, so a subclass of a written type, such as an
-  ``OrderedDict``, takes its base's writer where it raised ``DumperError``. The
-  objects a dumper writes for a converted value keep their members in order,
-  ``type`` first.
+  ``isinstance()`` in order, where it mapped each type to its writer, looked up by
+  exact type. The objects a dumper writes for a converted value keep their members
+  in order, ``type`` first.
+
+* **Fixed** -- A subclass of a written type other than ``bool`` and
+  ``datetime.datetime``, such as an ``OrderedDict``, takes that type's writer, where
+  0.8.0 raised ``DumperError``; one of ``bytearray``, ``tuple``, ``set`` or
+  ``frozenset``, or of ``bytes`` in ``JSON``, was already written as that type is.
