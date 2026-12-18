@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """#146, #273: the code on the guide pages and in the README runs, and writes what they show.
 
-:func:`check` runs a page's ``python`` code blocks in order, in one namespace, from
+:func:`check` runs a page's Python code blocks in order, in one namespace, from
 an empty working directory. A block after one, whose ``:caption:`` names a file it
 wrote, shows that file, its tabs as four spaces; one captioned ``Output`` shows
 what it printed; a comment after code on its line shows a line of a file its block
@@ -9,10 +9,11 @@ wrote. :func:`fences` reads the README, the PyPI page, as :func:`blocks` reads a
 page: a fence opening on ``$ cat <file>`` shows that file, tabs and all.
 
 * :class:`BlockTests` -- :func:`blocks` reads each spelling Sphinx renders as a
-  code block: ``code-block``, ``sourcecode`` or ``code``, its name in any case.
+  code block: ``code-block``, ``sourcecode`` or ``code``, its name in any case,
+  with any option and indent docutils takes; each spelling highlighted as Python runs.
 * :class:`ExampleTests` -- each page in :data:`PAGES` shows what its code writes,
   and shows something, with no ``RegistryWarning``; a format name its code
-  registers ends with the test (#348).
+  registers ends with the test (#348). :func:`blocks` reads each code block there.
 * :class:`ReadmeTests` -- so does the README. Its first example, made on a ``Tree``
   (:data:`TREE`), writes its ``out.txt``; its ``MyJSON`` records a ``UserList``
   registered with ``encode_items`` as it records a ``tuple``; and its encoder,
@@ -48,11 +49,20 @@ if TYPE_CHECKING:
 
 #: The pages whose code runs.
 PAGES = ('usage.rst', 'ext.rst')
-#: A code block at the left margin, capturing its language: a ``code-block`` or ``sourcecode`` directive, or
-#: ``code``, which ``sphinx.directives.patches.Code`` renders as one but without a ``:caption:``. As docutils reads
-#: a directive, its name matches in any case, spaces follow the ``..``, and one may precede the ``::``.
+#: The languages Sphinx's ``PygmentsBridge.get_lexer`` highlights as Python but ``default``, each in any case, as
+#: Pygments matches an alias.
+PYTHON = ('py', 'py3', 'python', 'python3')
+#: A code block at the left margin, capturing its language and the lines under it: a ``code-block`` or
+#: ``sourcecode`` directive, or ``code``, which ``sphinx.directives.patches.Code`` renders as one but without a
+#: ``:caption:``. As docutils reads a directive, its name matches in any case, spaces follow the ``..``, and one
+#: may precede the ``::``.
 BLOCK = re.compile(r'^\.\.[ ]+(?:code-block|sourcecode|code)[ ]?::[ ]+(?P<language>\S+)\n'
-                   r'(?P<options>(?:   :\w+:.*\n)*)\n(?P<body>(?:   .*\n|\n)+)', re.IGNORECASE | re.MULTILINE)
+                   r'(?P<block>(?:[ ]+\S.*\n|\n)*)', re.IGNORECASE | re.MULTILINE)
+#: A code block wherever docutils may run one: indented, past a bullet or a field marker, or naming no language.
+HEAD = re.compile(r'(?<![`\w])\.\.[ ]+(?:code-block|sourcecode|code)[ ]?::(?:[ ]|$)', re.IGNORECASE | re.MULTILINE)
+#: An option before a code block's body, capturing its name and value; each one ``CodeBlock`` and ``Code`` take
+#: is named in letters and hyphens.
+OPTION = re.compile(r':(?P<name>[\w-]+):(?: +(?P<value>.*)|$)')
 #: A Markdown fence at the left margin, capturing its language.
 FENCE = re.compile(r'^(?P<fence>`{3,})(?P<language>[^`\s]*)[^\n]*\n(?P<body>.*?)^(?P=fence)[ \t]*$',
                    re.MULTILINE | re.DOTALL)
@@ -64,12 +74,21 @@ TREE = ("dictdumper.JSON('out.json')", "dictdumper.Tree('out.txt')")
 
 
 def blocks(text: 'str') -> 'list[tuple[str, str, str]]':
-    """Each code block in ``text`` (:data:`BLOCK`), as its language, its caption and its dedented body."""
+    """Each code block in ``text`` (:data:`BLOCK`), as its language, its caption and its body.
+
+    As docutils reads a directive, each line's trailing whitespace is dropped, the lines under it lose their least
+    indent, and those before the first blank line are its options, so a block whose options it refuses or which
+    holds no body is left out.
+
+    """
     found = []  # type: list[tuple[str, str, str]]
-    for match in BLOCK.finditer(text):
-        caption = re.search(r':caption: (.+)', match['options'])
-        found.append((match['language'], caption.group(1).strip() if caption else '',
-                      textwrap.dedent(match['body']).strip('\n')))
+    for match in BLOCK.finditer(''.join(f'{line.rstrip()}\n' for line in text.splitlines())):
+        lines = textwrap.dedent(match['block']).split('\n')
+        options = [OPTION.match(line) for line in lines[:lines.index('')]]
+        code = '\n'.join(lines[lines.index(''):]).strip('\n')
+        if code and all(options):
+            caption = next((option['value'] for option in options if option['name'] == 'caption'), '')
+            found.append((match['language'], caption or '', code))
     return found
 
 
@@ -111,7 +130,7 @@ def check(found: 'list[tuple[str, str, str]]', root: 'pathlib.Path', *, tabsize:
     os.chdir(root)
     try:
         for language, caption, body in found:
-            if language == 'python':
+            if language == 'default' or language.lower() in PYTHON:
                 before = texts(root)
                 with contextlib.redirect_stdout(io.StringIO()) as stdout:
                     exec(compile(body, '<guide>', 'exec'), namespace)  # pylint: disable=exec-used  # nosec: B102
@@ -150,6 +169,43 @@ class BlockTests(unittest.TestCase):
                          [('python', '', 'x = 1'), ('python', '', 'y = 2'), ('text', 'Output', '3'),
                           ('json', '', '{}')])
 
+    def test_each_option_is_read(self) -> None:
+        """A hyphenated option, such as ``CodeBlock``'s ``:emphasize-lines:`` and ``:lineno-start:`` or ``Code``'s
+        ``:number-lines:``, is read, before or after a ``:caption:``."""
+        self.assertEqual(blocks('.. code-block:: python\n   :emphasize-lines: 1\n\n   x = 1\n\n'
+                                '.. code-block:: text\n   :caption: out.txt\n   :lineno-start: 3\n\n   y\n\n'
+                                '.. code:: python\n   :number-lines:\n\n   z = 2\n'),
+                         [('python', '', 'x = 1'), ('text', 'out.txt', 'y'), ('python', '', 'z = 2')])
+
+    def test_trailing_whitespace_and_any_indent_are_read(self) -> None:
+        """docutils drops a line's trailing whitespace, and takes the options and body under a directive at any
+        indent they share."""
+        self.assertEqual(blocks('.. code-block:: python  \n\n   x = 1\n\n'
+                                '.. code-block:: text\n    :caption: Output \n\n    2\n'),
+                         [('python', '', 'x = 1'), ('text', 'Output', '2')])
+
+    def test_a_block_docutils_refuses_is_not_read(self) -> None:
+        """A line before the first blank one that is no option, which docutils reads as a second argument, or no
+        body makes no code block."""
+        self.assertEqual(blocks('.. code-block:: python\n   x = 1\n\n   y = 2\n\n'
+                                '.. code-block:: python\n   :linenos:\n'), [])
+
+    def test_each_spelling_highlighted_as_python_runs(self) -> None:
+        """Sphinx highlights ``default``, and ``py``, ``py3``, ``python`` and ``python3`` in any case, as Python, so
+        a ``Python`` and a ``py3`` block run."""
+        with tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
+            shown = check(blocks('.. code-block:: Python\n\n   x = 1\n\n.. code-block:: py3\n\n   print(x + 1)\n\n'
+                                 '.. code-block:: text\n   :caption: Output\n\n   2\n'), pathlib.Path(tmp))
+        self.assertEqual(shown, [('Output', '2', '2')])
+
+    def test_a_block_it_cannot_read_is_counted(self) -> None:
+        """:data:`HEAD` finds a code block in a note, past a bullet or a field marker, or naming no language, which
+        :func:`blocks` does not read, and not one in an inline literal."""
+        text = ('.. note::\n\n   .. code-block:: python\n\n      x = 1\n\n* .. code:: python\n\n     y = 2\n\n'
+                ':Example: .. sourcecode:: python\n\n             z = 3\n\n.. code-block::\n\n   w = 4\n\n'
+                'Write ``.. code-block:: python`` here.\n')
+        self.assertEqual((len(HEAD.findall(text)), blocks(text)), (4, []))
+
 
 class ExampleTests(unittest.TestCase):
     """Each page's code, run, writes what the page shows."""
@@ -174,6 +230,15 @@ class ExampleTests(unittest.TestCase):
                 self.assertTrue(shown, f'{name} shows no output')
                 for caption, body, written in shown:
                     self.assertEqual(body, written, f'{name}: {caption}')
+
+    def test_each_code_block_on_a_page_is_read(self) -> None:
+        """A code block :func:`blocks` cannot read would be neither run nor compared, so the page fails instead: put
+        it at the left margin, naming its language."""
+        docs()
+        for name in PAGES:
+            with self.subTest(page=name):
+                text = (SOURCE_DIR / name).read_text(encoding='utf-8')
+                self.assertEqual(len(blocks(text)), len(HEAD.findall(text)), f'{name} has a code block not read')
 
 
 class ReadmeTests(unittest.TestCase):

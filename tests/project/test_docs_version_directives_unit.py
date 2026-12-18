@@ -18,17 +18,20 @@ out without tags, so the releases come from the changelog under
 * the release ``dictdumper.__version__`` leads up to.
 
 A directive is read where reST runs one: opening its line, past any indent and any
-bullet, enumerator or field marker, so not in an inline literal, and not in a literal
-block's body, after a paragraph ending in ``::`` or a ``code-block``, ``code`` or
-``sourcecode`` directive, where a page shows an example. That body is the lines
-indented past where its opening line's text starts, or in a field past the least
-indent of the field's lines after its marker, as docutils indents a list item's body
-and a field's. One indented in another directive, a docstring or a ``#:`` doc-comment
-is read, and so is a ``#:`` doc-comment after an assignment, on its last line, as
+bullet, enumerator, field marker or option, so not in an inline literal, not on a
+paragraph's next line, and not in a literal block's body, after a paragraph ending in
+``::`` or a ``code-block``, ``code`` or ``sourcecode`` directive, where a page shows
+an example. That body is the lines indented past where its opening line's text starts,
+or in a field or an option past the least indent of its lines after the marker, as
+docutils indents a list item's body and a field's; after a paragraph, the lines at
+that edge led by one quote are docutils' quoted literal block. A module holds reST in
+its strings and ``#:`` doc-comments, a docstring's from right after its opening
+quotes. One indented in another directive, a docstring or a ``#:`` doc-comment is
+read, and so is a ``#:`` doc-comment after an assignment, on its last line, as
 Sphinx's ``AfterCommentParser`` takes it. A directive's name matches in any case, as
-reST matches it (PyPCAPKit#3901). Its ``::`` may follow one space and is followed by a
-space or the line's end, as docutils' directive pattern in
-``docutils.parsers.rst.states.Body.explicit.constructs`` has it; docutils reads any
+reST matches it (PyPCAPKit#3901). Spaces follow its ``..``, and its ``::`` may follow
+one space and is followed by a space or the line's end, as docutils' directive pattern
+in ``docutils.parsers.rst.states.Body.explicit.constructs`` has it; docutils reads any
 other such line as a comment. A tab expands to the next multiple of 8 columns before a
 line is matched: on a page as docutils' ``string2lines`` expands it, in a docstring by
 its source line, as Sphinx's ``prepare_docstring`` does, and in a ``#:`` doc-comment
@@ -47,9 +50,11 @@ The source distribution ships no :file:`docs/`, so there the checks reading it s
 from __future__ import annotations
 
 import ast
+import io
 import pathlib
 import re
 import tempfile
+import tokenize
 import unittest
 
 from packaging.version import Version
@@ -63,25 +68,38 @@ CHANGELOG = SOURCE_DIR / 'changelog'
 
 #: A version directive, matched where a line's reST starts (:func:`opening`), capturing its name and the
 #: version it names. The name may be a hyphenated alias, such as ``version-added``, that
-#: ``sphinx.domains.changeset.setup()`` registers as the same directive; reST matches a name in any case and
-#: allows any whitespace after the ``..``. Around the ``::`` it takes one optional space before and a space or
-#: the line's end after, as docutils' directive pattern ``\.\.[ ]+ (name) [ ]? :: ([ ]+|$)`` does; any other
-#: such line is a comment. An empty version is captured to be refused.
-DIRECTIVE = re.compile(r'\.\.\s+(?P<name>version(?:added|changed|removed)|deprecated'
+#: ``sphinx.domains.changeset.setup()`` registers as the same directive; reST matches a name in any case. It
+#: takes spaces after the ``..``, one optional space before the ``::`` and a space or the line's end after, as
+#: docutils' directive pattern ``\.\.[ ]+ (name) [ ]? :: ([ ]+|$)`` does; any other such line is a comment.
+#: An empty version is captured to be refused.
+DIRECTIVE = re.compile(r'\.\.[ ]+(?P<name>version(?:added|changed|removed)|deprecated'
                        r'|version-(?:added|changed|deprecated|removed))[ ]?::(?:[ ]+|$)(?P<version>\S*)',
                        re.IGNORECASE)
 #: A directive whose body is a literal block, shown as code rather than run as reST; its name matches in any case
 #: and may take the one space before the ``::`` that docutils' directive pattern allows (``[ ]?``). Nothing need
 #: follow the ``::``: a line docutils reads as a comment, such as ``.. code::rst``, runs no body either.
-CODE = re.compile(r'\.\.\s+(?:code-block|code|sourcecode)[ ]?::', re.IGNORECASE)
-#: Explicit markup, such as a directive, which may end in ``::`` without opening a literal block.
-MARKUP = re.compile(r'\.\.\s')
+CODE = re.compile(r'\.\.[ ]+(?:code-block|code|sourcecode)[ ]?::', re.IGNORECASE)
+#: Explicit markup, such as a directive, a line block or a doctest block, which may end in ``::`` without opening a
+#: literal block; docutils opens explicit markup with ``..`` and spaces or the line's end.
+MARKUP = re.compile(r'\.\.(?:[ ]+|$)|\|(?: |$)|>>>(?: |$)')
 #: A bullet or an enumerator opening a list item, before the item's text, as in docutils' ``Body.patterns``; one
 #: may follow another, nesting an item in an item.
 ITEM = re.compile(r'(?:[-+*\u2022\u2023\u2043]|\(?(?:[0-9]+|[a-z]|[A-Z]|[ivxlcdm]+|[IVXLCDM]+|#)\)'
                   r'|(?:[0-9]+|[a-z]|[A-Z]|[ivxlcdm]+|[IVXLCDM]+|#)\.)(?: +|$)')
-#: A field marker, before its body's first line, as in docutils' ``Body.patterns``.
-FIELD = re.compile(r':(?![: ])(?:[^:\\]|\\.|:(?![ `]|$))*(?<! ):(?: +|$)')
+#: An option in an option list, as in docutils' ``Body.pats``.
+OPTION = (r'(?:[-+][a-zA-Z0-9](?: ?(?:[a-zA-Z][a-zA-Z0-9_-]*|<[^<>]+>))?'
+          r'|(?:--|/)[a-zA-Z0-9][a-zA-Z0-9_-]*(?:[ =](?:[a-zA-Z][a-zA-Z0-9_-]*|<[^<>]+>))?)')
+#: A field marker, or an option list item's options, before its body's first line, as in docutils'
+#: ``Body.patterns``.
+FIELD = re.compile(r':(?![: ])(?:[^:\\]|\\.|:(?![ `]|$))*(?<! ):(?: +|$)|' + OPTION + '(?:, ' + OPTION
+                   + r')*(?:  +| ?$)')
+#: A quoted literal block's quote, leading each of its lines: docutils' ``nonalphanum7bit``.
+QUOTE = re.compile(r'[!-/:-@\[-`{-~]')
+#: A line ending the paragraph above it, as docutils' ``Text`` state takes a section's underline.
+UNDERLINE = re.compile(r'(?P<mark>[!-/:-@\[-`{-~])(?P=mark)* *$')
+#: A line no directive line below it continues: explicit markup, an anonymous target, a line block, a doctest
+#: block, a section adornment or a table's border, as in docutils' ``Body.patterns``.
+BREAK = re.compile(MARKUP.pattern + r'|__(?: |$)|' + UNDERLINE.pattern + r'|\+[-=+]+ *$|=+(?: +=+)+ *$')
 #: A doc-comment's ``#:`` and the space after it, which Sphinx drops from its text.
 COMMENT = re.compile(r'^(?P<indent>\s*)#: ?')
 #: What follows an assignment on its last line when that is a doc-comment, capturing the comment and its text
@@ -90,6 +108,15 @@ AFTER = re.compile(r'[ \t\f]*(?P<comment>#: ?(?P<text>.*))')
 #: The columns between tab stops: docutils' default ``tab_width``, autodoc's for ``prepare_docstring``, and
 #: ``inspect.cleandoc``'s for a ``#:`` doc-comment's text.
 TAB_WIDTH = 8
+#: A Google section's header, as ``sphinx.ext.napoleon``'s ``_google_section_regex`` takes it, capturing its name.
+HEADER = re.compile(r'(?P<name>[\w ]+?) *: *$')
+#: The Google sections napoleon reads as fields, an entry's lines after its first losing their least indent, as
+#: docutils' field body does; napoleon then indents an entry's literal block when its first line is at that edge,
+#: but for the sections in :data:`UNFIXED`.
+FIELDS = ('args', 'arguments', 'attributes', 'keyword args', 'keyword arguments', 'other parameters', 'parameters',
+          'raise', 'raises', 'receive', 'receives', 'warn', 'warns')
+#: The sections of :data:`FIELDS` whose entries napoleon writes without ``_fix_field_desc``.
+UNFIXED = ('attributes', 'raise', 'raises')
 #: A version in double backquotes, capturing the version.
 VERSION = re.compile(r'``(\d+(?:\.\d+)+(?:\.(?:dev|post)\d+)?)``')
 #: A run of versions in double backquotes followed by the date they share in
@@ -124,7 +151,7 @@ def releases() -> 'set[str]':
 
 def opening(line: 'str') -> 'tuple[int, int | None]':
     """Where ``line``'s reST starts, past its indent, any :data:`ITEM` and a :data:`FIELD`, and where that
-    field marker starts, or :data:`None` for a line opening no field."""
+    marker starts, or :data:`None` for a line opening no field or option."""
     start = len(line) - len(line.lstrip())
     while (item := ITEM.match(line, start)) is not None:
         start = item.end()
@@ -135,7 +162,7 @@ def opening(line: 'str') -> 'tuple[int, int | None]':
 def body(lines: 'list[str]', index: 'int', field: 'int') -> 'int':
     """The indent of the body of a field marked at column ``field`` of ``lines[index]``: the least of its lines
     after, those indented past ``field`` up to the first that is not, as docutils'
-    ``get_first_known_indented`` takes it, or ``field`` for none."""
+    ``get_first_known_indented`` takes it, or one past ``field`` for none."""
     indents = []  # type: list[int]
     for line in lines[index + 1:]:
         if line.strip():
@@ -143,7 +170,7 @@ def body(lines: 'list[str]', index: 'int', field: 'int') -> 'int':
             if indent <= field:
                 break
             indents.append(indent)
-    return min(indents, default=field)
+    return min(indents, default=field + 1)
 
 
 def after(text: 'str') -> 'dict[int, tuple[int, str]]':
@@ -167,47 +194,132 @@ def after(text: 'str') -> 'dict[int, tuple[int, str]]':
     return found
 
 
+def prose(text: 'str') -> 'dict[int, int]':
+    """Each line of the module ``text`` holding reST, by the first line of the text it is in: a string spanning
+    lines, or a run of ``#:`` doc-comments alone on their lines at one column."""
+    found, columns = {}, {}  # type: dict[int, int], dict[int, int]
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        row = token.start[0]
+        if token.type == tokenize.STRING and token.end[0] > row:
+            found.update(dict.fromkeys(range(row, token.end[0] + 1), row))
+        elif (token.type == tokenize.COMMENT and token.string.startswith('#:')
+              and not token.line[:token.start[1]].strip()):
+            found[row] = found[row - 1] if columns.get(row - 1) == token.start[1] else row
+            columns[row] = token.start[1]
+    return found
+
+
+def openers(text: 'str') -> 'dict[int, str]':
+    """The first line of each docstring in the module ``text``, by the line its quotes open on, as Sphinx's
+    ``prepare_docstring`` takes it: tabs expanded and leading whitespace dropped. A docstring is the string opening
+    a module, a class or a function, as :func:`ast.get_docstring` finds it, whatever its prefix."""
+    found = {}  # type: dict[int, str]
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str)):
+                found[first.lineno] = (first.value.value.expandtabs(TAB_WIDTH).splitlines() or [''])[0].lstrip()
+    return found
+
+
 def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     """Each version directive in ``path``, as where it is and the version it names.
 
     A literal block's body, after a paragraph ending in ``::`` or a :data:`CODE` directive, runs to the last line
-    indented past where that line's reST starts (:func:`opening`), or for a field past its :func:`body`, and is
-    skipped. A ``.py`` file's ``#:`` doc-comment is read without its marker, and one after an assignment
-    (:func:`after`) apart from the code before it. Tabs expand to stops every :data:`TAB_WIDTH` columns, counted
-    from the line's start, or for a doc-comment before an assignment from its text's.
+    indented past where that line's reST starts (:func:`opening`), or for a field, an option or an entry of a
+    docstring's section napoleon writes as fields (:data:`FIELDS`) past its :func:`body`, and is skipped; napoleon
+    may indent all of an entry's lines into it. After a paragraph, blank lines and a line at that edge led by a
+    :data:`QUOTE` open a quoted literal block, skipped to the last line at the edge led by the same quote. A
+    directive line continuing a paragraph, at its edge with no blank line or :data:`BREAK` between, is not read, and
+    a marker with no text after it opens none; in a ``.py`` file both lines are in one string or one run of ``#:``
+    lines (:func:`prose`), and not the first line of either, whose edge Sphinx takes from the lines after. Only
+    those hold reST there, so a code line or a plain comment opens no literal block. A docstring's first line is
+    read as Sphinx takes it (:func:`openers`), a ``#:`` doc-comment without its marker, and one after an assignment
+    (:func:`after`) apart from the code before it. A line is numbered as in its source, and split where
+    :meth:`str.splitlines` splits it; tabs expand to stops every :data:`TAB_WIDTH` columns, on a page from the
+    split's start, in a docstring from the line's and in a doc-comment before an assignment from its text's.
 
     """
     where = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
     text = path.read_text(encoding='utf-8')
-    inline = after(text) if path.suffix == '.py' else {}
-    lines = []  # type: list[str]
-    for number, line in enumerate(text.splitlines(), start=1):
+    module = path.suffix == '.py'
+    inline = after(text) if module else {}
+    units = prose(text) if module else {}
+    extra = {number: doc for number, (_, doc) in inline.items()} | (openers(text) if module else {})
+    rows = []  # type: list[tuple[int, str]]
+    for number, line in enumerate(text.split('\n'), start=1):
         if number in inline:
             line = line[:inline[number][0]]
-        comment = COMMENT.match(line) if path.suffix == '.py' else None
-        if comment is None:
-            line = line.expandtabs(TAB_WIDTH)
+        comment = COMMENT.match(line) if module else None
+        if not module:
+            parts = [part.expandtabs(TAB_WIDTH) for part in line.splitlines()]
+        elif comment is None:
+            parts = line.expandtabs(TAB_WIDTH).splitlines()
         else:
-            line = comment['indent'].expandtabs(TAB_WIDTH) + line[comment.end():].expandtabs(TAB_WIDTH)
-        lines.append(line)
+            parts = (comment['indent'].expandtabs(TAB_WIDTH) + line[comment.end():].expandtabs(TAB_WIDTH)).splitlines()
+        rows.extend((number, part) for part in parts or [''])
+    lines = [line for _, line in rows]
     found = []  # type: list[tuple[str, str]]
     literal = None  # type: int | None  # the indent a literal block's body is past, while one is open
-    for number, line in enumerate(lines, start=1):
-        if number in inline:
-            doc = inline[number][1]
+    quotable = gap = False  # whether a quoted literal block may open there, and whether a blank line came first
+    quote = None  # type: str | None  # an open quoted literal block's quote
+    para = None  # type: tuple[int, int] | None  # the edge and the text of a paragraph the line may continue
+    section = None  # type: tuple[int, int, str] | None  # the text, entry indent and name of a napoleon section
+    for index, (number, line) in enumerate(rows):
+        if number in extra and (not index or rows[index - 1][0] != number):
+            doc = extra[number]
             match = DIRECTIVE.match(doc, opening(doc)[0])
             if match is not None:
                 found.append((f'{where}:{number}: {match["name"]}', match['version']))
         indent = len(line) - len(line.lstrip())
-        if literal is not None and (not line.strip() or indent > literal):
+        unit = units.get(number) if module else 0
+        if literal is not None:
+            if quote is not None:
+                skip = bool(line.strip()) and indent == literal and line[indent] == quote
+            elif not line.strip():
+                skip = gap = True
+            elif indent > literal:
+                skip, quotable = True, False
+            else:
+                skip = quotable and gap and indent == literal and QUOTE.match(line, indent) is not None
+                quote = line[indent] if skip else None
+            if skip:
+                para = None
+                continue
+            literal = quote = None
+        if not line.strip():
+            para = None
             continue
-        literal = None
-        start, field = opening(line)
-        match = DIRECTIVE.match(line, start)
-        if match is not None:
-            found.append((f'{where}:{number}: {match["name"]}', match['version']))
-        if CODE.match(line, start) or (line.rstrip().endswith('::') and not MARKUP.match(line, start)):
-            literal = start if field is None else body(lines, number - 1, field)
+        continuing = para is not None and para == (indent, unit)
+        start, field = (indent, None) if continuing else opening(line)
+        if section is not None and (section[0] != unit or indent < section[1]):
+            section = None
+        entry = section is not None and indent == section[1] and start == indent and field is None
+        header = HEADER.match(line, indent) if module and unit is not None else None
+        if header is not None and header['name'].lower() in FIELDS:
+            below = next((len(row) - len(row.lstrip()) for row in lines[index + 1:] if row.strip()), indent)
+            section = (unit, below, header['name'].lower()) if below > indent else section
+        if continuing:
+            para = None if UNDERLINE.match(line, indent) else para
+        else:
+            match = DIRECTIVE.match(line, start)
+            if match is not None:
+                found.append((f'{where}:{number}: {match["name"]}', match['version']))
+            edge = start if field is None else body(lines, index, field)
+            para = (None if unit is None or unit == number or not line[start:].strip() or BREAK.match(line, start)
+                    else (edge, unit))
+        code = not continuing and CODE.match(line, start)
+        if unit is not None and (code or line[start:].rstrip().endswith('::')
+                                 and (continuing or not MARKUP.match(line, start))):
+            literal = start if field is None else body(lines, index, field)
+            if entry and section is not None:
+                # NOTE: napoleon indents an entry's block into its literal block when the block's first line is
+                # at the body's edge, but in the sections of UNFIXED.
+                edge = body(lines, index, indent)
+                first = next((len(row) - len(row.lstrip()) for row in lines[index + 1:] if row.strip()), indent)
+                literal = start if first == edge and section[2] not in UNFIXED else edge
+            quotable, gap = not code, False
     return found
 
 
@@ -298,6 +410,173 @@ class ReadingTests(unittest.TestCase):
             '   More.', '', '.. versionremoved:: 1.0.0rc4',                                                  # 29
         ), [('page.rst:5: versionadded', '1.0.0rc1'), ('page.rst:15: versionchanged', '1.0.0rc2'),
             ('page.rst:21: deprecated', '1.0.0rc3'), ('page.rst:31: versionremoved', '1.0.0rc4')])
+
+    def test_a_quoted_literal_block_is_not_read(self) -> 'None':
+        """After a paragraph ending in ``::`` and blank lines, docutils reads the lines at its edge led by one quote
+        as a literal block, to a blank line, an indented line or one led otherwise, in a list item, a field, a
+        docstring or a doc-comment too; not after a code block."""
+        self.assertEqual(self.read(
+            'page.rst',
+            'Example::', '', '.. versionadded:: 1.0.0rc1', '.. versionchanged:: 1.0.0rc2', '',   # 1
+            'Example::', '', '', '> quoted', '.. versionadded:: 9.9.9', '',                      # 6
+            'Example::', '', '> quoted', '   .. versionchanged:: 9.9.8', '',                      # 12
+            'Example::', '', '> quoted', '', '.. deprecated:: 9.9.7', '',                         # 17
+            '* Example::', '', '  .. versionadded:: 1.0.0rc3', '',                                # 23
+            ':Example: Text::', '', '   .. versionadded:: 1.0.0rc4', '',                          # 27
+            '.. note::', '', '   Example::', '', '.. versionremoved:: 9.9.6', '',                   # 31
+            '.. code-block:: rst', '', '.. versionadded:: 9.9.5',                                 # 37
+        ), [('page.rst:10: versionadded', '9.9.9'), ('page.rst:15: versionchanged', '9.9.8'),
+            ('page.rst:21: deprecated', '9.9.7'), ('page.rst:35: versionremoved', '9.9.6'),
+            ('page.rst:39: versionadded', '9.9.5')])
+        self.assertEqual(self.read('module.py', 'class A:', '    """Example::', '', '    .. versionadded:: 1.0.0rc5',
+                                   '    """', '', '    #: Example::', '    #:', '    #: .. versionadded:: 1.0.0rc6',
+                                   '    x = 1'), [])
+
+    def test_a_directive_continuing_a_paragraph_is_not_read(self) -> 'None':
+        """With no blank line before it, docutils reads a directive line at a paragraph's edge as its text, after a
+        list item's or a field's too, but not after a title, a list, a field, markup, an option, a line block or a
+        definition. In a module both lines are in one docstring or run of ``#:`` lines, so one after code is read,
+        and so is one after a docstring's first line, whose edge Sphinx takes from the lines after."""
+        self.assertEqual(self.read(
+            'page.rst',
+            'Some text.', '.. versionadded:: 1.0.0rc1', '',                    # 1
+            '* Item.', '  .. versionchanged:: 1.0.0rc2', '',                   # 4
+            ':Field: Text.', '   More.', '   .. deprecated:: 1.0.0rc3', '',    # 7
+            'Example::', '.. versionremoved:: 1.0.0rc4', '',                   # 11
+            'Title', '=====', '.. versionadded:: 9.9.9', '',                   # 14
+            '* Item.', '.. versionchanged:: 9.9.8', '',                        # 18
+            ':Field: Text.', '.. deprecated:: 9.9.7', '',                      # 21
+            '.. note:: Text.', '.. versionremoved:: 9.9.6', '',                # 24
+            '-v  Verbose.', '.. versionadded:: 9.9.5', '',                     # 27
+            '| Line.', '.. versionadded:: 9.9.4', '',                          # 30
+            'Term', '   Definition.', '.. versionadded:: 9.9.3',               # 33
+        ), [('page.rst:16: versionadded', '9.9.9'), ('page.rst:19: versionchanged', '9.9.8'),
+            ('page.rst:22: deprecated', '9.9.7'), ('page.rst:25: versionremoved', '9.9.6'),
+            ('page.rst:28: versionadded', '9.9.5'), ('page.rst:31: versionadded', '9.9.4'),
+            ('page.rst:35: versionadded', '9.9.3')])
+        self.assertEqual(self.read(
+            'module.py',
+            'class A:', '    """Doc.', '', '    Some text.', '    .. versionadded:: 1.0.0rc5', '    """', '',  # 1
+            '    #: Some text.', '    #: More.', '    #: .. versionchanged:: 1.0.0rc6', '    x = 1',          # 8
+            '    #: .. versionchanged:: 9.9.2', '    y = 2', '',                                             # 12
+            '    def f(self):', '        """Summary.', '        .. versionadded:: 9.9.1', '',                # 15
+            '      Odd.', '        """',                                                                     # 19
+        ), [('module.py:12: versionchanged', '9.9.2'), ('module.py:17: versionadded', '9.9.1')])
+
+    def test_a_code_line_or_a_plain_comment_opens_no_literal_block(self) -> 'None':
+        """Only a module's strings and ``#:`` doc-comments hold reST, so a plain comment ending in ``::``, after code
+        or alone, hides no docstring below it."""
+        self.assertEqual(self.read(
+            'module.py',
+            'class A:  # Example::', '    """Doc.', '', '    .. versionadded:: 1.0.0rc1', '    """', '',    # 1
+            'class B:', '# Example::', '    """Doc.', '', '    .. versionadded:: 1.0.0rc2', '    """',      # 7
+        ), [('module.py:4: versionadded', '1.0.0rc1'), ('module.py:11: versionadded', '1.0.0rc2')])
+
+    def test_a_line_is_numbered_and_split_as_its_source_is(self) -> 'None':
+        """A form feed or a line separator splits no source line, so a doc-comment after an assignment truncates
+        its own line, and one in a docstring splits a line as Sphinx does, numbered as its source line."""
+        self.assertEqual(self.read('module.py', '\f', '#: .. versionadded:: 1.0.0rc1', 'X = 1  #: Text.', '',
+                                   '"""Doc.', '', 'Text.\u2028\u2028.. versionchanged:: 1.0.0rc2', '"""'),
+                         [('module.py:2: versionadded', '1.0.0rc1'), ('module.py:7: versionchanged', '1.0.0rc2')])
+
+    def test_a_line_block_a_doctest_or_an_option_holds_its_text(self) -> 'None':
+        """A line block's or a doctest block's ``::`` opens no literal block, and an option list item, as a field,
+        runs a directive on its line and holds a literal block past the least indent of its lines after."""
+        self.assertEqual(self.read(
+            'page.rst',
+            '| Example::', '', '   .. versionadded:: 1.0.0rc1', '',                          # 1
+            '>>> print(1)  # e.g.::', '', '   .. versionchanged:: 1.0.0rc2', '',               # 5
+            '-v  Verbose::', '', '        code', '', '    .. deprecated:: 1.0.0rc3', '',       # 9
+            '-v  .. versionremoved:: 1.0.0rc4',                                                  # 15
+        ), [('page.rst:3: versionadded', '1.0.0rc1'), ('page.rst:7: versionchanged', '1.0.0rc2'),
+            ('page.rst:13: deprecated', '1.0.0rc3'), ('page.rst:15: versionremoved', '1.0.0rc4')])
+
+    def test_a_doc_comment_is_read_as_sphinx_marks_it(self) -> 'None':
+        """Sphinx reads ``#:`` with no space after it, and one after an assignment past a tab and past characters
+        UTF-8 spells in more than one byte; docutils runs a directive in a list item nested on its line."""
+        self.assertEqual(self.read('module.py', 'X = 1\t#: .. versionadded:: 1.0.0rc1',
+                                   "Y = '中中'  #: .. versionadded:: 1.0.0rc2",
+                                   '#:.. versionchanged:: 1.0.0rc3', 'Z = 1'),
+                         [('module.py:1: versionadded', '1.0.0rc1'), ('module.py:2: versionadded', '1.0.0rc2'),
+                          ('module.py:3: versionchanged', '1.0.0rc3')])
+        self.assertEqual(self.read('page.rst', '* - .. versionadded:: 1.0.0rc4'),
+                         [('page.rst:1: versionadded', '1.0.0rc4')])
+
+    def test_a_marker_alone_on_its_line_opens_no_paragraph(self) -> 'None':
+        """A field, an option or a list item whose body starts on the next line runs a directive there, in a
+        docstring or a doc-comment too."""
+        self.assertEqual(self.read(
+            'page.rst',
+            ':Field:', '   .. versionadded:: 1.0.0rc1', '',     # 1
+            '-v', '    .. versionchanged:: 1.0.0rc2', '',       # 4
+            '*', ' .. deprecated:: 1.0.0rc3',                   # 7
+        ), [('page.rst:2: versionadded', '1.0.0rc1'), ('page.rst:5: versionchanged', '1.0.0rc2'),
+            ('page.rst:8: deprecated', '1.0.0rc3')])
+        self.assertEqual(self.read(
+            'module.py',
+            'def f(x):', '    """Summary.', '', '    :param x:', '        .. versionadded:: 1.0.0rc4',  # 1
+            '    """', '', '#: Summary.', '#:', '#: :returns:', '#:    .. versionchanged:: 1.0.0rc5', 'y = 1',  # 6
+        ), [('module.py:5: versionadded', '1.0.0rc4'), ('module.py:11: versionchanged', '1.0.0rc5')])
+
+    def test_a_field_or_an_option_with_no_body_holds_no_literal_block(self) -> 'None':
+        """A field's or an option's text ending in ``::`` with no line after indented past its marker holds no
+        quoted literal block, so a line at the marker's indent is read, in a note, a docstring or a doc-comment
+        too."""
+        self.assertEqual(self.read(
+            'page.rst',
+            ':Field: Text::', '', '.. versionadded:: 1.0.0rc1', '',                         # 1
+            '-v  Text::', '', '.. versionchanged:: 1.0.0rc2', '',                           # 5
+            '.. note::', '', '   :Field: Text::', '', '   .. deprecated:: 1.0.0rc3',          # 9
+        ), [('page.rst:3: versionadded', '1.0.0rc1'), ('page.rst:7: versionchanged', '1.0.0rc2'),
+            ('page.rst:13: deprecated', '1.0.0rc3')])
+        self.assertEqual(self.read(
+            'module.py',
+            'def f(x):', '    """Summary.', '', '    :param x: Text::', '', '    .. versionadded:: 1.0.0rc4',  # 1
+            '    """', '', '#: Summary.', '#:', '#: :returns: Text::', '#:', '#: .. versionchanged:: 1.0.0rc5',  # 7
+            'y = 1',
+        ), [('module.py:6: versionadded', '1.0.0rc4'), ('module.py:13: versionchanged', '1.0.0rc5')])
+
+    def test_dots_and_a_space_other_than_a_space_open_no_markup(self) -> 'None':
+        """docutils opens explicit markup with ``..`` and spaces, so one followed by a no-break space is a
+        paragraph's text: no directive, and a literal block after it when it ends in ``::``."""
+        self.assertEqual(self.read(
+            'page.rst',
+            '..\u00a0versionadded:: 1.0.0rc1', '',                         # 1
+            '..\u00a0note::', '', '   .. versionchanged:: 1.0.0rc2', '',   # 3
+            '..\u00a0code-block:: rst', '   .. deprecated:: 9.9.9',        # 7
+        ), [('page.rst:8: deprecated', '9.9.9')])
+
+    def test_a_directive_opening_a_docstring_is_read(self) -> 'None':
+        """Sphinx's ``prepare_docstring`` drops the whitespace opening a docstring, after its tabs expand, so a
+        directive right after the quotes runs, whatever the string's prefix; another string's opening line is
+        not a docstring's."""
+        self.assertEqual(self.read(
+            'module.py',
+            '""".. versionadded:: 1.0.0rc1', '', 'Text.', '"""', '',      # 1
+            'class A:', "    r'''.. versionchanged:: 1.0.0rc2'''", '',      # 6
+            '    async def f(self):', '        U"\\t.. deprecated:: 1.0.0rc3"', '',     # 9
+            '    def g(self):', "        R'.. versionremoved:: 1.0.0rc4'", '',      # 12
+            'def h():', "    u'.. versionadded:: 1.0.0rc5'", '',               # 15
+            'def k():', '    print()', '    """.. versionadded:: 9.9.9"""', '',  # 18
+            'k(""".. versionadded:: 9.9.8""")',                               # 22
+        ), [('module.py:1: versionadded', '1.0.0rc1'), ('module.py:7: versionchanged', '1.0.0rc2'),
+            ('module.py:10: deprecated', '1.0.0rc3'), ('module.py:13: versionremoved', '1.0.0rc4'),
+            ('module.py:16: versionadded', '1.0.0rc5')])
+
+    def test_a_google_entry_holds_its_literal_block_as_napoleon_writes_it(self) -> 'None':
+        """napoleon writes an entry of a section it reads as fields as a field, whose body holds a literal block
+        past the body's least indent, unless its first line is at that edge and the section's entries go through
+        ``_fix_field_desc``; a ``Returns`` section's text is no entry."""
+        self.assertEqual(self.read(
+            'module.py',
+            'def f(x, y):', '    """Summary.', '', '    Args:',                                          # 1
+            '        x: Example::', '', '                code', '', '            .. versionadded:: 1.0.0rc1',  # 5
+            '        y: Example::', '', '            code', '', '            .. versionadded:: 9.9.9', '',    # 10
+            '    Raises:', '        ValueError: Example::', '', '            code', '',                     # 16
+            '            .. versionchanged:: 1.0.0rc2', '',                                                 # 21
+            '    Returns:', '        Example::', '', '                code', '',                            # 23
+            '            .. versionadded:: 9.9.8', '    """',                                               # 28
+        ), [('module.py:9: versionadded', '1.0.0rc1'), ('module.py:21: versionchanged', '1.0.0rc2')])
 
     def test_a_directive_opening_a_list_item_or_a_field_is_read(self) -> 'None':
         """docutils runs a directive past a bullet, an enumerator or a field marker on its line; a note there holds
