@@ -36,8 +36,9 @@ Raising Coverage
 its fix, or to catch a named mutation where the behaviour already holds.** A test of a
 fix that also passes on the unfixed tree cannot tell the fix from its absence, so it
 pins nothing. For a fix, before handing the change over, take it out, run the new
-test, put it back, and say that you did: in the pull request, or for a direct change
-(:doc:`../maintenance`) in its report to the coordinator. Diff the committed fix from
+test, put it back, and say that you did: in the pull request, or, for
+:ref:`a direct change <maintenance-direct-changes>`, in its report to the coordinator.
+Diff the committed fix from
 the merge base, with three dots, against ``origin/<base>``, the branch the change
 targets: a two-dot ``git diff origin/<base>`` also carries the commits the base has
 and the branch lacks, as reverse deltas. The diff goes in the worktree's own git

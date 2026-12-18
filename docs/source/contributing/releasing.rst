@@ -47,8 +47,8 @@ A final release runs these steps in order (:issue:`126`):
    re-checked against the code and the rules on :ref:`documentation`.
 #. **At a minor or major release, a test-suite audit** runs beside the docs sweep
    (:issue:`295`). Its changes land in ``develop`` before ``develop`` merges into
-   ``main``: straight to ``develop`` where *What may go straight to develop* on
-   :doc:`maintenance` allows them, and through a pull request otherwise. Each keeps
+   ``main``: straight to it where :ref:`a direct change <maintenance-direct-changes>`
+   is allowed, and through a pull request otherwise. Each keeps
    the coverage of every :mod:`dictdumper` module it touches, and drops a test only
    when a named mutation shows another still catches what it guarded.
 #. **At a minor or major release,** ``develop`` **merges into** ``main``, once
@@ -68,6 +68,18 @@ A final release runs these steps in order (:issue:`126`):
 #. **The version-bump push, which dates the release's changelog entry**
    (`The Version Bump`_), with the changelog pull request merged no later, **then the
    owner's tag** (`Starting a Release`_).
+
+   .. _release-freeze:
+
+   **The release freeze** holds ``main`` from that push until the tag: nothing else
+   lands on it. The tag picks the commit Create Release ships, whose Unit Tests and
+   Python Compatibility runs must be green (`Starting a Release`_), so a push between
+   the two either ships without the docs sweep or forces a choice of commit. If the
+   bump leaves ``main`` red, its fix goes straight to it where it is
+   :ref:`a direct change <maintenance-direct-changes>` and through a pull request
+   otherwise, and the freeze restarts from that fix. After the tag, ``main`` moves
+   freely: a release ships the commit its tag names, however long its approval waits
+   (`One Commit per Release`_), so a push after the tag ships in the next one.
 #. **At a minor or major release, the line's milestone closes once the release is
    published** (:issue:`295`, :ref:`process`). The published release also dispatches
    the Project Status reconcile, which moves the next line's issues to *Todo*
