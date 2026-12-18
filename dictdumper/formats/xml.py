@@ -107,7 +107,8 @@ class XML(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to, positioned where it starts;
+                it supports ``write``, ``seek`` and ``tell``
             name: name of current content block
 
         .. versionadded:: 1.0.0

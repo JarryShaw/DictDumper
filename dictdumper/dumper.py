@@ -387,7 +387,7 @@ class Dumper(abc.ABC):
 
         Args:
             o: object to write
-            file: output file
+            file: text stream the block goes to
 
         Raises:
             DumperError: :meth:`default` refuses ``o``, or converting it takes

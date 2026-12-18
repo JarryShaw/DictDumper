@@ -702,7 +702,8 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to, positioned where it starts;
+                it supports ``write``, ``seek`` and ``tell``
             name: name of current content block
 
         .. versionadded:: 1.0.0
@@ -795,7 +796,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         if not value:
@@ -823,7 +824,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         if not value:
@@ -847,7 +848,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         if not value:
@@ -881,7 +882,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         if not value:
@@ -908,7 +909,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         text = value.isoformat()
@@ -920,7 +921,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         text = _text(value)
@@ -936,7 +937,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         text = 'True' if value else 'False'
@@ -948,7 +949,7 @@ class Tree(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         text = 'NIL'

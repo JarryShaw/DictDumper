@@ -275,7 +275,8 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to, positioned where it starts;
+                it supports ``write``, ``seek`` and ``tell``
             name: name of current content block
 
         .. versionadded:: 1.0.0
@@ -332,7 +333,7 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         labs = '{'
@@ -360,7 +361,7 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         encoded = [self.encode(item) for item in value]
@@ -397,7 +398,7 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         labs = f'"{encode_string(value)}"'
@@ -408,7 +409,7 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         text = value.isoformat()
@@ -420,7 +421,7 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         labs = spell(value)
@@ -439,7 +440,7 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         labs = 'true' if value else 'false'
@@ -450,7 +451,7 @@ class JSON(Dumper):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         labs = 'null'

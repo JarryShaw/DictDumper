@@ -332,7 +332,7 @@ class TestFailedBlock(unittest.TestCase):
         self.check(Tally, 'lines', {'ok': 1, 'bad': 2.5}, DumperError)
 
     def test_record_positions_count_from_the_append_point(self) -> None:
-        """The in-memory record a block is encoded to takes and gives positions in the file's terms."""
+        """The in-memory record a block is encoded to takes and gives positions offset to start at the append point."""
         record = Record(10)
         self.assertEqual(record.seek(10), 10)
         record.write('abc')

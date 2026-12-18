@@ -285,7 +285,8 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to, positioned where it starts;
+                it supports ``write``, ``seek`` and ``tell``
             name: name of current content block
 
         .. versionadded:: 1.0.0
@@ -317,7 +318,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         tabs = '\t' * self._tctr
@@ -342,7 +343,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         tabs = '\t' * self._tctr
@@ -363,7 +364,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         Notes:
             A string holding a code point XML 1.0 forbids is written as
@@ -385,7 +386,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         tabs = '\t' * self._tctr
@@ -398,7 +399,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         Notes:
             A property list ``<date>`` carries whole seconds only, so any
@@ -417,7 +418,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         text = spell(value)
@@ -430,7 +431,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         text = spell(value)
@@ -443,7 +444,7 @@ class PLIST(XML):
 
         Args:
             value: content to be dumped
-            file: output file
+            file: text stream the block goes to
 
         """
         tabs = '\t' * self._tctr
