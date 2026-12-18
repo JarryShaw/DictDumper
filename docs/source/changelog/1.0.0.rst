@@ -141,10 +141,11 @@ Breaking Changes
   :issue:`248`, :pr:`254`, :issue:`256`, :pr:`265`).
 
 * Every dumper writes UTF-8, as the PLIST and XML headers declare, whatever the
-  locale: under Latin-1, PLIST and Tree write ``é`` as the bytes ``\xc3\xa9``, where
-  they wrote ``\xe9``, which left the PLIST file one :mod:`plistlib` could not read.
-  Both write a character the locale's encoding lacks, such as ``中``, where they
-  raised :exc:`UnicodeEncodeError`, which in a key or a value left the block
+  locale: under Latin-1, PLIST and Tree write ``é`` as the bytes ``\xc3\xa9``, where,
+  with UTF-8 mode off, the default before Python 3.15 (PEP 686), they wrote
+  ``\xe9``, which left the PLIST file one :mod:`plistlib` could not read. Both write
+  a character the locale's encoding lacks, such as ``中``, where with that mode off
+  they raised :exc:`UnicodeEncodeError`, which in a key or a value left the block
   half-written and the PLIST file unreadable (:issue:`143`, :pr:`174`).
 
 Added

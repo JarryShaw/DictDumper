@@ -544,7 +544,8 @@ class Dumper(abc.ABC):
 
            ``name`` is keyword-only again (:issue:`136`).
 
-           Writes the block in UTF-8, where it used the locale's encoding and
+           Writes the block in UTF-8, where, with UTF-8 mode off, the default
+           before Python 3.15 (:pep:`686`), it used the locale's encoding and
            raised :exc:`UnicodeEncodeError` on writing a character that
            encoding lacks (:issue:`143`).
 
