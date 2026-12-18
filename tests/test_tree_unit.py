@@ -75,10 +75,17 @@ DATE_TEXTS = {
 
 
 def dated(text: str) -> tuple[datetime.date, datetime.datetime, datetime.time]:
-    """A date, a datetime and a time, each of a subclass whose ``isoformat()`` returns ``text`` (#444)."""
+    """A date, a datetime and a time, each of a subclass whose ``isoformat()`` and ``str()`` return ``text`` (#444).
+
+    CPython's date and time spell ``str()`` by the instance's ``isoformat()``, but the pure-Python ``datetime``
+    PyPy runs binds ``date.__str__`` and ``time.__str__`` to the base one, so ``Day`` and ``Clock`` bind their
+    own; a datetime's ``str()`` calls ``isoformat()`` on both.
+    """
     class Day(datetime.date):
         def isoformat(self) -> str:
             return text
+
+        __str__ = isoformat
 
     class Stamp(datetime.datetime):
         def isoformat(self, sep: str = 'T', timespec: str = 'auto') -> str:
@@ -87,6 +94,8 @@ def dated(text: str) -> tuple[datetime.date, datetime.datetime, datetime.time]:
     class Clock(datetime.time):
         def isoformat(self, timespec: str = 'auto') -> str:
             return text
+
+        __str__ = isoformat
 
     return Day(2020, 1, 31), Stamp(2020, 1, 31, 20, 15, 10), Clock(20, 15)
 

@@ -11,14 +11,19 @@ import warnings
 import dictdumper
 from tests._support import load_plist, make_tempdir, read_text
 
-#: What the ``isoformat()`` of the subclasses below returns: a quote, a backslash, line breaks and controls, one of
-#: which XML forbids.
+#: What the ``isoformat()`` and ``str()`` of the subclasses below return: a quote, a backslash, line breaks and
+#: controls, one of which XML forbids.
 TEXT = 'at "noon"\\\n\r\x1b[31m\x85\u202e\t'
 
 
+# CPython's date and time spell str() by the instance's isoformat(), but the pure-Python datetime PyPy runs binds
+# date.__str__ and time.__str__ to the base one, so Day and Clock bind their own; a datetime's str() calls
+# isoformat() on both.
 class Day(datetime.date):
     def isoformat(self) -> str:
         return TEXT
+
+    __str__ = isoformat
 
 
 class Stamp(datetime.datetime):
@@ -29,6 +34,8 @@ class Stamp(datetime.datetime):
 class Clock(datetime.time):
     def isoformat(self, timespec: str = 'auto') -> str:
         return TEXT
+
+    __str__ = isoformat
 
 
 class TestPLISTDateFields(unittest.TestCase):
