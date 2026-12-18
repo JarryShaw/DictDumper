@@ -630,6 +630,11 @@ class TestRateLimit(unittest.TestCase):
         self.assertEqual(milestone.split_response(''), (0, {}, ''))
 
 
+def read(spec: 'dict[str, Any]') -> 'dict[str, set[str]]':
+    """What each job of ``spec``, a parsed workflow, reads by :func:`tests._workflows.job_reads`."""
+    return {job_id: _workflows.job_reads(spec, job_id) for job_id in spec['jobs']}
+
+
 class TestWorkflow(unittest.TestCase):
     """Triggers, scopes and the ``github.sha`` checkout, over :file:`milestone.yml`."""
 
@@ -685,8 +690,19 @@ class TestWorkflow(unittest.TestCase):
         """No secret, by name, by index or whole, in any key of a job or of the workflow."""
         _, run = self.doc['jobs'][JOB]['steps']
         self.assertEqual(run['env']['GH_TOKEN'], '${{ github.token }}')
-        self.assertEqual({job_id: _workflows.job_reads(self.doc, job_id) for job_id in self.doc['jobs']},
-                         {JOB: {'github.token'}})
+        self.assertEqual(read(self.doc), {JOB: {'github.token'}})
+
+    def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:
+        """Each of :data:`tests._workflows.FORMS`, beside a token spent as text, and what :func:`read` names it."""
+        for where, value, name in _workflows.FORMS:
+            with self.subTest(where=where, value=value):
+                spec = workflow(WORKFLOW)
+                job = spec['jobs'][JOB]
+                _, run = job['steps']
+                run['env']['GH_TOKEN'] = 'token'
+                target = {'workflow': spec, 'job': job, 'step': run}[where]
+                target.setdefault('env', {})['LEAK'] = value
+                self.assertEqual(read(spec), {JOB: {name}})
 
     def test_concurrency(self) -> None:
         concurrency = self.doc['concurrency']

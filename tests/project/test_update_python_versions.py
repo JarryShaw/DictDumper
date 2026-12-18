@@ -829,6 +829,18 @@ class TestTheWorkflow(unittest.TestCase):
             'python', 'util/update_python_versions.py', 'update', '--write', '--out', '"$RUNNER_TEMP/proposal"',
             '--proposal-branch', upv.BRANCH, '--github-output'])
 
+    def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:
+        """Each of :data:`tests._workflows.FORMS` in ``detect``, beside a token spent as text, and what it is named."""
+        for where, value, name in _workflows.FORMS:
+            with self.subTest(where=where, value=value):
+                spec = _workflows.load(WORKFLOW)
+                job = spec['jobs']['detect']
+                run = next(step for step in job['steps'] if step.get('name') == 'Recompute the Python versions')
+                run['env']['GH_TOKEN'] = 'token'
+                target = {'workflow': spec, 'job': job, 'step': run}[where]
+                target.setdefault('env', {})['LEAK'] = value
+                self.assertEqual(_workflows.job_reads(spec, 'detect'), {name})
+
     def test_the_audit_runs_the_scripts_modules_and_never_stops_the_proposal(self) -> None:
         audit = self.step('detect', 'Run the audit tests')
         self.assertIs(audit['continue-on-error'], True)

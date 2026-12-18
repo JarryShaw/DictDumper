@@ -455,6 +455,33 @@ class TestTheReleaseAppSteps(unittest.TestCase):
                                   or place.startswith(f'{job_id}: ')],
                                  [f'{job_id}: {CHECK_STEP}', f'{job_id}: {MINT_STEP}'])
 
+    def test_a_secret_read_outside_a_step_or_not_by_name_is_placed(self) -> None:
+        """Each secret of :data:`tests._workflows.FORMS` in Sync Develop's ``pr``, and where it is placed."""
+        for where, value, name in _workflows.FORMS:
+            if name.partition('.')[0] != 'secrets':
+                continue
+            with self.subTest(where=where, value=value):
+                spec = workflow(WORKFLOW)
+                job = spec['jobs']['pr']
+                target = {'workflow': spec, 'job': job, 'step': step(job, PROPOSE)}[where]
+                target.setdefault('env', {})['LEAK'] = value
+                placed = {'workflow': 'workflow', 'job': 'pr', 'step': f'pr: {PROPOSE}'}[where]
+                self.assertIn(placed, _workflows.secret_readers(spec))
+        spec = workflow(WORKFLOW)
+        spec['jobs']['check']['secrets'] = 'inherit'
+        self.assertEqual(_workflows.secret_readers(spec)[0], 'check')
+
+    def test_a_literal_key_but_the_token_reads_nothing(self) -> None:
+        """``github['sha']``, ``github.sha`` and ``GITHUB.SHA`` read nothing; ``github['token']`` and a key that is
+        no literal do."""
+        for value, found in (("${{ github['sha'] }}", set()), ('${{ github.sha }}', set()),
+                             ('${{ GITHUB.SHA }}', set()), ("${{ github[ 'sha' ] }}", set()),
+                             ("${{ github['token'] }}", {'github.token'}), ('${{ github[matrix.key] }}', {'github'})):
+            with self.subTest(value=value):
+                spec = workflow(WORKFLOW)
+                step(spec['jobs']['merge'], CONFIGURE).setdefault('env', {})['LEAK'] = value
+                self.assertEqual(_workflows.job_reads(spec, 'merge') - {f'secrets.{DEPLOY_KEY}'}, found)
+
     @unittest.skipIf(not BASH, 'needs bash on PATH')
     def test_without_the_key_the_check_warns_and_the_rest_skips(self) -> None:
         for name, job_id, job in self.readers():

@@ -50,8 +50,8 @@ if TYPE_CHECKING:
 
     PathLike = Union[str, 'os.PathLike[str]']
 
-__all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'READ', 'load', 'loads', 'job', 'steps', 'pinned',
-           'versions', 'reads', 'job_reads', 'secret_readers']
+__all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'READ', 'FORMS', 'load', 'loads', 'job', 'steps',
+           'pinned', 'versions', 'reads', 'job_reads', 'secret_readers']
 
 #: The repository root.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -78,6 +78,23 @@ PINNED = re.compile(r'(?m)^\s*(?:- )?uses: (?P<action>[\w.-]+/[\w.-]+(?:/[^@\s]+
 READ = re.compile(r"(?i:(?P<secrets>\bsecrets\b)(?:\s*\.\s*(?P<name>\w+)|\s*\[\s*'(?P<index>\w+)'\s*\])?|"
                   r'(?P<token>\bgithub\W+token\b)|[(,]\s*github\s*[,)]|\$\{\{\s*github\s*\}\}|'
                   r"\bgithub\s*\.\s*\*|\bgithub\s*\[(?!\s*'[^']*'\s*\]))")
+#: Each form of :data:`READ`, as a positive control feeds it to a scan: where it goes,
+#: ``workflow``, ``job`` or ``step`` for that key's ``env:``, its value, and what
+#: :func:`reads` names it.
+FORMS = (
+    ('workflow', '${{ secrets.LEAKED }}', 'secrets.LEAKED'),
+    ('job', '${{ secrets.LEAKED }}', 'secrets.LEAKED'),
+    ('step', "${{ secrets['LEAKED'] }}", 'secrets.LEAKED'),
+    ('step', '${{ SECRETS.leaked }}', 'secrets.LEAKED'),
+    ('step', '${{ toJSON(secrets) }}', 'secrets'),
+    ('step', '${{ toJSON(SECRETS) }}', 'secrets'),
+    ('step', '${{ secrets[matrix.key] }}', 'secrets'),
+    ('step', "${{ github['token'] }}", 'github.token'),
+    ('step', '${{ GITHUB.TOKEN }}', 'github.token'),
+    ('step', '${{ toJSON(github) }}', 'github'),
+    ('step', '${{ github[matrix.key] }}', 'github'),
+    ('step', '${{ join(github.*) }}', 'github'),
+)
 
 
 @functools.lru_cache(maxsize=CACHE_SIZE)
