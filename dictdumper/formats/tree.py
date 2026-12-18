@@ -310,11 +310,27 @@ class Tree(Dumper):
 
     .. versionadded:: 0.5.0
 
+    .. versionchanged:: 0.5.1
+
+       Raises :exc:`AttributeError` on a :obj:`dict` value that is a
+       :class:`datetime.date`, :class:`datetime.timedelta` or
+       :class:`datetime.tzinfo`, a :class:`datetime.datetime` included, where
+       it wrote one.
+
     .. versionchanged:: 0.6.0
 
        Writes :obj:`bytearray` and :obj:`memoryview` as bytes, :obj:`range`,
        :obj:`set` and :obj:`frozenset` as arrays, and :obj:`complex` as a
        number.
+
+       Writes a :class:`datetime.date`, :class:`datetime.timedelta` or
+       :class:`datetime.tzinfo` value in a :obj:`dict`, where it raised
+       :exc:`AttributeError`.
+
+       Writes each item of a list by its own type, where it wrote each by its
+       ``str()`` and a falsy one, such as ``0``, as ``NIL NULL``, and an empty
+       value as ``NIL`` alone, where an empty :obj:`str` was written
+       ``NIL NULL``.
 
     .. versionchanged:: 0.6.3
 
@@ -323,10 +339,28 @@ class Tree(Dumper):
        as it did a :obj:`tuple` value of more than one item; each began on its
        key's row, after ``->``.
 
+       Prints each value it writes on its key's row to standard output, with
+       the key, and raises :exc:`IndexError` on an empty :obj:`list` or
+       :obj:`tuple` value, which it wrote as ``NIL``.
+
     .. versionchanged:: 0.6.4
 
        Writes nothing after the key of an empty :obj:`dict` value, where it
        wrote ``NIL``; 0.8.0 writes ``-> NIL`` after the key.
+
+       No longer prints to standard output, and writes an empty :obj:`list`
+       or :obj:`tuple` value as ``NIL`` again, where it raised
+       :exc:`IndexError`.
+
+    .. versionchanged:: 0.6.5
+
+       Raises :exc:`NameError` when constructed.
+
+    .. versionchanged:: 0.6.5.post1
+
+       Can be constructed, where it raised :exc:`NameError`, and with
+       ``quiet`` leaves out the blank line before each block's name as well
+       as the header line.
 
     .. versionchanged:: 0.8.0
 

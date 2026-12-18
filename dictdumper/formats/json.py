@@ -58,10 +58,21 @@ class JSON(Dumper):
 
     .. versionadded:: 0.5.0
 
+    .. versionchanged:: 0.5.1
+
+       Raises :exc:`AttributeError` on a :obj:`dict` value that is a
+       :class:`datetime.date`, :class:`datetime.timedelta` or
+       :class:`datetime.tzinfo`, a :class:`datetime.datetime` included, where
+       it wrote one.
+
     .. versionchanged:: 0.6.0
 
        Writes :obj:`bytearray` and :obj:`memoryview` as bytes, and :obj:`range`,
        :obj:`set` and :obj:`frozenset` as arrays.
+
+       Writes a :class:`datetime.date`, :class:`datetime.timedelta` or
+       :class:`datetime.tzinfo` value in a :obj:`dict`, where it raised
+       :exc:`AttributeError`.
 
     .. versionchanged:: 0.8.0
 
@@ -73,12 +84,33 @@ class JSON(Dumper):
        too large for a :obj:`float` raises :exc:`OverflowError`. Writes a pair
        as ``"key": value``, where it wrote ``"key" : value``.
 
+       No longer starts its first block with a ``,`` once another JSON dumper
+       has written a block, which left :func:`json.load` unable to read the
+       file.
+
     .. versionchanged:: 0.8.1
 
        Writes a subclass of a type it writes, such as an
        :class:`~collections.OrderedDict` or a member of an enum mixing in
        :obj:`str`, with that type's writer; it raised
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
+
+    .. versionchanged:: 0.8.4
+
+       Escapes a backslash, form feed, line feed, carriage return and tab in a
+       string value as ``\\\\``, ``\\f``, ``\\n``, ``\\r`` and ``\\t``, and any
+       character outside :data:`string.printable`, a backspace included, as a
+       ``\\u`` escape. It escaped ``"`` alone and wrote the rest raw, which is
+       not valid JSON.
+
+    .. versionchanged:: 0.8.4.post1
+
+       Writes a vertical tab as ``\\U000b``, which JSON has no escape for; it
+       was written raw.
+
+    .. versionchanged:: 0.8.4.post2
+
+       Writes a vertical tab as ``\\u000b``, where it wrote ``\\U000b``.
 
     .. versionchanged:: 0.8.5
 

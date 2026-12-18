@@ -267,6 +267,17 @@ class Dumper(abc.ABC):
            As a class method, which the ``object_hook`` keyword overrode per
            instance.
 
+        .. versionchanged:: 0.7.0.post2
+
+           Returns the string of every value's :func:`repr`, a :obj:`dict` or
+           a number included, so a dumper writes each as a string; it did so
+           only for a value of a type the dumper does not write.
+
+        .. versionchanged:: 0.7.1
+
+           Returns each value unchanged, so a dumper writes it by its type, and
+           one of a type it does not write as the string of its ``str()``.
+
         .. versionchanged:: 0.8.0
 
            An instance method, which a subclass overrides.

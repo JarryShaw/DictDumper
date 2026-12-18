@@ -299,6 +299,11 @@ directives merge. **A body that only names the thing added and cites its issue o
 request is dropped**, leaving the bare tag, since the summary already names it. A body
 with content of its own stays, such as a move, a rename or a takeover.
 
+**Every release that changed a documented object's output or behaviour gets a**
+``versionchanged`` **on that object**, a changelog *Fixed* entry as much as a
+*Changed* one, as the owner ruled on :issue:`377`: the release that brought a
+regression and the one that fixed it get one each.
+
 **A directive names a final or post release**, not a pre-release, which is a test
 release pip skips unless asked for it: a release with a page under
 :file:`docs/source/changelog/`, a post-release such a page names with its date, or the

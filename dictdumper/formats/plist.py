@@ -70,10 +70,26 @@ class PLIST(XML):
 
     .. versionadded:: 0.5.0
 
+    .. versionchanged:: 0.5.1
+
+       Raises :exc:`AttributeError` on a :obj:`dict` value that is a
+       :class:`datetime.date`, :class:`datetime.timedelta` or
+       :class:`datetime.tzinfo`, a :class:`datetime.datetime` included, where
+       it wrote one.
+
     .. versionchanged:: 0.6.0
 
        Writes :obj:`bytearray` and :obj:`memoryview` as data, and :obj:`range`,
        :obj:`set` and :obj:`frozenset` as arrays.
+
+       Writes a :class:`datetime.date`, :class:`datetime.timedelta` or
+       :class:`datetime.tzinfo` value in a :obj:`dict`, where it raised
+       :exc:`AttributeError`.
+
+    .. versionchanged:: 0.6.1
+
+       Writes ``<data>`` in Base64, as the property list format requires,
+       where it wrote hexadecimal.
 
     .. versionchanged:: 0.8.0
 
