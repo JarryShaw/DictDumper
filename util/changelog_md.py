@@ -149,9 +149,10 @@ _PY_ROLE = re.compile(
     r':(?:py:)?(' + '|'.join(sorted(PY_ROLES, key=len, reverse=True)) + r'):`([^`\n]+)`')
 
 #: Where the full history lives. Must equal ``[project.urls].changelog`` in
-#: ``pyproject.toml``, which ``tests/project/test_changelog_md.py`` asserts, since
-#: the generated file is read on PyPI and in release bodies, away from the repository.
-DOCS_URL = 'https://github.com/JarryShaw/DictDumper/releases'
+#: ``pyproject.toml`` and the release-notes link in ``README.md``, which
+#: ``tests/project/test_changelog_md.py`` asserts, since the generated file is read on
+#: PyPI and in release bodies, away from the repository.
+DOCS_URL = 'https://jarryshaw.github.io/DictDumper/changelog.html'
 
 #: Closing note on the generated file, pointing at the rest of the history.
 TRAILER = (

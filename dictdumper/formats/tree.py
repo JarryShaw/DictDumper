@@ -346,6 +346,10 @@ class Tree(Dumper):
        :obj:`str`, :obj:`bytes`, :obj:`int` or :obj:`float` was written with
        that type's writer.
 
+       Writes a value of a type it has no writer for, such as a
+       :class:`decimal.Decimal`, by its :func:`repr`, ``-> Decimal('1.5')``,
+       where it wrote its ``str()``, ``-> 1.5``.
+
     .. versionchanged:: 0.6.3
 
        Starts a :obj:`list` value holding a :obj:`dict` or more than one item,
@@ -359,9 +363,13 @@ class Tree(Dumper):
 
     .. versionchanged:: 0.6.4
 
-       Writes nothing after the key of an empty :obj:`dict` value, where it
-       wrote ``NIL``, or after the ``|-->`` of one in a list, where it wrote
-       ``|--> NIL``; 0.8.0 writes ``-> NIL`` after the key.
+       Writes no ``NIL`` for an empty :obj:`dict`, wherever it sits: nothing
+       after the key of one as a value, or the block name of one as the whole
+       value, where it wrote ``NIL``, though 0.8.0 writes ``-> NIL`` after
+       either; nothing after the ``|-->`` of one in a list, where it wrote
+       ``|--> NIL``, or the ``->`` of a ``[[{}]]`` value, where it wrote
+       ``-> NIL``; and an empty row for one alone in a list, where it wrote a
+       bare ``NIL`` row.
 
        No longer prints to standard output, and writes an empty :obj:`list`
        or :obj:`tuple` value as ``NIL`` again, where it raised
@@ -377,6 +385,19 @@ class Tree(Dumper):
        ``quiet`` leaves out the blank line before each block's name as well
        as the header line.
 
+    .. versionchanged:: 0.7.0.post2
+
+       Writes every value by its :func:`repr` on its key's row, a :obj:`str`,
+       a :obj:`dict`, a :obj:`list` or a number included, such as ``-> 'abc'``
+       or ``-> [1, 2]``; it did so only for a value of a type it has no writer
+       for.
+
+    .. versionchanged:: 0.7.1
+
+       Writes each value by its type again, and one of a type it has no writer
+       for by its ``str()``, ``-> 1.5`` for ``Decimal('1.5')``, where 0.7.0
+       wrote its :func:`repr`.
+
     .. versionchanged:: 0.8.0
 
        Writes :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`, :obj:`set` and
@@ -387,6 +408,10 @@ class Tree(Dumper):
        :exc:`~dictdumper.utilities.exceptions.DumperError`, a :obj:`complex`
        raises :exc:`TypeError`, and an :obj:`int` too large for a
        :obj:`float` raises :exc:`OverflowError`.
+
+       Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a value
+       of a type it has no writer for, such as a :class:`decimal.Decimal`,
+       where it was written by its ``str()``.
 
        Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a
        subclass of a written type other than :obj:`bool` and
@@ -548,6 +573,25 @@ class Tree(Dumper):
     ##########################################################################
 
     #: Entries this class registers, by type.
+    #:
+    #: .. versionadded:: 0.6.0
+    #:
+    #:    A tuple of the types it writes.
+    #:
+    #: .. versionchanged:: 0.8.0
+    #:
+    #:    Maps each type to the code of its writer.
+    #:
+    #: .. versionchanged:: 0.8.1
+    #:
+    #:    A tuple of ``(type, code)`` pairs; a value takes the first whose type it
+    #:    is an instance of.
+    #:
+    #: .. versionchanged:: 1.0.0
+    #:
+    #:    Maps each type to an encoder or the name of a writer, holding only those
+    #:    this class registers, and a value takes the entry of the first type in
+    #:    its MRO (:issue:`165`).
     __type__ = {
         # string
         str: '_append_string',
@@ -710,9 +754,29 @@ class Tree(Dumper):
             TypeError: ``width`` is no :obj:`int`, or is a :obj:`bool`
             ValueError: ``width`` is below 1
 
+        .. versionadded:: 0.6.5
+
+           Takes ``quiet``, to leave out the header line, but raises
+           :exc:`NameError`, so no dumper is constructed.
+
+        .. versionchanged:: 0.6.5.post1
+
+           Constructs the dumper, where it raised :exc:`NameError`, and with
+           ``quiet`` leaves out the blank line before each block's name as well
+           as the header line.
+
+        .. versionremoved:: 0.8.0
+
+           ``quiet``, which is accepted and ignored, as any other keyword is.
+
         .. versionchanged:: 1.0.0
 
            Takes ``width``, where a row held 40 characters (:issue:`355`).
+
+        .. versionremoved:: 1.0.0
+
+           ``**kwargs``, so an unknown keyword, ``quiet`` included, raises
+           :exc:`TypeError` (:issue:`136`).
 
         """
         if isinstance(width, bool) or not isinstance(width, int):

@@ -655,6 +655,14 @@ class RepositoryStateTests(unittest.TestCase):
         assert declared is not None, 'pyproject.toml declares no [project.urls].changelog'
         self.assertEqual(changelog_md.DOCS_URL, declared.group(1))
 
+    def test_docs_url_matches_the_readme_release_notes_link(self) -> None:
+        # README.md is PyPI's project description, so its link is read away from the repository too.
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        linked = re.search(r'(?m)^Release notes are [^\[\n]*\[[^\]\n]+\]\(([^)\s]+)\)', readme)
+
+        assert linked is not None, 'README.md has no release-notes link'
+        self.assertEqual(changelog_md.DOCS_URL, linked.group(1))
+
     def test_committed_changelog_is_in_step_with_the_newest_entry(self) -> None:
         if not DOCS.is_dir():
             self.skipTest(f'{DOCS} is absent, as in a source distribution')

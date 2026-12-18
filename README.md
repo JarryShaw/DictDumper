@@ -139,7 +139,7 @@ The [official documentation](https://jarryshaw.github.io/DictDumper/) covers
 | [`XML`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.xml.html) | Nothing itself: the base class of `PLIST`, for XML-based formats |
 | [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper.dumper.html) | Nothing itself: the base class a new format subclasses |
 
-Release notes are on the [releases page](https://github.com/JarryShaw/DictDumper/releases);
+Release notes are in the [changelog](https://jarryshaw.github.io/DictDumper/changelog.html);
 contribution guidelines are in
 [CONTRIBUTING.md](https://github.com/JarryShaw/DictDumper/blob/main/CONTRIBUTING.md), and
 reporting a vulnerability is covered in

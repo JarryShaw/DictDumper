@@ -2,8 +2,8 @@
 ===================
 
 Fixes to escaping in ``JSON`` and ``PLIST`` and to ``PLIST``'s dates, Python 3.8 or
-later required, and packaging moved to ``pyproject.toml``. Includes
-``0.8.4.post1`` and ``0.8.4.post2`` (both 2020-06-06), ``0.8.4.post3``
+later required, packaging moved to ``pyproject.toml``, and the first conda package.
+Includes ``0.8.4.post1`` and ``0.8.4.post2`` (both 2020-06-06), ``0.8.4.post3``
 (2024-06-27), and ``0.8.4.post4`` and ``0.8.4.post6`` (both 2024-11-03);
 ``0.8.4.post5`` was never published.
 
@@ -31,3 +31,19 @@ later required, and packaging moved to ``pyproject.toml``. Includes
 * **Changed** -- The package builds from ``pyproject.toml`` and gives its version
   as ``dictdumper.__version__`` (``0.8.4.post3``). ``0.8.4.post4`` and
   ``0.8.4.post6`` changed only how it builds and uploads.
+
+* **Changed** -- The package description reads *DictDumper: comprehensive network
+  packet analysis library*, PyPCAPKit's under DictDumper's name, where it read
+  *Python dict formatted dumper.* (``0.8.4.post3``).
+
+* **Changed** -- The source distribution carries the tests again, the scripts in
+  ``util``, and the Sphinx sources in ``doc/source``, where it carried their
+  ``conf.py`` alone (``0.8.4.post3``).
+
+* **Added** -- A ``docs`` extra, which installs Sphinx 6.1.3 or later
+  (``0.8.4.post3``); before 0.8.5 it also installed ``sphinx-autodoc-typehints``,
+  ``sphinx-opengraph``, ``sphinx-copybutton`` and ``furo``.
+
+* **Added** -- A conda package on the ``jarryshaw`` channel, built per Python, 3.8
+  to 3.12, for ``linux-64``, ``osx-64`` and ``osx-arm64`` (``0.8.4.post3``). 0.8.5's
+  builds are for Python 3.9 to 3.15 on ``linux-64`` and ``osx-arm64`` alone.

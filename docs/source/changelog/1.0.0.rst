@@ -125,16 +125,20 @@ Breaking Changes
   clusters, so Hangul conjoining jamo, an Indic conjunct or a prepend character can
   be split (:issue:`355`, :pr:`361`).
 
-* An :class:`~enum.Enum` member mixing in :class:`str`, :class:`int` or
-  :class:`float`, and a subclass of :class:`str` or of a number that overrides
+* An :class:`~enum.Enum` member mixing in :class:`str`, :class:`int`, :class:`float`
+  or :class:`complex`, and a subclass of :class:`str` or of a number that overrides
   ``__str__``, are written by their value or base type, as a value, a key and a
-  block name. In JSON and PLIST a number replaces its own ``str()``, such as ``N.A``
-  or the override ``OVR``, which as a value left the file unreadable; in Tree, as a
-  key or a value, ``Fl.F``, ``S.X`` and ``OVR`` become ``1.5``, ``hello`` and
-  ``7``. As a key or block name, a member mixing in another type, such as
-  :class:`~datetime.timedelta`, is written by that type's ``__str__``, as
-  ``0:00:03`` (:issue:`242`, :pr:`247`, :issue:`248`, :pr:`254`, :issue:`256`,
-  :pr:`265`).
+  block name, save that JSON's and PLIST's record of a :class:`complex` subclass
+  other than a member keeps its own ``str()`` as its ``value``, beside ``real`` and
+  ``imag``. In JSON and PLIST an :class:`int` or :class:`float` one replaces its own
+  ``str()``, such as ``N.A`` or the override ``OVR``, which as a value left the file
+  unreadable; in Tree, as a key or a value, ``Fl.F``, ``S.X`` and ``OVR`` become
+  ``1.5``, ``hello`` and ``7``. A :class:`complex` one is written ``(1+2j)`` as a
+  key in every format and as a block name in JSON and PLIST, where 0.8.5 wrote its
+  ``str()``, such as ``C.A``; 0.8.5 raised on one as a value. As a key or block
+  name, a member mixing in another type, such as :class:`~datetime.timedelta`, is
+  written by that type's ``__str__``, as ``0:00:03`` (:issue:`242`, :pr:`247`,
+  :issue:`248`, :pr:`254`, :issue:`256`, :pr:`265`).
 
 * Every dumper writes UTF-8, as the PLIST and XML headers declare, whatever the
   locale: under Latin-1, PLIST and Tree write ``é`` as the bytes ``\xc3\xa9``, where
@@ -207,6 +211,10 @@ Fixed
   full disk, is cut back off the file (:issue:`144`, :pr:`174`, :issue:`224`,
   :pr:`229`).
 
+* :func:`~dictdumper.utilities.textwrap.indent` pops its template off the context
+  when the body raises, where it left it pushed; Tree's output is unaffected, as
+  each block starts a fresh context (:issue:`402`, :pr:`404`).
+
 Documentation
 -------------
 
@@ -234,17 +242,41 @@ Packaging
 
 * 1.0.0 supports CPython 3.11 to 3.15 and PyPy 3.12, which CI tests.
   ``requires-python`` is ``>=3.11``, with no upper bound, and the classifiers name
-  those CPython versions and PyPy (:issue:`126`, :issue:`149`, :pr:`168`).
+  those CPython versions and PyPy (:issue:`126`, :issue:`149`, :pr:`168`). They name
+  ``Typing :: Typed`` too, as the wheel ships ``py.typed`` (:issue:`383`,
+  :pr:`387`). They also name ``Programming Language :: Python :: 3 :: Only``, and
+  drop the bare ``Programming Language :: Python`` and
+  ``Programming Language :: Python :: Implementation``, and
+  ``Topic :: System :: Networking``, which is PyPCAPKit's (:issue:`129`, :pr:`153`).
 
-* The package builds from ``pyproject.toml`` alone, with an SPDX license
-  expression, its source distribution carries the test suite, and a new ``test``
-  extra installs what the suite needs (:issue:`129`, :pr:`153`). The ``docs`` extra
-  installs the documentation's theme and Sphinx extensions too, where it held
-  Sphinx alone (:issue:`145`, :pr:`182`).
+* The package builds from ``pyproject.toml`` alone, with an SPDX license expression
+  in place of the license classifier, its source distribution carries the pytest
+  suite with its fixtures, ``CHANGELOG.md`` and ``CITATION.cff`` but no
+  documentation, where 0.8.5's carried the ``unittest`` module ``tests/test.py`` and
+  the Sphinx sources and README figure in ``doc``, and a new ``test`` extra installs
+  what the suite needs. Its description, and the conda recipe's summary, read
+  *DictDumper: stream formatted output dumper*, where 0.8.5's were PyPCAPKit's under
+  DictDumper's name, *DictDumper: comprehensive network packet analysis library*
+  (:issue:`129`, :pr:`153`). The ``docs`` extra installs the documentation's theme
+  and Sphinx extensions too, where it held Sphinx alone (:issue:`145`, :pr:`182`).
+
+* The licence the source distribution, the wheel and the conda package ship ends
+  ``OF SUCH DAMAGE.``, where every release from 0.8.2.post1 to 0.8.5, and
+  ``1.0.0a1``, ended it ``OF SUCH DAMAGE.s`` (:issue:`393`, :pr:`392`).
+
+* PyPI's *Changelog* link, the README's release-notes link and the last line of
+  ``CHANGELOG.md`` reach the changelog in the documentation, where the *Changelog*
+  link reached the GitHub releases page in 0.8.5, and all three did in ``1.0.0a1``
+  (:issue:`400`, :pr:`392`).
 
 * The conda package needs Python 3.11 or later, and refuses to install beside a
   ``pypcapkit`` of 1.11.2 or older, whose vendored copy of DictDumper an installed
-  1.0 would shadow (:issue:`259`, :pr:`260`).
+  1.0 would shadow (:issue:`259`, :pr:`260`). It is one ``noarch: python`` build for
+  every platform, where 0.8.5 had one per Python for ``linux-64`` and ``osx-arm64``
+  alone, and Create Release installs it on ``linux-64``, ``linux-aarch64``,
+  ``osx-64``, ``osx-arm64`` and ``win-64`` under each supported CPython before
+  uploading it (:issue:`384`, :pr:`387`). Its home and documentation links reach the
+  documentation, where they were 404s (:issue:`382`, :pr:`387`).
 
 Project Infrastructure
 ----------------------
