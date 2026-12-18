@@ -407,8 +407,8 @@ class ReleaseTests(unittest.TestCase):
                          'Lead ``1.2.3.post1`` (2020-01-01).\n')
 
     def test_the_changelog_gives_every_kind_of_release(self) -> 'None':
-        """A parse missing the pages, their post-releases or ``__version__`` refuses valid directives, and one
-        keeping a dated pre-release accepts a version pip skips."""
+        """A parse missing the pages or their post-releases refuses valid directives, and one keeping a dated
+        pre-release accepts a version pip skips."""
         docs()
         known = releases()
         self.assertTrue({page.stem for page in CHANGELOG.glob('*.rst')} <= known)
@@ -546,8 +546,10 @@ class ReadingTests(unittest.TestCase):
 
     def test_a_line_is_numbered_and_split_as_its_source_is(self) -> 'None':
         """A form feed or a line separator splits no source line, so a doc-comment after an assignment truncates
-        its own line, and one in a docstring splits a line as Sphinx does, numbered as its source line."""
-        self.assertEqual(self.read('module.py', '\f', '#: .. versionadded:: 1.0.0rc1', 'X = 1  #: Text.', '',
+        its own line, line separator and all, and one in a docstring splits a line as Sphinx does, numbered as its
+        source line."""
+        self.assertEqual(self.read('module.py', '\f', '#: .. versionadded:: 1.0.0rc1',
+                                   'X = 1  #: Text.\u2028.. versionadded:: 9.9.9', '',
                                    '"""Doc.', '', 'Text.\u2028\u2028.. versionchanged:: 1.0.0rc2', '"""'),
                          [('module.py:2: versionadded', '1.0.0rc1'), ('module.py:7: versionchanged', '1.0.0rc2')])
 
@@ -564,15 +566,16 @@ class ReadingTests(unittest.TestCase):
             ('page.rst:13: deprecated', '1.0.0rc3'), ('page.rst:15: versionremoved', '1.0.0rc4')])
 
     def test_a_doc_comment_is_read_as_sphinx_marks_it(self) -> 'None':
-        """Sphinx reads ``#:`` with no space after it, and one after an assignment past a tab and past characters
-        UTF-8 spells in more than one byte; docutils runs a directive in a list item nested on its line."""
+        """Sphinx reads ``#:`` with no space after it, before an assignment or after one, and one after an
+        assignment past a tab and past characters UTF-8 spells in more than one byte; docutils runs a directive in a
+        list item nested on its line."""
         self.assertEqual(self.read('module.py', 'X = 1\t#: .. versionadded:: 1.0.0rc1',
                                    "Y = '中中'  #: .. versionadded:: 1.0.0rc2",
-                                   '#:.. versionchanged:: 1.0.0rc3', 'Z = 1'),
+                                   '#:.. versionchanged:: 1.0.0rc3', 'Z = 1', 'W = 1  #:.. versionadded:: 1.0.0rc4'),
                          [('module.py:1: versionadded', '1.0.0rc1'), ('module.py:2: versionadded', '1.0.0rc2'),
-                          ('module.py:3: versionchanged', '1.0.0rc3')])
-        self.assertEqual(self.read('page.rst', '* - .. versionadded:: 1.0.0rc4'),
-                         [('page.rst:1: versionadded', '1.0.0rc4')])
+                          ('module.py:3: versionchanged', '1.0.0rc3'), ('module.py:5: versionadded', '1.0.0rc4')])
+        self.assertEqual(self.read('page.rst', '* - .. versionadded:: 1.0.0rc5'),
+                         [('page.rst:1: versionadded', '1.0.0rc5')])
 
     def test_a_marker_alone_on_its_line_opens_no_paragraph(self) -> 'None':
         """A field, an option or a list item whose body starts on the next line runs a directive there, in a
@@ -651,8 +654,8 @@ class ReadingTests(unittest.TestCase):
         ), [('module.py:9: versionadded', '1.0.0rc1'), ('module.py:21: versionchanged', '1.0.0rc2')])
 
     def test_each_enumerator_bullet_and_field_name_docutils_takes_is_read(self) -> 'None':
-        """docutils takes an enumerator in parentheses, before one or before a period, of digits, a letter or a
-        roman numeral in either case, each bullet, and spaces after either; a field's name may hold an escaped
+        """docutils takes an enumerator in parentheses, before one or before a period, of digits or ``#``, or a letter
+        or a roman numeral in either case, each bullet, and spaces after either; a field's name may hold an escaped
         character or a colon, not a space at either end, and spaces may follow it."""
         self.assertEqual(self.read(
             'page.rst',
@@ -660,12 +663,26 @@ class ReadingTests(unittest.TestCase):
             'b. .. versionadded:: 1.0.0rc1', '', 'B. .. versionadded:: 1.0.0rc1', '',                  # 5
             'iv. .. versionadded:: 1.0.0rc1', '', 'IV. .. versionadded:: 1.0.0rc1', '',                # 9
             '12. .. versionadded:: 1.0.0rc1', '', '(1)  .. versionadded:: 1.0.0rc1', '',               # 13
-            '+ .. versionadded:: 1.0.0rc1', '', '\u2022 .. versionadded:: 1.0.0rc1', '',              # 17
-            '\u2023 .. versionadded:: 1.0.0rc1', '', '\u2043 .. versionadded:: 1.0.0rc1', '',        # 21
-            ':a\\:b: .. versionadded:: 1.0.0rc1', '', ':a:b: .. versionadded:: 1.0.0rc1', '',     # 25
-            ':a:  .. versionadded:: 1.0.0rc1', '', ': a: .. versionadded:: 9.9.9', '',                 # 29
-            ':a : .. versionadded:: 9.9.9',                                                            # 33
-        ), [(f'page.rst:{number}: versionadded', '1.0.0rc1') for number in range(1, 31, 2)])
+            '(12) .. versionadded:: 1.0.0rc1', '', '(iv) .. versionadded:: 1.0.0rc1', '',              # 17
+            '(IV) .. versionadded:: 1.0.0rc1', '', '(A) .. versionadded:: 1.0.0rc1', '',               # 21
+            '(#) .. versionadded:: 1.0.0rc1', '', '#) .. versionadded:: 1.0.0rc1', '',                 # 25
+            '#. .. versionadded:: 1.0.0rc1', '',                                                       # 29
+            '+ .. versionadded:: 1.0.0rc1', '', '\u2022 .. versionadded:: 1.0.0rc1', '',              # 31
+            '\u2023 .. versionadded:: 1.0.0rc1', '', '\u2043 .. versionadded:: 1.0.0rc1', '',        # 35
+            ':a\\:b: .. versionadded:: 1.0.0rc1', '', ':a:b: .. versionadded:: 1.0.0rc1', '',     # 39
+            ':a:  .. versionadded:: 1.0.0rc1', '', ': a: .. versionadded:: 9.9.9', '',                 # 43
+            ':a : .. versionadded:: 9.9.9',                                                            # 47
+        ), [(f'page.rst:{number}: versionadded', '1.0.0rc1') for number in range(1, 45, 2)])
+
+    def test_each_option_docutils_takes_is_read(self) -> 'None':
+        """docutils takes a short option after ``-`` or ``+`` and a long one after ``--`` or ``/``, each with an
+        argument or none, and options joined by a comma, so a directive after any is read."""
+        self.assertEqual(self.read(
+            'page.rst',
+            '--verbose  .. versionadded:: 1.0.0rc1', '', '/V  .. versionadded:: 1.0.0rc1', '',             # 1
+            '+v  .. versionadded:: 1.0.0rc1', '', '-o FILE  .. versionadded:: 1.0.0rc1', '',              # 5
+            '--opt=value  .. versionadded:: 1.0.0rc1', '', '-a, -b  .. versionadded:: 1.0.0rc1',          # 9
+        ), [(f'page.rst:{number}: versionadded', '1.0.0rc1') for number in range(1, 13, 2)])
 
     def test_a_directive_opening_an_attribute_docstring_is_read(self) -> 'None':
         """Sphinx reads a string after an assignment as the attribute's docstring, cleaned as by

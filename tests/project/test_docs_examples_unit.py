@@ -10,7 +10,9 @@ page: a fence opening on ``$ cat <file>`` shows that file, tabs and all.
 
 * :class:`BlockTests` -- :func:`blocks` reads each spelling Sphinx renders as a
   code block: ``code-block``, ``sourcecode`` or ``code``, its name in any case,
-  with any option and indent docutils takes; each spelling highlighted as Python runs.
+  with any option and indent docutils takes. A ``default`` block runs, as does one
+  in each :data:`PYTHON` spelling, and :func:`check` gives what the code printed
+  or wrote, whatever the page shows.
 * :class:`ExampleTests` -- each page in :data:`PAGES` shows what its code writes,
   and shows something, with no ``RegistryWarning``; a format name its code
   registers ends with the test (#348). :func:`blocks` reads each code block there.
@@ -49,8 +51,8 @@ if TYPE_CHECKING:
 
 #: The pages whose code runs.
 PAGES = ('usage.rst', 'ext.rst')
-#: The languages Sphinx's ``PygmentsBridge.get_lexer`` highlights as Python but ``default``, each in any case, as
-#: Pygments matches an alias.
+#: The languages besides ``default`` whose blocks run: those Sphinx's ``PygmentsBridge.get_lexer`` takes as Python
+#: before asking Pygments, each in any case, as Pygments matches an alias.
 PYTHON = ('py', 'py3', 'python', 'python3')
 #: A code block at the left margin, capturing its language and the lines under it: a ``code-block`` or
 #: ``sourcecode`` directive, or ``code``, which ``sphinx.directives.patches.Code`` renders as one but without a
@@ -190,13 +192,29 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(blocks('.. code-block:: python\n   x = 1\n\n   y = 2\n\n'
                                 '.. code-block:: python\n   :linenos:\n'), [])
 
-    def test_each_spelling_highlighted_as_python_runs(self) -> None:
-        """Sphinx highlights ``default``, and ``py``, ``py3``, ``python`` and ``python3`` in any case, as Python, so
-        a ``Python`` and a ``py3`` block run."""
+    def test_default_and_each_python_spelling_runs(self) -> None:
+        """Sphinx highlights ``default``, and each :data:`PYTHON` spelling in any case, as Python, so a block in each
+        runs."""
         with tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
-            shown = check(blocks('.. code-block:: Python\n\n   x = 1\n\n.. code-block:: py3\n\n   print(x + 1)\n\n'
-                                 '.. code-block:: text\n   :caption: Output\n\n   2\n'), pathlib.Path(tmp))
-        self.assertEqual(shown, [('Output', '2', '2')])
+            shown = check(blocks('.. code-block:: default\n\n   ran = ["default"]\n\n'
+                                 '.. code-block:: py\n\n   ran.append("py")\n\n'
+                                 '.. code-block:: Python\n\n   ran.append("Python")\n\n'
+                                 '.. code-block:: py3\n\n   ran.append("py3")\n\n'
+                                 '.. code-block:: python3\n\n   ran.append("python3")\n   print(*ran)\n\n'
+                                 '.. code-block:: text\n   :caption: Output\n\n   default py Python py3 python3\n'),
+                          pathlib.Path(tmp))
+        self.assertEqual(shown, [('Output', 'default py Python py3 python3', 'default py Python py3 python3')])
+
+    def test_a_block_showing_otherwise_gives_a_mismatch(self) -> None:
+        """:func:`check` gives what the code printed or wrote, so an ``Output`` block or a captioned file showing
+        anything else, or a comment naming a line the block never wrote, differs from it."""
+        with tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
+            shown = check(blocks('.. code-block:: python\n\n   print(1 + 1)\n'
+                                 '   with open("out.txt", "w", encoding="utf-8") as file:\n'
+                                 '       file.write("a\\n")  # b\n\n'
+                                 '.. code-block:: text\n   :caption: Output\n\n   3\n\n'
+                                 '.. code-block:: text\n   :caption: out.txt\n\n   c\n'), pathlib.Path(tmp))
+        self.assertEqual(shown, [('# b', 'b', 'a\n'), ('Output', '3', '2'), ('out.txt', 'c', 'a')])
 
     def test_a_block_it_cannot_read_is_counted(self) -> None:
         """:data:`HEAD` finds a code block in a note, past a bullet or a field marker, or naming no language, which
