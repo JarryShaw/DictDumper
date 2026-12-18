@@ -256,12 +256,13 @@ From the cross-review to the merge:
 
 .. _maintenance-direct-changes:
 
-**What may go straight to** ``main`` **or** ``develop`` (:issue:`386`). A change that
-touches only docs -- pages, docstrings and comments, under :file:`dictdumper/` as
-anywhere else, conventions and process pages included -- or only tests, or only both,
-and none of :file:`.github/`, packaging, configuration or the changelog
-(:file:`CHANGELOG.md` and :file:`docs/source/changelog/`), is a *direct change* unless
-it needs the owner's review, as a rule the owner has not ruled on does. A direct change
+**What may go straight to** ``main`` **or** ``develop`` (:issue:`386`, :issue:`418`). A
+change that touches only docs -- pages, docstrings and comments, under
+:file:`dictdumper/` as anywhere else, conventions and process pages included -- or
+only tests, or only the scripts under :file:`util/`, or only a mix of these, and none
+of :file:`.github/`, packaging, configuration or the changelog (:file:`CHANGELOG.md`
+and :file:`docs/source/changelog/`), is a *direct change* unless it needs the owner's
+review, as a rule the owner has not ruled on does. A direct change
 needs no issue and no pull request: the coordinator alone pushes it straight to the
 branch it targets, ``main`` for the released line or ``develop`` for the next release,
 first checking that no open pull request edits the same hunk, and closes any issue it
@@ -276,9 +277,11 @@ checked against the verified tree. All of ``tests/project/`` runs first, not onl
 docs tests, and the Docs build (:doc:`testing`) where Sphinx renders the change.
 Where it touches :file:`dictdumper/`, ``make pycodestyle`` runs too, with ``RUN=``
 outside pipenv: it is Lint's blocking step for the code, and no push runs Lint, so a
-line it refuses would turn the next pull request's ``Lint`` red. For a direct change
-that adds a test, the proof that it fails without its fix, or catches a named mutation
-(:ref:`test-coverage`), goes in its worker's report, since no pull request carries it.
+line it refuses would turn the next pull request's ``Lint`` red. Lint lints nothing
+under :file:`util/`, so a script there is checked by its tests in ``tests/project/``
+alone. For a direct change that adds a test, the proof that it fails without its fix,
+or catches a named mutation (:ref:`test-coverage`), goes in its worker's report, since
+no pull request carries it.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail
