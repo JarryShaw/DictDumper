@@ -259,6 +259,8 @@ Packaging
   DictDumper's name, *DictDumper: comprehensive network packet analysis library*
   (:issue:`129`, :pr:`153`). The ``docs`` extra installs the documentation's theme
   and Sphinx extensions too, where it held Sphinx alone (:issue:`145`, :pr:`182`).
+  It requires Sphinx 9.0 or later, where it allowed 6.1.3 in 0.8.5 and 7.3 in
+  ``1.0.0a1`` (:issue:`398`, :pr:`399`).
 
 * The licence the source distribution, the wheel and the conda package ship ends
   ``OF SUCH DAMAGE.``, where every release from 0.8.2.post1 to 0.8.5, and
