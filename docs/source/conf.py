@@ -5,10 +5,21 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
 import datetime
+import faulthandler
 import os
 import re
 
-import dictdumper
+# Read the Docs saves a command's output only when the command exits, so a build it
+# kills at its 900 s limit logs nothing of Sphinx. There, a build still running
+# after ``BUILD_WATCHDOG`` seconds prints every thread's stack and exits, so its log
+# ends where it stalled; armed ahead of the other imports, it covers them too. The
+# Docs build job installs and builds in under a minute, so the bound clears a slow
+# build and leaves 300 s of the limit for Read the Docs' checkout and install.
+BUILD_WATCHDOG = 600
+if os.environ.get('READTHEDOCS'):
+    faulthandler.dump_traceback_later(BUILD_WATCHDOG, exit=True)
+
+import dictdumper  # noqa: E402
 
 # -- Path setup --------------------------------------------------------------
 

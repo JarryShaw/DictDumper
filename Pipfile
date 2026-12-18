@@ -20,6 +20,7 @@ pytest = ">=8"
 # tests/project/test_pipfile_dev_packages.py holds this table to (#196).
 PyYAML = "*"
 packaging = "*"
+pytest-timeout = "*"
 sphinx = "*"
 sphinx-autobuild = "*"
 sphinx-autodoc-typehints = "*"

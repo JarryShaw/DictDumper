@@ -28,6 +28,13 @@ under test** -- ``python -c 'import dictdumper; print(dictdumper.__file__)'`` --
 an editable install of another checkout otherwise wins. Read pytest's summary line
 (``N passed, M failed``) for the result, not an exit code read through a pipe.
 
+Each test runs under a 300-second timeout, from pytest-timeout in the ``test``
+extra: a backstop for a hang, not a speed limit (:issue:`432`). A test still
+running then ends the whole run. Between two ``Timeout`` banners pytest-timeout
+prints the test's captured output and every thread's stack, the main thread's
+ending in the hung test, and the process exits with status 1, leaving no summary
+line and, under ``coverage run``, no coverage data.
+
 CI runs the suite in parts, in :file:`.github/workflows/unit-tests.yml`:
 
 *  **The unit tests**, :file:`tests/test_*_unit.py`, exercise :mod:`dictdumper`. The

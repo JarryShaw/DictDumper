@@ -142,7 +142,8 @@ The extras are for working on :mod:`dictdumper` itself, installed from a clone a
        ``sphinxext-opengraph``, ``sphinx-copybutton`` and ``sphinxcontrib-mermaid``
      - building these docs, and the tests gated on Sphinx, furo or Jinja2
    * - ``test``
-     - ``pytest``, ``coverage``, ``isort``, ``PyYAML``, ``packaging`` and ``wheel``
+     - ``pytest``, ``pytest-timeout``, ``coverage``, ``isort``, ``PyYAML``, ``packaging``
+       and ``wheel``
      - running :doc:`the test suite <contributing/testing>`
 
 Indices and Tables
