@@ -575,7 +575,7 @@ from the ``gh-pages`` branch. :file:`deploy-pages.yml` builds it with
 (`The Graph`_), on a pull request into ``main`` or ``develop`` that changes more than
 :file:`tests/`, on the Saturday schedule and on a dispatch. ``publish-pages``
 deploys every build but a pull request's and a dispatch's; a dispatch keeps its site
-as the ``pages-html`` artifact.
+as the ``pages-html-<attempt>`` artifact.
 
 **Read the Docs** builds each version from the :file:`.readthedocs.yaml` in its own
 tree, installing as the Pages build does, and its ``stable`` from the ``stable``

@@ -569,12 +569,18 @@ class TestTheWorkflowsPost(unittest.TestCase):
         spec = load('cron-python-versions.yml')
         [upload] = [entry for entry in spec['jobs']['detect']['steps']
                     if pinned(entry.get('uses'), 'actions/upload-artifact')
-                    and entry['with']['name'] == 'python-versions-report']
+                    and entry['with']['name'] == 'python-versions-report-${{ github.run_attempt }}']
         self.assertEqual(upload['with']['path'], '${{ runner.temp }}/python-versions-report.md')
-        [download] = [entry for entry in spec['jobs']['discussion']['steps']
-                      if pinned(entry.get('uses'), 'actions/download-artifact')]
-        self.assertEqual(download['with'], {'name': 'python-versions-report', 'path': 'report'})
-        self.assertIs(download['continue-on-error'], True)
+        steps = spec['jobs']['discussion']['steps']
+        [download] = [entry for entry in steps if pinned(entry.get('uses'), 'actions/download-artifact')]
+        self.assertEqual(download['with'], {'pattern': 'python-versions-report-*', 'path': 'report'})
+        # The latest attempt's report, where the post reads it (#443).
+        pick = steps[steps.index(download) + 1]
+        self.assertEqual(pick['name'], "Pick the latest attempt's report")
+        self.assertIn('cp "$dir/python-versions-report.md" report/', pick['run'])
+        for entry in (download, pick):
+            with self.subTest(step=entry['name']):
+                self.assertIs(entry['continue-on-error'], True)
         post = post_step('cron-python-versions.yml')
         self.assertEqual(post['env'], {'GH_TOKEN': '${{ github.token }}', 'DETECT_RESULT': '${{ needs.detect.result }}',
                                        'DETECT_STATUS': '${{ needs.detect.outputs.status }}'})

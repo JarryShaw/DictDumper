@@ -25,8 +25,8 @@ on:
     paths-ignore:
       - 'tests/**'
   # A build-only run of the dispatched ref: the test gate and the Sphinx build,
-  # whose site is kept as the `pages-html` artifact. Nothing is published and
-  # no report is posted.
+  # whose site is kept as the `pages-html-<attempt>` artifact. Nothing is
+  # published and no report is posted.
   workflow_dispatch:
 
 # No scopes by default. Each job declares the ones it needs.
@@ -125,12 +125,12 @@ jobs:
         run: python util/pages_versions.py docs/build/html
 
       # `.nojekyll` is hidden, and upload-artifact leaves hidden files out unless
-      # told otherwise.
+      # told otherwise. Named by attempt, as `publish-pages` reads it (#443).
       - name: Upload the built site
         if: ${{ github.event_name != 'pull_request' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pages-html
+          name: pages-html-${{ github.run_attempt }}
           path: docs/build/html
           include-hidden-files: true
           retention-days: 1
@@ -161,12 +161,35 @@ jobs:
         with:
           persist-credentials: false
 
+      # Every attempt's site the run holds, each in its own directory: a
+      # re-run's upload lands beside the earlier attempt's, and `gh run download
+      # --name` takes whichever the API lists first (#443). The highest attempt's
+      # up to this run's is the one this attempt built, re-run or kept.
       - name: Download the built site
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pages-html
-          --dir docs/build/html
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'pages-html-*' \
+            --dir "$RUNNER_TEMP/pages-html"
+          site=
+          attempt=0
+          for part in "$RUNNER_TEMP"/pages-html/pages-html-*/; do
+            n=${part%/}
+            n=${n##*/pages-html-}
+            case "$n" in
+              ''|*[!0-9]*) continue ;;
+            esac
+            if [ "$n" -le "$GITHUB_RUN_ATTEMPT" ] && [ "$n" -gt "$attempt" ]; then
+              attempt=$n
+              site=${part%/}
+            fi
+          done
+          if [ -z "$site" ]; then
+            echo "::error::Run $GITHUB_RUN_ID has no pages-html artifact from attempt $GITHUB_RUN_ATTEMPT or earlier."
+            exit 1
+          fi
+          mkdir -p docs/build
+          mv "$site" docs/build/html
 
       # Builds finish in any order, and a concurrency group cannot order them (a
       # job joining one cancels the one pending there). So each deploy names its

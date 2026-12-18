@@ -11,13 +11,13 @@
 * :class:`TestNoBranchPush`: no step pushes a branch, force-pushes or reads a
   personal token; ``tag``'s one push is :mod:`tests.project.test_release_scripts`'s.
 * :class:`TestHardening`: commit pins, as
-  :mod:`tests.project.test_actions_pinned` holds the ported workflows to; token
+  :mod:`tests.project.test_actions_pinned` holds every workflow to; token
   scopes, caps and no ``run:`` splicing an expression, as
   :mod:`tests.project.test_workflow_hardening` does; and its own concurrency,
   one run per tag, never cancelled.
-* :class:`TestTheSteps` runs ``Get Version``, ``Select release body`` and ``Test
-  the conda package`` under ``bash`` on scratch trees, and checks that each script
-  step names a command its script takes.
+* :class:`TestTheSteps` runs ``Get Version``, ``Select release body``, ``Explain a
+  refused release`` (#425) and ``Test the conda package`` under ``bash`` on scratch
+  trees, and checks that each script step names a command its script takes.
 * :class:`TestReleaseNotes`: :file:`.github/release.yml`'s categories.
 
 Every test reads :file:`.github/`, which the source distribution does not ship,
@@ -359,6 +359,37 @@ class TestTheSteps(unittest.TestCase):
                 self.assertEqual(self.outputs(), {'path': path} if path else {})
                 self.assertEqual(re.findall(r'::warning title=([^:]+)::', result.stdout),
                                  [warning] if warning else [])
+
+    def explain(self, outcome: 'str') -> 'str':
+        """The one line "Explain a refused release" prints, after the App's token step ended ``outcome``."""
+        step = next(step for step in jobs()['github']['steps'] if step.get('name') == 'Explain a refused release')
+        env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_APP_TOKEN_OUTCOME': outcome}
+        self.assertEqual(sorted(step['env']), sorted(env))
+        self.assertEqual(step['if'], "${{ failure() && steps.create_release.outcome == 'failure' }}")
+        result = self.run_step('github', 'Explain a refused release', **env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.outputs(), result.stderr), ({}, ''))
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('::error title=Could not create v1.0.0::'), lines[0])
+        self.assertIn('Delete any draft v1.0.0 this left, then re-run this job.', lines[0])
+        return lines[0]
+
+    def test_a_refused_release_with_github_token_names_the_apps_setup(self) -> None:
+        """#425: ``skipped``, as ``vars.RELEASE_APP_CLIENT_ID`` was unset."""
+        for outcome in ('skipped', 'failure', ''):
+            with self.subTest(outcome=outcome):
+                message = self.explain(outcome)
+                self.assertIn('This spent GITHUB_TOKEN, as vars.RELEASE_APP_CLIENT_ID is unset', message)
+                self.assertIn('docs/source/contributing/releasing.rst', message)
+                self.assertNotIn("the release App's token", message)
+
+    def test_a_refused_release_with_the_apps_token_names_its_permissions(self) -> None:
+        """#425: the App's token was spent, so its permissions or its installation refused the release."""
+        message = self.explain('success')
+        self.assertIn("This spent the release App's token", message)
+        self.assertIn('Contents and Workflows read and write and is installed on this repository', message)
+        self.assertNotIn('GITHUB_TOKEN', message)
 
     def test_the_install_test_checks_the_version_it_installed(self) -> None:
         """#384: ``conda-test`` fails a leg whose installed package is not the version being released."""

@@ -390,8 +390,9 @@ jobs:
       - name: Build
         run: python -m sphinx -b html -W -n docs/source "$RUNNER_TEMP/dictdumper-docs-build"
 
-  # tests/, run from the extracted sdist, which leaves out docs/, .github/ and
-  # the Makefile: a test reading a file the sdist does not ship fails here
+  # tests/, run from the extracted sdist, which ships only the changelog pages
+  # of docs/ and leaves out .github/ and the Makefile: a test reading a file the
+  # sdist does not ship fails here
   # unless it skips, as MANIFEST.in says it does. One run, on `latest`, as what
   # the sdist ships does not vary by interpreter. The sdist ships README.md, so
   # this runs on every diff, docs-only included, and `required-checks` needs it.

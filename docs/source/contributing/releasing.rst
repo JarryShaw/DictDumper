@@ -212,11 +212,14 @@ succeeded.
    distribution.
    It publishes to PyPI and TestPyPI by trusted publishing, skipping
    files already there, a TestPyPI failure leaving the leg green, and attaches the
-   files to the release through :file:`util/release_upload.py`. Then, for each
+   files to the release through :file:`util/release_upload.py`. The TestPyPI
+   upload has a cap of its own, so a stalled one fails at it rather than cancelling
+   the leg before that attachment (:issue:`425`). Then, for each
    index, :file:`util/index_listed.py` reads its simple API, retrying briefly for
    its lag, and fails where it does not list each of the leg's files by name,
    since skipping a file already there also passes a refused one; TestPyPI's
-   check runs only after an upload that passed, and leaves the leg green too.
+   check runs only after an upload that passed, and leaves the leg green too,
+   annotating a warning where PyPI's annotates an error.
    Both checks follow the GitHub upload, so an index the leg cannot read fails
    the leg without holding back that upload (:issue:`406`). A read's timeout
    holds for each address the index resolves to in turn, so a check's reads and
@@ -232,7 +235,9 @@ succeeded.
    ``dictdumper`` imports at the version being released.
 *  ``conda``, once every ``conda-test`` leg has passed, uploads the package to the
    ``jarryshaw`` channel under ``version_check``'s label, unless Anaconda already
-   has it, and attaches it to the release.
+   has it, and attaches it to the release. :file:`util/release_conda.py` reads
+   whether Anaconda has it, retrying a read that fails as ``curl --retry 3`` would,
+   within a deadline (:issue:`425`).
 *  ``release_status`` posts one annotation from those jobs' results, through
    :file:`util/release_status.py`: the release complete, blocked before it started,
    blocked by the test gate, not completed, or nothing to release. A skip it cannot
@@ -323,13 +328,32 @@ environment needs one.
      - ``ANACONDA_TOKEN``, and ``GITHUB_TOKEN`` with ``contents: write`` for the
        assets
 
+Settings no test can check (:issue:`426`):
+
+*  **Create each environment before the first tag**, ``github-release`` with its
+   required reviewer: an ``environment:`` naming one that does not exist creates
+   it with no protection rules, and its job runs unapproved.
+*  **Leave each one's** *Deployment branches and tags* **at** *No restriction*:
+   these jobs run on the ``v*`` tag, and a policy not listing it fails the job
+   rather than holding it for approval. ``conda-tag`` runs on ``main`` too, for
+   Sync Develop's ``merge``, so it cannot take ``release-app``'s ``main``-only
+   policy (`The Release App`_).
+
 The Release's Documentation
 ---------------------------
 
 No release job publishes the documentation. GitHub Pages republishes ``main``'s
-build on the bump's push to ``main``, and Read the Docs builds ``stable`` from the
-``stable`` branch, which Stable Branch keeps at ``main``'s head
-(:ref:`documentation-hosting`).
+build once the bump's push to ``main`` passes Unit Tests, so its ``versions.json``
+may predate the tag, which the next publish lists: the next push to ``main`` or the
+Saturday schedule. Read the Docs builds ``stable`` from the ``stable`` branch, which
+Stable Branch keeps at ``main``'s head, and a final or ``.postN`` release's tag, once
+it is pushed, as a version of its own. Until that build is done, ``stable``'s version
+switch links a page Read the Docs does not have yet; a tag whose build fails is
+listed in ``UNBUILT`` in :file:`util/pages_versions.py`
+(:ref:`documentation-hosting`). Read the Docs' automation rule, which
+``AUTOMATED_RELEASE`` in :file:`docs/source/conf.py` mirrors, builds no pre-release
+or ``.devN`` tag, so one that is pushed joins ``UNBUILT`` too, or GitHub Pages'
+version switch links it to a page Read the Docs never builds.
 
 Precautions
 -----------

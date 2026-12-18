@@ -6,9 +6,10 @@ checkout's root, once per index after the leg's uploads::
 
     python3 util/index_listed.py
 
-with ``DICTDUMPER_INDEX_URL``, the index's simple API root, and
+with ``DICTDUMPER_INDEX_URL``, the index's simple API root,
 ``DICTDUMPER_FILES``, the files uploaded, ``dist/*``, expanded as
-:func:`release_upload.expand` expands a line. It reads the project's page,
+:func:`release_upload.expand` expands a line, and ``ANNOTATION_LEVEL``, ``error``
+or ``warning``, in the environment. It reads the project's page,
 :data:`PROJECT` under the root, as :data:`ACCEPT`, and looks for each file's
 name among its ``files``.
 
@@ -21,9 +22,11 @@ up to :data:`ATTEMPTS` times, :data:`DELAY` seconds apart, for the index's lag; 
 reply other than a ``200`` that parses lists nothing. A read's timeout holds for
 each address the index resolves to in turn, so the reads and the waits share
 :data:`DEADLINE`, and :func:`read` gives up on a read still running then (#411).
-A file still not listed gets an ``::error``, saying whether the last read got the
-page or failed, or that the deadline passed, and the script exits 1, as it does
-where ``DICTDUMPER_FILES`` names no file. Standard library only.
+A file still not listed gets an ``ANNOTATION_LEVEL`` annotation, saying whether the
+last read got the page or failed, or that the deadline passed, and the script exits
+1, as it does where ``DICTDUMPER_FILES`` names no file. An ``ANNOTATION_LEVEL`` other
+than ``error`` or ``warning`` exits 2 before anything is read (#425). Standard
+library only.
 
 """
 
@@ -50,8 +53,10 @@ except ImportError:  # imported as util.index_listed, or loaded by path
 if TYPE_CHECKING:
     from typing import Any, Optional
 
-__all__ = ['PROJECT', 'ACCEPT', 'ATTEMPTS', 'DELAY', 'DEADLINE', 'fetch', 'read', 'listed', 'main']
+__all__ = ['LEVELS', 'PROJECT', 'ACCEPT', 'ATTEMPTS', 'DELAY', 'DEADLINE', 'fetch', 'read', 'listed', 'main']
 
+#: The annotation levels ``ANNOTATION_LEVEL`` may hold.
+LEVELS = ('error', 'warning')
 #: The project's normalized name, its page under the simple API root.
 PROJECT = 'dictdumper'
 #: The simple API's JSON form (PEP 691).
@@ -106,18 +111,22 @@ def listed(reply: 'Any') -> 'set[str]':
 def main(argv: 'Optional[list[str]]' = None) -> 'int':
     """Check that the index lists each of ``$DICTDUMPER_FILES``; the exit status."""
     argparse.ArgumentParser(description=__doc__.split('\n', 1)[0]).parse_args(argv)
+    level = os.environ['ANNOTATION_LEVEL']
+    if level not in LEVELS:
+        print(f'ANNOTATION_LEVEL is {level!r}, not one of {", ".join(LEVELS)}.', file=sys.stderr)
+        return 2
     url = os.environ['DICTDUMPER_INDEX_URL'].rstrip('/') + f'/{PROJECT}/'
     index = urllib.parse.urlsplit(url).netloc
     names = []  # type: list[str]
     for pattern in os.environ['DICTDUMPER_FILES'].split('\n'):
         for file in release_upload.expand(pattern):
             if not os.path.isfile(file):
-                _actions.annotate('error', f"'{pattern}' matches no file, so nothing of it can be checked on {index}.",
+                _actions.annotate(level, f"'{pattern}' matches no file, so nothing of it can be checked on {index}.",
                                   title='Nothing to check')
                 return 1
             names.append(os.path.basename(file))
     if not names:
-        _actions.annotate('error', 'DICTDUMPER_FILES names no file.', title='Nothing to check')
+        _actions.annotate(level, 'DICTDUMPER_FILES names no file.', title='Nothing to check')
         return 1
 
     deadline = time.monotonic() + DEADLINE
@@ -141,16 +150,16 @@ def main(argv: 'Optional[list[str]]' = None) -> 'int':
         if name not in missing:
             print(f'{name} is on {index}', flush=True)
         elif reads < ATTEMPTS:
-            _actions.annotate('error', f"{url}: the check's {DEADLINE} s ran out after {reads} of {ATTEMPTS} reads, "
-                                       'so whether the index will list the file is unknown.',
+            _actions.annotate(level, f"{url}: the check's {DEADLINE} s ran out after {reads} of {ATTEMPTS} reads, "
+                                     'so whether the index will list the file is unknown.',
                               title=f'{name} unchecked on {index}')
         elif status == 200:
-            _actions.annotate('error', f'{url} does not list it after {ATTEMPTS} reads: the upload was refused, '
-                                       'which skip-existing passes. An index refuses a file whose bytes it holds '
-                                       'under another name.', title=f'{name} is not on {index}')
+            _actions.annotate(level, f'{url} does not list it after {ATTEMPTS} reads: the upload was refused, '
+                                     'which skip-existing passes. An index refuses a file whose bytes it holds '
+                                     'under another name.', title=f'{name} is not on {index}')
         else:
-            _actions.annotate('error', f'{url} answered HTTP {status or "nothing"} to the last of {ATTEMPTS} reads, '
-                                       'so whether it lists the file is unknown.', title=f'{name} unchecked on {index}')
+            _actions.annotate(level, f'{url} answered HTTP {status or "nothing"} to the last of {ATTEMPTS} reads, '
+                                     'so whether it lists the file is unknown.', title=f'{name} unchecked on {index}')
     return 1 if missing else 0
 
 
