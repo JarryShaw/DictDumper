@@ -165,8 +165,9 @@ class WorkflowMatrixTests(unittest.TestCase):
     def test_wheels_are_built_for_the_supported_tier_and_pypy(self) -> None:
         self.assertMatrix('create-release.yml', 'pypi', SUPPORTED + PYPY)
 
-    def test_conda_packages_are_built_for_the_supported_tier(self) -> None:
-        self.assertMatrix('create-release.yml', 'conda', SUPPORTED)
+    def test_the_conda_package_installs_on_the_supported_tier(self) -> None:
+        """#384: the one noarch package, installed on each version of the tier."""
+        self.assertMatrix('create-release.yml', 'conda-test', SUPPORTED)
 
 
 if __name__ == '__main__':

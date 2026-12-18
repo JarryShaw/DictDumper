@@ -6,10 +6,10 @@ on ``python3``, in these forms:
 
 ``python3 util/release_tags.py check``
     The step "Check the release tags name this run's commit" of
-    ``version_check``, ``github``, ``pypi`` and ``conda``. Each tag in
-    ``DICTDUMPER_TAGS``, split on white space, must name ``DICTDUMPER_RUN_SHA``'s
-    commit. The first that does not, or does not exist, gets an ``::error`` and
-    exits 1; each that does prints ``<tag> -> <commit>``.
+    ``version_check``, ``github``, ``pypi``, ``conda-build`` and ``conda``. Each
+    tag in ``DICTDUMPER_TAGS``, split on white space, must name
+    ``DICTDUMPER_RUN_SHA``'s commit. The first that does not, or does not exist,
+    gets an ``::error`` and exits 1; each that does prints ``<tag> -> <commit>``.
 ``python3 util/release_tags.py conda``
     The step "Create Tag" of ``tag``. With ``v<DICTDUMPER_VERSION>`` naming the
     run's commit, it creates the annotated tag ``conda-<DICTDUMPER_VERSION>+0``

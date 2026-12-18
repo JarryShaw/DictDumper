@@ -15,9 +15,9 @@
   scopes, caps and no ``run:`` splicing an expression, as
   :mod:`tests.project.test_workflow_hardening` does; and its own concurrency,
   one run per tag, never cancelled.
-* :class:`TestTheSteps` runs ``Get Version`` and ``Select release body`` under
-  ``bash`` on scratch trees, and checks that each script step names a command its
-  script takes.
+* :class:`TestTheSteps` runs ``Get Version``, ``Select release body`` and ``Test
+  the conda package`` under ``bash`` on scratch trees, and checks that each script
+  step names a command its script takes.
 * :class:`TestReleaseNotes`: :file:`.github/release.yml`'s categories.
 
 Every test reads :file:`.github/`, which the source distribution does not ship,
@@ -52,12 +52,16 @@ CHECKED = {
     'version_check': 'v${{ steps.get_version.outputs.DICTDUMPER_VERSION }}',
     'github': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}',
     'pypi': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}',
+    'conda-build': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }} '
+                   'conda-${{ needs.version_check.outputs.DICTDUMPER_VERSION }}+0',
     'conda': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }} '
              'conda-${{ needs.version_check.outputs.DICTDUMPER_VERSION }}+0',
 }
 CHECK_STEP = "Check the release tags name this run's commit"
 #: Each job's ``needs``: what it reads, and for a publisher the gate and the approval.
-#: ``conda`` checks the ``conda-<version>+0`` that ``tag`` pushes, so it needs ``tag``.
+#: ``conda-build`` and ``conda`` check the ``conda-<version>+0`` that ``tag`` pushes,
+#: so each needs ``tag``; ``conda`` publishes the package ``conda-build`` built once
+#: every ``conda-test`` leg installed it (#384).
 NEEDS = {
     'python-versions': set(),
     'version_check': {'python-versions'},
@@ -65,9 +69,14 @@ NEEDS = {
     'github': {'unit-tests', 'version_check'},
     'tag': {'github', 'unit-tests', 'version_check'},
     'pypi': {'github', 'python-versions', 'unit-tests', 'version_check'},
-    'conda': {'github', 'python-versions', 'tag', 'unit-tests', 'version_check'},
-    'release_status': {'version_check', 'unit-tests', 'github', 'tag', 'pypi', 'conda'},
+    'conda-build': {'github', 'python-versions', 'tag', 'unit-tests', 'version_check'},
+    'conda-test': {'conda-build', 'python-versions', 'version_check'},
+    'conda': {'conda-build', 'conda-test', 'github', 'tag', 'unit-tests', 'version_check'},
+    'release_status': {'version_check', 'unit-tests', 'github', 'tag', 'pypi', 'conda-build', 'conda-test', 'conda'},
 }
+#: The jobs ``release_status`` reports on: the gate, the publishers, and the conda
+#: build and install test (#384).
+REPORTED = ('version_check', 'unit-tests', *PUBLISHERS, 'conda-build', 'conda-test')
 #: The ``if:`` that skips a development release.
 NOT_DEV = "${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' }}"
 #: A status-check function, which overrides the implicit ``success()``.
@@ -130,7 +139,7 @@ class TestTheGates(unittest.TestCase):
         for name in ('unit-tests', 'github'):
             with self.subTest(job=name):
                 self.assertEqual(spec[name]['if'], NOT_DEV)
-        for name in ('tag', 'pypi', 'conda'):
+        for name in ('tag', 'pypi', 'conda-build', 'conda-test', 'conda'):
             with self.subTest(job=name):
                 self.assertNotIn('if', spec[name])
 
@@ -153,9 +162,9 @@ class TestTheGates(unittest.TestCase):
     def test_the_status_report_reads_every_job(self) -> None:
         report = jobs()['release_status']
         self.assertEqual(report['if'], '${{ !cancelled() }}')
-        self.assertEqual(set(report['needs']), {'version_check', 'unit-tests', *PUBLISHERS})
+        self.assertEqual(set(report['needs']), set(REPORTED))
         env = report['steps'][-1]['env']
-        for job in ('version_check', 'unit-tests', *PUBLISHERS):
+        for job in REPORTED:
             with self.subTest(job=job):
                 self.assertIn(f'${{{{ needs.{job}.result }}}}', env.values())
 
@@ -308,6 +317,27 @@ class TestTheSteps(unittest.TestCase):
                 self.assertEqual(re.findall(r'::warning title=([^:]+)::', result.stdout),
                                  [warning] if warning else [])
 
+    def test_the_install_test_checks_the_version_it_installed(self) -> None:
+        """#384: ``conda-test`` fails a leg whose installed package is not the version being released."""
+        # A conda whose activate does nothing, or fails, and a package found through PYTHONPATH.
+        conda = self.root / 'bin' / 'conda'
+        conda.write_text('#!/bin/sh\nexit "${CONDA_STATUS:-0}"\n', encoding='utf-8')
+        conda.chmod(0o755)
+        package = self.root / 'site' / 'dictdumper'
+        package.mkdir(parents=True)
+        (package / '__init__.py').write_text("__version__ = '1.0.0'\n", encoding='utf-8')
+        env = {'PYTHONPATH': str(self.root / 'site'), 'RUNNER_TEMP': str(self.root)}
+        result = self.run_step('conda-test', 'Test the conda package', DICTDUMPER_VERSION='1.0.0', **env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"dictdumper 1.0.0 from {package / '__init__.py'}", result.stdout)
+        result = self.run_step('conda-test', 'Test the conda package', DICTDUMPER_VERSION='1.0.1', **env)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, 'dictdumper 1.0.0 is installed, not 1.0.1\n')
+        # An environment that does not activate fails the step before any Python is asked.
+        result = self.run_step('conda-test', 'Test the conda package', DICTDUMPER_VERSION='1.0.0', CONDA_STATUS='3',
+                               **env)
+        self.assertEqual((result.returncode, result.stdout), (3, ''))
+
     def test_each_script_step_names_a_command_its_script_takes(self) -> None:
         found = set()
         for job in jobs().values():
@@ -316,7 +346,8 @@ class TestTheSteps(unittest.TestCase):
                 if match:
                     found.add(match.groups())
         self.assertEqual(found, {('release_tags', 'check'), ('release_tags', 'conda'), ('release_conda', 'leg'),
-                                 ('release_conda', 'build'), ('release_upload', ''), ('release_status', '')})
+                                 ('release_conda', 'build'), ('release_conda', 'downloaded'), ('release_upload', ''),
+                                 ('release_status', '')})
         for script, command in sorted(found):
             with self.subTest(script=script, command=command):
                 result = subprocess.run([sys.executable, str(ROOT / 'util' / f'{script}.py'), '--help'],  # nosec

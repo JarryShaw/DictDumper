@@ -69,7 +69,8 @@ TIER_TEXT = textwrap.dedent('''\
     [versions.pypy]
     "pypy3.12" = { tier = "supported" }
 ''')
-#: Every build target the live workflows' labels mean.
+#: Every build target the scratch tree's labels mean: the live workflows'
+#: ``ubuntu-latest``, and :meth:`_Tree.on_macos`'s ``macos-latest``.
 TARGETS = (('linux', '26.04', 'x64'), ('darwin', None, 'arm64'))
 
 #: The stand-in ``gh``: ``pr list``, ``pr create`` and ``pr edit``, answered from
@@ -272,6 +273,22 @@ class _Tree(unittest.TestCase):
     def status(self, version: 'str', status: 'str') -> None:
         self.sources['release-cycle'][version]['status'] = status
 
+    def on_macos(self) -> None:
+        """A job installing a matrix leg on ``macos-latest``, which no live workflow has (#384)."""
+        (self.root / upv.WORKFLOW_DIR / 'macos.yml').write_text(textwrap.dedent('''\
+            on: push
+            jobs:
+              test:
+                runs-on: macos-latest
+                strategy:
+                  matrix:
+                    python-version: ['3.15']
+                steps:
+                  - uses: actions/setup-python@v6
+                    with:
+                      python-version: ${{ matrix.python-version }}
+            '''), encoding='utf-8')
+
     def build(self, version: 'str', stable: 'bool' = True, targets: 'tuple[Any, ...]' = TARGETS) -> None:
         """A setup-python release of ``version`` for each of ``targets``, newest first."""
         files = [{'platform': platform, 'platform_version': image, 'arch': arch} if image else
@@ -332,6 +349,7 @@ class TestTheRules(_Tree):
         self.assertTrue(upv.commit_message(plan).endswith(f'\n\n{upv.TRAILER}: {plan["fingerprint"]}\n'))
 
     def test_a_new_branch_waits_for_a_stable_build_on_every_label(self) -> None:
+        self.on_macos()
         self.status('3.16', 'bugfix')
         self.build('3.16.0', targets=TARGETS[:1])
         plan, _ = self.plan()
@@ -341,6 +359,7 @@ class TestTheRules(_Tree):
                       'for darwin arm64', held)
 
     def test_a_listed_version_without_a_build_stays_and_warns(self) -> None:
+        self.on_macos()
         self.drop_builds('3.12', 'darwin')
         plan, _ = self.plan()
         self.assertEqual(plan['changes'], [])
@@ -440,10 +459,10 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 upv.parse_images(text)
 
-    def test_the_live_workflows_install_on_ubuntu_and_macos(self) -> None:
-        """Create Release's ``conda`` legs run on its ``os`` axis; ``version_check`` pins its own version."""
+    def test_the_live_workflows_install_on_ubuntu(self) -> None:
+        """Create Release's ``conda-test`` legs install conda-forge's Python, not setup-python's (#384)."""
         checkout()
-        self.assertEqual(upv.workflow_labels(upv.load_workflows(ROOT)), ['macos-latest', 'ubuntu-latest'])
+        self.assertEqual(upv.workflow_labels(upv.load_workflows(ROOT)), ['ubuntu-latest'])
 
     def test_a_runner_it_cannot_read_raises(self) -> None:
         setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}]

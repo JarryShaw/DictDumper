@@ -2,6 +2,7 @@
 
 import ast
 import importlib
+import importlib.metadata
 import importlib.resources
 import inspect
 import pkgutil
@@ -236,6 +237,10 @@ class TestTyped(unittest.TestCase):
 
     def test_py_typed_marker(self) -> None:
         self.assertTrue(importlib.resources.files('dictdumper').joinpath('py.typed').is_file())
+
+    def test_classified_as_typed(self) -> None:
+        """The distribution's classifiers include ``Typing :: Typed``, which PyPI's search filters on (#383)."""
+        self.assertIn('Typing :: Typed', importlib.metadata.metadata('dictdumper').get_all('Classifier', []))
 
     def test_blocks_take_any_key_and_name(self) -> None:
         """``__call__`` and ``write_block`` take keys and a block name of any type, as the formats write them (#333).

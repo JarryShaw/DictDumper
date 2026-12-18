@@ -17,7 +17,7 @@ Release Process
    ``github-release`` environment approves the release once its test gate has passed.
    Everything after that -- the GitHub Release, the PyPI, TestPyPI and Anaconda
    uploads, the ``conda-*`` tag -- the workflow produces. It always builds conda
-   build ``0``, from the ``DICTDUMPER_BUILD`` its ``conda`` job sets.
+   build ``0``, from the ``DICTDUMPER_BUILD`` its ``conda-build`` job sets.
 
 .. _release-lines:
 
@@ -86,7 +86,7 @@ final release gains ``.post1`` -- and then:
    to the bump's UTC date rather than the later publication date.
 
 The bump moves no conda build number: Create Release always builds conda build
-``0``, from the ``DICTDUMPER_BUILD`` its ``conda`` job sets and
+``0``, from the ``DICTDUMPER_BUILD`` its ``conda-build`` job sets and
 :file:`conda/dictdumper/meta.yaml` reads (:issue:`378`).
 
 **A new final release is a hand edit**, since the script takes no target version:
@@ -139,21 +139,25 @@ The Release Pipeline
 
    flowchart TD
        accTitle: Create Release pipeline
-       accDescr: Flowchart: a pushed v* tag runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, and tag pushes the conda tag, after which conda publishes to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
+       accDescr: Flowchart: a pushed v* tag runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
 
-       TAG["push: tag v*"] --> PV["python-versions<br/>the pypi and conda matrices"]
+       TAG["push: tag v*"] --> PV["python-versions<br/>the pypi and conda-test matrices"]
        PV --> VC["version_check<br/>reads dictdumper.__version__"]
        VC --> UT["unit-tests, the release test gate<br/>Unit Tests with gate-only"]
        UT --> GH["github, approved in github-release<br/>the GitHub Release"]
        GH --> TG["tag<br/>the conda-&lt;version&gt;+0 tag"]
        GH --> PY["pypi, per Python<br/>PyPI, TestPyPI, release assets"]
-       TG --> CD["conda, per platform and Python<br/>Anaconda, release assets"]
+       TG --> CB["conda-build<br/>one noarch package"]
+       CB --> CT["conda-test, per platform and Python<br/>installs the package"]
+       CT --> CD["conda<br/>Anaconda, release assets"]
        PY --> RS["release_status<br/>why the run did or did not release"]
        CD --> RS
 
-A transitive reduction: each publisher also needs ``version_check`` and
-``unit-tests`` itself, ``pypi`` and ``conda`` need ``python-versions``, and
-``release_status`` needs every job but ``python-versions``. A ``.devN`` version skips
+A transitive reduction: each job after ``unit-tests`` also needs ``version_check``
+itself, and each after ``github`` but ``conda-test`` needs ``unit-tests`` and
+``github``; ``pypi``, ``conda-build`` and ``conda-test`` need ``python-versions``,
+``conda`` needs ``conda-build`` and ``tag``, and ``release_status`` needs every job
+but ``python-versions``. A ``.devN`` version skips
 ``unit-tests`` and ``github``, and so every job after them. No job's ``if:`` calls a
 status-check function but ``release_status``'s ``!cancelled()``, so GitHub's implicit
 ``success()`` holds each publisher until the gate and the approval have both
@@ -187,11 +191,16 @@ succeeded.
    its lag, and fails where it does not list each of the leg's files by name,
    since skipping a file already there also passes a refused one; TestPyPI's
    check leaves the leg green too.
-*  ``conda`` builds :file:`conda/dictdumper/` as build ``0``, through
-   :file:`util/release_conda.py`, on macOS and Ubuntu for each CPython of the
-   ``conda`` matrix. It uploads each leg to the ``jarryshaw`` channel under
-   ``version_check``'s label, unless Anaconda already has it, and Ubuntu's legs attach
-   their files to the release, since each platform's file has the same name.
+*  ``conda-build`` builds :file:`conda/dictdumper/` once, as build ``0`` of one
+   ``noarch: python`` package, through :file:`util/release_conda.py`, on Ubuntu with
+   ``latest`` as the recipe's host Python (:issue:`384`).
+*  ``conda-test`` installs that package from a local channel beside conda-forge on
+   conda's ``linux-64``, ``linux-aarch64``, ``osx-64``, ``osx-arm64`` and ``win-64``
+   platforms, for each CPython of the ``conda`` matrix, and checks that
+   ``dictdumper`` imports at the version being released.
+*  ``conda``, once every ``conda-test`` leg has passed, uploads the package to the
+   ``jarryshaw`` channel under ``version_check``'s label, unless Anaconda already
+   has it, and attaches it to the release.
 *  ``release_status`` posts one annotation from those jobs' results, through
    :file:`util/release_status.py`: the release complete, blocked before it started,
    blocked by the test gate, not completed, or nothing to release. A skip it cannot
@@ -201,9 +210,11 @@ One Commit per Release
 ----------------------
 
 **Every job releases the commit the run was created for**, however long ``github``
-waits on its approval. Each checks out ``github.sha`` rather than a branch or the tag,
-and each publisher runs :file:`util/release_tags.py` before it publishes: ``github``
-and ``pypi`` check ``v<version>``, ``conda`` that and ``conda-<version>+0``, and
+waits on its approval. Each but ``conda-test``, which installs ``conda-build``'s
+package and checks nothing out, checks out ``github.sha`` rather than a branch or the
+tag, and each publisher runs :file:`util/release_tags.py` before it publishes, as
+``conda-build`` does before it builds: ``github`` and ``pypi`` check ``v<version>``,
+``conda-build`` and ``conda`` that and ``conda-<version>+0``, and
 ``tag``'s ``conda`` command checks ``v<version>`` itself. The check fetches each tag
 from ``origin`` afresh, so a tag moved while the run waited fails the job rather than
 being published from. ``github`` checks before it creates the release because
@@ -297,8 +308,8 @@ starts no run. Each job is safe to re-run:
 
 *  ``github`` updates the release it made rather than making a second.
 *  ``tag`` leaves a ``conda-<version>+0`` that already names the commit.
-*  ``pypi`` skips the files PyPI and TestPyPI have, and ``conda`` the legs Anaconda
-   has.
+*  ``pypi`` skips the files PyPI and TestPyPI have, and ``conda`` the package
+   Anaconda has.
 *  :file:`util/release_upload.py` leaves a release asset already ``uploaded``, since a
    rebuild is not byte-identical, and replaces one in any other state.
 

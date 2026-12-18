@@ -4,8 +4,8 @@
 * :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of
   a scratch bare repository, standing in for ``origin``.
 * :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``.
-* :class:`TestReleaseConda` reads stand-in Anaconda replies and runs ``build``
-  against a stand-in ``conda``.
+* :class:`TestReleaseConda` reads stand-in Anaconda replies, runs ``build``
+  against a stand-in ``conda``, and ``downloaded`` over a scratch download.
 * :class:`TestReleaseStatus` runs ``release_status.py`` over the shapes a run can
   end in.
 
@@ -30,6 +30,8 @@ import tempfile
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
+
+from tests import _workflows
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -315,9 +317,12 @@ class TestReleaseUpload(Scratch):
         self.assertIn('gh: command not found', result.stderr)
 
 
-#: Anaconda's release record, cut to what the check reads.
+#: Anaconda's release record, cut to what the check reads: a per-platform build, as
+#: before #384, and the noarch one.
 REPLY = {'distributions': [{'attrs': {'subdir': 'linux-64', 'build': 'py313_0'}},
-                           {'attrs': {'subdir': 'osx-arm64', 'build': 'py311_0'}}]}
+                           {'attrs': {'subdir': 'noarch', 'build': 'py_0'}}]}
+#: A release record holding the per-platform builds alone.
+PER_PLATFORM = {'distributions': REPLY['distributions'][:1]}
 
 #: A ``conda`` that writes ``$CONDA_BUILT``, a path under ``--output-folder``, unless it fails with ``$CONDA_STATUS``.
 FAKE_CONDA = '''\
@@ -335,24 +340,23 @@ sys.exit(status)
 
 
 class TestReleaseConda(Scratch):
-    """``leg`` over stand-in replies, and ``build`` against a stand-in ``conda``."""
+    """``leg`` over stand-in replies, ``build`` against a stand-in ``conda``, and ``downloaded``."""
 
-    def test_the_build_string_prefix(self) -> None:
-        self.assertEqual([release_conda.py_tag(version) for version in ('3.11', '3.15', '3.13.1')],
-                         ['py311', 'py315', 'py313'])
-
-    def test_a_leg_is_published_only_for_its_platform_and_python(self) -> None:
-        for platform, tag, expected in (('linux-64', 'py313', True), ('osx-arm64', 'py311', True),
-                                        ('linux-64', 'py311', False), ('osx-arm64', 'py31', False)):
+    def test_a_package_is_published_only_for_its_platform_and_build(self) -> None:
+        """#384: a noarch build string is ``py_<number>``, so no per-platform build is the noarch package."""
+        self.assertEqual((release_conda.PLATFORMS, release_conda.BUILD), ({'ubuntu-latest': 'noarch'}, 'py'))
+        for platform, tag, expected in (('noarch', 'py', True), ('linux-64', 'py313', True),
+                                        ('linux-64', 'py', False), ('noarch', 'py313', False),
+                                        ('osx-arm64', 'py', False)):
             with self.subTest(platform=platform, tag=tag):
                 self.assertIs(release_conda.published(REPLY, platform, tag), expected)
         for reply in (None, [], {'distributions': None}, {'distributions': [None, {'attrs': None}, {'attrs': {}}]}):
             with self.subTest(reply=reply):
-                self.assertFalse(release_conda.published(reply, 'linux-64', 'py313'))
+                self.assertFalse(release_conda.published(reply, 'noarch', 'py'))
 
     def leg(self, fetched: 'tuple[int, Any]', runner: 'str' = 'ubuntu-latest') -> 'tuple[int, str]':
-        env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_CONDA_OS': runner, 'DICTDUMPER_PYTHON_VERSION': '3.13',
-               'GITHUB_OUTPUT': str(self.output)}
+        # No DICTDUMPER_PYTHON_VERSION: one package serves every Python (#384).
+        env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_CONDA_OS': runner, 'GITHUB_OUTPUT': str(self.output)}
         printed = io.StringIO()
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
                 mock.patch.object(release_conda, 'fetch', return_value=fetched) as fetch:
@@ -362,6 +366,7 @@ class TestReleaseConda(Scratch):
 
     def test_leg_outputs_whether_anaconda_has_it(self) -> None:
         for fetched, runner, exists in (((200, REPLY), 'ubuntu-latest', 'true'),
+                                        ((200, PER_PLATFORM), 'ubuntu-latest', 'false'),
                                         ((200, REPLY), 'macos-latest', 'false'),
                                         ((404, None), 'ubuntu-latest', 'false'),
                                         ((0, None), 'ubuntu-latest', 'false')):
@@ -387,22 +392,34 @@ class TestReleaseConda(Scratch):
                            CONDA_LOG=str(self.root / 'conda.log'), CONDA_BUILT=built, TMPDIR=str(self.root), **env)
 
     def test_build_outputs_the_package_it_built(self) -> None:
-        result = self.build('linux-64/dictdumper-1.0.0-py313_0.tar.bz2')
+        """#384: the recipe names its host Python, so ``conda build`` is given none."""
+        result = self.build('noarch/dictdumper-1.0.0-py_0.tar.bz2')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith('noarch package on host Python 3.13\n'), result.stdout)
         package = outputs(self.output)['packages']
-        self.assertTrue(package.endswith(os.path.join('linux-64', 'dictdumper-1.0.0-py313_0.tar.bz2')), package)
+        self.assertTrue(package.endswith(os.path.join('noarch', 'dictdumper-1.0.0-py_0.tar.bz2')), package)
         self.assertTrue(os.path.isfile(package))
-        out_dir = package.split(os.sep + 'linux-64' + os.sep)[0]
+        out_dir = package.split(os.sep + 'noarch' + os.sep)[0]
         self.assertEqual((self.root / 'conda.log').read_text(encoding='utf-8').split(), [
-            'build', os.path.join('conda', 'dictdumper'), '--python', '3.13', '--package-format', '.tar.bz2',
-            '--no-anaconda-upload', '--output-folder', out_dir])
+            'build', os.path.join('conda', 'dictdumper'), '--package-format', '.tar.bz2', '--no-anaconda-upload',
+            '--output-folder', out_dir])
+
+    def test_build_reads_the_host_python_before_conda_runs(self) -> None:
+        """#384: the recipe reads ``DICTDUMPER_PYTHON_VERSION``, so an unset one fails here, not in conda."""
+        self.stub('conda', FAKE_CONDA)
+        result = self.script('release_conda', 'build', DICTDUMPER_CONDA_OS='ubuntu-latest',
+                             CONDA_LOG=str(self.root / 'conda.log'), CONDA_BUILT='noarch/x.tar.bz2',
+                             TMPDIR=str(self.root))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("KeyError: 'DICTDUMPER_PYTHON_VERSION'", result.stderr)
+        self.assertFalse((self.root / 'conda.log').exists())
 
     def test_build_refuses_no_package_or_another_platform(self) -> None:
         for built, runner, title in (('', 'ubuntu-latest', 'No conda package built'),
-                                     ('osx-arm64/dictdumper-1.0.0-py313_0.tar.bz2', 'ubuntu-latest',
+                                     ('linux-64/dictdumper-1.0.0-py315_0.tar.bz2', 'ubuntu-latest',
                                       'Wrong platform on ubuntu-latest'),
-                                     ('linux-64/dictdumper-1.0.0-py313_0.conda', 'windows-latest',
-                                      'Wrong platform on windows-latest')):
+                                     ('noarch/dictdumper-1.0.0-py_0.conda', 'macos-latest',
+                                      'Wrong platform on macos-latest')):
             with self.subTest(built=built, runner=runner):
                 result = self.build(built, runner)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -416,13 +433,39 @@ class TestReleaseConda(Scratch):
                              DICTDUMPER_PYTHON_VERSION='3.13', PATH=str(self.bin), TMPDIR=str(self.root))
         self.assertEqual(result.returncode, 127)
 
+    def downloaded(self, *names: 'str') -> 'subprocess.CompletedProcess[str]':
+        directory = self.root / 'conda-package'
+        directory.mkdir()
+        for name in names:
+            (directory / name).touch()
+        return self.script('release_conda', 'downloaded', DICTDUMPER_PACKAGE_DIR=str(directory))
+
+    def test_downloaded_outputs_the_package_conda_build_uploaded(self) -> None:
+        """#384: ``conda`` publishes the file it downloaded, which ``conda-test`` installed."""
+        result = self.downloaded('dictdumper-1.0.0-py_0.tar.bz2', 'notes.txt')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        package = str(self.root / 'conda-package' / 'dictdumper-1.0.0-py_0.tar.bz2')
+        self.assertEqual(outputs(self.output), {'packages': package})
+        self.assertEqual(result.stdout, package + '\n')
+
+    def test_downloaded_refuses_a_download_with_no_package(self) -> None:
+        result = self.downloaded('notes.txt')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('::error title=No conda package downloaded::No conda package was downloaded to ', result.stdout)
+        self.assertNotIn('packages', outputs(self.output))
+
 
 #: A run that released everything, which each case below changes.
 COMPLETE = {'DICTDUMPER_VERSION_CHECK': 'success', 'DICTDUMPER_UNIT_TESTS': 'success',
             'DICTDUMPER_GITHUB_JOB': 'success', 'DICTDUMPER_TAG_JOB': 'success', 'DICTDUMPER_PYPI_JOB': 'success',
+            'DICTDUMPER_CONDA_BUILD_JOB': 'success', 'DICTDUMPER_CONDA_TEST_JOB': 'success',
             'DICTDUMPER_CONDA_JOB': 'success', 'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_DEV_RELEASE': 'false'}
 SKIPPED = {name: 'skipped'
-           for name in ('DICTDUMPER_GITHUB_JOB', 'DICTDUMPER_TAG_JOB', 'DICTDUMPER_PYPI_JOB', 'DICTDUMPER_CONDA_JOB')}
+           for name in ('DICTDUMPER_GITHUB_JOB', 'DICTDUMPER_TAG_JOB', 'DICTDUMPER_PYPI_JOB',
+                        'DICTDUMPER_CONDA_BUILD_JOB', 'DICTDUMPER_CONDA_TEST_JOB', 'DICTDUMPER_CONDA_JOB')}
+#: What a ``tag`` that did not succeed leaves of the conda jobs after it.
+CONDA_SKIPPED = {name: 'skipped'
+                 for name in ('DICTDUMPER_CONDA_BUILD_JOB', 'DICTDUMPER_CONDA_TEST_JOB', 'DICTDUMPER_CONDA_JOB')}
 #: ``(changes to COMPLETE, level, title, status)``, one per outcome the script reports.
 STATUS_CASES = (
     ({}, 'notice', 'Release complete', 0),
@@ -436,8 +479,14 @@ STATUS_CASES = (
     ({'DICTDUMPER_UNIT_TESTS': 'cancelled', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
     ({**SKIPPED, 'DICTDUMPER_GITHUB_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
     ({'DICTDUMPER_PYPI_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
-    ({'DICTDUMPER_TAG_JOB': 'cancelled', 'DICTDUMPER_CONDA_JOB': 'skipped'}, 'warning', 'Release did not complete', 0),
+    ({'DICTDUMPER_TAG_JOB': 'cancelled', **CONDA_SKIPPED}, 'warning', 'Release did not complete', 0),
+    # #384: a build or an install leg that failed holds the upload back.
+    ({**CONDA_SKIPPED, 'DICTDUMPER_CONDA_BUILD_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
+    ({'DICTDUMPER_CONDA_TEST_JOB': 'failure', 'DICTDUMPER_CONDA_JOB': 'skipped'},
+     'warning', 'Release did not complete', 0),
     ({'DICTDUMPER_CONDA_JOB': 'skipped'}, 'error', 'Release skipped without a cause', 1),
+    ({'DICTDUMPER_CONDA_TEST_JOB': 'skipped', 'DICTDUMPER_CONDA_JOB': 'skipped'},
+     'error', 'Release skipped without a cause', 1),
     ({'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED}, 'error', 'Release skipped without a cause', 1),
 )
 
@@ -455,7 +504,8 @@ class TestReleaseStatus(Scratch):
 
     def test_the_complete_notice_names_every_job(self) -> None:
         result = self.script('release_status', **COMPLETE)
-        self.assertIn('github=success tag=success pypi=success conda=success', result.stdout)
+        self.assertIn('github=success tag=success pypi=success conda-build=success conda-test=success conda=success',
+                      result.stdout)
 
     def test_an_unset_variable_is_unbound(self) -> None:
         for name in COMPLETE:
@@ -465,8 +515,16 @@ class TestReleaseStatus(Scratch):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stderr, f'{name}: unbound variable\n')
 
-    def test_every_publisher_of_the_workflow_is_read(self) -> None:
-        self.assertEqual([job for job, _ in release_status.PUBLISHERS], ['github', 'tag', 'pypi', 'conda'])
+    def test_every_release_job_of_the_workflow_is_read(self) -> None:
+        """Each job, by the variable the step's ``env:`` passes its result in, the conda build and install test
+        included (#384)."""
+        self.assertEqual([job for job, _ in release_status.JOBS],
+                         ['github', 'tag', 'pypi', 'conda-build', 'conda-test', 'conda'])
+        if not _workflows.WORKFLOWS.is_dir():
+            self.skipTest('.github/ is not shipped in the source distribution')
+        env = _workflows.load('create-release.yml')['jobs']['release_status']['steps'][-1]['env']
+        self.assertEqual({name: env.get(name) for _, name in release_status.JOBS},
+                         {name: f'${{{{ needs.{job}.result }}}}' for job, name in release_status.JOBS})
 
 
 if __name__ == '__main__':

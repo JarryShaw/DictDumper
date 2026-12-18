@@ -20,7 +20,7 @@ output per name below to ``$GITHUB_OUTPUT``. So it is standard library only:
 ``pypi``
     create-release.yml's ``pypi``: a wheel per CPython and PyPy version.
 ``conda``
-    create-release.yml's ``conda``: CPython's versions, as one matrix axis.
+    create-release.yml's ``conda-test``: CPython's versions, as one matrix axis.
 
 Each matrix is a ``python-version`` axis, then ``include``, so GitHub expands
 it in the file's order.
