@@ -243,7 +243,7 @@ class TestTheGateInTheWorkflow(unittest.TestCase):
 
     def test_it_compares_the_reported_total_on_its_own_pull_request(self) -> None:
         report = self.steps[self.names.index('Report coverage')]
-        self.assertEqual((report['id'], report['run']), ('report', 'python util/coverage_report.py coverage-data'))
+        self.assertEqual((report['id'], report['run']), ('report', 'python util/coverage_report.py "$DATA"'))
         step = self.steps[self.names.index('Compare with the base')]
         self.assertGreater(self.steps.index(step), self.steps.index(report))
         self.assertEqual(step['if'], "${{ !cancelled() && steps.report.outputs.total != '' && "

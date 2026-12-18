@@ -162,7 +162,7 @@ class TestUntrustedInput(unittest.TestCase):
         self.assertTrue(run.startswith('set -eu\n'))
         self.assertIn('*[!0-9a-f]*|\'\') echo "::error::unexpected head sha"; exit 1 ;;', run)
         self.assertIn('*[!0-9]*|\'\') echo "::notice::No open PR', run)
-        self.assertIn('gh run download "$RUN_ID" --repo "$REPO" --name coverage-summary', run)
+        self.assertIn('gh run download "$RUN_ID" --repo "$REPO" --pattern \'coverage-summary-*\' --dir "$dir"', run)
         # Once in the rendered body and once in the lookup that finds it again.
         self.assertEqual(run.count(MARKER), 2)
         self.assertIn('select(.user.login == "github-actions[bot]"', run)
@@ -171,7 +171,8 @@ class TestUntrustedInput(unittest.TestCase):
         steps = workflow('unit-tests.yml')['jobs']['coverage']['steps']
         uploads = {step['with']['name']: step['with']['path'] for step in steps
                    if str(step.get('uses', '')).startswith('actions/upload-artifact@')}
-        self.assertEqual(uploads['coverage-summary'], 'coverage-comment/coverage-summary.json')
+        self.assertEqual(uploads['coverage-summary-${{ github.run_attempt }}'],
+                         'coverage-comment/coverage-summary.json')
         self.assertIn('coverage-html', uploads)
 
 

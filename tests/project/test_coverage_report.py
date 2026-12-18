@@ -6,7 +6,8 @@ real ``coverage run --parallel-mode`` wrote for a scratch ``dictdumper`` package
 and its summary is then rendered by the script Coverage Comment's step runs, read
 out of :file:`.github/workflows/coverage-comment.yml`. So the writer and the
 renderer are held to one shape, and the renderer is shown to refuse an artifact
-that strays from it.
+that strays from it. On a re-run, each reads the latest attempt's artifact
+(#422).
 
 """
 
@@ -150,6 +151,88 @@ class TestTheReport(unittest.TestCase):
                 self.assertIn('::error::Coverage data is incomplete: no ', output)
                 self.assertIn('**Coverage not reported:**', self.page.read_text(encoding='utf-8'))
                 self.assertFalse((self.work / 'coverage-comment').exists())
+
+
+@unittest.skipIf(shutil.which('bash') is None or os.name == 'nt', 'needs bash and a POSIX shell')
+class TestTheLatestAttempt(unittest.TestCase):
+    """#422: on a re-run, each artifact is the one the latest attempt wrote.
+
+    A re-run's upload lands beside the earlier attempt's, so each is named by
+    attempt and read by pattern. Each picking step is run here over the layout its
+    download writes: download-artifact puts a lone match in ``path`` itself and each
+    of several in ``path/<name>``; ``gh run download --pattern`` always the latter.
+
+    """
+
+    def setUp(self) -> None:
+        if not _workflows.WORKFLOWS.is_dir():
+            raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-422-')  # pylint: disable=consider-using-with
+        self.addCleanup(tmp.cleanup)
+        self.tmp = pathlib.Path(tmp.name)
+        self.steps = _workflows.steps('unit-tests.yml', 'coverage')
+        self.names = [step.get('name') for step in self.steps]
+        (self.comment,) = _workflows.steps('coverage-comment.yml', 'comment')
+
+    def bash(self, script: 'str', cwd: 'pathlib.Path', **env: 'str') -> 'str':
+        """``script``'s output, run under ``bash -eu -o pipefail`` in ``cwd``."""
+        path = self.tmp / 'step.sh'
+        path.write_text(script, encoding='utf-8')
+        command = ['bash', '--noprofile', '--norc', '-eu', '-o', 'pipefail', str(path)]
+        result = subprocess.run(command, cwd=cwd,  # nosec: B603 B607
+                                env={'PATH': os.environ.get('PATH', ''), 'LC_ALL': 'C', **env},
+                                capture_output=True, text=True, check=False, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
+
+    @staticmethod
+    def lay_out(root: 'pathlib.Path', prefix: 'str', attempts: 'tuple[int, ...]', isolate: 'bool') -> None:
+        """Each attempt's artifact under ``root``, its file naming the attempt."""
+        for attempt in attempts:
+            part = root / f'{prefix}-{attempt}' if isolate else root
+            part.mkdir(parents=True, exist_ok=True)
+            (part / 'attempt').write_text(f'{attempt}\n', encoding='utf-8')
+
+    def test_each_attempts_artifact_has_a_name_of_its_own(self) -> None:
+        (leg,) = (step for step in _workflows.steps('unit-tests.yml', 'test')
+                  if step.get('name') == 'Upload coverage data')
+        self.assertEqual(leg['with']['name'], 'coverage-data-${{ github.run_attempt }}')
+        download = self.steps[self.names.index('Download coverage data')]
+        self.assertEqual(download['with'], {'pattern': 'coverage-data-*', 'path': 'coverage-data'})
+        uploads = {step['name']: step['with']['name'] for step in self.steps
+                   if str(step.get('uses', '')).startswith('actions/upload-artifact@')}
+        self.assertEqual(uploads['Upload coverage summary'], 'coverage-summary-${{ github.run_attempt }}')
+
+    def test_the_coverage_job_reports_the_latest_attempts_data(self) -> None:
+        pick = self.steps[self.names.index("Pick the latest attempt's data")]
+        report = self.steps[self.names.index('Report coverage')]
+        self.assertEqual(self.names.index('Download coverage data') + 1, self.steps.index(pick))
+        self.assertEqual(self.steps.index(pick) + 1, self.steps.index(report))
+        self.assertEqual((pick['id'], report['env']['DATA']), ('data', '${{ steps.data.outputs.dir }}'))
+        for attempts, latest in (((1,), 1), ((1, 2), 2), ((2,), 2), ((9, 10), 10)):
+            with self.subTest(attempts=attempts):
+                work = self.tmp / 'work-{}'.format('-'.join(map(str, attempts)))
+                self.lay_out(work / 'coverage-data', 'coverage-data', attempts, isolate=len(attempts) > 1)
+                output = work / 'output'
+                self.bash(pick['run'], work, GITHUB_OUTPUT=str(output))
+                (line,) = output.read_text(encoding='utf-8').splitlines()
+                self.assertTrue(line.startswith('dir='), line)
+                self.assertEqual((work / line[4:] / 'attempt').read_text(encoding='utf-8'), f'{latest}\n')
+
+    def test_coverage_comment_reads_the_latest_summary_up_to_its_attempt(self) -> None:
+        run = self.comment['run']
+        self.assertEqual(self.comment['env']['RUN_ATTEMPT'], '${{ github.event.workflow_run.run_attempt }}')
+        self.assertIn('python3 - "$summary" > "$RUNNER_TEMP/body.md"', run)
+        found = re.search(r'\n(summary=\n.*?\ndone\n)', run, re.S)
+        assert found is not None, 'the comment step picks no summary'
+        script = found.group(1) + 'printf \'%s\\n\' "$summary"\n'
+        for attempts, run_attempt, latest in (((1,), 1, 1), ((1, 2), 2, 2), ((2,), 2, 2), ((1,), 2, 1),
+                                              ((1, 2), 1, 1), ((9, 10), 10, 10)):
+            with self.subTest(attempts=attempts, run_attempt=run_attempt):
+                work = self.tmp / 'comment-{}-{}'.format('-'.join(map(str, attempts)), run_attempt)
+                self.lay_out(work, 'coverage-summary', attempts, isolate=True)
+                (summary,) = self.bash(script, self.tmp, dir=str(work), RUN_ATTEMPT=str(run_attempt)).splitlines()
+                self.assertEqual(summary, str(work / f'coverage-summary-{latest}' / 'coverage-summary.json'))
 
 
 if __name__ == '__main__':
