@@ -1,15 +1,15 @@
 0.8.2 -- 2020-02-15
 ===================
 
-An ``object_hook()`` fix and Sphinx documentation. Includes ``0.8.1.post1``
-(2020-02-01).
+An ``object_hook()`` fix, a ``Tree`` fix and Sphinx documentation. Includes
+``0.8.1.post1`` (2020-02-01).
 
 * **Fixed** -- ``JSON``, ``PLIST`` and ``Tree`` pass a value they do not convert
   themselves through ``object_hook()``, which they never called, so overriding it
   had no effect.
 
-* **Changed** -- ``Tree`` puts a string on a line of its own only when it is longer
-  than 40 characters, where it did past 2.
+* **Fixed** -- ``Tree`` writes a string of 3 to 40 characters in a list as
+  ``|--> abc`` again, where 0.8.0 and 0.8.1 wrote ``|--> ---> abc``.
 
 * **Added** -- API documentation built with Sphinx, from revised docstrings.
 

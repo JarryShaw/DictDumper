@@ -49,7 +49,7 @@ Breaking Changes
   :meth:`~dictdumper.dumper.Dumper.write` encodes a value and writes it. The two
   are removed with no alias, so an override of either is ignored: the conversion
   an ``_encode_value`` override made goes in ``register`` on a subclass or in
-  ``object_hook`` (:issue:`165`, :pr:`187`).
+  ``object_hook`` (:issue:`165`, :pr:`187`, :issue:`332`, :pr:`342`).
 
 * A value of a type :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
   holds a record for, such as :class:`~decimal.Decimal`, no longer reaches a
@@ -152,8 +152,9 @@ Added
 
 * :func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name, in
   any letter case, and raises :exc:`~dictdumper.utilities.exceptions.FormatError`,
-  a :exc:`LookupError`, for an unknown or doubly advertised name. It looks up the
-  built-in names and those registered with a ``format`` class keyword, as in
+  a :exc:`LookupError`, for an unknown or doubly advertised name, and
+  :exc:`TypeError` for a name that is no :class:`str`. It looks up the built-in
+  names and those registered with a ``format`` class keyword, as in
   ``class HTML(Dumper, format='html')``, or with
   :func:`~dictdumper.formats.register_dumper`, then those another distribution
   advertises under the ``dictdumper.formats`` entry-point group. Registering a name

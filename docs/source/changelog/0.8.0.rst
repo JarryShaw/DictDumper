@@ -14,8 +14,9 @@ hold written as typed objects, and the first release with a test suite and CI.
 * **Changed** -- A ``tuple``, ``set``, ``frozenset``, ``bytearray`` or
   ``memoryview`` value is written as an object of its ``type`` name and its
   ``value``, as are ``JSON``'s ``bytes``, with their ``hex``, and non-finite floats,
-  which JSON has no literal for. ``JSON`` and ``Tree`` write dates in ISO 8601,
-  ``datetime.time`` included.
+  which JSON has no literal for. ``JSON``, ``PLIST`` and ``Tree`` raise
+  ``DumperError`` on a ``range``, where they wrote it as an array. ``JSON`` and
+  ``Tree`` write dates in ISO 8601, ``datetime.time`` included.
 
 * **Changed** -- ``Tree`` writes a NaN or infinite float as ``NaN``, ``Infinity`` or
   ``-Infinity``, where it wrote ``nan``, ``inf`` or ``-inf``, and raises
@@ -29,7 +30,8 @@ hold written as typed objects, and the first release with a test suite and CI.
   seconds (:issue:`122`).
 
 * **Changed** -- ``JSON`` writes a member as ``"key": value``, where it wrote
-  ``"key" : value``.
+  ``"key" : value``, and puts each item of an array holding an object on a row of
+  its own, where it wrote ``[ {`` ... ``}, 2 ]`` from its key's row.
 
 * **Changed** -- The deprecated ``dictdumper.html.JavaScript`` becomes
   ``dictdumper.vuejs.VueJS``, and ``Dumper`` and ``XML`` no longer warn that they are
@@ -38,7 +40,10 @@ hold written as typed objects, and the first release with a test suite and CI.
 
 * **Changed** -- ``Tree`` writes an empty ``dict`` value as ``-> NIL``, where nothing
   followed its key, puts a one-item list on rows below its key, where it wrote the
-  item on the key's row, and opens a ``dict`` in a list with ``|--> --``.
+  item on the key's row, and opens a ``dict`` in a list with ``|--> --``. It writes
+  a string longer than 40 characters on rows of its own, 40 characters wide, where
+  it wrote one whole on its key's or list item's row, and, until 0.8.2, a string
+  of 3 to 40 characters in a list as ``|--> ---> abc``, where it wrote ``|--> abc``.
 
 * **Changed** -- A dumper is hashable, where ``hash()`` raised ``TypeError``.
 
