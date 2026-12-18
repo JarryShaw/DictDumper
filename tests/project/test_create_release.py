@@ -84,6 +84,12 @@ STATUS_CHECK = re.compile(r'\b(?:always|cancelled|failure|success)\s*\(')
 #: What a step that publishes runs or uses.
 PUBLISHING = re.compile(r'softprops/action-gh-release@|pypa/gh-action-pypi-publish@|anaconda/actions/upload-package@|'
                         r'util/release_upload\.py|util/release_tags\.py conda')
+#: What each job reading a secret or the run's token reads, by
+#: :func:`tests._workflows.job_reads`: each publisher the secret its environment
+#: holds, and each job uploading to the release the token.
+READS = {'github': {'secrets.RELEASE_APP_PRIVATE_KEY', 'secrets.GITHUB_TOKEN'},
+         'tag': {'secrets.DICTDUMPER_ACTIONS_DEPLOY_KEY'}, 'pypi': {'secrets.GITHUB_TOKEN'},
+         'conda': {'secrets.ANACONDA_TOKEN', 'secrets.GITHUB_TOKEN'}}
 
 
 def jobs() -> 'dict[str, Any]':
@@ -110,6 +116,11 @@ def closure(spec: 'dict[str, Any]', name: 'str') -> 'set[str]':
 
 def text(step: 'dict[str, Any]') -> 'str':
     return f"{step.get('uses', '')}\n{step.get('run', '')}"
+
+
+def read(spec: 'dict[str, Any]') -> 'dict[str, set[str]]':
+    """What each job of ``spec``, a parsed workflow, reads by :func:`tests._workflows.job_reads`, where it reads any."""
+    return {job_id: found for job_id in spec['jobs'] if (found := _workflows.job_reads(spec, job_id))}
 
 
 class TestTheGates(unittest.TestCase):
@@ -151,13 +162,37 @@ class TestTheGates(unittest.TestCase):
         self.assertEqual(gate['permissions'], {'contents': 'read'})
 
     def test_each_secret_is_read_by_one_publisher(self) -> None:
-        read = {}
-        for job_id, job in jobs().items():
-            found = set(re.findall(r'secrets\.(\w+)', str(job.get('steps', [])))) - {'GITHUB_TOKEN'}
-            if found:
-                read[job_id] = found
-        self.assertEqual(read, {'github': {'RELEASE_APP_PRIVATE_KEY'}, 'tag': {'DICTDUMPER_ACTIONS_DEPLOY_KEY'},
-                                'conda': {'ANACONDA_TOKEN'}})
+        """By name, by index or whole, in a step, a job's other keys or the workflow's own.
+
+        The run's token, no environment's secret, is read by each job uploading to the release.
+        """
+        jobs()
+        self.assertEqual(read(_workflows.load(WORKFLOW)), READS)
+
+    def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:
+        """Each form of read, in a job that reads only the token, and what :func:`read` names it."""
+        jobs()
+        step = 'Build Package'
+        for where, env, name in (
+                ('workflow', {'LEAK': '${{ secrets.ANACONDA_TOKEN }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('job', {'LEAK': '${{ secrets.ANACONDA_TOKEN }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': "${{ secrets['ANACONDA_TOKEN'] }}"}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': "${{ github['token'] }}"}, 'github.token'),
+                ('step', {'LEAK': '${{ toJSON(secrets) }}'}, 'secrets'),
+                ('step', {'LEAK': '${{ toJSON(github) }}'}, 'github'),
+        ):
+            with self.subTest(where=where, env=env):
+                spec = _workflows.load(WORKFLOW)
+                job = spec['jobs']['pypi']
+                target = {'workflow': spec, 'job': job,
+                          'step': next(found for found in job['steps'] if found.get('name') == step)}[where]
+                target.setdefault('env', {}).update(env)
+                leaked = spec['jobs'] if where == 'workflow' else ['pypi']
+                self.assertEqual(read(spec), {**READS, **{job_id: READS.get(job_id, set()) | {name}
+                                                          for job_id in leaked}})
+        spec = _workflows.load(WORKFLOW)
+        spec['jobs']['unit-tests']['secrets'] = 'inherit'
+        self.assertEqual(read(spec), {**READS, 'unit-tests': {'secrets'}})
 
     def test_the_status_report_reads_every_job(self) -> None:
         report = jobs()['release_status']

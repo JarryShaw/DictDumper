@@ -18,6 +18,9 @@ so a test may edit what it gets without the next caller seeing the edit.
   A parsed ``uses`` holds only ``owner/repo@<sha>``, since YAML drops the comment,
   so :func:`pinned` checks the reference and :func:`versions` reads the comment
   from the raw text.
+* **A secret or the run's token is read by name, by index or whole**, in any key
+  of a job or of the workflow, which each job inherits. :func:`job_reads` names
+  what a job reads, as the scans of the publishing workflows compare it.
 
 """
 
@@ -43,11 +46,12 @@ except ImportError:  # pragma: no cover - no PyYAML, or one built without libyam
 
 if TYPE_CHECKING:
     import os
-    from typing import Any, Union
+    from typing import Any, Iterator, Union
 
     PathLike = Union[str, 'os.PathLike[str]']
 
-__all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'load', 'loads', 'job', 'steps', 'pinned', 'versions']
+__all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'READ', 'load', 'loads', 'job', 'steps', 'pinned',
+           'versions', 'reads', 'job_reads']
 
 #: The repository root.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -66,6 +70,12 @@ CACHE_SIZE = 128
 #: version the comment names.
 PINNED = re.compile(r'(?m)^\s*(?:- )?uses: (?P<action>[\w.-]+/[\w.-]+(?:/[^@\s]+)?)'
                     r'@(?P<sha>[0-9a-f]{40}) # (?P<version>v\d[\w.-]*)\s*$')
+#: A read of a secret or of the run's token: ``secrets`` by name, by index or whole,
+#: as ``secrets.X``, ``secrets['X']``, ``toJSON(secrets)`` or a job's ``secrets:``,
+#: the token by name or by index, and ``github`` whole, as ``toJSON(github)`` or
+#: ``${{ github }}``.
+READ = re.compile(r"(?P<secrets>\bsecrets\b)(?:\s*\.\s*(?P<name>\w+)|\s*\[\s*'(?P<index>\w+)'\s*\])?|"
+                  r'(?P<token>\bgithub\W+token\b)|[(,]\s*github\s*[,)]|\$\{\{\s*github\s*\}\}')
 
 
 @functools.lru_cache(maxsize=CACHE_SIZE)
@@ -115,3 +125,38 @@ def versions(path: 'PathLike', action: 'str') -> 'list[str]':
     """The version comment on each line of the workflow at ``path`` pinning ``action``, in order."""
     text = (WORKFLOWS / path).read_text(encoding='utf-8')
     return [match['version'] for match in PINNED.finditer(text) if match['action'] == action]
+
+
+def _strings(value: 'object') -> 'Iterator[str]':
+    """Each string of ``value``, a parsed workflow or a part of one: each key and each value, at any depth."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(key)
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def reads(value: 'object') -> 'set[str]':
+    """Each :data:`READ` in ``value``, a parsed workflow or a part of one.
+
+    A secret read by name or by index is ``secrets.<name>``, and the token
+    ``github.token``; a context read whole is its name alone, ``secrets`` or ``github``.
+    """
+    found = set()  # type: set[str]
+    for text in _strings(value):
+        for match in READ.finditer(text):
+            if match['secrets']:
+                name = match['name'] or match['index']
+                found.add(f'secrets.{name}' if name else 'secrets')
+            else:
+                found.add('github.token' if match['token'] else 'github')
+    return found
+
+
+def job_reads(spec: 'dict[str, Any]', job_id: 'str') -> 'set[str]':
+    """What job ``job_id`` of ``spec``, a parsed workflow, :func:`reads`, the workflow's own keys included."""
+    return reads({key: value for key, value in spec.items() if key != 'jobs'}) | reads(spec['jobs'][job_id])

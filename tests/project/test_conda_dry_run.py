@@ -59,12 +59,12 @@ TAG_CHECK = 'python3 util/release_tags.py check'
 CHECK_STEP = "Check the release tags name this run's commit"
 #: What a step that tags, pushes, uploads to an index or a release, posts, or reads
 #: a secret or the job's token runs or uses, a secret or the token read by name, by
-#: index or whole, as ``secrets['X']``, ``toJSON(github)`` or ``${{ github }}``.
+#: index or whole, as :data:`tests._workflows.READ` finds it.
 #: ``actions/upload-artifact`` is not one: its artifact stays in the run.
 PUBLISHING = re.compile(r'softprops/action-gh-release@|pypa/gh-action-pypi-publish@|anaconda/actions/upload-package@|'
                         r'webfactory/ssh-agent@|actions/create-github-app-token@|util/release_upload\.py|'
                         r'util/release_tags\.py conda|util/discussion_report\.py|\bgit\s+(?:push|tag)\b|\bgh\s|'
-                        r'\bsecrets\b|\bgithub\W+token\b|[(,]\s*github\s*[,)]|\$\{\{\s*github\s*\}\}')
+                        + _workflows.READ.pattern)
 #: Create Release's jobs and steps the scan must find, as ``job`` or ``job: step``.
 PUBLISHERS = ('github', 'tag', 'pypi', 'conda', "github: Mint the release App's token", 'github: Create Release',
               'tag: Load maintenance deploy key', 'tag: Create Tag', 'pypi: Publish to PyPI',

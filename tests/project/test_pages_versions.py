@@ -9,8 +9,9 @@
   it is installed, for each kind of missing path.
 * :class:`TestTheWorkflow` evaluates :file:`.github/workflows/deploy-pages.yml`
   per event: no push triggers it, only a Unit Tests verdict for the commit built
-  publishes, only the publish writes, and it cleans the whole site. Its pins and
-  token rules are :mod:`tests.project.test_actions_pinned`'s and
+  publishes, only the publish writes, the build reads no secret or token, and it
+  cleans the whole site. Its pins and token rules are
+  :mod:`tests.project.test_actions_pinned`'s and
   :mod:`tests.project.test_workflow_hardening`'s.
 * :class:`TestTheConf` runs the statements of :file:`docs/source/conf.py` that
   follow the host, and checks the sidebar against furo's own where furo is
@@ -435,13 +436,36 @@ class TestTheWorkflow(unittest.TestCase):
                 self.assertFalse(self.runs('publish-pages', 'schedule', needs(build=result)))
 
     def test_only_the_publish_writes(self) -> None:
-        """``contents: write`` is ``publish-pages``' alone, and ``discussions: write`` ``discussion``'s (#203)."""
+        """``contents: write`` is ``publish-pages``' alone, and ``discussions: write`` ``discussion``'s (#203).
+
+        ``deploy-pages``, which runs a pull request's own code, reads no secret and not the token, by name, by index
+        or whole, in its keys or the workflow's own.
+        """
         self.assertEqual(self.spec['permissions'], {})
         scopes = {job_id: job.get('permissions', self.spec['permissions']) for job_id, job in self.jobs.items()}
         self.assertEqual(scopes, {'gate': {'contents': 'read'}, 'deploy-pages': {'contents': 'read'},
                                   'publish-pages': {'actions': 'read', 'contents': 'write'},
                                   'discussion': {'contents': 'read', 'discussions': 'write'}})
-        self.assertNotRegex(repr(self.jobs['deploy-pages']), r'secrets\.|github\.token')
+        self.assertEqual(_workflows.job_reads(self.spec, 'deploy-pages'), set())
+
+    def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:
+        """Each form of read in ``deploy-pages``, and what :func:`tests._workflows.job_reads` names it."""
+        step = 'Read the Python versions'
+        for where, env, name in (
+                ('workflow', {'LEAK': '${{ secrets.GITHUB_TOKEN }}'}, 'secrets.GITHUB_TOKEN'),
+                ('job', {'LEAK': '${{ secrets.GITHUB_TOKEN }}'}, 'secrets.GITHUB_TOKEN'),
+                ('step', {'LEAK': "${{ secrets['GITHUB_TOKEN'] }}"}, 'secrets.GITHUB_TOKEN'),
+                ('step', {'LEAK': "${{ github['token'] }}"}, 'github.token'),
+                ('step', {'LEAK': '${{ toJSON(secrets) }}'}, 'secrets'),
+                ('step', {'LEAK': '${{ toJSON(github) }}'}, 'github'),
+        ):
+            with self.subTest(where=where, env=env):
+                spec = _workflows.load(PAGES)
+                job = spec['jobs']['deploy-pages']
+                target = {'workflow': spec, 'job': job,
+                          'step': next(found for found in job['steps'] if found.get('name') == step)}[where]
+                target.setdefault('env', {}).update(env)
+                self.assertEqual(_workflows.job_reads(spec, 'deploy-pages'), {name})
 
     def test_every_build_writes_the_redirects(self) -> None:
         redirects = self.build['Write the version redirects']
@@ -625,7 +649,8 @@ class TestTheSwitch(unittest.TestCase):
                 rendered = self.render(context, pagename)
                 page = f'{SITE}{pagename}.html'
                 with self.subTest(host=host, pagename=pagename):
-                    self.assertEqual(rendered.nav, {'class': 'sidebar-versions', 'aria-label': 'Documentation versions'})
+                    self.assertEqual(rendered.nav,
+                                     {'class': 'sidebar-versions', 'aria-label': 'Documentation versions'})
                     self.assertEqual(rendered.label, label)
                     self.assertEqual(
                         [(text, href and urllib.parse.urljoin(page, href), current)

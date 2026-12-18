@@ -256,6 +256,7 @@ class TestTheWorkflow(unittest.TestCase):
         """No scope by default, one run at a time, a cap on every job, no write scope for ``GITHUB_TOKEN``.
 
         ``merge`` fetches ``develop``'s whole history, so its cap is the longest.
+        ``check``, in no environment, reads the run's token alone.
         """
         self.assertEqual(self.spec['permissions'], {})
         self.assertEqual(self.spec['concurrency'], {'group': 'sync-develop', 'cancel-in-progress': False})
@@ -265,7 +266,7 @@ class TestTheWorkflow(unittest.TestCase):
                 self.assertLessEqual(job['timeout-minutes'], 10 if job_id == 'merge' else 5)
                 self.assertEqual(job['permissions'], {'contents': 'read'})
         self.assertNotIn('environment', self.jobs['check'])
-        self.assertNotIn('secrets.', repr(self.jobs['check']))
+        self.assertEqual(_workflows.job_reads(self.spec, 'check'), {'github.token'})
         self.assertEqual(self.jobs['merge']['environment'], 'conda-tag')
         self.assertEqual(self.jobs['pr']['environment'], 'release-app')
         self.assertEqual((self.jobs['merge']['needs'], self.jobs['pr']['needs']), ('check', 'merge'))
@@ -274,7 +275,9 @@ class TestTheWorkflow(unittest.TestCase):
         """The key and an ssh remote, in a checkout of ``develop`` beside ``main``'s script.
 
         The deploy key is what ``develop``'s ruleset lets past its pull request
-        rule; the release App's token is not, and no step of ``merge`` reads it.
+        rule; the release App's token is not. ``merge`` reads no other secret and
+        not the run's token, by name, by index or whole, in its keys or the
+        workflow's own.
         """
         merge = self.jobs['merge']
         self.assertEqual([entry.get('name') for entry in merge['steps']], MERGE_STEPS)
@@ -299,7 +302,24 @@ class TestTheWorkflow(unittest.TestCase):
                          ('merge', 'python3 util/sync_develop.py --merge --work-tree develop --run-url "$RUN_URL"'))
         self.assertEqual(list(run['env']), ['RUN_URL'], 'a token besides the deploy key')
         self.assertEqual(merge['outputs'], {'conflict': '${{ steps.merge.outputs.conflict }}'})
-        self.assertEqual(set(re.findall(r'\bsecrets\.(\w+)', repr(merge))), {DEPLOY_KEY})
+        self.assertEqual(_workflows.job_reads(self.spec, 'merge'), {f'secrets.{DEPLOY_KEY}'})
+
+    def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:
+        """Each form of read in ``merge``, and what :func:`tests._workflows.job_reads` names it."""
+        for where, env, name in (
+                ('workflow', {'LEAK': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'}, 'secrets.RELEASE_APP_PRIVATE_KEY'),
+                ('job', {'LEAK': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'}, 'secrets.RELEASE_APP_PRIVATE_KEY'),
+                ('step', {'LEAK': "${{ secrets['RELEASE_APP_PRIVATE_KEY'] }}"}, 'secrets.RELEASE_APP_PRIVATE_KEY'),
+                ('step', {'LEAK': "${{ github['token'] }}"}, 'github.token'),
+                ('step', {'LEAK': '${{ toJSON(secrets) }}'}, 'secrets'),
+                ('step', {'LEAK': '${{ toJSON(github) }}'}, 'github'),
+        ):
+            with self.subTest(where=where, env=env):
+                spec = workflow(WORKFLOW)
+                job = spec['jobs']['merge']
+                target = {'workflow': spec, 'job': job, 'step': step(job, CONFIGURE)}[where]
+                target.setdefault('env', {}).update(env)
+                self.assertEqual(_workflows.job_reads(spec, 'merge'), {f'secrets.{DEPLOY_KEY}', name})
 
     def test_each_checkout_holds_what_its_job_reads_and_no_more(self) -> None:
         """Each sparse list names files, outside cone mode, and ``pr`` reads the template the body fills in."""
