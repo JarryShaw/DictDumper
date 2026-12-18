@@ -216,9 +216,13 @@ succeeded.
    index, :file:`util/index_listed.py` reads its simple API, retrying briefly for
    its lag, and fails where it does not list each of the leg's files by name,
    since skipping a file already there also passes a refused one; TestPyPI's
-   check leaves the leg green too. Both checks follow the GitHub upload, so an
-   index the leg cannot read fails the leg without holding back that upload
-   (:issue:`406`).
+   check runs only after an upload that passed, and leaves the leg green too.
+   Both checks follow the GitHub upload, so an index the leg cannot read fails
+   the leg without holding back that upload (:issue:`406`). A read's timeout
+   holds for each address the index resolves to in turn, so a check's reads and
+   waits share one deadline, past which the files are unchecked; each check's
+   step has a cap a minute longer, and both caps fit inside the job's
+   (:issue:`411`).
 *  ``conda-build`` builds :file:`conda/dictdumper/` once, as build ``0`` of one
    ``noarch: python`` package, through :file:`util/release_conda.py`, on Ubuntu with
    ``latest`` as the recipe's host Python (:issue:`384`).

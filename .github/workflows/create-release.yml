@@ -251,6 +251,8 @@ jobs:
   pypi:
     name: PyPI distribution for Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    # The two listing checks' caps, 4 minutes each, leave 7 for the steps
+    # before them, which take under one (#411).
     timeout-minutes: 15
     environment: pypi
     permissions:
@@ -324,7 +326,10 @@ jobs:
       # `skip-existing` passes a refused upload, so the index has to list each
       # file by name. A re-run's files, already there, pass. After the GitHub
       # upload, which an index the leg cannot read must not hold back (#406).
+      # The script stops at its 3-minute DEADLINE; the cap is a backstop,
+      # failing the step rather than cancelling the job (#411).
       - name: Check PyPI lists this leg's files
+        timeout-minutes: 4
         env:
           DICTDUMPER_INDEX_URL: https://pypi.org/simple/
           DICTDUMPER_FILES: dist/*
@@ -332,10 +337,11 @@ jobs:
 
       # Non-blocking, as the upload is, and only after an upload that passed.
       # After the GitHub upload too, which an index the leg cannot read must
-      # not hold back.
+      # not hold back. Capped as the PyPI check is.
       - name: Check TestPyPI lists this leg's files
         if: ${{ steps.testpypi.outcome == 'success' }}
         continue-on-error: true
+        timeout-minutes: 4
         env:
           DICTDUMPER_INDEX_URL: https://test.pypi.org/simple/
           DICTDUMPER_FILES: dist/*
