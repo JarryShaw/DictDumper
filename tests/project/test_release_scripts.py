@@ -324,6 +324,8 @@ REPLY = {'distributions': [{'attrs': {'subdir': 'linux-64', 'build': 'py313_0'}}
                            {'attrs': {'subdir': 'noarch', 'build': 'py_0'}}]}
 #: A release record holding the per-platform builds alone.
 PER_PLATFORM = {'distributions': REPLY['distributions'][:1]}
+#: Seconds :func:`release_conda.fetch` gives a read, on each address in turn.
+TIMEOUT = 60
 
 #: A ``conda`` that writes ``$CONDA_BUILT``, a path under ``--output-folder``, unless it fails with ``$CONDA_STATUS``.
 FAKE_CONDA = '''\
@@ -395,6 +397,14 @@ class TestReleaseConda(Scratch):
         with self.subTest(error='IncompleteRead'), \
                 mock.patch.object(release_conda.urllib.request, 'urlopen', return_value=cut):
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (0, None))
+
+    def test_fetch_gives_a_read_its_timeout(self) -> None:
+        answer = mock.MagicMock(status=200)
+        answer.__enter__.return_value = answer
+        answer.read.return_value = json.dumps(REPLY).encode()
+        with mock.patch.object(release_conda.urllib.request, 'urlopen', return_value=answer) as urlopen:
+            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (200, REPLY))
+        self.assertEqual(urlopen.call_args.kwargs, {'timeout': TIMEOUT})
 
     def build(self, built: 'str', runner: 'str' = 'ubuntu-latest', **env: 'str') -> 'subprocess.CompletedProcess[str]':
         self.stub('conda', FAKE_CONDA)
