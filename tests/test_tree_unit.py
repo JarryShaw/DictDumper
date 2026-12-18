@@ -1393,6 +1393,23 @@ class TestIndent(unittest.TestCase):
             self.assertEqual(ctx, ['x', TEMP_SPACES])
         self.assertEqual(ctx, ['x'])
 
+    def test_a_body_that_raises_pops_the_template(self) -> None:
+        """A body that raises leaves the context as it was, and its exception propagates (#402)."""
+        class _Interrupt(BaseException):
+            """Not an ``Exception``, as ``KeyboardInterrupt`` is not."""
+
+        for branch, template in ((True, TEMP_BRANCH), (False, TEMP_SPACES)):
+            for kind in (ValueError, _Interrupt):
+                with self.subTest(branch=branch, kind=kind.__name__):
+                    ctx = ['x', TEMP_BRANCH, TEMP_SPACES]
+                    error = kind(branch)
+                    with self.assertRaises(kind) as raised:
+                        with indent(ctx, branch=branch):
+                            self.assertEqual(ctx, ['x', TEMP_BRANCH, TEMP_SPACES, template])
+                            raise error
+                    self.assertIs(raised.exception, error)
+                    self.assertEqual(ctx, ['x', TEMP_BRANCH, TEMP_SPACES])
+
 
 if __name__ == '__main__':
     unittest.main()
