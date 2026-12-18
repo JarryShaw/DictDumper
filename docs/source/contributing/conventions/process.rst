@@ -48,7 +48,8 @@ defaults, ``duplicate``, ``invalid``, ``wontfix``, ``help wanted`` and
 nearest that applies, rather than ``bug``, since it was not a defect.
 
 **Type -- what kind of change it is.** Each corresponds to the subject prefix of the
-commit (``CONTRIBUTING.md``), so the label and the message agree by construction:
+commit (``CONTRIBUTING.md``), so on a pull request whose subject carries a type the
+label and the message agree by construction:
 
 .. list-table::
    :header-rows: 1
@@ -74,6 +75,12 @@ commit (``CONTRIBUTING.md``), so the label and the message agree by construction
      - packaging, tooling and repository hygiene, with no library behaviour change
    * - ``release``
      - version bumps and distribution rollups
+
+.. note::
+
+   ``build`` has no row: it is Dependabot's prefix alone, as in ``build(deps):``, and
+   Dependabot's pull requests take no type label, only ``dependencies`` and their
+   ecosystem's label (*Scope*, below). A packaging change of our own is ``chore``.
 
 **Issue kind**, for issues rather than pull requests: ``design`` marks a pattern being
 decided rather than a defect or a request, alongside ``bug``, ``enhancement`` and
@@ -111,18 +118,21 @@ keyed on the pull request's patch, as ``git patch-id --stable`` identifies it: a
 that leaves the id unchanged, such as a rebase or a branch update, keeps the verdict,
 and one that changes it resets the label, since a verdict that outlives the patch it
 was given on is worse than none (:issue:`358`). The reset is to ``review: running``
-where a review of the new patch has already begun, as a fix round's delta review has
-on its first sha, and otherwise to ``review: pending`` until a re-review is
-dispatched. ``review: running`` keeps a sweep from dispatching a second reviewer on
-top of one already at work. It is not a verdict, so a push while it runs returns the
-label to ``review: pending`` whatever the patch, and the next review is dispatched on
-the new head. A review whose reviewer ended without a verdict, or was stopped past its
-budget, returns the label to ``review: pending`` too, so one is dispatched afresh on
-the head. During a fix round the label stays the verdict the round began from, not
-``review: running``, and the squash folds the commits under review into the new head,
-so ``review: running`` then covers that head. A delta verdict that lands before the
-squashed push is held for it, and the label goes straight to that verdict where the
-pushed patch's ``git patch-id --stable`` matches the reviewed stack's.
+where a review of the new patch has begun and is still in flight, as a fix round's
+delta review is from its first sha until it ends, and otherwise to
+``review: pending`` until a re-review is dispatched. ``review: running`` keeps a sweep
+from dispatching a second reviewer on top of one already at work. It is not a verdict,
+so a push while it runs returns the label to ``review: pending`` whatever the patch,
+and the next review is dispatched on the new head. A review whose reviewer ended
+without a verdict, or was stopped past its budget, returns the label to
+``review: pending`` too, so one is dispatched afresh on the head. During a fix round
+the label stays the verdict the round began from, not ``review: running``, even once
+its delta review has ended, and the squash folds the commits under review into the new
+head, so ``review: running`` then covers that head while that review is still in
+flight. A delta verdict that lands before the squashed push is held for it, and the
+label goes straight to that verdict where the pushed patch's ``git patch-id --stable``
+matches the reviewed stack's. Where it does not, or the delta review ended without
+one, the push takes ``review: pending``, so the next wave reviews the pushed head.
 
 **Scope.** ``dependencies``, ``python`` and ``github_actions`` say which files a pull
 request updates. They are Dependabot's default labels on its own pull requests, and

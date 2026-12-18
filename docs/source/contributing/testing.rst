@@ -15,7 +15,11 @@ The tests need the package and its ``test`` extra, and nothing else:
    python -m pytest tests -q
 
 The tests gated on Sphinx, furo or Jinja2 skip without the ``docs`` extra, so
-``pip install -e '.[test,docs]'`` runs them too, as the ``Project tests`` job does.
+``pip install -e '.[test,docs]'`` runs them too, as the ``Project tests`` job does,
+but for :file:`tests/project/test_readthedocs_config.py`'s
+``test_its_python_satisfies_the_pinned_sphinx``: it needs the Sphinx release
+:file:`docs/requirements.txt` pins, which ``pip install -r docs/requirements.txt``
+installs, and skips under any other, saying why.
 
 ``make test`` runs pytest through ``pipenv run``, in the environment ``make setup``
 creates in :file:`.venv/`, whose :file:`Pipfile` carries the ``test`` extra too
