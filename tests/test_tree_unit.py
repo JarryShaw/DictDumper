@@ -37,7 +37,7 @@ ESCAPED = [chr(code) for code in (
     0xFFFF, 0xE0080, 0x10FFFF)]
 
 #: An escape ``repr`` writes that Tree does not: of a backslash or a quote, which Tree writes raw, and ``\\xXX``, which
-#: Tree spells as JSON does.
+#: Tree spells with ``ESCAPE_DCT``'s short escape where it has one, else ``\\u00XX``, as :func:`json.dumps` does.
 REPR_ONLY = re.compile(r"\\(?:[\\']|x[0-9a-f]{2})")
 
 
@@ -476,8 +476,8 @@ class TestTreeValues(unittest.TestCase):
         ))
 
     def test_trailing_spaces_dropped(self) -> None:
-        """No row of a string ends in a space, wrapped or not, and a row keeps a tab it ends in as its escape (#346,
-        #370)."""
+        """No row of a string on rows of its own ends in a space, whether it wraps or holds a line feed, and a row
+        keeps a tab it ends in as its escape (#346, #370)."""
         self.assertEqual(self.dump({'s': 'p \nq\t', 'l': 'y' * 45 + '  \t', 'c': 'y' * 38 + ' ' * 5}), (
             'x\n'
             '  |-- s\n'
@@ -590,7 +590,7 @@ class TestTreeValues(unittest.TestCase):
     def test_rows_end_after_a_hyphen(self) -> None:
         """A row can end after a hyphen in a word, where textwrap breaks it, a word that fits a row included, so a word
         longer than a row can be cut short of the width, after its last hyphen that fits if a character but a hyphen is
-        before it."""
+        before it on the row, and no row of a hyphenated word passes the width."""
         self.assertEqual(self.dump({'w': 'ab-cde', 'l': 'a-bcde'}, width=4), (
             'x\n'
             '  |-- w\n'
@@ -610,6 +610,26 @@ class TestTreeValues(unittest.TestCase):
             f'             {"x" * 9}\n'
             '             xxxxx\n'
         ))
+        self.assertEqual(self.dump({'d': '1234-5678'}, width=4), (
+            'x\n'
+            '  |-- d\n'
+            '        |--> 1234\n'
+            '             -567\n'
+            '             8\n'
+        ))
+        self.assertEqual(self.dump({'r': 'aaaaa--' + '@' * 8}, width=5), (
+            'x\n'
+            '  |-- r\n'
+            '        |--> aaaaa\n'
+            '             --@@@\n'
+            '             @@@@@\n'
+        ))
+        for word in ('ab-cde', 'a-bcde', '1234-5678', '---' + 'x' * 20, 'aaaaa--' + '@' * 8):
+            for width in range(1, len(word)):
+                with self.subTest(word=word, width=width):
+                    rows = [row[13:] for row in self.dump({'k': word}, width=width).split('\n')[2:-1]]
+                    self.assertEqual(''.join(rows), word)
+                    self.assertLessEqual(max(map(len, rows)), width)
 
     def test_strings_wrap_past_40_characters(self) -> None:
         """A string of 40 characters stays on its key's or item's line, and one of 41 wraps onto rows below it."""
@@ -1059,7 +1079,8 @@ class TestTreeValues(unittest.TestCase):
 
     def test_rows_end_after_a_break_escape(self) -> None:
         """A row can end after the escape of a tab, vertical tab, form feed or carriage return, which stays on the row,
-        as after a hyphen, so tab-separated text wraps between its fields (#370)."""
+        as after a hyphen, so tab-separated text wraps between its fields, and where a row ends after one, the space
+        after it is dropped, as after a word, an escape filling a row alone included (#370)."""
         fields = '\t'.join(['id', 'name', 'city', 'state', 'zip', 'country', 'phone', 'email'])
         with self.subTest(case='tab-separated'):
             self.assertEqual(self.dump({'t': fields}), (
@@ -1074,6 +1095,17 @@ class TestTreeValues(unittest.TestCase):
                 '  |-- t\n'
                 '        |--> abcdefgh\\t\n'
                 '             ijklmnop\n'
+            ))
+        with self.subTest(case='a space after an escape filling a row'):
+            self.assertEqual(self.dump({'v': '\x0b abcd', 'n': 'xxx\x0b next'}, width=5), (
+                'x\n'
+                '  |-- v\n'
+                '  |     |--> \\u000b\n'
+                '  |          abcd\n'
+                '  |-- n\n'
+                '        |--> xxx\n'
+                '             \\u000b\n'
+                '             next\n'
             ))
         for char in '\t\x0b\x0c\r':
             with self.subTest(case=f'U+{ord(char):04X}'):
@@ -1158,16 +1190,22 @@ class TestTreeValues(unittest.TestCase):
         self.assertTrue(dictdumper.Tree.check_newline('\U000e0041', width=9))
 
     def test_escapes_never_cut(self) -> None:
-        """At any width a row ends outside an escape, and passes the width only where it is one escape, with the
-        combining marks after it, longer than a row, so a mark after an escape stays with it (#355, #370)."""
-        units = ['a', 'b', '\\u0000', 'c', '\\b', '\\U000e0041', 'd', 'e', '\\u200b\u0301', 'f']
-        value, ends = 'ab\x00c\x08\U000e0041de\u200b\u0301f', set(itertools.accumulate(map(len, units)))
-        for width in range(1, 16):
-            with self.subTest(width=width):
-                rows = [row[13:] for row in self.dump({'k': value}, width=width).split('\n')[2:-1]]
-                self.assertEqual(''.join(rows), ''.join(units))
-                self.assertLessEqual(set(itertools.accumulate(map(len, rows))), ends)
-                self.assertEqual([row for row in rows if len(row) > width and row not in units], [])
+        """At any width a row ends outside an escape, one starting a word included, and passes the width only where it
+        is one escape, with the combining marks after it, longer than a row, so a mark after an escape stays with it
+        (#355, #370)."""
+        value = 'ab\x00c\x08\U000e0041de\u200b\u0301f'
+        for case, word, units in (
+                ('inside a word', value,
+                 ['a', 'b', '\\u0000', 'c', '\\b', '\\U000e0041', 'd', 'e', '\\u200b\u0301', 'f']),
+                ('starting a word', '\x1b[1mab\t\x1b[0mcd',
+                 ['\\u001b', '[', '1', 'm', 'a', 'b', '\\t', '\\u001b', '[', '0', 'm', 'c', 'd'])):
+            ends = set(itertools.accumulate(map(len, units)))
+            for width in range(1, 16):
+                with self.subTest(case=case, width=width):
+                    rows = [row[13:] for row in self.dump({'k': word}, width=width).split('\n')[2:-1]]
+                    self.assertEqual(''.join(rows), ''.join(units))
+                    self.assertLessEqual(set(itertools.accumulate(map(len, rows))), ends)
+                    self.assertEqual([row for row in rows if len(row) > width and row not in units], [])
         self.assertEqual(self.dump({'k': value}, width=6), (
             'x\n'
             '  |-- k\n'
@@ -1178,6 +1216,13 @@ class TestTreeValues(unittest.TestCase):
             '             de\n'
             '             \\u200b\u0301\n'
             '             f\n'
+        ))
+        self.assertEqual(self.dump({'k': 'x' * 36 + ' \x1b' + 'y' * 40}), (
+            'x\n'
+            '  |-- k\n'
+            f'        |--> {"x" * 36}\n'
+            f'             \\u001b{"y" * 34}\n'
+            f'             {"y" * 6}\n'
         ))
 
     def test_long_word_cut_in_linear_time(self) -> None:

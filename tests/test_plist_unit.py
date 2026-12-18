@@ -412,15 +412,23 @@ class TestPLISTValues(unittest.TestCase):
         self.assertEqual(load_plist(path), {'block': {'i': 7, 'r': 1.5}})
 
     def test_dates(self) -> None:
-        """A ``<date>`` holds whole seconds, and a ``date`` is read back at midnight (#122)."""
+        """A ``<date>`` holds whole seconds and a year padded to four digits, without which ``plistlib`` cannot read it,
+        and a ``date`` is read back at midnight (#122)."""
         path = os.path.join(self.tmpdir, 'out.plist')
         dictdumper.PLIST(path)({
             'stamp': datetime.datetime(2020, 1, 31, 20, 15, 10, 163010),
             'day': datetime.date(2020, 1, 31),
+            'early_stamp': datetime.datetime(1, 2, 3, 4, 5, 6),
+            'early_day': datetime.date(33, 1, 31),
         }, name='test_date')
+        self.assertEqual(re.findall(r'<date>(.*)</date>', read_text(path)), [
+            '2020-01-31T20:15:10Z', '2020-01-31T00:00:00Z', '0001-02-03T04:05:06Z', '0033-01-31T00:00:00Z',
+        ])
         self.assertEqual(load_plist(path)['test_date'], {
             'stamp': datetime.datetime(2020, 1, 31, 20, 15, 10),
             'day': datetime.datetime(2020, 1, 31, 0, 0),
+            'early_stamp': datetime.datetime(1, 2, 3, 4, 5, 6),
+            'early_day': datetime.datetime(33, 1, 31, 0, 0),
         })
 
     def dump_date(self, value: datetime.datetime) -> tuple[str, datetime.datetime]:
