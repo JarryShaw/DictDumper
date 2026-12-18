@@ -777,6 +777,19 @@ class TestTreeValues(unittest.TestCase):
             f'             {marks}\n'
         ))
 
+    def test_cut_keeps_marks_without_a_base_whole(self) -> None:
+        """A word of combining marks alone, longer than a row, stays whole on a row of its own, at the start of a value
+        as after a space (#355)."""
+        marks = chr(0x301) * 12
+        self.assertEqual(self.dump({'s': marks, 'w': 'ab ' + marks}, width=8), (
+            'x\n'
+            '  |-- s\n'
+            f'  |     |--> {marks}\n'
+            '  |-- w\n'
+            '        |--> ab\n'
+            f'             {marks}\n'
+        ))
+
     def test_cut_keeps_each_kind_of_extender_whole(self) -> None:
         """A cut keeps with its base a spacing and an enclosing mark, as it does a nonspacing one, the lightest and
         darkest emoji modifiers, and the first and last regional indicators on either side of a pair (#355)."""

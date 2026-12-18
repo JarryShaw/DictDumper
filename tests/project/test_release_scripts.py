@@ -318,7 +318,7 @@ class TestReleaseUpload(Scratch):
 
 
 #: Anaconda's release record, cut to what the check reads: a per-platform build, as
-#: before #384, and the noarch one.
+#: 0.8.5's and 1.0.0a1's are, and the noarch one.
 REPLY = {'distributions': [{'attrs': {'subdir': 'linux-64', 'build': 'py313_0'}},
                            {'attrs': {'subdir': 'noarch', 'build': 'py_0'}}]}
 #: A release record holding the per-platform builds alone.

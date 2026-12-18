@@ -439,6 +439,7 @@ class TestHold(unittest.TestCase):
         with self.assertWarns(RegistryWarning) as context:
             hold('JSON', Rival)
         self.assertEqual(str(context.warning), f"{qualified(Rival)} replaces {qualified(dictdumper.JSON)} as 'json'")
+        self.assertEqual(context.filename, __file__)
         self.assertNotIn('JSON', self.formats)
         self.assertIs(dictdumper.get_dumper('json'), Rival)
 
