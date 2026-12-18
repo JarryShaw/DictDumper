@@ -306,8 +306,12 @@ class TestUntrustedInput(unittest.TestCase):
         run = step['run']
         self.assertTrue(run.startswith('set -eu\n'))
         self.assertIn('*[!0-9a-f]*|\'\') echo "::error::unexpected head sha"; exit 1 ;;', run)
+        self.assertIn('*[!0-9]*|\'\') echo "::error::unexpected run attempt"; exit 1 ;;', run)
         self.assertIn('*[!0-9]*|\'\') echo "::notice::No open PR', run)
-        self.assertIn('gh run download "$RUN_ID" --repo "$REPO" --pattern \'coverage-summary-*\' --dir "$dir"', run)
+        # A run whose coverage job uploaded nothing posts nothing, and stays green.
+        self.assertIn('if ! gh run download "$RUN_ID" --repo "$REPO" --pattern \'coverage-summary-*\' --dir "$dir"; '
+                      'then\n  echo "::notice::Run $RUN_ID uploaded no coverage-summary artifact (the coverage job did '
+                      'not get that far)."\n  exit 0\nfi\n', run)
         # Once in the rendered body and once in the lookup that finds it again.
         self.assertEqual(run.count(MARKER), 2)
         self.assertIn('select(.user.login == "github-actions[bot]"', run)

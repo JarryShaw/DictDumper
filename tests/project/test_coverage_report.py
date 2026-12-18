@@ -220,19 +220,26 @@ class TestTheLatestAttempt(unittest.TestCase):
                 self.assertEqual((work / line[4:] / 'attempt').read_text(encoding='utf-8'), f'{latest}\n')
 
     def test_coverage_comment_reads_the_latest_summary_up_to_its_attempt(self) -> None:
+        """Through the guard after the loop, which posts nothing when every summary is from a later attempt."""
         run = self.comment['run']
         self.assertEqual(self.comment['env']['RUN_ATTEMPT'], '${{ github.event.workflow_run.run_attempt }}')
         self.assertIn('python3 - "$summary" > "$RUNNER_TEMP/body.md"', run)
-        found = re.search(r'\n(summary=\n.*?\ndone\n)', run, re.S)
-        assert found is not None, 'the comment step picks no summary'
-        script = found.group(1) + 'printf \'%s\\n\' "$summary"\n'
+        found = re.search(r'\n(summary=\n.*?\ndone\nif \[ -z "\$summary" \]; then\n.*?\nfi\n)', run, re.S)
+        assert found is not None, 'the comment step picks no summary, or goes on without one'
+        # The trap prints `summary` at the guard's `exit 0` as at the end.
+        script = 'trap \'printf "summary=%s\\n" "$summary"\' EXIT\n' + found.group(1)
         for attempts, run_attempt, latest in (((1,), 1, 1), ((1, 2), 2, 2), ((2,), 2, 2), ((1,), 2, 1),
-                                              ((1, 2), 1, 1), ((9, 10), 10, 10)):
+                                              ((1, 2), 1, 1), ((9, 10), 10, 10), ((2,), 1, None)):
             with self.subTest(attempts=attempts, run_attempt=run_attempt):
                 work = self.tmp / 'comment-{}-{}'.format('-'.join(map(str, attempts)), run_attempt)
                 self.lay_out(work, 'coverage-summary', attempts, isolate=True)
-                (summary,) = self.bash(script, self.tmp, dir=str(work), RUN_ATTEMPT=str(run_attempt)).splitlines()
-                self.assertEqual(summary, str(work / f'coverage-summary-{latest}' / 'coverage-summary.json'))
+                output = self.bash(script, self.tmp, dir=str(work), RUN_ID='7', RUN_ATTEMPT=str(run_attempt))
+                if latest is None:
+                    self.assertEqual(output.splitlines(), [
+                        f'::notice::Run 7 has no coverage-summary from attempt {run_attempt} or earlier.', 'summary='])
+                else:
+                    self.assertEqual(output.splitlines(), [
+                        'summary={}'.format(work / f'coverage-summary-{latest}' / 'coverage-summary.json')])
 
 
 if __name__ == '__main__':
