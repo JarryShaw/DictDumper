@@ -170,8 +170,12 @@ The rest of the Mermaid mechanics:
    :file:`tests/project/test_docs_mermaid_links_unit.py` checks that each names an
    entry the build emits.
 *  **A diagram's text alternative** is its ``accTitle`` and ``accDescr``, which
-   Mermaid writes into the SVG as its title and description, since the directive
-   takes no ``:alt:``.
+   Mermaid writes into the SVG as its title and description, since the pinned
+   ``sphinxcontrib-mermaid`` takes an ``:alt:`` but drops it from the ``raw`` HTML
+   :file:`docs/source/conf.py` keeps by setting no ``mermaid_output_format``. The
+   description names the diagram's kind and walks its nodes and edges.
+   :file:`tests/project/test_docs_mermaid_text_unit.py` fails on a diagram missing
+   either.
 
 Toctree Captions
 ~~~~~~~~~~~~~~~~

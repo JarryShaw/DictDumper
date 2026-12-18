@@ -129,6 +129,11 @@ failing, if its heading reads ``unreleased``.
 :file:`tests/project/test_changelog_md.py` fails a half-dated one, where a version's
 line is out of step with its page's title or :file:`CHANGELOG.md` is stale.
 
+**An** ``X.Y.0`` **release's commit also moves the supported versions in**
+:file:`SECURITY.md`: its ``current stable`` row names the new ``X.Y.x`` line, and its
+``no longer patched`` row the line before it and older. A patch release leaves the
+table as it is.
+
 Starting a Release
 ------------------
 

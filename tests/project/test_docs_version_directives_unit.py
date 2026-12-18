@@ -2,11 +2,10 @@
 """#227: every version directive names a final or post release.
 
 A ``versionadded``, ``versionchanged``, ``versionremoved`` or ``deprecated``
-directive in a :mod:`dictdumper` docstring or doc-comment, or on an API page
-(:file:`docs/source/dictdumper*.rst`), names a final or post release, or the
-release in progress; pip skips a pre-release unless asked for one. CI checks out
-without tags, so the releases come from the changelog under
-:file:`docs/source/changelog/`:
+directive in a :mod:`dictdumper` docstring or doc-comment, or on a page under
+:file:`docs/source/`, names a final or post release, or the release in progress;
+pip skips a pre-release unless asked for one. CI checks out without tags, so the
+releases come from the changelog under :file:`docs/source/changelog/`:
 
 * each page there, which is a final release;
 * each post-release a page's lead names with its date, as in ``0.5.0.post1``
@@ -14,7 +13,14 @@ without tags, so the releases come from the changelog under
   it dates is left out;
 * the release ``dictdumper.__version__`` leads up to.
 
+A directive is read where reST runs one: opening its line, past any indent, so not in
+an inline literal, and not in a literal block's body, after a paragraph ending in
+``::`` or a ``code-block``, ``code`` or ``sourcecode`` directive, where a page shows an
+example. One indented in another directive, a docstring or a ``#:`` doc-comment is
+read.
+
 * :class:`ReleaseTests` -- how a page's lead gives its pre- and post-releases.
+* :class:`ReadingTests` -- which lines are read as directives.
 * :class:`DirectiveTests` -- every directive names one of the releases.
 
 The source distribution ships no :file:`docs/`, so there the checks reading it skip.
@@ -37,9 +43,15 @@ ROOT = _workflows.ROOT
 PACKAGE = ROOT / 'dictdumper'
 CHANGELOG = SOURCE_DIR / 'changelog'
 
-#: A version directive, capturing its name and the version it names; reST allows any
-#: whitespace after the ``..``, and an empty version is captured to be refused.
-DIRECTIVE = re.compile(r'\.\.\s+(?P<name>version(?:added|changed|removed)|deprecated)::[ \t]*(?P<version>\S*)')
+#: A version directive opening its line, capturing its name and the version it names;
+#: reST allows any whitespace after the ``..``, and an empty version is captured to be refused.
+DIRECTIVE = re.compile(r'^\s*\.\.\s+(?P<name>version(?:added|changed|removed)|deprecated)::[ \t]*(?P<version>\S*)')
+#: A directive whose body is a literal block, shown as code rather than run as reST.
+CODE = re.compile(r'^\s*\.\.\s+(?:code-block|code|sourcecode)::')
+#: Explicit markup, such as a directive, which may end in ``::`` without opening a literal block.
+MARKUP = re.compile(r'^\s*\.\.\s')
+#: A doc-comment's ``#:`` and the space after it, which Sphinx drops from its text.
+COMMENT = re.compile(r'^(?P<indent>\s*)#: ?')
 #: A version in double backquotes, capturing the version.
 VERSION = re.compile(r'``(\d+(?:\.\d+)+(?:\.(?:dev|post)\d+)?)``')
 #: A run of versions in double backquotes followed by the date they share in
@@ -73,11 +85,29 @@ def releases() -> 'set[str]':
 
 
 def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
-    """Each version directive in ``path``, as where it is and the version it names."""
+    """Each version directive in ``path``, as where it is and the version it names.
+
+    A literal block's body runs to the last line indented past the line opening it, a paragraph
+    ending in ``::`` or a :data:`CODE` directive, and is skipped. A ``.py`` file's ``#:`` doc-comment
+    is read without its marker.
+
+    """
     where = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
-    return [(f'{where}:{number}: {match["name"]}', match['version'])
-            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1)
-            for match in DIRECTIVE.finditer(line)]
+    found = []  # type: list[tuple[str, str]]
+    literal = None  # type: int | None  # the indent a literal block's body is past, while one is open
+    for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
+        if path.suffix == '.py':
+            line = COMMENT.sub(r'\g<indent>', line, count=1)
+        indent = len(line) - len(line.lstrip())
+        if literal is not None and (not line.strip() or indent > literal):
+            continue
+        literal = None
+        match = DIRECTIVE.match(line)
+        if match is not None:
+            found.append((f'{where}:{number}: {match["name"]}', match['version']))
+        if CODE.match(line) or (line.rstrip().endswith('::') and not MARKUP.match(line)):
+            literal = indent
+    return found
 
 
 def unreleased(paths: 'list[pathlib.Path]', known: 'set[str]') -> 'list[str]':
@@ -87,8 +117,8 @@ def unreleased(paths: 'list[pathlib.Path]', known: 'set[str]') -> 'list[str]':
 
 
 def sources() -> 'list[pathlib.Path]':
-    """The files whose directives are checked: every module of the package, and the API pages."""
-    return sorted(PACKAGE.rglob('*.py')) + sorted(SOURCE_DIR.glob('dictdumper*.rst'))
+    """The files whose directives are checked: every module of the package, and every page."""
+    return sorted(PACKAGE.rglob('*.py')) + sorted(SOURCE_DIR.rglob('*.rst'))
 
 
 class ReleaseTests(unittest.TestCase):
@@ -123,8 +153,47 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(Version(version['version']).base_version, known)
 
 
+class ReadingTests(unittest.TestCase):
+    """A directive is read where reST runs one, and not where a page shows one as an example."""
+
+    def read(self, name: 'str', *lines: 'str') -> 'list[tuple[str, str]]':
+        """The directives :func:`directives` reads in a file called ``name`` holding ``lines``."""
+        with tempfile.TemporaryDirectory() as scratch:
+            path = pathlib.Path(scratch) / name
+            path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+            return directives(path)
+
+    def test_a_literal_block_is_not_read(self) -> 'None':
+        """A literal block's body, after a paragraph ending in ``::``, expanded or alone, or a ``code-block``,
+        ``code`` or ``sourcecode`` directive, is skipped to its last line indented past the one opening it."""
+        self.assertEqual(self.read(
+            'page.rst',
+            '.. code-block:: rst', '', '   .. versionadded:: 1.0.0rc1', '',            # 1
+            'For example::', '', '   .. versionchanged:: 9.9.9', '',                   # 5
+            '::', '', '   .. deprecated:: 9.9.9', '',                                   # 9
+            '.. code:: rst', '', '   .. versionremoved:: 9.9.9', '',                    # 13
+            '.. sourcecode:: rst', '', '   .. versionadded:: 9.9.9', '',                # 17
+            '.. note::', '', '   Example::', '', '      .. versionadded:: 9.9.9', '',   # 21
+            '   .. versionchanged:: 9.9.8',                                            # 27
+        ), [('page.rst:27: versionchanged', '9.9.8')])
+
+    def test_an_inline_literal_is_not_read(self) -> 'None':
+        """An inline literal showing a directive is no directive, within a line or opening it."""
+        self.assertEqual(self.read('page.rst', 'Write ``.. versionadded:: 9.9.9`` in the docstring.',
+                                   '``.. versionchanged:: 1.0.0rc1`` names a release candidate.'), [])
+
+    def test_a_directive_inside_another_is_read(self) -> 'None':
+        """One indented in a note or a list item, in a docstring or in a ``#:`` doc-comment is read."""
+        self.assertEqual(self.read('page.rst', '.. note::', '', '   .. versionadded:: 9.9.9', '',
+                                   '*  Text.', '', '   .. versionchanged:: 9.9.8'),
+                         [('page.rst:3: versionadded', '9.9.9'), ('page.rst:7: versionchanged', '9.9.8')])
+        self.assertEqual(self.read('module.py', 'class A:', '    """Doc.', '', '    .. versionadded:: 9.9.9',
+                                   '    """', '', '    #: .. versionchanged:: 9.9.8', '    x = 1'),
+                         [('module.py:4: versionadded', '9.9.9'), ('module.py:7: versionchanged', '9.9.8')])
+
+
 class DirectiveTests(unittest.TestCase):
-    """Each version directive in the package and on the API pages names a release."""
+    """Each version directive in the package and on the pages names a release."""
 
     def setUp(self) -> 'None':
         docs()
