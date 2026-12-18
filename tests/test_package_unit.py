@@ -151,6 +151,19 @@ class TestImport(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(dictdumper, name))
 
+    def test_formats_exports(self) -> None:
+        """``dictdumper.formats`` exports ``get_dumper`` and ``register_dumper``, and a star import gives those alone
+        (#165, #348)."""
+        package = importlib.import_module('dictdumper.formats')
+        self.assertEqual(package.__all__, ['get_dumper', 'register_dumper'])
+        for name in package.__all__:
+            with self.subTest(name=name):
+                self.assertTrue(hasattr(package, name))
+        namespace: dict[str, Any] = {}
+        exec('from dictdumper.formats import *', namespace)  # pylint: disable=exec-used  # nosec: B102
+        del namespace['__builtins__']
+        self.assertEqual(namespace, {'get_dumper': package.get_dumper, 'register_dumper': package.register_dumper})
+
 
 class TestSignatures(unittest.TestCase):
     """Each public signature takes its input positionally and a closed keyword set after it (#136)."""

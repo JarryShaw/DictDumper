@@ -309,6 +309,19 @@ class TestFailedBlock(unittest.TestCase):
             dumper({'x': object()}, name='x')
         self.assertEqual(load_json(path), {})
 
+    def test_unsupported_type_never_opens_the_file(self) -> None:
+        """A block is encoded before the file is opened, so one that fails to encode never opens it: a removed file
+        stays removed, and its error carries no note (#144, #224)."""
+        for dumper_cls, ext in DUMPERS:
+            with self.subTest(dumper=dumper_cls.__name__):
+                path = os.path.join(self.tmpdir, f'removed.{ext}')
+                dumper = dumper_cls(path)
+                os.remove(path)
+                with self.assertRaises(DumperError) as context:
+                    dumper({'x': object()}, name='x')
+                self.assertFalse(getattr(context.exception, '__notes__', None))
+                self.assertFalse(os.path.exists(path))
+
 
 class TestFailedWrite(unittest.TestCase):
     """A write that fails partway, as on a full disk, is cut back off the file, and the blocks after it read back clean (#224)."""

@@ -347,6 +347,20 @@ class TestTreeValues(unittest.TestCase):
             '        |-- text -> ab\n'
         ))
 
+    def test_undecodable_bytes_like(self) -> None:
+        """A bytes-like value keeps its hex digits, and its text gets U+FFFD for what does not decode as UTF-8."""
+        self.assertEqual(self.dump({'ba': bytearray(b'\xffok'), 'mv': memoryview(b'\xffok')}), (
+            'x\n'
+            '  |-- ba\n'
+            '  |     |-- type -> bytearray\n'
+            '  |     |-- value -> ff 6f 6b\n'
+            f'  |     |-- text -> {chr(0xFFFD)}ok\n'
+            '  |-- mv\n'
+            '        |-- type -> memoryview\n'
+            '        |-- value -> ff 6f 6b\n'
+            f'        |-- text -> {chr(0xFFFD)}ok\n'
+        ))
+
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a branch of their type and items."""
         for value in ((1, 2), {1, 2}, frozenset({1, 2})):
@@ -591,7 +605,8 @@ class TestTreeValues(unittest.TestCase):
     def test_rows_end_after_a_hyphen(self) -> None:
         """A row can end after a hyphen in a word, where textwrap breaks it, a word that fits a row included, so a word
         longer than a row can be cut short of the width, after its last hyphen that fits if a character but a hyphen is
-        before it on the row, and no row of a hyphenated word passes the width."""
+        before it on the row, and no row of a hyphenated word passes the width. A hyphen in a row's last column fits,
+        as in textwrap."""
         self.assertEqual(self.dump({'w': 'ab-cde', 'l': 'a-bcde'}, width=4), (
             'x\n'
             '  |-- w\n'
@@ -618,6 +633,12 @@ class TestTreeValues(unittest.TestCase):
             '             -567\n'
             '             8\n'
         ))
+        self.assertEqual(self.dump({'k': '1-2-3456'}, width=4), (
+            'x\n'
+            '  |-- k\n'
+            '        |--> 1-2-\n'
+            '             3456\n'
+        ))
         self.assertEqual(self.dump({'r': 'aaaaa--' + '@' * 8}, width=5), (
             'x\n'
             '  |-- r\n'
@@ -625,7 +646,7 @@ class TestTreeValues(unittest.TestCase):
             '             --@@@\n'
             '             @@@@@\n'
         ))
-        for word in ('ab-cde', 'a-bcde', '1234-5678', '---' + 'x' * 20, 'aaaaa--' + '@' * 8):
+        for word in ('ab-cde', 'a-bcde', '1234-5678', '1-2-3456', '---' + 'x' * 20, 'aaaaa--' + '@' * 8):
             for width in range(1, len(word)):
                 with self.subTest(word=word, width=width):
                     rows = [row[13:] for row in self.dump({'k': word}, width=width).split('\n')[2:-1]]
@@ -1021,6 +1042,8 @@ class TestTreeValues(unittest.TestCase):
                 ('a date', 40, [{'v': datetime.date(2020, 1, 31)}, {'v': '2020-01-31'}]),
                 ('a record', 40, [{'v': (1, 2)}, {'v': {'type': 'tuple', 'value': [1, 2]}}]),
                 ("' -> '", 40, [{'a -> b': 'c'}, {'a': 'b -> c'}]),
+                ("part of ' -> '", 40, [{'a ->': 'b'}, {'a': '-> b'}]),
+                ('row markup', 40, [{'k': '--\n |-- b -> c'}, {'k': [{'b': 'c'}]}]),
                 ('an escape', 40, [{'a\nb': 1}, {'a\\nb': 1}]),
                 ('a row break', 2, [{'v': 'ab\ncd'}, {'v': 'ab cd'}, {'v': 'abcd'}]),
                 ('a hyphen', 4, [{'v': 'ab-\ncde'}, {'v': 'ab-cde'}]),
