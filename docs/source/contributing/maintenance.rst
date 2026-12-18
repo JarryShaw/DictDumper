@@ -55,7 +55,7 @@ Actors and Roles
    * - Coordinator
      - The session's main thread. Runs the sweep below, dispatches, verifies every
        agent claim before acting on it, and **alone** sets labels, links issues,
-       posts comments and pushes straight to ``develop``.
+       posts comments and pushes straight to ``main`` or ``develop``.
      - Does the hands-on work itself, or merges, tags or releases.
    * - Worker
      - One issue, or a same-lane pair (`The Pull Request Lifecycle`_), in its own
@@ -93,20 +93,21 @@ only once that sweep's enumeration has returned.
    with none is a gap to close. Re-check each ``blocked`` issue's condition, and on the
    sweep it clears, swap the label and dispatch. Strip state and ``review:`` labels
    from closed items.
-#. **A worker's new pull request**: check its base is ``develop``, its head sha, and
-   that its diff touches only the files its brief gave it; set its type label and
-   milestone; link each issue it closes (`Label State Machines`_); dispatch its
-   cross-review and set ``review: running``.
+#. **A worker's new pull request**: check its base is ``develop``, or ``main`` for a
+   fix to the released line (:ref:`process`), its head sha, and that its diff touches
+   only the files its brief gave it; set its type label and milestone; link each issue
+   it closes (`Label State Machines`_); dispatch its cross-review and set
+   ``review: running``.
 #. **A verdict landed**: swap to ``review: good-to-go`` or ``review: needs-changes``.
    **Read the head's checks at job level before calling it ready**: a red job means it
    is not, whatever the verdict. ``NEEDS CHANGES`` goes back to the original worker,
    which holds its context, and the pull request's CI runs are cancelled
    (`After a Merge`_).
-#. **A merge into** ``develop`` (`After a Merge`_).
-#. **CI**: read ``develop``'s runs at job level, and fix a red ``develop`` on the same
-   sweep: straight to ``develop`` where *What may go straight to develop*
-   (`The Pull Request Lifecycle`_) allows the fix, and through a pull request
-   otherwise.
+#. **A merge into** ``develop`` **or** ``main`` (`After a Merge`_).
+#. **CI**: read ``main``'s and ``develop``'s runs at job level, and fix a red one on
+   the same sweep: straight to it where
+   :ref:`a direct change <maintenance-direct-changes>` is allowed, and through a pull
+   request otherwise.
 #. **Dispatch the next wave** that the throttles allow: a worker for each ``pending``
    issue or same-lane pair (`Throttles and Guards`_).
 #. **Keep in step with PyPCAPKit** (`Following PyPCAPKit`_).
@@ -177,19 +178,19 @@ The Pull Request Lifecycle
 
    flowchart TD
        accTitle: Pull request lifecycle, issue to cross-review or direct push
-       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change that may go straight to develop goes to the coordinator, which verifies it and either pushes it straight to develop, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that neither fail on develop nor, where the behaviour already holds, catch a named mutation send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
+       accDescr: Flowchart: a worker is dispatched on a pending issue and commits in its own worktree. A change that may go straight to main or develop goes to the coordinator, which verifies it and either pushes it straight to the branch it targets, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the worker opens a pull request into develop, or into main for a fix to the released line, where CI runs. The coordinator verifies it, then labels and links it and dispatches a cross-review, unless new tests that neither fail on the base nor, where the behaviour already holds, catch a named mutation send it back to the original worker to amend and push under a queue of 40. The cross-review, CI and that fix round continue in the next flowchart.
 
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
        D --> W["Worker: one commit<br/>in its own worktree,<br/>new tests, a report"]
-       W --> K{"May it go straight<br/>to develop?"}
+       W --> K{"May it go straight<br/>to main or develop?"}
        K -->|no| Q{"Actions queue<br/>under 20?"}
        Q -->|no| H["Worker reports held"] --> Q
-       Q -->|yes| P["Worker pushes<br/>its branch and<br/>opens the pull request<br/>into develop, from<br/>the repository template"]
-       P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on develop, or catch<br/>a named mutation<br/>where the behaviour<br/>already holds?"}
+       Q -->|yes| P["Worker pushes<br/>its branch and<br/>opens the pull request<br/>into develop, or main<br/>for a fix to the<br/>released line, from<br/>the repository template"]
+       P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on the base, or catch<br/>a named mutation<br/>where the behaviour<br/>already holds?"}
        K -->|yes| V
        V -->|"no, a pull request"| FX["The original worker<br/>amends and pushes,<br/>queue under 40"]
        V -->|"yes, a pull request"| R["Labels, milestone,<br/>issue links,<br/>a cross-review<br/>on another model<br/>review: running"]
-       V -->|"yes, a direct change"| DEV["Coordinator pushes it<br/>straight to develop,<br/>closes any issue"]
+       V -->|"yes, a direct change"| DEV["Coordinator pushes it<br/>straight to the branch<br/>it targets,<br/>closes any issue"]
        V -->|"no, a direct change"| W
        P --> CI["CI runs"]
 
@@ -212,27 +213,38 @@ From the cross-review to the merge:
        RDY -->|yes| M["Reported ready;<br/>the owner merges"]
        M --> PM["After a merge"]
 
-**What may go straight to** ``develop``. A change that touches only docs -- pages,
-docstrings and comments, under :file:`dictdumper/` as anywhere else, conventions and
-process pages included -- or only tests, or only both, and none of :file:`.github/`,
-packaging, configuration or the changelog (:file:`CHANGELOG.md` and
-:file:`docs/source/changelog/`), is a *direct change* unless it needs the owner's
-review, as a rule the owner has not ruled on does. A direct change needs no issue and
-no pull request: the coordinator alone pushes it straight to ``develop``, first
-checking that no open pull request edits the same hunk, and closes any issue it
-covers. Every other change goes through a pull request. A direct push lands as one
+.. _maintenance-direct-changes:
+
+**What may go straight to** ``main`` **or** ``develop`` (:issue:`386`). A change that
+touches only docs -- pages, docstrings and comments, under :file:`dictdumper/` as
+anywhere else, conventions and process pages included -- or only tests, or only both,
+and none of :file:`.github/`, packaging, configuration or the changelog
+(:file:`CHANGELOG.md` and :file:`docs/source/changelog/`), is a *direct change* unless
+it needs the owner's review, as a rule the owner has not ruled on does. A direct change
+needs no issue and no pull request: the coordinator alone pushes it straight to the
+branch it targets, ``main`` for the released line or ``develop`` for the next release,
+first checking that no open pull request edits the same hunk, and closes any issue it
+covers; every other change goes through a pull request. Sync Develop carries a push to
+``main`` into ``develop`` (:doc:`workflows`). A red ``main`` is fixed on the same sweep
+(`The Board Sweep`_): straight to it where the fix is a direct change, freeze or not,
+and through a pull request otherwise. Every other direct push to ``main`` waits out
+:ref:`the release freeze <release-freeze>`, which does not hold ``develop``. A direct
+push lands as one
 commit per logical change, never a stack of worker or fix commits, its squashed tree
 checked against the verified tree. All of ``tests/project/`` runs first, not only the
 docs tests, and the Docs build (:doc:`testing`) where Sphinx renders the change.
 Where it touches :file:`dictdumper/`, ``make pycodestyle`` runs too, with ``RUN=``
 outside pipenv: it is Lint's blocking step for the code, and no push runs Lint, so a
-line it refuses would turn the next pull request's ``Lint`` red.
+line it refuses would turn the next pull request's ``Lint`` red. For a direct change
+that adds a test, the proof that it fails without its fix, or catches a named mutation
+(:ref:`test-coverage`), goes in its worker's report, since no pull request carries it.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail
    on the base, or catch a named mutation where the behaviour already holds, as
    :ref:`test-coverage` asks.
-*  **The pull request** follows :file:`.github/PULL_REQUEST_TEMPLATE.md` verbatim,
+*  **The pull request** targets ``develop``, or ``main`` for a fix to the released
+   line (:ref:`process`), follows :file:`.github/PULL_REQUEST_TEMPLATE.md` verbatim,
    ticking only what holds and exactly one commit type, and ends with a
    ``Closes #N`` line per issue, which a pull request into ``develop`` keeps for the
    reader rather than for GitHub.
@@ -374,7 +386,8 @@ from inside its worktree with ``dictdumper.__file__`` asserted to resolve there,
 the new tests shown to fail on the base, or to catch a named mutation where the
 behaviour already holds; the rules -- one commit on its own branch,
 its conventional subject ending ``(#N)``, or ``(#A, #B)`` for a pair, the queue
-threshold before the push and the pull request from the template into ``develop``
+threshold before the push and the pull request from the template into ``develop``,
+or ``main`` for a fix to the released line
 (a direct change stops at the local commit), and no label, link, comment, changelog
 edit or sub-agent; the files each parallel worker owns, which are off limits; and
 what to report.
