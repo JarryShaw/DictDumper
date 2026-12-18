@@ -68,11 +68,16 @@ READ_THE_DOCS = 'https://dictdumper.jarryshaw.me/'
 #: The events the workflow runs on; a pull request and a manual run build but
 #: publish nothing.
 EVENTS = ('workflow_run', 'schedule', 'pull_request', 'workflow_dispatch')
-#: Release tags in PEP 440 order, each kind of pre- and post-release among them.
-RELEASES = ('v0.7.0', 'v0.8.4', 'v0.8.4.post2', 'v0.8.4.post10', 'v0.10.0', 'v1.0.0.dev1', 'v1.0.0a1',
-            'v1.0.0b1', 'v1.0.0rc1', 'v1.0.0', 'v1.0.0.post1.dev1', 'v1.0.0.post1', 'v1.0.1')
+#: Release tags in PEP 440 order, each kind of pre- and post-release among them, its
+#: pre-releases on a line no real tag is on, so none is in :data:`UNBUILT`.
+RELEASES = ('v0.7.0', 'v0.8.4', 'v0.8.4.post2', 'v0.8.4.post10', 'v0.10.0', 'v1.10.0.dev1', 'v1.10.0a1',
+            'v1.10.0b1', 'v1.10.0rc1', 'v1.10.0', 'v1.10.0.post1.dev1', 'v1.10.0.post1', 'v1.10.1')
 #: Tags that name no docs version.
 NOT_RELEASES = ('conda-0.8.5+0', 'conda-v1.0.0', 'v1.0.0+local', 'vfoo', 'v1.0.0-rc1', '1.0.0')
+#: The release tags Read the Docs never built, as measured for #424: a GET of each
+#: one's URL there, following no redirect, answered 404, and every other release
+#: tag's 200. Read the Docs itself is not read here.
+UNBUILT = frozenset({'v0.0.1.dev1', 'v1.0.0a1'})
 #: The versions built from a branch, in the map's order: ``develop`` as ``latest``,
 #: and Stable Branch's mirror of ``main`` as ``stable``.
 BRANCHES = ('latest', 'stable')
@@ -234,15 +239,17 @@ class TestTheVersions(unittest.TestCase):
                          [(name, f'{READ_THE_DOCS}en/{name}/') for name in BRANCHES])
 
     def test_a_release_read_the_docs_never_built_is_left_out(self) -> None:
-        """Its Pages path would otherwise redirect to Read the Docs' 404."""
-        self.assertIsInstance(self.module.UNBUILT, frozenset)
-        for tag in sorted(self.module.UNBUILT):
+        """Its Pages path would otherwise redirect to Read the Docs' 404 (#424)."""
+        tags = list(RELEASES + tuple(UNBUILT))
+        random.Random(424).shuffle(tags)
+        self.assertEqual(list(self.module.versions(tags)), [*BRANCHES, *RELEASES])
+        # Their neighbours stay, v1.0.0 among them: a tag is left out by its whole name.
+        self.assertEqual(list(self.module.versions(['v0.0.1.dev1', 'v0.5.0', 'v0.8.5', 'v1.0.0a1', 'v1.0.0'])),
+                         [*BRANCHES, 'v0.5.0', 'v0.8.5', 'v1.0.0'])
+        self.assertEqual(self.module.UNBUILT, UNBUILT)
+        for tag in sorted(UNBUILT):
             with self.subTest(tag=tag):
                 self.assertTrue(self.module.RELEASE.fullmatch(tag))
-        module = load_script()
-        module.UNBUILT = frozenset({'v0.8.4.post2', 'v1.0.0'})
-        self.assertEqual(list(module.versions(RELEASES)),
-                         [*BRANCHES, *(tag for tag in RELEASES if tag not in module.UNBUILT)])
 
 
 class TestTheScript(unittest.TestCase):
