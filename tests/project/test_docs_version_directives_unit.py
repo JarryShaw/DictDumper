@@ -26,7 +26,8 @@ block, the field list opening a page past blank lines, comments, targets,
 substitution definitions and directives such as ``meta`` or ``index`` writing no
 node docutils' ``DocInfo`` transform stops at, nor any in the content of
 ``rst-class``, ``cssclass``, ``module``, ``py:module`` or ``js:module``, which Sphinx
-keeps as the page's metadata, an overline's title at a page's or a docstring's margin
+keeps as the page's metadata, an overline's title at a page's, a docstring's or a
+``#:`` doc-comment's margin
 or a simple table docutils refuses, and
 not in a literal block's body, after a paragraph ending in ``::`` or a
 ``code-block``, ``code`` or ``sourcecode`` directive, where a page shows
@@ -53,9 +54,16 @@ first line only, as napoleon joins its lines into one. An entry's text, or a
 ``::`` holds the rest as one on the entry's line does. napoleon reads the first line
 of an attribute's, a data's or a property's doc as a type, a colon and its text, once
 in each of its two passes, and indents the rest of that doc under the text when it
-ends in ``::``, literal unless that is a line block's, a doctest's or a directive's
-own ``::`` other than a code block's. A property is a function decorated by
-``property``, ``cached_property`` or ``abstractproperty``, by a name imported for one
+ends in ``::``, literal, or explicit markup's block, unless that is a line block's
+or a doctest's ``::``, one alone after an admonition such as ``note``, ``seealso``,
+``todo`` or another directive running its content as reST with no argument, or one ending the argument
+of a version directive, ``admonition``, ``topic``, ``only``, ``container``,
+``sidebar`` or ``csv-table``, or being all of it but for ``container``'s, which runs
+that rest as its content; a line block's
+text, a doctest or an argument ending there goes on into the rest up to a blank
+line, as does the argument ``container``, ``sidebar`` or ``csv-table`` alone takes from
+the rest with no blank line after it. A property is a function decorated by ``property``, ``cached_property`` or
+``abstractproperty``, by a name imported for one
 or by a class the module derives from one, at any depth. A docstring's first line sits at the
 margin of the lines after it, as Sphinx's ``prepare_docstring`` sets it, not at its
 quotes, and goes on past a backslash after its text. One indented in another
@@ -121,6 +129,18 @@ DIRECTIVE = re.compile(r'\.\.[ ]+(?P<name>version(?:added|changed|removed)|depre
 #: and may take the one space before the ``::`` that docutils' directive pattern allows (``[ ]?``). Nothing need
 #: follow the ``::``: a line docutils reads as a comment, such as ``.. code::rst``, runs no body either.
 CODE = re.compile(r'\.\.[ ]+(?:code-block|code|sourcecode)[ ]?::', re.IGNORECASE)
+#: A directive running its content as reST alone on its line, with no argument, as Sphinx 9.2.0 runs each; its
+#: ``::`` opens no literal block, so napoleon's rest indented under one is its content, unless the directive may
+#: take an argument (``optional``) and no blank line follows: that rest is then the argument, up to a blank line.
+EMPTY = re.compile(r'\.\.[ ]+(?:attention|caution|danger|error|hint|important|note|tip|warning|seealso|todo|epigraph'
+                   r'|compound|highlights|pull-quote|header|footer|(?P<optional>container|sidebar|csv-table))'
+                   r'[ ]?::[ ]*$', re.IGNORECASE)
+#: A directive running its content as reST after an argument whose text ends the line in ``::``, which opens no
+#: literal block, as Sphinx 9.2.0 runs each; napoleon's rest indented under one is its content. That ``::`` may be
+#: all of the argument, but for ``container``, which makes no class of it.
+ARGUED = re.compile(r'\.\.[ ]+(?:(?:version(?:added|changed|removed)|deprecated|version-(?:added|changed|deprecated'
+                    r'|removed)|admonition|topic|only|sidebar|csv-table)[ ]?::[ ]+(?:\S.*)?|container[ ]?::[ ]+\S.*)'
+                    r'::[ ]*$', re.IGNORECASE)
 #: Explicit markup, such as a directive, a line block or a doctest block, which may end in ``::`` without opening a
 #: literal block; docutils opens explicit markup with ``..`` and spaces or the line's end.
 MARKUP = re.compile(r'\.\.(?:[ ]+|$)|\|(?: |$)|>>>(?: |$)')
@@ -525,7 +545,7 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     :data:`QUOTE` open a quoted literal block, skipped to the last line at the edge led by the same quote. Also
     skipped are a comment's indented block, blank lines included, unless the comment is empty and a blank line
     follows; a doctest block, to a blank line or one short of its ``>>>``; a line block's line's text, to a blank
-    line or one not past its ``|``; the title and underline after an overline at a page's or a docstring's margin,
+    line or one not past its ``|``; the title and underline after an overline at a page's or a doc's margin,
     though one shorter than four characters is an overline only for a title it fits, and otherwise text, as anywhere
     else; a simple table docutils refuses (:func:`table`); and a page's docinfo (:func:`docinfo`). A directive line
     continuing a paragraph, at its edge with no blank line or :data:`BREAK` between, is not read, nor one under
@@ -544,8 +564,10 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     an assignment (:func:`after`) apart from the code before it; an attribute's, a
     data's or a property's first line that is not blank is read past each colon napoleon splits it at, too
     (:func:`split`), and when what is left ends in ``::``, napoleon's ``_fix_field_desc`` indents the rest of the
-    doc under it, literal to the doc's end after a blank line and a definition list's definition otherwise, unless
-    the rest opens deeper than it goes on. A line is numbered as in its source, and split where
+    doc under it, literal to the doc's end after a blank line and a definition list's definition otherwise, or
+    explicit markup's block to the doc's end unless its directive runs it (:data:`EMPTY`, :data:`ARGUED`), unless
+    the rest opens deeper than it goes on; a line block's text, a doctest or an argument there goes on into the
+    rest up to a blank line. A line is numbered as in its source, and split where
     :meth:`str.splitlines` splits it; tabs expand to stops every :data:`TAB_WIDTH` columns, on a page from the
     split's start, in a docstring from the line's and in a doc-comment before an assignment from its text's.
 
@@ -714,7 +736,10 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
                     or BREAK.match(line, text) or alone is not None else (edge, unit))  # nor a Returns' type
             title = (index, columns(line[text:].rstrip()))
             other = unit != number or number in moved  # not a first line, or one set at its margin
-            if unit is not None and other and (markup := EXPLICIT.match(line, start)) is not None:
+            # NOTE: a doc-comment's first line at the lines' margin is markup's line too, but not once napoleon
+            # splits it at a colon, as a target's or a URL's, into a type and the text after.
+            if unit is not None and (other or number in remarks and not splits and margins.get(unit) == start) and (
+                    markup := EXPLICIT.match(line, start)) is not None:
                 # NOTE: explicit markup's text goes on on the lines indented past it, as its argument, its content
                 # or a comment; a comment, not a target, holds them, blank lines between too.
                 end = (CONSTRUCT.match(line, start) or markup).end()
@@ -740,13 +765,12 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
                 hold, cells = (end + 1, 0) if refused else (0, end + 1)
             if index < cells:  # a table's row, not a paragraph
                 para = None
-            elif (unit is not None and other and field is None and UNDERLINE.match(line, start)
+            elif (unit is not None and (other or number in remarks) and field is None and UNDERLINE.match(line, start)
                   and not MARKUP.match(line, start) and line[start:].rstrip() != '__'
                   and ''.join(lines[index + 1:index + 2]).strip()):
                 mark, under = line[start:].rstrip(), ''.join(lines[index + 2:index + 3])
-                # NOTE: at a page's or a docstring's margin, docutils reads an overline, holding its title and
-                # underline, but under four characters only for a title it fits; else so short a line is text. A
-                # docstring's first line sits at that margin too.
+                # NOTE: at a page's or a doc's margin, its first line's too, docutils reads an overline holding its
+                # title and underline, but under four characters only for a title it fits; else so short a line is text.
                 margin = margins.get(unit) if module else 0
                 if start == margin and (len(mark) > 3 or under[start:].rstrip() == mark
                                         and columns(lines[index + 1][start:].rstrip()) <= len(mark)):
@@ -768,21 +792,24 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
                 literal = min(own, indent - 1)  # and the text's first line, when it starts on a line of its own
             quotable, gap = not code, False
             below = ''.join(lines[index + 1:index + 2])
-            if not (code or continuing) and (unit != number or number in moved) and below.strip() and (
-                    len(below) - len(below.lstrip(' ')) > literal):
+            if not (code or continuing) and (unit != number or number in moved or number in remarks) and (
+                    below.strip() and len(below) - len(below.lstrip(' ')) > literal):
                 literal = para = None  # a paragraph's only line, above a deeper one, is a definition list's term
-        # NOTE: a line block's, a doctest's or a directive's own ``::`` opens no literal block; a code block's does.
-        construct = None if top is None else CONSTRUCT.match(top)
-        shown = top is not None and (top.startswith(('| ', '>>> ')) or construct is not None
-                                     and not top[construct.end():].strip() and not CODE.match(top))
-        if top is not None and top.rstrip().endswith('::') and not LISTED.match(top) and not shown:
+        # NOTE: a line block's, a doctest's, an argument's or a content directive's own ``::`` opens no literal block.
+        empty = None if top is None else EMPTY.match(top)
+        shown = top is not None and (top.startswith(('| ', '>>> ')) or empty is not None or ARGUED.match(top))
+        if top is not None and top.rstrip().endswith('::') and not LISTED.match(top):
             rest = [len(row) - len(row.lstrip()) for row in lines[index + 1:last[unit] + 1]
                     if row.strip() and row.strip() not in ('"""', "'''")]
-            if rest and rest[0] == min(rest):
+            if rest and rest[0] == min(rest) and not shown:
                 # NOTE: napoleon's _fix_field_desc indents the rest of the doc under it, as a literal block after
-                # a blank line, or else as a definition list's definition.
+                # a blank line, or else as a definition list's definition, but as explicit markup's block.
                 literal = para = None
-                hold = hold if lines[index + 1].strip() else last[unit] + 1
+                hold = hold if lines[index + 1].strip() and not EXPLICIT.match(top) else last[unit] + 1
+            elif rest and rest[0] == min(rest) and (empty is None or empty['optional']):
+                # NOTE: a line block's text, a doctest or an argument goes on over the rest up to a blank line.
+                hold = max(hold, next((row for row in range(index + 1, last[unit] + 1) if not lines[row].strip()),
+                                      last[unit] + 1))
     return found
 
 
@@ -2020,6 +2047,156 @@ class ReadingTests(unittest.TestCase):
             'def f():', '    """====', '    .. versionadded:: 9.9.3', '    ====', '',               # 14
             '    .. versionadded:: 1.0.0rc1', '    """',                                           # 19
         ), [('module.py:19: versionadded', '1.0.0rc1')])
+
+    def test_an_attribute_s_first_line_ending_an_argument_in_its_delimiter_runs_the_rest(self) -> 'None':
+        """A ``::`` ending the argument of a version directive, or of another directive running its content as reST,
+        on an attribute's first line opens no literal block, so the rest napoleon indents under it is that content
+        and a directive there runs, in a doc-comment and in a docstring."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: .. versionadded:: 1.0.0rc1 ::', '#:', '#: .. versionchanged:: 1.0.0rc2', 'X = 1',  # 1
+            '#: .. deprecated:: 1.0.0rc3 Text::', '#:', '#: .. versionadded:: 1.0.0rc4', 'Y = 1',  # 5
+            '#: .. admonition:: Title::', '#:', '#: .. versionadded:: 1.0.0rc5', 'Z = 1',          # 9
+            'W = 1', '""".. version-added:: 1.0.0rc6 ::', '', '.. versionadded:: 1.0.0rc7', '"""',  # 13
+        ), [('module.py:1: versionadded', '1.0.0rc1'), ('module.py:3: versionchanged', '1.0.0rc2'),
+            ('module.py:5: deprecated', '1.0.0rc3'), ('module.py:7: versionadded', '1.0.0rc4'),
+            ('module.py:11: versionadded', '1.0.0rc5'), ('module.py:14: version-added', '1.0.0rc6'),
+            ('module.py:16: versionadded', '1.0.0rc7')])
+        for first, name in (('.. versionchanged:: 1.0.0rc1 ::', 'versionchanged'),
+                            ('.. versionremoved:: 1.0.0rc1 ::', 'versionremoved'),
+                            ('.. version-changed:: 1.0.0rc1 ::', 'version-changed'),
+                            ('.. version-deprecated:: 1.0.0rc1 ::', 'version-deprecated'),
+                            ('.. version-removed:: 1.0.0rc1 ::', 'version-removed'), ('.. topic:: Title::', None),
+                            ('.. only:: html::', None), ('.. container:: x::', None), ('.. sidebar:: Title::', None),
+                            ('.. csv-table:: Title::', None)):
+            with self.subTest(first=first):
+                self.assertEqual(self.read('module.py', f'#: {first}', '#:', '#: .. versionadded:: 1.0.0rc2', 'X = 1'),
+                                 [(f'module.py:1: {name}', '1.0.0rc1')] * (name is not None)
+                                 + [('module.py:3: versionadded', '1.0.0rc2')])
+
+    def test_an_attribute_s_first_line_s_delimiter_alone_as_an_argument_runs_the_rest(self) -> 'None':
+        """A ``::`` that is all of the argument of a version directive, a ``topic`` or another directive running its
+        content as reST opens no literal block either, so a directive in the rest napoleon indents under it runs;
+        ``container`` makes no class of it and fails, so one under that does not."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: .. topic:: ::', '#:', '#: .. versionadded:: 1.0.0rc1', 'X = 1',          # 1
+            '#: .. sidebar:: ::', '#:', '#: .. versionadded:: 1.0.0rc2', 'Y = 2',        # 5
+            '#: .. versionchanged:: ::', '#:', '#: .. versionadded:: 1.0.0rc3', 'Z = 3',  # 9
+            '#: .. container:: ::', '#:', '#: .. versionadded:: 9.9.1', 'W = 4',         # 13
+        ), [('module.py:3: versionadded', '1.0.0rc1'), ('module.py:7: versionadded', '1.0.0rc2'),
+            ('module.py:9: versionchanged', '::'), ('module.py:11: versionadded', '1.0.0rc3')])
+
+    def test_a_doc_comment_s_first_line_above_a_deeper_one_is_a_definition_list_s_term(self) -> 'None':
+        """napoleon leaves the rest of a doc as it is when it opens deeper than a first line ending in ``::``, so a
+        ``#:`` doc-comment's first line right above a deeper one is a definition list's term, as at its margin, and
+        a directive in the definition runs, in a module's and a class's doc-comment; after a blank line, the deeper
+        line is literal."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: Text::', '#:    .. versionadded:: 1.0.0rc1', '#:', '#: .. versionadded:: 1.0.0rc2', 'X = 1',  # 1
+            'class A:', '    """A."""', '', '    #: Text::', '    #:    .. versionadded:: 1.0.0rc3',          # 6
+            '    #:', '    #: .. versionadded:: 1.0.0rc4', '    x = 1',                                     # 11
+            '#: Text::', '#:', '#:    .. versionadded:: 9.9.1', 'Y = 2',                                     # 14
+        ), [('module.py:2: versionadded', '1.0.0rc1'), ('module.py:4: versionadded', '1.0.0rc2'),
+            ('module.py:10: versionadded', '1.0.0rc3'), ('module.py:12: versionadded', '1.0.0rc4')])
+
+    def test_a_doc_comment_s_first_line_of_explicit_markup_holds_the_deeper_lines_right_under_it(self) -> 'None':
+        """A ``#:`` doc-comment's first line sits at the doc's margin, so explicit markup there goes on on the lines
+        indented past it, as its argument, and a directive on them does not run, whether ``::`` ends the markup or
+        not, in a module's and a class's doc-comment; one at the margin after a blank line runs, and so does one
+        right under the markup when all the lines below are deeper, as napoleon dedents them to that margin."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: .. versionadded:: 1.0.0rc1 ::', '#:   .. versionadded:: 9.9.1', '#:',           # 1
+            '#: .. versionchanged:: 1.0.0rc2', 'X = 1',                                         # 4
+            '#: .. topic:: Title::', '#:   .. versionadded:: 9.9.2', '#:',                      # 6
+            '#: .. versionadded:: 1.0.0rc3', 'Y = 2',                                           # 9
+            '#: .. versionadded:: 1.0.0rc4', '#:   .. versionchanged:: 9.9.3', '#:', '#: Text.',  # 11
+            'Z = 3', 'class A:', '    """A."""', '',                                            # 15
+            '    #: .. admonition:: Title::', '    #:   .. versionadded:: 9.9.4', '    #:',       # 19
+            '    #: .. versionadded:: 1.0.0rc5', '    x = 1',                                   # 22
+            'class B:', '    """B."""', '', '    #: .. note:: Text',                            # 24
+            '    #:    .. versionadded:: 1.0.0rc6', '    y = 1',                                # 28
+        ), [('module.py:1: versionadded', '1.0.0rc1'), ('module.py:4: versionchanged', '1.0.0rc2'),
+            ('module.py:9: versionadded', '1.0.0rc3'), ('module.py:11: versionadded', '1.0.0rc4'),
+            ('module.py:22: versionadded', '1.0.0rc5'), ('module.py:28: versionadded', '1.0.0rc6')])
+
+    def test_a_doc_comment_s_first_line_napoleon_splits_at_a_colon_holds_no_markup(self) -> 'None':
+        """napoleon reads a ``#:`` doc-comment's first line up to a colon, a target's or a URL's, as the attribute's
+        type, so the doc opens with the text after it rather than with the line's markup: a directive on the next
+        line goes on with that text and does not run, as after plain text, while a deeper one right under it is a
+        definition list's and runs, in a module's and a class's doc-comment."""
+        for doc, expected in (
+                (['.. __ http://x', '.. versionadded:: 9.9.1'], []),
+                (['.. _t: http://x', '.. versionadded:: 9.9.2'], []),
+                (['.. __: http://x', '.. versionadded:: 9.9.3'], []),
+                (['.. __ http://x', '  .. versionadded:: 1.0.0rc1', '', '.. versionchanged:: 1.0.0rc2'],
+                 [(2, 'versionadded', '1.0.0rc1'), (4, 'versionchanged', '1.0.0rc2')]),
+                (['Text.', '.. versionadded:: 9.9.4'], []),
+        ):
+            for indent, head in (('', []), ('    ', ['class A:', '    """A."""', ''])):
+                with self.subTest(doc=doc, head=head):
+                    rows = [f'{indent}#: {row}' if row else f'{indent}#:' for row in doc]
+                    self.assertEqual(self.read('module.py', *head, *rows, f'{indent}x = 1'),
+                                     [(f'module.py:{len(head) + row}: {name}', version)
+                                      for row, name, version in expected])
+
+    def test_an_attribute_s_first_line_ending_in_a_directive_s_own_delimiter_holds_what_it_does_not_run(self) -> 'None':
+        """napoleon indents the rest of an attribute's doc under a first line ending in a directive's own ``::``, as
+        that directive's content, which ``note`` or ``header`` runs as reST but ``highlight`` or ``hlist`` does
+        not, nor any explicit markup's block the rest goes on in with no blank line, in a doc-comment and in a
+        docstring."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: .. highlight::', '#:', '#: .. versionadded:: 9.9.1', 'A = 1',   # 1
+            '#: .. highlight::', '#: .. versionadded:: 9.9.2', 'B = 2',         # 5
+            'C = 3', '""".. highlight::', '', '.. versionadded:: 9.9.3', '"""',  # 8
+            '#: .. hlist::', '#:', '#: .. versionadded:: 9.9.4', 'D = 4',       # 13
+            '#: .. header::', '#:', '#: .. versionadded:: 1.0.0rc1', 'E = 5',   # 17
+            '#: .. note::', '#: .. versionadded:: 1.0.0rc2', 'F = 6',           # 21
+        ), [('module.py:19: versionadded', '1.0.0rc1'), ('module.py:22: versionadded', '1.0.0rc2')])
+
+    def test_an_attribute_s_first_line_after_a_directive_taking_an_optional_argument_holds_it(self) -> 'None':
+        """``container``, ``sidebar`` and ``csv-table`` may take an argument, so with no blank line below one alone on
+        an attribute's first line, the rest napoleon indents under it is that argument up to a blank line, and a
+        directive there does not run, one in the content after the blank line does; ``note`` takes none."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: .. container::', '#: .. versionadded:: 9.9.1', 'A = 1',                                         # 1
+            '#: .. sidebar::', '#: .. versionadded:: 9.9.2', '#:', '#: .. versionchanged:: 1.0.0rc1', 'B = 2',  # 4
+            'C = 3', '""".. csv-table::', '.. versionadded:: 9.9.3', '"""',                                   # 9
+            '#: .. note::', '#: .. versionadded:: 1.0.0rc2', 'D = 4',                                          # 13
+        ), [('module.py:7: versionchanged', '1.0.0rc1'), ('module.py:14: versionadded', '1.0.0rc2')])
+
+    def test_an_attribute_s_first_line_going_on_into_the_rest_holds_it_to_a_blank_line(self) -> 'None':
+        """With no blank line between, the rest napoleon indents under an attribute's first line ending in ``::``
+        goes on with a line block's text past its ``|``, or with a version directive's argument, up to a blank
+        line, so a directive there does not run and one after the blank line runs, in a module's and a class's
+        doc-comment and in a docstring."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: | Text::', '#: .. versionadded:: 9.9.1', 'X = 1',                                # 1
+            'class A:', '    """A."""', '', '    #: | Text::', '    #: .. versionadded:: 9.9.2',  # 4
+            '    x = 1', 'B = 2', '"""| Text::', '.. versionadded:: 9.9.3', '"""',                # 9
+            '#: .. versionadded:: 1.0.0rc1 ::', '#: .. versionchanged:: 9.9.4', 'C = 3',          # 14
+            '#: | Text::', '#: .. versionadded:: 9.9.5', '#:', '#: .. versionchanged:: 1.0.0rc2',  # 17
+            'D = 4',                                                                              # 21
+        ), [('module.py:14: versionadded', '1.0.0rc1'), ('module.py:20: versionchanged', '1.0.0rc2')])
+
+    def test_an_overline_on_a_doc_comment_s_first_line_holds_its_title(self) -> 'None':
+        """A ``#:`` doc-comment's first line sits at the doc's margin, so an overline there holds its title and
+        underline, and one shorter than four characters above a title it does not fit is a paragraph's text, in a
+        module's and a class's doc-comment; a directive after the underline and a blank line runs."""
+        self.assertEqual(self.read(
+            'module.py',
+            '#: =====', '#: .. versionadded:: 9.9.1', '#: =====', 'X = 1',                            # 1
+            '#: ====', '#: .. versionadded:: 9.9.2', '#: ====', 'Y = 2',                              # 5
+            '#: --', '#: .. versionadded:: 9.9.3', 'Z = 3',                                           # 9
+            'class A:', '    """A."""', '', '    #: =====', '    #: .. versionadded:: 9.9.4',         # 12
+            '    #: =====', '    x = 1',                                                              # 17
+            '#: ==', '#: Ti', '#: ==', '#:', '#: .. versionadded:: 1.0.0rc1', 'W = 4',               # 19
+        ), [('module.py:23: versionadded', '1.0.0rc1')])
 
 
 class DirectiveTests(unittest.TestCase):
