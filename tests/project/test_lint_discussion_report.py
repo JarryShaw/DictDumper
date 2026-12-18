@@ -32,6 +32,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 from tests.project.test_codeql_report import CATEGORY, FAKE_PYTHON, RUN, holds, write_launcher
 from tests.project.test_discussion_report import FIRST_PARTY
 from tests.project.test_lint_workflow import ACTIONLINT, ADVISORY, BLOCKING, JOB, REPORTS, WORKFLOW, lint, named
@@ -86,7 +87,7 @@ def run_step(script: 'str', root: 'pathlib.Path', **env: 'str') -> 'subprocess.C
     path.write_text(script, encoding='utf-8')
     (root / 'work').mkdir(exist_ok=True)
     env = {'PATH': f'{root / "bin"}{os.pathsep}{os.environ.get("PATH", "")}', **env}
-    return subprocess.run(['bash', '-e', str(path)], cwd=root / 'work', env=env,  # nosec: B603 B607
+    return subprocess.run(bash_argv('-e', str(path)), cwd=root / 'work', env=env,  # nosec: B603 B607
                           capture_output=True, text=True, check=False, timeout=60)
 
 

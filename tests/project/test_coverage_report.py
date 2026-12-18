@@ -26,6 +26,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     from typing import Any
@@ -178,7 +179,7 @@ class TestTheLatestAttempt(unittest.TestCase):
         """``script``'s output, run under ``bash -eu -o pipefail`` in ``cwd``."""
         path = self.tmp / 'step.sh'
         path.write_text(script, encoding='utf-8')
-        command = ['bash', '--noprofile', '--norc', '-eu', '-o', 'pipefail', str(path)]
+        command = bash_argv('-eu', '-o', 'pipefail', str(path))
         result = subprocess.run(command, cwd=cwd,  # nosec: B603 B607
                                 env={'PATH': os.environ.get('PATH', ''), 'LC_ALL': 'C', **env},
                                 capture_output=True, text=True, check=False, timeout=30)

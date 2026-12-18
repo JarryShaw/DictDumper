@@ -27,6 +27,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 from tests.project import test_changelog_md as changelog_tests
 from tests.project.test_python_versions import live_outputs, resolve, setups
 
@@ -112,7 +113,7 @@ class TestTheStep(unittest.TestCase):
         script = self.root / 'step.sh'
         script.write_text(self.step['run'], encoding='utf-8')
         env = {'PATH': f'{self.root / "bin"}{os.pathsep}{os.environ.get("PATH", "")}', 'LC_ALL': 'C'}
-        done = subprocess.run(['bash', '--noprofile', '--norc', '-e', str(script)],  # nosec: B603 B607
+        done = subprocess.run(bash_argv('-e', str(script)),  # nosec: B603 B607
                               cwd=self.checkout, env=env, capture_output=True, text=True, check=False, timeout=60)
         return done.returncode, done.stdout + done.stderr
 

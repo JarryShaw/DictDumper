@@ -32,6 +32,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 from tests.project.test_classify_changes import classify_changes
 
 if TYPE_CHECKING:
@@ -71,7 +72,7 @@ class TestTheRequiredChecksStep(unittest.TestCase):
     def run_step(self, **results: 'str') -> 'tuple[int, str]':
         """The step's exit status and output, with :data:`GREEN` overridden by ``results``."""
         env = {'PATH': os.environ.get('PATH', ''), 'LC_ALL': 'C', **GREEN, **results}
-        result = subprocess.run(['bash', '--noprofile', '--norc', '-e', str(self.script)],  # nosec: B603 B607
+        result = subprocess.run(bash_argv('-e', str(self.script)),  # nosec: B603 B607
                                 env=env, capture_output=True, text=True, check=False, timeout=30)
         return result.returncode, result.stdout + result.stderr
 

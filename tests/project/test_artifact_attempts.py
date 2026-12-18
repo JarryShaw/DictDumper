@@ -36,6 +36,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     from typing import Any
@@ -242,7 +243,7 @@ class TestTheLatestAttempt(unittest.TestCase):
         env = {'PATH': f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", 'LC_ALL': 'C', 'RUNNER_TEMP': str(temp),
                'GITHUB_RUN_ID': '1', 'GITHUB_RUN_ATTEMPT': str(run_attempt), 'GITHUB_REPOSITORY': 'owner/repository',
                'GITHUB_OUTPUT': str(work / 'output'), 'FAKE_ATTEMPTS': ' '.join(map(str, attempts)), 'FAKE_FILE': file}
-        return subprocess.run(['bash', '--noprofile', '--norc', '-eo', 'pipefail', str(script)],  # nosec: B603 B607
+        return subprocess.run(bash_argv('-eo', 'pipefail', str(script)),  # nosec: B603 B607
                               cwd=workspace, env=env, capture_output=True, text=True, check=False, timeout=30)
 
     def test_each_reader_is_tested(self) -> None:

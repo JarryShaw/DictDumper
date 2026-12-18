@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._bash import bash_argv
 from tests.project.test_sync_develop import BASH, CHECK_ENV, CHECK_STEP, MINT_STEP, evaluate_condition
 
 if TYPE_CHECKING:
@@ -165,7 +166,7 @@ def shell(run: 'str', env: 'dict[str, str]') -> 'tuple[int, str, dict[str, str]]
     with tempfile.TemporaryDirectory() as tmp:
         output = pathlib.Path(tmp, 'output')
         output.write_text('', encoding='utf-8')
-        result = subprocess.run([BASH, '--noprofile', '--norc', '-eo', 'pipefail', '-c', run],  # nosec: B603
+        result = subprocess.run(bash_argv('-eo', 'pipefail', '-c', run, executable=BASH),  # nosec: B603
                                 env={'PATH': os.environ.get('PATH', ''), **env, 'GITHUB_OUTPUT': str(output)},
                                 capture_output=True, text=True, check=False, timeout=30)
         written = output.read_text(encoding='utf-8')

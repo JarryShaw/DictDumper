@@ -38,7 +38,8 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
-from tests.project.test_project_status import FAKE_GH, bash_argv, evaluate_expression, scan, workflow, workflow_text
+from tests._bash import bash_argv
+from tests.project.test_project_status import FAKE_GH, evaluate_expression, scan, workflow, workflow_text
 
 if TYPE_CHECKING:
     from typing import Any, Callable

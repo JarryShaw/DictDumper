@@ -39,6 +39,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     from typing import Any
@@ -320,7 +321,7 @@ class TestTheSteps(unittest.TestCase):
         self.output.write_text('', encoding='utf-8')
         environ = {'PATH': os.pathsep.join((str(self.root / 'bin'), os.environ.get('PATH', ''))),
                    'GITHUB_OUTPUT': str(self.output), **env}
-        return subprocess.run(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', step['run']],  # nosec
+        return subprocess.run(bash_argv('-e', '-o', 'pipefail', '-c', step['run']),  # nosec
                               cwd=self.root, env=environ, capture_output=True, text=True, check=False, timeout=60)
 
     def outputs(self) -> 'dict[str, str]':

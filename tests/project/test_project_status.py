@@ -52,6 +52,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -68,11 +69,6 @@ def load_script(name: 'str') -> 'ModuleType':
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def bash_argv(*args: 'str') -> 'list[str]':
-    """``bash`` without the startup files, as a step's shell runs, then ``args``."""
-    return ['bash', '--noprofile', '--norc', *args]
 
 
 def workflow(name: 'str') -> 'dict[str, Any]':

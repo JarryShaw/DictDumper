@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _pins, _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     from typing import Optional
@@ -164,7 +165,7 @@ class TestTheSteps(unittest.TestCase):
         python.chmod(0o755)
         environ = {**os.environ, 'PATH': f'{bin_dir}{os.pathsep}{os.environ.get("PATH", "")}',
                    'RECORD': str(record), **env}
-        result = subprocess.run(['bash', '--noprofile', '--norc', '-e', '-c', step['run']],  # nosec: B603 B607
+        result = subprocess.run(bash_argv('-e', '-c', step['run']),  # nosec: B603 B607
                                 cwd=_pins.ROOT, env=environ, capture_output=True, text=True, check=False,
                                 timeout=120)
         argv = record.read_text(encoding='utf-8').splitlines() if record.exists() else None

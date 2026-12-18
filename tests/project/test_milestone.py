@@ -43,7 +43,8 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
-from tests.project.test_project_status import (bash_argv, evaluate_expression, expression_spliced, load_script,
+from tests._bash import bash_argv
+from tests.project.test_project_status import (evaluate_expression, expression_spliced, load_script,
                                                payload_outside_env, scan, strip_comments, workflow, yaml_pairs)
 
 if TYPE_CHECKING:

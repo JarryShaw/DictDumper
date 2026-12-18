@@ -4,7 +4,8 @@
 ``golden_blocks`` is what the golden-file tests dump, and ``check_golden``
 compares each step against ``tests/fixtures/<format>/``. After an intended
 output change, ``python -m tests._support`` rewrites the golden files from the
-current dumpers; review the diff before committing it.
+current dumpers; review the diff before committing it. ``BASH_STARTUP`` and
+``bash_argv`` are :mod:`tests._bash`'s.
 
 """
 
@@ -30,6 +31,9 @@ import zoneinfo
 from typing import Any, Callable
 
 import dictdumper
+# NOTE: a project pin imports these from tests._bash, since importing this module
+# imports dictdumper, which makes the pin none (#252).
+from tests._bash import BASH_STARTUP, bash_argv
 
 #: Directory holding the golden files, one subdirectory per format.
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')

@@ -35,6 +35,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     from typing import Any
@@ -249,7 +250,7 @@ class TestThePostStep(unittest.TestCase):
             env = {'PATH': f'{root / "bin"}{os.pathsep}{os.environ.get("PATH", "")}',
                    'FAKE_PYTHON_LOG': str(root / 'log.json'), 'REPORT_CATEGORY': CATEGORY,
                    'MODE': mode, 'ANALYZE_RESULT': result, 'REPORT_STATUS': status}
-            done = subprocess.run(['bash', '-e', str(script)], cwd=root / 'work', env=env,  # nosec: B603 B607
+            done = subprocess.run(bash_argv('-e', str(script)), cwd=root / 'work', env=env,  # nosec: B603 B607
                                   capture_output=True, text=True, check=False, timeout=60)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             return json.loads((root / 'log.json').read_text(encoding='utf-8'))['args']

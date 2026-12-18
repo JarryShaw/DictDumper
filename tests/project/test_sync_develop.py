@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -493,7 +494,7 @@ class TestTheReleaseAppSteps(unittest.TestCase):
                     output = pathlib.Path(tmp, 'output')
                     output.write_text('', encoding='utf-8')
                     env = {'PATH': os.environ.get('PATH', ''), 'KEY_SET': key_set, 'GITHUB_OUTPUT': str(output)}
-                    argv = [BASH, '--noprofile', '--norc', '-eo', 'pipefail', '-c', run]
+                    argv = bash_argv('-eo', 'pipefail', '-c', run, executable=BASH)
                     result = subprocess.run(argv, env=env, capture_output=True, text=True,  # nosec: B603
                                             check=False, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)

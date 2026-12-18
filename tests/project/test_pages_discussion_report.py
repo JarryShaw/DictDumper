@@ -29,6 +29,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 from tests.project.test_codeql_report import CATEGORY, FAKE_PYTHON, RUN, choose, write_launcher
 from tests.project.test_pages_versions import OTHER, PAGES, github, holds, shipped
 
@@ -160,8 +161,8 @@ class TestThePostStep(unittest.TestCase):
             env = {'PATH': f'{root / "bin"}{os.pathsep}{os.environ.get("PATH", "")}',
                    'FAKE_PYTHON_LOG': str(root / 'log.json'), 'REPORT_CATEGORY': CATEGORY, 'MODE': mode,
                    'GATE_RESULT': gate, 'BUILD_RESULT': build, 'PUBLISH_RESULT': publish}
-            done = subprocess.run(['bash', '-e', str(root / 'step.sh')], cwd=root / 'work', env=env,  # nosec: B603 B607
-                                  capture_output=True, text=True, check=False, timeout=60)
+            done = subprocess.run(bash_argv('-e', str(root / 'step.sh')), cwd=root / 'work',  # nosec: B603 B607
+                                  env=env, capture_output=True, text=True, check=False, timeout=60)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             args = json.loads((root / 'log.json').read_text(encoding='utf-8'))['args']
             return args, (root / 'work' / REPORT).read_text(encoding='utf-8')

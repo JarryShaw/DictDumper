@@ -35,6 +35,7 @@ import textwrap
 import unittest
 from typing import TYPE_CHECKING
 
+from tests._bash import bash_argv
 from tests._workflows import ROOT, WORKFLOWS, load, pinned
 
 if TYPE_CHECKING:
@@ -642,7 +643,7 @@ class TestThePostStep(unittest.TestCase):
                 env = {'PATH': f'{self.bin}{os.pathsep}{os.environ.get("PATH", "")}',
                        'FAKE_PYTHON_LOG': str(self.log), 'REPORT_CATEGORY': CATEGORY, 'DETECT_RESULT': result,
                        'DETECT_STATUS': status}
-                done = subprocess.run([str(BASH), '--noprofile', '--norc', '-e', str(self.script)],  # nosec: B603
+                done = subprocess.run(bash_argv('-e', str(self.script), executable=str(BASH)),  # nosec: B603
                                       cwd=self.root, env=env, capture_output=True, text=True, check=False, timeout=60)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 args = json.loads(self.log.read_text(encoding='utf-8'))

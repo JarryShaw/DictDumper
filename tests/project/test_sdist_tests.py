@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._bash import bash_argv
 from tests.project.test_codeql_report import write_launcher
 from tests.project.test_python_versions import live_outputs, resolve, setups
 
@@ -119,7 +120,7 @@ class TestTheSteps(unittest.TestCase):
                 continue
             script = self.root / 'step.sh'
             script.write_text(entry['run'], encoding='utf-8')
-            done = subprocess.run(['bash', '--noprofile', '--norc', '-e', str(script)],  # nosec: B603 B607
+            done = subprocess.run(bash_argv('-e', str(script)),  # nosec: B603 B607
                                   cwd=self.root / 'checkout', env=environ, capture_output=True, text=True,
                                   check=False, timeout=60)
             if done.returncode:
