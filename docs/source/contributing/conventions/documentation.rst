@@ -314,7 +314,13 @@ release pip skips unless asked for it: a release with a page under
 release in progress, and :file:`tests/project/test_docs_version_directives_unit.py` fails
 on any other (:issue:`227`). **An object keeps the first such release that shipped it,
 wherever it has moved since**, and each move is recorded once, on the page of the module
-it moved to, which carries no other ``versionadded`` for that release.
+it moved to, which carries no other ``versionadded`` for that release. **A name shipped
+with a leading underscore and made public without it counts as new in the release that
+publishes it, not the one that first shipped it**, since its underscore kept it out of
+the public contract, even where a release documented it: it carries no
+``versionchanged`` for that release or an earlier one and no earlier ``versionadded``,
+and where it moved, its move note says it is public, in place of a ``versionadded`` of
+its own (:issue:`403`).
 
 Format and Mechanics
 ~~~~~~~~~~~~~~~~~~~~
