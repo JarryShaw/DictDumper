@@ -481,11 +481,15 @@ Following PyPCAPKit
 
 **The coordinator keeps DictDumper's process in step with PyPCAPKit's** from the
 session, never through a repository workflow. Each sweep compares PyPCAPKit's ``main``
-with the commit last ported from; a change under its contributing pages,
-:file:`.github/`, :file:`util/`, :file:`tests/project/` or its ``CONTRIBUTING.md`` is
-read, and what applies to DictDumper is ported. PyPCAPKit-only matter -- its
-protocols, vendor crawlers, engines and test tiers -- is not. A page or workflow
-already ported gets an issue of its own.
+with the commit last ported from; a change to its contributing pages,
+``CONTRIBUTING.md``, :file:`.github/`, :file:`util/`, :file:`tests/project/`,
+:file:`tests/_workflows.py`, :file:`Makefile` or tool configuration, such as
+:file:`pyproject.toml`, :file:`mypy.ini`, :file:`vermin.ini` and
+:file:`.readthedocs.yaml`, is read, and what applies to DictDumper is ported.
+PyPCAPKit-only matter -- its protocols, vendor crawlers, engines and test tiers -- is
+not. A port that is :ref:`a direct change <maintenance-direct-changes>` goes straight
+to ``develop``; any other port to a page or workflow already ported gets an issue and
+a pull request.
 
 Failure Modes and Their Guards
 ------------------------------
