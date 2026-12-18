@@ -46,10 +46,14 @@ BRANCHES = ('latest', 'stable')
 RELEASE = re.compile(r'v(?P<release>\d+(?:\.\d+)*)(?:(?P<pre>a|b|rc)(?P<pre_n>\d+))?'
                      r'(?:\.post(?P<post>\d+))?(?:\.dev(?P<dev>\d+))?')
 #: The release tags Read the Docs holds no build of, so their Pages paths stay not
-#: found rather than redirect to its 404. Pinned rather than fetched, so a publish
-#: does not hang on Read the Docs' API; a tag whose build fails joins the set, and
-#: one whose rebuild succeeds leaves it.
-UNBUILT = frozenset()  # type: frozenset[str]
+#: found rather than redirect to its 404 (#424). Measured: a GET of each one's URL
+#: there, following no redirect, answers 404, and every other release tag's 200.
+#: Pinned rather than fetched, so a publish does not hang on Read the Docs' API; a
+#: tag it does not build joins the set, and one whose build succeeds leaves it.
+UNBUILT = frozenset({
+    'v0.0.1.dev1',
+    'v1.0.0a1',
+})
 #: The files, at the build's root.
 VERSIONS = 'versions.json'
 NOT_FOUND = '404.html'
