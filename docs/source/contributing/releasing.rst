@@ -11,12 +11,13 @@ Release Process
    test-suite audit, merging** ``develop`` **into** ``main`` **from a**
    ``merge/develop-X.Y.0`` **copy, opening the next line's milestone before the
    release is published and closing its own once it is.** The bump moves
-   ``dictdumper.__version__``, with :file:`CITATION.cff` and :file:`conda/build`
-   to match (`The Version Bump`_); pushing the ``v*`` tag starts
+   ``dictdumper.__version__``, with :file:`CITATION.cff` to match
+   (`The Version Bump`_); pushing the ``v*`` tag starts
    :file:`.github/workflows/create-release.yml`; and a reviewer of the
    ``github-release`` environment approves the release once its test gate has passed.
    Everything after that -- the GitHub Release, the PyPI, TestPyPI and Anaconda
-   uploads, the ``conda-*`` tag -- the workflow produces.
+   uploads, the ``conda-*`` tag -- the workflow produces. It always builds conda
+   build ``0``, from the ``DICTDUMPER_BUILD`` its ``conda`` job sets.
 
 .. _release-lines:
 
@@ -81,12 +82,15 @@ final release gains ``.post1`` -- and then:
 *  rewrites the ``__version__`` assignment, refusing, before anything is written, a
    rewrite that would not read back as the new version;
 *  moves :file:`CITATION.cff`'s ``version`` and ``date-released`` fields, the latter
-   to the bump's UTC date rather than the later publication date;
-*  resets :file:`conda/build`, the conda build number, to ``0``.
+   to the bump's UTC date rather than the later publication date.
+
+The bump moves no conda build number: Create Release always builds conda build
+``0``, from the ``DICTDUMPER_BUILD`` its ``conda`` job sets and
+:file:`conda/dictdumper/meta.yaml` reads (:issue:`378`).
 
 **A new final release is a hand edit**, since the script takes no target version:
-one commit sets ``__version__``, moves :file:`CITATION.cff`'s ``version`` and
-``date-released`` to match, and checks that :file:`conda/build` reads ``0``.
+one commit sets ``__version__`` and moves :file:`CITATION.cff`'s ``version`` and
+``date-released`` to match.
 :file:`tests/project/test_bump_version.py`'s
 ``test_the_citation_file_names_the_packaged_version`` fails where the citation names
 another version.
