@@ -18,9 +18,10 @@ every edit to the source.
 * :class:`ReadmeImageTests` -- each README image has alt text, and each of its URLs is an
   absolute raw URL on ``main`` naming a file in the tree. PyPI renders the README,
   resolves no relative path and should show released files, not ``develop``'s (#291).
-  The source distribution ships the README but not :file:`docs/`, so there the
-  file goes unchecked. A diagram is a ``<picture>`` whose dark ``<source>`` is its dark
-  twin: GitHub follows it, and PyPI drops the ``<source>`` and shows the ``<img>``.
+  The source distribution ships the README but not the files it names, so there,
+  with no :file:`.github/` to mark a checkout, the file goes unchecked. A diagram is
+  a ``<picture>`` whose dark ``<source>`` is its dark twin: GitHub follows it, and
+  PyPI drops the ``<source>`` and shows the ``<img>``.
 * :class:`ReadmeLinkTests` -- each README link is absolute, and one to a file of this
   repository is on ``main`` and names a file in the tree, for the same reasons; the
   source distribution again leaves the file unchecked (#272). A fragment, ``#name``, is a
@@ -199,9 +200,11 @@ COLOURS = frozenset(key for light, dark in ((NODE, DARK_NODE), (EDGE, DARK_EDGE)
 
 
 def docs() -> 'None':
-    """Skip the caller where :file:`docs/` is missing, as in the source distribution."""
-    if not SOURCE_DIR.is_dir():
-        raise unittest.SkipTest('docs/ is not shipped in the source distribution')
+    """Skip the caller where the Sphinx project is missing, as in the source distribution, whose
+    :file:`docs/` holds only the changelog pages (#427)."""
+    conf = SOURCE_DIR / 'conf.py'
+    if not conf.is_file():
+        raise unittest.SkipTest(f'{conf.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
 
 
 def _unpaired(directory: 'pathlib.Path') -> 'tuple[list[str], list[str]]':
@@ -1356,7 +1359,7 @@ class ReadmeImageTests(unittest.TestCase):
     def test_every_readme_image_is_a_raw_url_on_main(self) -> 'None':
         """PyPI resolves no relative path, and should show released files."""
         text = README.read_text(encoding='utf-8')
-        self.assertEqual(_readme_faults(text, ROOT, tree=SOURCE_DIR.is_dir()), [])
+        self.assertEqual(_readme_faults(text, ROOT, tree=_workflows.WORKFLOWS.is_dir()), [])
 
     def test_every_readme_diagram_carries_its_dark_twin(self) -> 'None':
         """Without it, GitHub's dark mode shows the light export on a white card."""
@@ -1424,7 +1427,7 @@ class ReadmeLinkTests(unittest.TestCase):
     def test_every_readme_link_is_absolute(self) -> 'None':
         """PyPI resolves no relative path, and should show released files."""
         text = README.read_text(encoding='utf-8')
-        self.assertEqual(_readme_link_faults(text, ROOT, tree=SOURCE_DIR.is_dir()), [])
+        self.assertEqual(_readme_link_faults(text, ROOT, tree=_workflows.WORKFLOWS.is_dir()), [])
 
     def test_the_check_reports_each_fault(self) -> 'None':
         """A relative path, a ``develop`` link and a missing file are each named, in Markdown and in an ``<a>``;

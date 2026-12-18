@@ -26,8 +26,8 @@ not in a method's or a nested class's, and a member is a ``def`` or ``async def`
 its decorators included, consecutive ones of one name -- a property and its setter
 -- being one member, or each name an assignment binds, plain, chained, augmented or
 annotated, through a tuple, a list or a starred target too (:func:`bound`). The
-source distribution ships :file:`dictdumper/` but no :file:`docs/`, so there only
-the checks of the page skip.
+source distribution ships :file:`dictdumper/` but not the page, so there only the
+checks of the page skip.
 
 """
 
@@ -452,8 +452,8 @@ class TestMemberSections(unittest.TestCase):
 
     def test_the_page_lists_the_meanings_in_order(self) -> None:
         """The page's table names each comment with a meaning, in the order this audit holds."""
-        if not (ROOT / 'docs').is_dir():
-            self.skipTest('docs/ is not shipped in the source distribution')
+        if not PAGE.parent.is_dir():
+            self.skipTest(f'{PAGE.parent.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
         self.assertTrue(PAGE.is_file(), f'{PAGE.relative_to(ROOT)} is missing')
         text = PAGE.read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'^   \* - ``# ([A-Z][a-z ]+\.)``$', text, re.MULTILINE), list(MEANINGS))
@@ -461,8 +461,8 @@ class TestMemberSections(unittest.TestCase):
 
     def test_the_page_places_each_topic_section(self) -> None:
         """The page places each topic section where :data:`ORDER` puts it, in that order, and no other title."""
-        if not (ROOT / 'docs').is_dir():
-            self.skipTest('docs/ is not shipped in the source distribution')
+        if not PAGE.parent.is_dir():
+            self.skipTest(f'{PAGE.parent.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
         found = []  # type: list[tuple[str, str]]
         for paragraph in re.split(r'\n\s*\n', PAGE.read_text(encoding='utf-8')):
             found.extend((match['title'], match['place']) for match in PLACE.finditer(' '.join(paragraph.split())))

@@ -11,7 +11,8 @@ else checks it.
   with, which the HTML builder makes the entry's ``id``. A callback is a fault, since
   ``securityLevel: 'strict'`` drops it.
 
-The source distribution ships no :file:`docs/`, so there these skip.
+The source distribution ships only the changelog pages of :file:`docs/`, so there
+these skip.
 
 """
 

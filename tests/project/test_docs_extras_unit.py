@@ -6,7 +6,8 @@ The ``extras`` section of :file:`docs/source/index.rst` gives each extra a row o
 reads its rows, and each *Installs* cell names, as literals, the requirements its
 extra lists and nothing else. The README's *Installation* names every extra and
 links to the section. The source distribution ships the README and
-:file:`pyproject.toml` but no :file:`docs/`, so there the table's check skips.
+:file:`pyproject.toml` but, of :file:`docs/`, only the changelog pages, so there the
+table's check skips.
 
 The ``docs`` extra admits no Sphinx before 9.0, the first to register the version
 directives' aliases, such as ``version-added``, which

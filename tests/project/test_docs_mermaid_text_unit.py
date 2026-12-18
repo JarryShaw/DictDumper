@@ -9,7 +9,8 @@ from the ``raw`` HTML :file:`docs/source/conf.py` keeps.
   with text, the ``accDescr`` on one line or as an ``accDescr { ... }`` block; Mermaid
   takes no block for a title.
 
-The source distribution ships no :file:`docs/`, so there these skip.
+The source distribution ships only the changelog pages of :file:`docs/`, so there
+these skip.
 
 """
 

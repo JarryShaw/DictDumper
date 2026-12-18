@@ -16,7 +16,8 @@ whose body has section comments lists its members explicitly rather than through
   documents in the order the module defines them.
 
 The checks parse the pages and the source, and import nothing they scan. The source
-distribution ships no :file:`docs/`, so there the page checks skip.
+distribution ships only the changelog pages of :file:`docs/`, so there the page
+checks skip.
 
 """
 

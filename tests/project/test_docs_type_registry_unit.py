@@ -3,8 +3,8 @@
 
 A registry's value names private writers and helps no reader (#347), so every
 ``autoattribute`` of a ``__type__`` under :file:`docs/source/` takes ``:no-value:``,
-which keeps the entry's type hint. The source distribution ships no :file:`docs/`,
-so there the check skips.
+which keeps the entry's type hint. The source distribution ships only the changelog
+pages of :file:`docs/`, so there the check skips.
 
 """
 

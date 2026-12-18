@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """#201: Unit Tests runs :file:`tests` from the extracted sdist.
 
-The sdist leaves out :file:`docs/`, :file:`.github/` and the :file:`Makefile`, and
-:file:`MANIFEST.in` says a test reading such a file skips. ``sdist-tests`` holds
-every test to that:
+The sdist leaves out :file:`.github/`, the :file:`Makefile` and :file:`docs/` but
+its changelog pages, and :file:`MANIFEST.in` says a test reading such a file
+skips. ``sdist-tests`` holds every test to that:
 
 * :class:`TestTheJob`: it runs once, on ``latest``, on every path but
   ``gate-only``, and ``required-checks`` needs it.

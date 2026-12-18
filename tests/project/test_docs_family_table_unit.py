@@ -12,8 +12,8 @@ arrows, links and marks reach the page as raw text, so Sphinx checks none of the
   holds. The walk finds each built-in dumper.
 * :class:`FaultTests` -- the check names each fault on a diagram written for it.
 
-It imports :mod:`dictdumper` to walk the classes. The source distribution ships no
-:file:`docs/`, so there the page check skips.
+It imports :mod:`dictdumper` to walk the classes. The source distribution ships only
+the changelog pages of :file:`docs/`, so there the page check skips.
 
 """
 

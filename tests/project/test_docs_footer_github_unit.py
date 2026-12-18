@@ -4,8 +4,8 @@
 :file:`docs/source/conf.py` sets furo's ``footer_icons``, read here from its own
 statements for each host's build, and keeps the edit button beside it.
 :class:`TestTheRender` builds a scratch furo project with those icons, and skips
-without Sphinx and furo. Every test skips in the source distribution, which ships no
-:file:`docs/`.
+without Sphinx and furo. Every test skips in the source distribution, which ships only
+the changelog pages of :file:`docs/`.
 
 """
 

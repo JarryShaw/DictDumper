@@ -9,7 +9,8 @@ or closes a name stays ``\\_``, or the name renders as emphasis.
 * :class:`EscapeTests` -- no line of a ``flowchart`` or ``graph`` diagram holds
   ``\\_``, and a state diagram may.
 
-The source distribution ships no :file:`docs/`, so there these skip.
+The source distribution ships only the changelog pages of :file:`docs/`, so there
+these skip.
 
 """
 
