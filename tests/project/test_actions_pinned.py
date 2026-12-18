@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 PINNED_WORKFLOWS = (
     'ci-reports.yml',
     'codeql-analysis.yml',
+    'conda-dry-run.yml',
     'coverage-comment.yml',
     'create-release.yml',
     'cron-python-versions.yml',

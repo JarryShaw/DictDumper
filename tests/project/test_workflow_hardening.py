@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 TOP_LEVEL = {
     'ci-reports.yml': {},
     'codeql-analysis.yml': {},
+    'conda-dry-run.yml': {},
     'coverage-comment.yml': {},
     'create-release.yml': {},
     'cron-python-versions.yml': {},

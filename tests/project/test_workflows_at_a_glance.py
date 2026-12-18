@@ -8,8 +8,9 @@ another. Nothing else reads either, so either can drift from the files unnoticed
 (its #1732).
 
 * :class:`TableTests` -- one row per file: its ``name:``, its ``push`` and
-  ``pull_request`` branches or tags, its ``schedule`` in UTC, and its other events in
-  the file's order, a ``workflow_run`` with the workflows it is of.
+  ``pull_request`` branches or tags, *any branch* for a pull request naming none
+  (#389), its ``schedule`` in UTC, and its other events in the file's order, a
+  ``workflow_run`` with the workflows it is of.
 * :class:`GraphTests` -- each ``.. mermaid::`` block under *The Graph*. A node is a
   workflow's where its label is the workflow's ``name:``, as the table's first column
   and ``workflow_run`` give it; any other node stands for the runs a ``push`` or
@@ -48,6 +49,8 @@ DOC = _workflows.ROOT / 'docs' / 'source' / 'contributing' / 'workflows.rst'
 #: The table's header: the events given a column each, then the rest.
 HEADER = ['Workflow', 'File', '``push``', '``pull_request``', '``schedule``', 'other']
 COLUMNS = ('push', 'pull_request', 'schedule')
+#: The ``pull_request`` cell of a trigger naming no base branch, which GitHub reads as any.
+ANY_BRANCH = 'any branch'
 #: A list-table cell, opening a row (``* -``) or not (``  -``), and a cell's next line.
 CELL = re.compile(r'   (?P<row>[* ]) - (?P<text>.*)')
 MORE = re.compile(r' {7}(?P<text>\S.*)')
@@ -119,11 +122,13 @@ def table_rows(page: 'str') -> 'list[list[str]]':
 
 
 def refs(on: 'dict[str, Any]', event: 'str') -> 'str':
-    """The cell of a ``push`` or ``pull_request`` trigger: its branches, or its tags."""
+    """The cell of a ``push`` or ``pull_request`` trigger: its branches, or its tags, or :data:`ANY_BRANCH`."""
     if event not in on:
         return '--'
     trigger = on[event] or {}
     filters = [key for key in ('branches', 'tags') if key in trigger]
+    if event == 'pull_request' and not {'branches', 'branches-ignore'} & set(trigger):
+        return ANY_BRANCH
     if len(filters) != 1:
         raise AssertionError(f'a {event} trigger this test cannot write: {trigger!r}')
     cell = ', '.join(f'``{ref}``' for ref in trigger[filters[0]])
@@ -346,8 +351,11 @@ class TableTests(_PageTests):
         moved['lint.yml']['on']['schedule'] = [{'cron': '0 7 * * 6'}]
         reports = self.copied()
         reports['ci-reports.yml']['on']['workflow_run']['workflows'].append('Lint')
+        anywhere = self.copied()
+        del anywhere['lint.yml']['on']['pull_request']['branches']
         cases = {
             'a schedule moved': (moved, 'lint.yml', lint, [*lint[:4], 'Sat 07:00', lint[5]]),
+            'a branch filter dropped': (anywhere, 'lint.yml', lint, [*lint[:3], ANY_BRANCH, *lint[4:]]),
             'a workflow_run source added': (
                 reports, 'ci-reports.yml',
                 ['CI Reports', ':file:`ci-reports.yml`', '--', '--', '--',
@@ -362,14 +370,16 @@ class TableTests(_PageTests):
 
     def test_a_table_or_trigger_it_cannot_read_is_refused(self) -> 'None':
         """A header out of step, or a trigger the table has no cell for, fails rather than passing unread."""
-        schedule, push, listed_on = self.copied(), self.copied(), self.copied()
+        schedule, push, listed_on, ignored = self.copied(), self.copied(), self.copied(), self.copied()
         schedule['lint.yml']['on']['schedule'] = [{'cron': '0 6 1 * *'}]
         push['lint.yml']['on']['push'] = None
         listed_on['lint.yml']['on'] = ['pull_request']
+        ignored['lint.yml']['on']['pull_request'] = {'branches-ignore': ['main']}
         cases = {
             'a header': (self.edited('     - other\n', '     - Other\n'), self.documents),
             'a monthly schedule': (self.page, schedule),
             'an unfiltered push': (self.page, push),
+            'a pull request filtered by branches-ignore': (self.page, ignored),
             'a list of events': (self.page, listed_on),
         }
         for case, (page, documents) in cases.items():

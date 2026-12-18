@@ -146,6 +146,11 @@ whose Unit Tests and Python Compatibility runs on ``main`` are green. ``github``
 for its approval only once the gate has passed, and every other publisher waits on
 ``github``.
 
+**Once the bump is on** ``main``, **dispatch Conda Dry Run there**, as
+``gh workflow run conda-dry-run.yml --ref main``, **and tag the commit it ran on only
+once it is green**: Create Release builds and install-tests the conda package only
+after the tag (:doc:`workflows`).
+
 The Release Pipeline
 --------------------
 
