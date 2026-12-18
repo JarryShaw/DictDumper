@@ -447,11 +447,13 @@ class TestTheReleaseAppSteps(unittest.TestCase):
                 self.assertEqual(mint['with'], {**MINT_KEY, **{f'permission-{scope}': 'write' for scope in scopes}})
 
     def test_no_other_step_reads_a_secret(self) -> None:
-        for name, job_id, job in self.readers():
+        """Nor a job's other keys or the workflow's own, by name, by index or whole."""
+        for name, job_id, _ in self.readers():
             with self.subTest(workflow=name, job=job_id):
-                readers = [entry.get('name') for entry in job['steps'] if 'secrets' in repr(entry)]
-                self.assertEqual(readers, [CHECK_STEP, MINT_STEP])
-                self.assertNotIn('secrets', repr({key: value for key, value in job.items() if key != 'steps'}))
+                readers = _workflows.secret_readers(workflow(name))
+                self.assertEqual([place for place in readers if place == 'workflow' or place == job_id
+                                  or place.startswith(f'{job_id}: ')],
+                                 [f'{job_id}: {CHECK_STEP}', f'{job_id}: {MINT_STEP}'])
 
     @unittest.skipIf(not BASH, 'needs bash on PATH')
     def test_without_the_key_the_check_warns_and_the_rest_skips(self) -> None:

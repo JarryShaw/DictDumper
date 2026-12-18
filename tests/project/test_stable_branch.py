@@ -38,6 +38,7 @@ import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
 
+from tests import _workflows
 from tests.project.test_sync_develop import (BASH, CHECK_ENV, CHECK_STEP, MINT_STEP, ROOT, done, evaluate_condition,
                                              stable_branch, workflow)
 
@@ -112,9 +113,14 @@ def problems(spec: 'dict[str, Any]') -> 'list[str]':
     if [given.get('sparse-checkout-cone-mode') for given in checkouts] != [False]:
         found.append('the checkout reads its list in cone mode, as directories rather than files')
     text = repr(spec)
-    for word in ('github.token', 'secrets.GITHUB_TOKEN', 'git push', 'write-all'):
+    for word in ('git push', 'write-all'):
         if word in text:
             found.append(f'it names {word}')
+    for job_id in sorted(jobs):
+        # The run's token, by name, by index or in either context whole.
+        token = _workflows.job_reads(spec, job_id) & {'github.token', 'secrets.GITHUB_TOKEN', 'github', 'secrets'}
+        if token:
+            found.append(f"{job_id} reads the run's token as {sorted(token)}")
     return found
 
 
@@ -258,6 +264,9 @@ class TestTheWorkflow(unittest.TestCase):
             'the write on GITHUB_TOKEN': in_step(STEP, 'env', 'GH_TOKEN', value='${{ github.token }}'),
             'the write on secrets.GITHUB_TOKEN': in_step(STEP, 'env', 'GH_TOKEN',
                                                          value='${{ secrets.GITHUB_TOKEN }}'),
+            "the run's token by index in the workflow's env": setting('env', value={'T': "${{ github['token'] }}"}),
+            "the run's token in explain's env": setting('jobs', 'explain', 'env', value={'T': '${{ GITHUB.TOKEN }}'}),
+            "every secret in mirror's env": setting('jobs', 'mirror', 'env', value={'T': '${{ toJSON(secrets) }}'}),
             'another script': in_step(STEP, 'run', value='python3 util/sync_develop.py --propose'),
             'a push by git': in_step(STEP, 'run', value='git push --force origin HEAD:refs/heads/stable'),
             'sync_develop.py left out of the checkout': checkout_holds('util/_actions.py\nutil/stable_branch.py\n'),

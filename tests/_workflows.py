@@ -20,7 +20,7 @@ so a test may edit what it gets without the next caller seeing the edit.
   from the raw text.
 * **A secret or the run's token is read by name, by index or whole**, in any key
   of a job or of the workflow, which each job inherits. :func:`job_reads` names
-  what a job reads, as the scans of the publishing workflows compare it.
+  what a job reads, and :func:`secret_readers` where a workflow reads a secret.
 
 """
 
@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     PathLike = Union[str, 'os.PathLike[str]']
 
 __all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'READ', 'load', 'loads', 'job', 'steps', 'pinned',
-           'versions', 'reads', 'job_reads']
+           'versions', 'reads', 'job_reads', 'secret_readers']
 
 #: The repository root.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -163,3 +163,16 @@ def reads(value: 'object') -> 'set[str]':
 def job_reads(spec: 'dict[str, Any]', job_id: 'str') -> 'set[str]':
     """What job ``job_id`` of ``spec``, a parsed workflow, :func:`reads`, the workflow's own keys included."""
     return reads({key: value for key, value in spec.items() if key != 'jobs'}) | reads(spec['jobs'][job_id])
+
+
+def secret_readers(spec: 'dict[str, Any]') -> 'list[str]':
+    """Where ``spec``, a parsed workflow, :func:`reads` a secret, in order.
+
+    ``workflow`` for its own keys, a job's id for its keys other than its steps,
+    and ``<job>: <step>`` for a step, by its name or the action it uses.
+    """
+    places = [('workflow', {key: value for key, value in spec.items() if key != 'jobs'})]
+    for job_id, job in spec['jobs'].items():
+        places.append((job_id, {key: value for key, value in job.items() if key != 'steps'}))
+        places += [(f"{job_id}: {step.get('name') or step.get('uses')}", step) for step in job.get('steps') or []]
+    return [place for place, value in places if any(name.partition('.')[0] == 'secrets' for name in reads(value))]

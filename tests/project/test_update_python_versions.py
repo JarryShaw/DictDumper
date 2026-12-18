@@ -824,7 +824,7 @@ class TestTheWorkflow(unittest.TestCase):
         job = self.jobs['detect']
         self.assertEqual(job['permissions'], {'contents': 'read', 'pull-requests': 'read'})
         self.assertNotIn('environment', job)
-        self.assertNotIn('secrets.', json.dumps(job))
+        self.assertEqual(_workflows.job_reads(self.spec, 'detect'), {'github.token'})
         self.assertEqual(self.step('detect', 'Recompute the Python versions')['run'].split(), [
             'python', 'util/update_python_versions.py', 'update', '--write', '--out', '"$RUNNER_TEMP/proposal"',
             '--proposal-branch', upv.BRANCH, '--github-output'])
@@ -874,9 +874,8 @@ class TestTheWorkflow(unittest.TestCase):
         self.assertEqual(mint['with'], {'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}',
                                         'private-key': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}',
                                         'permission-contents': 'write', 'permission-pull-requests': 'write'})
-        readers = [(job_id, step.get('name')) for job_id, job in self.jobs.items() for step in job['steps']
-                   if 'secrets.' in json.dumps(step)]
-        self.assertEqual(readers, [('pr', "Check for the release App's key"), ('pr', "Mint the release App's token")])
+        self.assertEqual(_workflows.secret_readers(self.spec),
+                         ["pr: Check for the release App's key", "pr: Mint the release App's token"])
 
     def test_the_push_hands_git_the_token_through_gh(self) -> None:
         checkout_step = next(step for step in self.jobs['pr']['steps']

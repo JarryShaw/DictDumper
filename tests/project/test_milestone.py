@@ -682,9 +682,11 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(payload_outside_env(self.pairs), [])
 
     def test_the_token_is_the_job_s_own(self) -> None:
+        """No secret, by name, by index or whole, in any key of a job or of the workflow."""
         _, run = self.doc['jobs'][JOB]['steps']
         self.assertEqual(run['env']['GH_TOKEN'], '${{ github.token }}')
-        self.assertNotIn('secrets.', strip_comments(self.raw))
+        self.assertEqual({job_id: _workflows.job_reads(self.doc, job_id) for job_id in self.doc['jobs']},
+                         {JOB: {'github.token'}})
 
     def test_concurrency(self) -> None:
         concurrency = self.doc['concurrency']

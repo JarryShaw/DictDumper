@@ -40,8 +40,9 @@ if TYPE_CHECKING:
 DOC = _workflows.ROOT / 'docs' / 'source' / 'contributing' / 'releasing.rst'
 #: The workflow whose jobs the environments table lists.
 RELEASE = 'create-release.yml'
-#: A read of the App's key, and of a variable naming the App.
-KEY = re.compile(r'\bsecrets\.RELEASE_APP_PRIVATE_KEY\b')
+#: A read of the App's key, as :func:`tests._workflows.job_reads` names it: by name
+#: or by index, or every secret at once; and a read of a variable naming the App.
+KEY = frozenset({'secrets.RELEASE_APP_PRIVATE_KEY', 'secrets'})
 VARIABLE = re.compile(r'\bvars\.(RELEASE_APP_\w+)')
 #: What the setup names: a permission in bold, a name of the App, any literal.
 BOLD = re.compile(r'\*\*(?P<label>[^*]+)\*\*')
@@ -137,7 +138,7 @@ def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
             every_environment.add(environment(job) or '')
             labels.update(label(key[len('permission-'):]) for inputs in app_tokens(job).values()
                           for key in inputs if key.startswith('permission-'))
-            if any(KEY.search(value) for value in strings(job)):
+            if KEY & _workflows.job_reads(document, job_id):
                 if environment(job) is None:
                     problems.append(f"{name}: {job_id} reads the App's key in no environment")
                 environments.add(environment(job) or '')
@@ -288,6 +289,19 @@ class TestTheAppSetup(_PageTests):
         ])
         del documents['milestone.yml']['jobs']['app']['environment']
         self.assertIn("milestone.yml: app reads the App's key in no environment", setup_problems(self.page, documents))
+
+    def test_a_reader_outside_its_steps_or_not_by_name_is_caught(self) -> 'None':
+        """The key read in the workflow's env, by index, in any case, or with every secret, makes a reader."""
+        for where, value in (('workflow', '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'),
+                             ('job', "${{ secrets['RELEASE_APP_PRIVATE_KEY'] }}"),
+                             ('job', '${{ SECRETS.release_app_private_key }}'), ('job', '${{ toJSON(secrets) }}')):
+            with self.subTest(where=where, value=value):
+                documents = self.copied()
+                target = documents['milestone.yml']
+                target = target['jobs']['milestone'] if where == 'job' else target
+                target.setdefault('env', {})['LEAK'] = value
+                self.assertIn("milestone.yml: milestone reads the App's key in no environment",
+                              setup_problems(self.page, documents))
 
     def test_a_job_given_the_wrong_scopes_is_caught(self) -> 'None':
         """Each job's scopes are held to its own token, so two jobs swapping theirs are caught."""
