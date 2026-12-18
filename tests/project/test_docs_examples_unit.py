@@ -70,6 +70,8 @@ FENCE = re.compile(r'^(?P<fence>`{3,})(?P<language>[^`\s]*)[^\n]*\n(?P<body>.*?)
                    re.MULTILINE | re.DOTALL)
 #: The command opening a fence that shows a file, capturing the file.
 CAT = re.compile(r'\$ cat (?P<file>\S+)\n')
+#: :data:`CAT` wherever a fence may open on it: indented, or in a fence of tildes.
+CATS = re.compile('^[ ]*' + CAT.pattern, re.MULTILINE)
 #: The README shows ``out.txt`` as its first example's calls write it on a ``Tree``,
 #: so that example runs again, with this replacement, before the file is shown.
 TREE = ("dictdumper.JSON('out.json')", "dictdumper.Tree('out.txt')")
@@ -207,22 +209,30 @@ class BlockTests(unittest.TestCase):
 
     def test_a_block_showing_otherwise_gives_a_mismatch(self) -> None:
         """:func:`check` gives what the code printed or wrote, so an ``Output`` block or a captioned file showing
-        anything else, or a comment naming a line the block never wrote, differs from it."""
+        anything else, or a comment naming a line its block never wrote, even one an earlier block wrote, differs
+        from it."""
         with tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
             shown = check(blocks('.. code-block:: python\n\n   print(1 + 1)\n'
                                  '   with open("out.txt", "w", encoding="utf-8") as file:\n'
                                  '       file.write("a\\n")  # b\n\n'
                                  '.. code-block:: text\n   :caption: Output\n\n   3\n\n'
-                                 '.. code-block:: text\n   :caption: out.txt\n\n   c\n'), pathlib.Path(tmp))
-        self.assertEqual(shown, [('# b', 'b', 'a\n'), ('Output', '3', '2'), ('out.txt', 'c', 'a')])
+                                 '.. code-block:: text\n   :caption: out.txt\n\n   c\n\n'
+                                 '.. code-block:: python\n\n'
+                                 '   with open("next.txt", "w", encoding="utf-8") as file:\n'
+                                 '       file.write("d\\n")  # a\n'), pathlib.Path(tmp))
+        self.assertEqual(shown, [('# b', 'b', 'a\n'), ('Output', '3', '2'), ('out.txt', 'c', 'a'),
+                                 ('# a', 'a', 'd\n')])
 
     def test_a_block_it_cannot_read_is_counted(self) -> None:
-        """:data:`HEAD` finds a code block in a note, past a bullet or a field marker, or naming no language, which
-        :func:`blocks` does not read, and not one in an inline literal."""
-        text = ('.. note::\n\n   .. code-block:: python\n\n      x = 1\n\n* .. code:: python\n\n     y = 2\n\n'
+        """:data:`HEAD` finds a code block :func:`blocks` does not read: in a note, there also with spaces after its
+        ``..``, one before its ``::`` or its name in capitals; past a bullet or a field marker; or naming no
+        language. It finds none in an inline literal."""
+        text = ('.. note::\n\n   .. code-block:: python\n\n      x = 1\n\n'
+                '   ..  code-block:: python\n\n      a = 5\n\n   .. code-block :: python\n\n      b = 6\n\n'
+                '   .. CODE-BLOCK:: python\n\n      c = 7\n\n* .. code:: python\n\n     y = 2\n\n'
                 ':Example: .. sourcecode:: python\n\n             z = 3\n\n.. code-block::\n\n   w = 4\n\n'
                 'Write ``.. code-block:: python`` here.\n')
-        self.assertEqual((len(HEAD.findall(text)), blocks(text)), (4, []))
+        self.assertEqual((len(HEAD.findall(text)), blocks(text)), (7, []))
 
 
 class ExampleTests(unittest.TestCase):
@@ -278,12 +288,20 @@ class ReadmeTests(unittest.TestCase):
         self.warned = [str(warning.message) for warning in caught if issubclass(warning.category, RegistryWarning)]
 
     def test_it_shows_what_its_code_writes(self) -> None:
-        cats = re.findall('^' + CAT.pattern, self.text, re.MULTILINE)
+        cats = CATS.findall(self.text)
         self.assertTrue(cats, 'README.md shows no file')
         self.assertEqual([caption for caption, _, _ in self.shown if not caption.startswith('#')], cats)
         for caption, body, written in self.shown:
             with self.subTest(shown=caption):
                 self.assertEqual(body, written)
+
+    def test_a_fence_it_cannot_read_is_counted(self) -> None:
+        """:data:`CATS` finds a ``$ cat`` fence :func:`fences` does not read, indented or of tildes, so a README
+        holding one fails: open it at the left margin, in backticks."""
+        text = ('```shell\n$ cat a.txt\na\n```\n\n  ```shell\n  $ cat b.txt\n  b\n  ```\n\n'
+                '~~~shell\n$ cat c.txt\nc\n~~~\n')
+        self.assertEqual((CATS.findall(text), [caption for _, caption, _ in fences(text)]),
+                         (['a.txt', 'b.txt', 'c.txt'], ['a.txt']))
 
     def test_a_user_list_is_recorded_as_a_tuple_is(self) -> None:
         """Once ``MyJSON`` registers ``dictdumper.toolkit.encode_items`` for it, the files differ in the type alone."""
