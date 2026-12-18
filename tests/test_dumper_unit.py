@@ -8,6 +8,7 @@
 import array
 import collections
 import contextlib
+import copy
 import datetime
 import decimal
 import errno
@@ -18,7 +19,7 @@ import sys
 import types
 import unittest
 import warnings
-from typing import Callable, Iterator
+from typing import Callable, Iterator, TextIO
 from unittest import mock
 
 import dictdumper
@@ -247,14 +248,33 @@ class TestClosedKeywords(unittest.TestCase):
                 self.assertEqual(read_text(path), before)
 
 
+class Interrupt(BaseException):
+    """Not an ``Exception``, as ``KeyboardInterrupt`` is not."""
+
+
+def stop_hook(self: Dumper, o: object) -> object:  # pylint: disable=unused-argument
+    """An ``object_hook`` raising ``Interrupt`` at the value ``'stop'``."""
+    if o == 'stop':
+        raise Interrupt
+    return o
+
+
+def stop_append(self: Dumper, text: str, file: TextIO) -> None:
+    """An ``_append`` raising ``Interrupt`` once a block holding ``stop`` is in the file."""
+    Dumper._append(self, text, file)  # pylint: disable=protected-access
+    if 'stop' in text:
+        raise Interrupt
+
+
 class TestFailedBlock(unittest.TestCase):
     """A block that raises leaves the file, and the blocks after it, as if it was never dumped (#144)."""
 
     def setUp(self) -> None:
         self.tmpdir = make_tempdir(self)
 
-    def check(self, dumper_cls: type, ext: str, bad: dict, error: type[Exception]) -> None:
-        """Dump ``bad`` before any block and after one, then compare with a dump that left it out."""
+    def check(self, dumper_cls: type, ext: str, bad: dict, error: type[BaseException]) -> None:
+        """Dump ``bad`` before any block and after one: the dumper's state and the file stay as they were, and the
+        next block reads as in a dump that left it out."""
         clean = os.path.join(self.tmpdir, f'clean.{ext}')
         dumper_cls(clean)({'n': 1}, name='first')({'n': 2}, name='second')
         for prior in (0, 1):
@@ -263,10 +283,11 @@ class TestFailedBlock(unittest.TestCase):
                 dumper = dumper_cls(path)
                 if prior:
                     dumper({'n': 1}, name='first')
-                before = read_text(path)
+                before, state = read_text(path), copy.deepcopy(vars(dumper))
                 with self.assertRaises(error):
                     dumper(bad, name='bad')
                 self.assertEqual(read_text(path), before)
+                self.assertEqual(vars(dumper), state)
                 if not prior:
                     dumper({'n': 1}, name='first')
                 dumper({'n': 2}, name='second')
@@ -280,6 +301,20 @@ class TestFailedBlock(unittest.TestCase):
     def test_unencodable_text(self) -> None:
         """``Lines`` writes a key as it is, so one holding a lone surrogate, which UTF-8 cannot encode, raises."""
         self.check(Lines, 'lines', {'ok': 1, '\udc80': 1}, UnicodeEncodeError)
+
+    def test_base_exception_from_object_hook(self) -> None:
+        """A ``BaseException`` that is no ``Exception``, as ``KeyboardInterrupt`` is not, is undone too: here raised
+        while the block is encoded, before the file is opened (#144)."""
+        nested = {'ok': 1, 'outer': {'n': 2, 'inner': {'n': 3, 'bad': 'stop'}}}
+        for dumper_cls, ext in DUMPERS:
+            local = type(dumper_cls.__name__, (dumper_cls,), {'object_hook': stop_hook})
+            self.check(local, ext, {'ok': 1, 'bad': 'stop'} if dumper_cls is Lines else nested, Interrupt)
+
+    def test_base_exception_once_in_the_file(self) -> None:
+        """Raised once the block is in the file, the block is cut back off it (#224)."""
+        for dumper_cls, ext in DUMPERS:
+            local = type(dumper_cls.__name__, (dumper_cls,), {'_append': stop_append})
+            self.check(local, ext, {'ok': 1, 'bad': 'stop'}, Interrupt)
 
     def test_record_positions_count_from_the_append_point(self) -> None:
         """The in-memory record a block is encoded to takes and gives positions in the file's terms."""
@@ -324,7 +359,8 @@ class TestFailedBlock(unittest.TestCase):
 
 
 class TestFailedWrite(unittest.TestCase):
-    """A write that fails partway, as on a full disk, is cut back off the file, and the blocks after it read back clean (#224)."""
+    """A write that fails partway, as on a full disk, is cut back off the file, and the blocks after it read back clean
+    (#224)."""
 
     #: A block far longer than the room :func:`file_size_limit` leaves it.
     BIG = {'big': 'Z' * 10000}
@@ -368,7 +404,8 @@ class TestFailedWrite(unittest.TestCase):
                     self.assertEqual(self.read(path), clean)
 
     def test_restore_fails_too(self) -> None:
-        """The block's own error is raised, noting the failed restore, and the next block that succeeds repairs the file."""
+        """The block's own error is raised, noting the failed restore, and the next block that succeeds repairs the
+        file."""
         real_open = open
 
         def full_after_first(file: str, *args: object, **kwargs: object) -> object:
@@ -401,25 +438,38 @@ class TestFailedWrite(unittest.TestCase):
 class TestEncoding(unittest.TestCase):
     """Output is UTF-8 whatever the locale, as the PLIST and XML headers declare (#143)."""
 
-    #: Prints the locale encoding, then dumps a non-ASCII block with each dumper; ASCII itself, for the command line.
+    #: Prints the locale encoding, then dumps a non-ASCII block with PLIST and Tree. With a Tree whose head and tail
+    #: are non-ASCII, it dumps a block that fails in the file, so ``_restore`` rewrites the tail. ASCII itself, for the
+    #: command line.
     CODE = (
-        'import locale, sys, dictdumper\n'
+        'import contextlib, locale, sys, dictdumper\n'
         'print(locale.getencoding(), flush=True)\n'
         'dictdumper.PLIST(sys.argv[1])({"k": "caf\\u00e9"}, name="na\\u00efve")\n'
         'dictdumper.Tree(sys.argv[2])({"k": "caf\\u00e9"}, name="na\\u00efve")\n'
+        'class Marked(dictdumper.Tree):\n'
+        '    _hsrt, _hend = "# caf\\u00e9\\n", "# na\\u00efve\\n"\n'
+        '    def _append(self, text, file):\n'
+        '        super()._append(text, file)\n'
+        '        if text:\n'
+        '            raise OSError("the disk is full")\n'
+        'with contextlib.suppress(OSError):\n'
+        '    Marked(sys.argv[3])({"k": "v"}, name="b")\n'
     )
 
     def test_non_ascii_under_an_ascii_locale(self) -> None:
+        """Each file is UTF-8, a head and tail included, as ``_dump_header`` writes them and ``_restore`` the tail."""
         tmpdir = make_tempdir(self)
         plist, tree = os.path.join(tmpdir, 'out.plist'), os.path.join(tmpdir, 'out.txt')
+        marked = os.path.join(tmpdir, 'marked.txt')
         env = dict(os.environ, PYTHONUTF8='0', LC_ALL='C')
-        result = subprocess.run([sys.executable, '-c', self.CODE, plist, tree],  # nosec
+        result = subprocess.run([sys.executable, '-c', self.CODE, plist, tree, marked],  # nosec
                                 capture_output=True, text=True, env=env, check=False)
         if result.stdout.strip().lower().replace('-', '') == 'utf8':
             self.skipTest('the C locale is UTF-8 here')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(load_plist(plist), {'na\u00efve': {'k': 'caf\u00e9'}})
         self.assertEqual(read_text(tree), 'na\u00efve\n  |-- k -> caf\u00e9\n')
+        self.assertEqual(read_text(marked), '# caf\u00e9\n# na\u00efve\n')
 
 
 class TestRegistry(unittest.TestCase):
@@ -565,10 +615,13 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(read_text(path), 'BEGIN\nEND\n')
 
     def test_invalid_registrations_raise(self) -> None:
+        """A string entry must name a method, so one naming an attribute that is none, such as ``kind``, raises too."""
         local = type('Local', (Lines,), {})
         for args, message in (((1, str), 'registers a type, not 1'),
                               ((Amount, 1), 'needs an encoder or a method name for Amount, not 1'),
-                              ((Amount, 'write_amount'), "has no method 'write_amount' to write Amount")):
+                              ((Amount, 'write_amount'), "has no method 'write_amount' to write Amount"),
+                              ((Amount, '_hsrt'), "has no method '_hsrt' to write Amount"),
+                              ((Amount, 'kind'), "has no method 'kind' to write Amount")):
             with self.subTest(args=args):
                 with self.assertRaisesRegex(TypeError, message):
                     local.register(*args)
@@ -577,6 +630,8 @@ class TestRegistry(unittest.TestCase):
     def test_invalid_class_body_raises(self) -> None:
         """A body's ``__type__`` is checked as ``register`` checks it, and the tuple form it replaces is refused."""
         for body, message in (({Amount: 'write_amount'}, "has no method 'write_amount'"),
+                              ({Amount: '_hsrt'}, "has no method '_hsrt'"),
+                              ({Amount: 'kind'}, "has no method 'kind'"),
                               ({'str': 'write_text'}, "registers a type, not 'str'"),
                               (((str, 'text'),), r'Bad\.__type__ maps types to entries, not a tuple')):
             with self.subTest(body=body):
