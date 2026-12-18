@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#149: every action the ported workflows run is pinned to a commit.
+"""#149, #430: every action the workflows run is pinned to a commit.
 
 A tag or a branch is a reference the action's owner can move, so ``uses:
 owner/repo@v4`` runs whatever that reference names on the day of the run. Each
@@ -12,40 +12,23 @@ which is the form Dependabot's ``github-actions`` ecosystem rewrites on a bump,
 commit and comment together. A local ``./`` reference and a ``docker://`` image
 are not actions fetched by tag, so they are left alone.
 
-The check reads the raw text of :data:`PINNED_WORKFLOWS`, since YAML drops the
-comment.
+The check reads the raw text of every workflow under :file:`.github/workflows`, and
+of any composite action under :file:`.github`, since YAML drops the comment, so a
+file added there is held to it.
 
 """
 
 from __future__ import annotations
 
+import pathlib
 import re
+import tempfile
 import unittest
-from typing import TYPE_CHECKING
+from unittest import mock
 
 from tests import _workflows
+from tests.project.test_workflow_hardening import paths
 
-if TYPE_CHECKING:
-    import pathlib
-
-#: The workflows held to commit pins. A workflow ported from PyPCAPKit joins
-#: them in the change that ports it.
-PINNED_WORKFLOWS = (
-    'ci-reports.yml',
-    'codeql-analysis.yml',
-    'conda-dry-run.yml',
-    'coverage-comment.yml',
-    'create-release.yml',
-    'cron-python-versions.yml',
-    'deploy-pages.yml',
-    'lint.yml',
-    'milestone.yml',
-    'project-status-on-release.yml',
-    'python-compatibility.yml',
-    'stable-branch.yml',
-    'sync-develop.yml',
-    'unit-tests.yml',
-)
 #: Every ``uses:`` key, quoted or not, with whatever follows it on the line.
 USES = re.compile(r'''(?m)^\s*(?:-\s+)?uses:\s*(?P<ref>['"]?[^\s'"#]+['"]?)(?P<rest>.*)$''')
 #: What must follow a non-local reference's ``@``: a commit, then its version.
@@ -54,10 +37,11 @@ COMMENT = re.compile(r'\s+# v\d[\w.-]*\s*')
 
 
 def files() -> 'list[pathlib.Path]':
-    """:data:`PINNED_WORKFLOWS`, or the caller skipped where :file:`.github/` is missing."""
-    if not _workflows.WORKFLOWS.is_dir():
-        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
-    return [_workflows.WORKFLOWS / name for name in PINNED_WORKFLOWS]
+    """Every workflow and any composite action, or the caller skipped where :file:`.github/` is missing."""
+    found = paths()
+    for name in ('action.yml', 'action.yaml'):
+        found.extend(sorted(_workflows.WORKFLOWS.parent.rglob(name)))
+    return found
 
 
 def unpinned(text: 'str') -> 'list[str]':
@@ -74,15 +58,31 @@ def unpinned(text: 'str') -> 'list[str]':
 
 
 class TestEveryActionIsPinned(unittest.TestCase):
-    """No ``uses:`` of a ported workflow names a tag or a branch."""
+    """No ``uses:`` of a workflow or a composite action names a tag or a branch."""
 
-    def test_the_files_exist(self) -> None:
-        for path in files():
-            with self.subTest(file=path.name):
-                self.assertTrue(path.is_file())
+    def test_there_are_files_to_read(self) -> None:
+        self.assertTrue(files())
+
+    def test_a_workflow_or_an_action_added_is_read(self) -> None:
+        """The directory is read, not a list: a new file of either suffix, and a composite action."""
+        with tempfile.TemporaryDirectory(prefix='dictdumper-430-') as tmp:
+            github = pathlib.Path(tmp) / '.github'
+            (github / 'workflows').mkdir(parents=True)
+            (github / 'actions' / 'setup').mkdir(parents=True)
+            for name, line in (('workflows/late.yaml', '- uses: actions/checkout@v7'),
+                               ('workflows/later.yml', f'- uses: actions/checkout@{"0" * 40} # v7.0.1'),
+                               ('actions/setup/action.yml', '  uses: actions/setup-python@main')):
+                (github / name).write_text(f'steps:\n  {line}\n', encoding='utf-8')
+            with mock.patch.object(_workflows, 'WORKFLOWS', github / 'workflows'):
+                found = {path.relative_to(github).as_posix(): unpinned(path.read_text(encoding='utf-8'))
+                         for path in files()}
+        self.assertEqual(found, {'workflows/late.yaml': ['- uses: actions/checkout@v7'], 'workflows/later.yml': [],
+                                 'actions/setup/action.yml': ['uses: actions/setup-python@main']})
 
     def test_every_action_is_a_commit_with_its_version(self) -> None:
-        texts = {path.name: path.read_text(encoding='utf-8') for path in files()}
+        # By the path under .github/, as every composite action is an action.yml.
+        texts = {path.relative_to(_workflows.WORKFLOWS.parent).as_posix(): path.read_text(encoding='utf-8')
+                 for path in files()}
         self.assertTrue(any(USES.search(text) for text in texts.values()))
         for name, text in texts.items():
             with self.subTest(file=name):
