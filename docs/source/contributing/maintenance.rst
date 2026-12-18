@@ -110,9 +110,12 @@ only once that sweep's enumeration has returned.
    ``review: pending`` once that review has ended, whether its verdict was held for
    another stack or it ended without one, so the next wave reviews the pushed head.
 #. **A verdict landed**: swap to ``review: good-to-go`` or ``review: needs-changes``
-   on the head it covers; a fix round's delta verdict that lands before the round's
-   squashed push is held for that push. **Read the head's checks at job level before
-   calling it ready**: a red job means it is not, whatever the verdict.
+   where the pushed patch's ``git patch-id --stable`` matches the reviewed stack's,
+   and to ``review: pending`` where it does not, as when the head holds commits the
+   review never read, so the next wave reviews the head; a fix round's delta verdict
+   that lands before the round's squashed push is held for that push. **Read the
+   head's checks at job level before calling it ready**: a red job means it is not,
+   whatever the verdict.
    ``NEEDS CHANGES`` goes back to the original worker, which holds its context, and the
    pull request's CI runs are cancelled (`After a Merge`_). **A review whose reviewer
    ended without a verdict**, or was stopped past its budget, returns the label to
@@ -174,7 +177,7 @@ where it drifts, the coordinator dispatches Project Status rather than correctin
 
    stateDiagram-v2
        accTitle: Pull request review labels
-       accDescr: State diagram: a pull request opens at review: running with its review dispatched, or at review: pending without one, which moves to running once a reviewer is dispatched on its head. The verdict moves running to review: good-to-go or review: needs-changes, and running returns to pending when the head moves mid-review, or when the reviewer ends without a verdict or is stopped past its budget. A fix round pushed and verified with its delta review running moves needs-changes, or good-to-go for a red job, to running. One pushed and verified with its delta verdict held on its patch moves straight to that verdict: needs-changes to good-to-go on GOOD TO GO, and a red job's good-to-go to needs-changes on NEEDS CHANGES. One pushed and verified once its delta review has ended, with no verdict held on its patch, moves needs-changes, or a red job's good-to-go, to pending. Any other new head that changes the patch returns good-to-go to pending. The owner merges from good-to-go.
+       accDescr: State diagram: a pull request opens at review: running with its review dispatched, or at review: pending without one, which moves to running once a reviewer is dispatched on its head. The verdict moves running to review: good-to-go or review: needs-changes, and running returns to pending when the head moves mid-review, when the verdict is on a stack the pushed patch does not match, or when the reviewer ends without a verdict or is stopped past its budget. A fix round pushed and verified with its delta review running moves needs-changes, or good-to-go for a red job, to running. One pushed and verified with its delta verdict held on its patch moves straight to that verdict: needs-changes to good-to-go on GOOD TO GO, and a red job's good-to-go to needs-changes on NEEDS CHANGES. One pushed and verified once its delta review has ended, with no verdict held on its patch, moves needs-changes, or a red job's good-to-go, to pending. Any other new head that changes the patch returns good-to-go to pending. The owner merges from good-to-go.
 
        direction TB
        state "review: pending" as RP
@@ -187,6 +190,7 @@ where it drifts, the coordinator dispatches Project Status rather than correctin
        RR --> RG : GOOD<br/>TO GO
        RR --> RN : NEEDS<br/>CHANGES
        RR --> RP : head<br/>moved<br/>mid-review
+       RR --> RP : verdict on<br/>a stack the<br/>pushed patch<br/>does not<br/>match
        RR --> RP : reviewer<br/>ended without<br/>a verdict, or<br/>stopped past<br/>its budget
        RN --> RR : fix round<br/>pushed and<br/>verified, its<br/>delta review<br/>running
        RN --> RG : fix round<br/>pushed and<br/>verified, its<br/>delta GOOD<br/>TO GO held<br/>on its patch
@@ -226,7 +230,7 @@ From the cross-review to the merge:
 
    flowchart TD
        accTitle: Pull request lifecycle, cross-review to merge
-       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. A delta review by the resumed previous reviewer, of 12 to 15 min, begins on the round's first sha and returns the next verdict, while the commits are squashed, pushed under a queue of 40 and verified by the coordinator. Where a delta verdict is held for the push's patch, its git patch-id --stable matching, the label goes straight to it. Otherwise the push puts the pull request at review: running to wait on the delta review's verdict while that review is still running, and at review: pending once it has ended, so the next wave reviews the head. GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
+       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. A delta review by the resumed previous reviewer, of 12 to 15 min, begins on the round's first sha and returns the next verdict, while the commits are squashed, pushed under a queue of 40 and verified by the coordinator. Where a delta verdict is held for the push's patch, its git patch-id --stable matching, the label goes straight to it. Otherwise the push puts the pull request at review: running to wait on the delta review's verdict while that review is still running, and at review: pending once it has ended, so the next wave reviews the head. Either verdict on a stack the pushed patch does not match puts it at review: pending too. GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
 
        R["Labels, milestone,<br/>issue links, then<br/>review: running for<br/>the cross-review on<br/>another model, begun<br/>on the first sha"] --> VD{"Verdict"}
        VD -->|NEEDS CHANGES| NC["review: needs-changes,<br/>its CI runs cancelled"]
@@ -240,6 +244,7 @@ From the cross-review to the merge:
        SR -->|no| PE["review: pending,<br/>so the next wave<br/>reviews the head"]
        RUN --> VD
        PE --> VD
+       VD -->|"either verdict on<br/>a stack the pushed<br/>patch does not match"| PE
        VD -->|GOOD TO GO| GG["review: good-to-go"]
        GG --> RDY{"Every job<br/>at the head green?"}
        CI["CI runs"] --> RDY

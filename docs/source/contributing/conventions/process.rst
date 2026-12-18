@@ -42,10 +42,11 @@ Some paths are automated, and a label they set has had no human judgement behind
    are defaults rather than assessments.
 
 The groups below stack rather than compete: a pull request carries one from the
-first group and as many of the rest as apply. The repository also has GitHub's own
-defaults, ``duplicate``, ``invalid``, ``wontfix``, ``help wanted`` and
-``good first issue``. An issue closed as unnecessary takes ``invalid``, or the
-nearest that applies, rather than ``bug``, since it was not a defect.
+first group, unless it is Dependabot's, and as many of the rest as apply. The
+repository also has GitHub's own defaults, ``duplicate``, ``invalid``, ``wontfix``,
+``help wanted`` and ``good first issue``. An issue closed as unnecessary takes
+``invalid``, or the nearest that applies, rather than ``bug``, since it was not a
+defect.
 
 **Type -- what kind of change it is.** Each corresponds to the subject prefix of the
 commit (``CONTRIBUTING.md``), so on a pull request whose subject carries a type the
@@ -127,12 +128,17 @@ and the next review is dispatched on the new head. A review whose reviewer ended
 without a verdict, or was stopped past its budget, returns the label to
 ``review: pending`` too, so one is dispatched afresh on the head. During a fix round
 the label stays the verdict the round began from, not ``review: running``, even once
-its delta review has ended, and the squash folds the commits under review into the new
-head, so ``review: running`` then covers that head while that review is still in
-flight. A delta verdict that lands before the squashed push is held for it, and the
-label goes straight to that verdict where the pushed patch's ``git patch-id --stable``
-matches the reviewed stack's. Where it does not, or the delta review ended without
-one, the push takes ``review: pending``, so the next wave reviews the pushed head.
+its delta review has ended, and the squash folds the commits under review, with any
+the round added after that review began, into the new head, so ``review: running``
+then covers that head while that review is still in flight. A delta verdict that lands
+before the squashed push is held for it, and the label goes straight to that verdict
+where the pushed patch's ``git patch-id --stable`` matches the reviewed stack's. Where
+it does not, or the delta review ended without one, the push takes
+``review: pending``, so the next wave reviews the pushed head. A delta verdict that
+lands after the push takes the label by the same test, as does the verdict of a pull
+request's first cross-review, begun on a sha its pushed head may have moved past;
+where the patch does not match, the label goes to ``review: pending``, so the next
+wave reviews the head.
 
 **Scope.** ``dependencies``, ``python`` and ``github_actions`` say which files a pull
 request updates. They are Dependabot's default labels on its own pull requests, and
