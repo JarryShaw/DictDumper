@@ -97,16 +97,19 @@ CI uses it.
 
 ### Format of the Commit Message
 
-The subject line says what changed, and the body says why. A real one from the history:
+The subject line says what changed, and the body says why. A real one from the history, with its
+body and footer abridged:
 
 ```
-fix(json): json writes characters outside the BMP as invalid \u escapes (#137) (#169)
+fix(formats)!: drop the whitespace each row of a Tree string ends in (#346) (#351)
 
-- encode_string wrote a code point above U+FFFF as one \u escape of five or
-  six hex digits, which JSON reads as a BMP character followed by digits;
-  write its UTF-16 surrogate pair, as json.dumps does.
-- Tests cover astral keys, values and block names, and check every code
-  point's escape against json.dumps.
+Tree writes for reading, where JSON and PLIST keep the data, yet a string
+on rows of its own kept each line's trailing whitespace (#334), a CRLF
+line's CR included, though no reader sees it. [...]
+
+Closes #346
+
+BREAKING-CHANGE: On Python 3.11 and 3.12, Tree drops the whitespace 0.8.5 kept where it fills a string's row before a word longer than a row. [...]
 ```
 
 The format is:

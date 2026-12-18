@@ -146,7 +146,9 @@ dumper writes for an input it already accepted is breaking too, as PLIST writing
 sees another raise, since the call fails before the change and after it: a
 :func:`~dictdumper.formats.register_dumper` call whose ``format`` is no :class:`str`
 and whose ``dumper`` is no :class:`~dictdumper.dumper.Dumper` subclass. Ruled in
-review of PyPCAPKit's pull request 3823 (issue 3816).
+review of PyPCAPKit's `pull request 3823
+<https://github.com/JarryShaw/PyPCAPKit/pull/3823>`__ (`issue 3816
+<https://github.com/JarryShaw/PyPCAPKit/issues/3816>`__).
 
 When a pull request's prose and its label disagree, settle it on what a caller can
 observe, and fix whichever of the two is wrong.
