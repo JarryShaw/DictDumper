@@ -24,9 +24,10 @@ enumerator or ``#``, where docutils' ``is_enumerated_list_item`` starts a paragr
 not in a doctest block, a line block's text past its ``|``, a comment's indented
 block, the field list opening a page past blank lines, comments, targets,
 substitution definitions and directives such as ``meta`` or ``index`` writing no
-node docutils' ``DocInfo`` transform stops at, nor any in an ``rst-class``'s or a
-``py:module``'s content, which Sphinx keeps as the page's metadata, an overline's
-title at a page's or a docstring's margin or a simple table docutils refuses, and
+node docutils' ``DocInfo`` transform stops at, nor any in the content of
+``rst-class``, ``cssclass``, ``module``, ``py:module`` or ``js:module``, which Sphinx
+keeps as the page's metadata, an overline's title at a page's or a docstring's margin
+or a simple table docutils refuses, and
 not in a literal block's body, after a paragraph ending in ``::`` or a
 ``code-block``, ``code`` or ``sourcecode`` directive, where a page shows
 an example. That body is the lines indented past where its opening line's text starts,
@@ -52,9 +53,10 @@ first line only, as napoleon joins its lines into one. An entry's text, or a
 ``::`` holds the rest as one on the entry's line does. napoleon reads the first line
 of an attribute's, a data's or a property's doc as a type, a colon and its text, once
 in each of its two passes, and indents the rest of that doc under the text when it
-ends in ``::``. A property is a function decorated by ``property``,
-``cached_property`` or ``abstractproperty``, by a name imported for one or by a class
-the module derives from one, at any depth. A docstring's first line sits at the
+ends in ``::``, literal unless that is a line block's, a doctest's or a directive's
+own ``::`` other than a code block's. A property is a function decorated by
+``property``, ``cached_property`` or ``abstractproperty``, by a name imported for one
+or by a class the module derives from one, at any depth. A docstring's first line sits at the
 margin of the lines after it, as Sphinx's ``prepare_docstring`` sets it, not at its
 quotes, and goes on past a backslash after its text. One indented in another
 directive, a docstring or a ``#:`` doc-comment is read, and so is a ``#:``
@@ -345,9 +347,10 @@ def passed(lines: 'list[str]') -> 'int':
                 below = next((row for row, text in enumerate(block) if not text.strip()), len(block))
                 content = block[below + 1:]  # blank lines kept, as one ends a nested directive's arguments
                 margin = min((len(text) - len(text.lstrip()) for text in content if text.strip()), default=0)
-                if ((line[holding.end():].strip() or below) and any(text.strip() for text in content)
-                        and passed(body := [text[margin:] for text in content]) < len(body)):
-                    return start  # no argument fails the directive
+                body = [text[margin:] for text in content]
+                # no argument fails the directive
+                if (line[holding.end():].strip() or below) and ''.join(body).strip() and passed(body) < len(body):
+                    return start
         index += 1
     return index
 
@@ -1818,8 +1821,8 @@ class ReadingTests(unittest.TestCase):
                          [('page.rst:6: versionadded', '1.0.0rc5')])
 
     def test_a_footnote_a_citation_or_a_directive_before_a_page_s_field_list_leaves_it_rendered(self) -> 'None':
-        """A footnote, a citation or a directive such as ``note`` before a page's field list is no comment, target or
-        substitution definition, so the field list is no docinfo and a directive in it runs."""
+        """A footnote, a citation or a directive such as ``note`` before a page's field list writes a node docutils'
+        ``DocInfo`` transform stops at, so the field list is no docinfo and a directive in it runs."""
         for head in (['.. [1] Note.'], ['.. [Cite] Note.'], ['.. note::', '', '   Content.']):
             with self.subTest(head=head[0]):
                 self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc1'),
