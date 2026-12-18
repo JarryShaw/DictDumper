@@ -4,8 +4,10 @@
 The coverage leg of :file:`.github/workflows/unit-tests.yml`'s ``test`` job, on
 ``latest``, runs the suite under ``coverage run --parallel-mode``, writes its tests
 step's ``outcome`` to :data:`OUTCOME` beside the data, and uploads both as the
-``coverage-data`` artifact. The ``coverage`` job downloads that into a directory
-and runs ``python util/coverage_report.py <directory>`` in the checkout:
+``coverage-data-<attempt>`` artifact, named by ``github.run_attempt`` (#422). The
+``coverage`` job downloads every attempt's, and its pick step passes the latest
+attempt's directory to ``python util/coverage_report.py <directory>``, which runs
+in the checkout:
 
 1. :func:`gather`: the data files moved into the checkout, and the tests' outcome
    read. Data that did not arrive writes **Coverage not reported** to the job
