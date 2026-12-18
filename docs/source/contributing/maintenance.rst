@@ -99,6 +99,9 @@ only once that sweep's enumeration has returned.
    only the files its brief gave it; set its type label and milestone; link each issue
    it closes (`Label State Machines`_); set ``review: running`` for the cross-review
    begun on the worker's first sha, dispatching one on its head where none was begun.
+   **A fix round's squashed push**, once verified, gets ``review: running`` for the
+   delta review begun on the round's first sha, dispatching one on its head where none
+   was begun.
 #. **A verdict landed**: swap to ``review: good-to-go`` or ``review: needs-changes``.
    **Read the head's checks at job level before calling it ready**: a red job means it
    is not, whatever the verdict. ``NEEDS CHANGES`` goes back to the original worker,
@@ -109,10 +112,11 @@ only once that sweep's enumeration has returned.
    the same sweep: straight to it where
    :ref:`a direct change <maintenance-direct-changes>` is allowed, and through a pull
    request otherwise.
-#. **Dispatch the next wave** that the throttles allow: a worker for each ``pending``
-   issue or same-lane pair, and for each ``blocked`` follow-up whose parent pull
-   request is at ``review: good-to-go``, stacked on that parent's head
-   (`Throttles and Guards`_).
+#. **Dispatch the next wave** that the throttles allow: a reviewer for each pull
+   request at ``review: pending`` on its head, moving its label to
+   ``review: running``; a worker for each ``pending`` issue or same-lane pair, and for
+   each ``blocked`` follow-up whose parent pull request is at ``review: good-to-go``,
+   stacked on that parent's head (`Throttles and Guards`_).
 #. **Keep in step with PyPCAPKit** (`Following PyPCAPKit`_).
 
 Label State Machines
@@ -157,7 +161,7 @@ where it drifts, the coordinator dispatches Project Status rather than correctin
 
    stateDiagram-v2
        accTitle: Pull request review labels
-       accDescr: State diagram: a pull request opens at review: running with its review dispatched, or at review: pending, which moves to running once a reviewer is dispatched on its head. The verdict moves running to review: good-to-go or review: needs-changes. Running returns to pending when the head moves mid-review, needs-changes once a fix round is pushed and verified, and good-to-go when a new head changes the patch. The owner merges from good-to-go.
+       accDescr: State diagram: a pull request opens at review: running with its review dispatched, or at review: pending without one, which moves to running once a reviewer is dispatched on its head. The verdict moves running to review: good-to-go or review: needs-changes, and running returns to pending when the head moves mid-review. A fix round pushed and verified with its delta review dispatched moves needs-changes, or good-to-go for a red job, to running, and any other new head that changes the patch returns good-to-go to pending. The owner merges from good-to-go.
 
        direction TB
        state "review: pending" as RP
@@ -170,8 +174,9 @@ where it drifts, the coordinator dispatches Project Status rather than correctin
        RR --> RG : GOOD<br/>TO GO
        RR --> RN : NEEDS<br/>CHANGES
        RR --> RP : head<br/>moved<br/>mid-review
-       RN --> RP : fix round<br/>pushed<br/>and<br/>verified
-       RG --> RP : new head,<br/>patch<br/>changed
+       RN --> RR : fix round<br/>pushed and<br/>verified, its<br/>delta review<br/>dispatched
+       RG --> RR : red job's<br/>fix round<br/>pushed and<br/>verified, its<br/>delta review<br/>dispatched
+       RG --> RP : any other<br/>new head,<br/>patch<br/>changed
        RG --> [*] : owner<br/>merges
 
 The Pull Request Lifecycle
@@ -203,13 +208,14 @@ From the cross-review to the merge:
 
    flowchart TD
        accTitle: Pull request lifecycle, cross-review to merge
-       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. Squashed and pushed under a queue of 40, then verified by the coordinator at review: pending, they go back to the cross-review as a delta review by the resumed previous reviewer, of 12 to 15 min, until GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
+       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. A delta review by the resumed previous reviewer, of 12 to 15 min, begins on the round's first sha and returns the next verdict, while the commits, squashed and pushed under a queue of 40 and verified by the coordinator, put the pull request at review: running to wait on that verdict. GOOD TO GO with every job green is reported ready, the owner merges and the steps after a merge follow.
 
        R["Labels, milestone,<br/>issue links, then<br/>review: running for<br/>the cross-review on<br/>another model, begun<br/>on the first sha"] --> VD{"Verdict"}
        VD -->|NEEDS CHANGES| NC["review: needs-changes,<br/>its CI runs cancelled"]
        NC --> FX["The original worker<br/>adds commits on top<br/>in its kept worktree"]
-       FX --> PU["Squashed and pushed<br/>at queue under 40,<br/>then the coordinator<br/>verifies<br/>review: pending"]
-       PU -->|"delta review by the<br/>resumed previous<br/>reviewer, 12 to 15 min"| R
+       FX -->|"delta review by the<br/>resumed previous<br/>reviewer, begun on<br/>the first sha,<br/>12 to 15 min"| VD
+       FX --> PU["Squashed and pushed<br/>at queue under 40,<br/>verified by the<br/>coordinator, then<br/>review: running for<br/>the delta review"]
+       PU --> VD
        VD -->|GOOD TO GO| GG["review: good-to-go"]
        GG --> RDY{"Every job<br/>at the head green?"}
        CI["CI runs"] --> RDY
