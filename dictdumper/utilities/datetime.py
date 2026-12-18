@@ -37,10 +37,6 @@ def format_date(value: datetime.date) -> str:
         :meth:`~datetime.date.strftime` because ``%Y`` is not guaranteed to be
         zero padded, and the reader requires a four digit year.
 
-    .. versionchanged:: 1.0.0
-
-       An aware value is converted to UTC (:issue:`206`).
-
     """
     if isinstance(value, datetime.datetime):
         # aware as datetime defines it: a tzinfo giving no offset leaves it naive
