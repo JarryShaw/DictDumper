@@ -180,6 +180,10 @@ class TestTheGates(unittest.TestCase):
                 ('step', {'LEAK': "${{ github['token'] }}"}, 'github.token'),
                 ('step', {'LEAK': '${{ toJSON(secrets) }}'}, 'secrets'),
                 ('step', {'LEAK': '${{ toJSON(github) }}'}, 'github'),
+                ('step', {'LEAK': '${{ SECRETS.ANACONDA_TOKEN }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': '${{ secrets.anaconda_token }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': '${{ GITHUB.TOKEN }}'}, 'github.token'),
+                ('step', {'LEAK': '${{ toJSON(SECRETS) }}'}, 'secrets'),
         ):
             with self.subTest(where=where, env=env):
                 spec = _workflows.load(WORKFLOW)

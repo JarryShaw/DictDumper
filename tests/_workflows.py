@@ -73,9 +73,9 @@ PINNED = re.compile(r'(?m)^\s*(?:- )?uses: (?P<action>[\w.-]+/[\w.-]+(?:/[^@\s]+
 #: A read of a secret or of the run's token: ``secrets`` by name, by index or whole,
 #: as ``secrets.X``, ``secrets['X']``, ``toJSON(secrets)`` or a job's ``secrets:``,
 #: the token by name or by index, and ``github`` whole, as ``toJSON(github)`` or
-#: ``${{ github }}``.
-READ = re.compile(r"(?P<secrets>\bsecrets\b)(?:\s*\.\s*(?P<name>\w+)|\s*\[\s*'(?P<index>\w+)'\s*\])?|"
-                  r'(?P<token>\bgithub\W+token\b)|[(,]\s*github\s*[,)]|\$\{\{\s*github\s*\}\}')
+#: ``${{ github }}``. In any case, as the runner looks up a context and its keys.
+READ = re.compile(r"(?i:(?P<secrets>\bsecrets\b)(?:\s*\.\s*(?P<name>\w+)|\s*\[\s*'(?P<index>\w+)'\s*\])?|"
+                  r'(?P<token>\bgithub\W+token\b)|[(,]\s*github\s*[,)]|\$\{\{\s*github\s*\}\})')
 
 
 @functools.lru_cache(maxsize=CACHE_SIZE)
@@ -143,15 +143,16 @@ def _strings(value: 'object') -> 'Iterator[str]':
 def reads(value: 'object') -> 'set[str]':
     """Each :data:`READ` in ``value``, a parsed workflow or a part of one.
 
-    A secret read by name or by index is ``secrets.<name>``, and the token
-    ``github.token``; a context read whole is its name alone, ``secrets`` or ``github``.
+    A secret read by name or by index is ``secrets.<NAME>``, upper-cased as GitHub
+    stores a secret's name, and the token ``github.token``; a context read whole is
+    its name alone, ``secrets`` or ``github``.
     """
     found = set()  # type: set[str]
     for text in _strings(value):
         for match in READ.finditer(text):
             if match['secrets']:
                 name = match['name'] or match['index']
-                found.add(f'secrets.{name}' if name else 'secrets')
+                found.add(f'secrets.{name.upper()}' if name else 'secrets')
             else:
                 found.add('github.token' if match['token'] else 'github')
     return found
