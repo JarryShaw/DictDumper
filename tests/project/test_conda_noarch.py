@@ -6,8 +6,9 @@
   ``conda-build`` sets to ``latest``.
 * :class:`NoarchJobsTests`: in :file:`.github/workflows/create-release.yml`,
   ``conda-build`` runs once, on the runner :file:`util/release_conda.py`'s
-  ``PLATFORMS`` maps to ``noarch``, and hands its package on as the artifact
-  ``conda-test`` installs and ``conda`` publishes; every install leg holds the
+  ``PLATFORMS`` maps to ``noarch``, and hands its package on as the artifact,
+  named by attempt (#443), that ``conda-test`` installs and ``conda`` publishes,
+  each the latest attempt's; every install leg holds the
   upload back, installs conda-forge's Python, and on Intel macOS Miniforge.
 
 The source distribution ships neither :file:`conda/` nor :file:`.github/`, so
@@ -32,8 +33,9 @@ if TYPE_CHECKING:
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RECIPE = ROOT / 'conda' / 'dictdumper' / 'meta.yaml'
 WORKFLOW = 'create-release.yml'
-#: The artifact ``conda-build`` uploads, and ``conda-test`` and ``conda`` download.
+#: The artifact ``conda-build`` uploads, by attempt, and ``conda-test`` and ``conda`` download.
 ARTIFACT = 'conda-package'
+PICK = "Pick the latest attempt's package"
 
 
 def recipe() -> 'str':
@@ -91,20 +93,27 @@ class NoarchJobsTests(unittest.TestCase):
     def test_the_package_is_handed_on_as_one_artifact(self) -> None:
         spec = jobs()
         (upload,) = uses(spec['conda-build'], 'actions/upload-artifact')
-        self.assertEqual(upload['with'], {'name': ARTIFACT, 'path': '${{ steps.conda_build.outputs.packages }}',
+        self.assertEqual(upload['with'], {'name': ARTIFACT + '-${{ github.run_attempt }}',
+                                          'path': '${{ steps.conda_build.outputs.packages }}',
                                           'if-no-files-found': 'error'})
         downloads = {job_id: [entry['with'] for entry in uses(job, 'actions/download-artifact')]
                      for job_id, job in spec.items() if uses(job, 'actions/download-artifact')}
         self.assertEqual(downloads, {
-            'conda-test': [{'name': ARTIFACT, 'path': '${{ runner.temp }}/conda-channel/noarch'}],
-            'conda': [{'name': ARTIFACT, 'path': '${{ runner.temp }}/conda-package'}],
+            'conda-test': [{'pattern': ARTIFACT + '-*', 'path': 'conda-download'}],
+            'conda': [{'pattern': ARTIFACT + '-*', 'path': '${{ runner.temp }}/conda-package'}],
         })
-        # conda-test indexes the download's parent as a local channel, and installs from it.
+        # conda-test copies the latest attempt's package into a local channel, indexes it, and installs from it.
+        names = [entry.get('name') for entry in spec['conda-test']['steps']]
+        self.assertEqual(names[names.index('Download the conda package') + 1], PICK)
+        self.assertIn('cp "$dir"/* "$RUNNER_TEMP/conda-channel/noarch/"', step(spec['conda-test'], PICK)['run'])
         for name in ('Index the local channel', 'Install the conda package'):
             with self.subTest(step=name):
                 self.assertIn('"$RUNNER_TEMP/conda-channel"', step(spec['conda-test'], name)['run'])
+        names = [entry.get('name') for entry in spec['conda']['steps']]
+        self.assertEqual(names[names.index('Download the conda package') + 1:][:2], [PICK, 'Find the conda package'])
+        self.assertEqual(step(spec['conda'], PICK)['id'], 'package_dir')
         found = step(spec['conda'], 'Find the conda package')
-        self.assertEqual(found['env'], {'DICTDUMPER_PACKAGE_DIR': '${{ runner.temp }}/conda-package'})
+        self.assertEqual(found['env'], {'DICTDUMPER_PACKAGE_DIR': '${{ steps.package_dir.outputs.dir }}'})
         for name in ('Upload conda packages to Anaconda', 'Upload package to GitHub Release'):
             with self.subTest(step=name):
                 self.assertIn('${{ steps.conda_package.outputs.packages }}', str(step(spec['conda'], name)))

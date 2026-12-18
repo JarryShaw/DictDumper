@@ -4,8 +4,10 @@
 * :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of
   a scratch bare repository, standing in for ``origin``.
 * :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``.
-* :class:`TestReleaseConda` reads stand-in Anaconda replies, runs ``build``
-  against a stand-in ``conda``, and ``downloaded`` over a scratch download.
+* :class:`TestReleaseConda` reads stand-in Anaconda replies, retried through a
+  stand-in opener as ``curl --retry 3`` retries, within the ``conda`` job's cap
+  (#425), runs ``build`` against a stand-in ``conda``, and ``downloaded`` over a
+  scratch download.
 * :class:`TestReleaseStatus` runs ``release_status.py`` over the shapes a run can
   end in.
 
@@ -28,6 +30,8 @@ import shutil
 import subprocess  # nosec: B404
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -326,6 +330,35 @@ REPLY = {'distributions': [{'attrs': {'subdir': 'linux-64', 'build': 'py313_0'}}
 PER_PLATFORM = {'distributions': REPLY['distributions'][:1]}
 #: Seconds :func:`release_conda.fetch` gives a read, on each address in turn.
 TIMEOUT = 60
+#: ``curl --retry 3``'s waits before its retries, which PyPCAPKit's leg check reads with (#425).
+CURL_WAITS = (1, 2, 4)
+#: The fewest minutes the ``conda`` job keeps beside the leg check's deadline, for its other steps, which take
+#: under one.
+CONDA_REST = 5
+
+
+def opener(*answers: 'Any') -> 'mock.MagicMock':
+    """A stand-in ``urlopen`` that raises each exception of ``answers`` in turn and replies each status with a body.
+
+    A status is ``(status, body)``: a ``200`` opens a reply whose body is ``body`` as JSON, and any other raises
+    :exc:`urllib.error.HTTPError` with it, as ``urlopen`` does.
+
+    """
+    def answer(url: 'str', timeout: 'float') -> 'Any':  # pylint: disable=unused-argument
+        given = next(queue)
+        if isinstance(given, BaseException):
+            raise given
+        status, body = given
+        if status != 200:
+            raise release_conda.urllib.error.HTTPError(url, status, 'Refused', {}, None)
+        reply = mock.MagicMock(status=status)
+        reply.__enter__.return_value = reply
+        reply.read.return_value = json.dumps(body).encode()
+        return reply
+
+    queue = iter(answers)
+    return mock.MagicMock(side_effect=answer)
+
 
 #: A ``conda`` that writes ``$CONDA_BUILT``, a path under ``--output-folder``, unless it fails with ``$CONDA_STATUS``.
 FAKE_CONDA = '''\
@@ -384,19 +417,96 @@ class TestReleaseConda(Scratch):
         reply = self.root / 'reply.json'
         reply.write_text(json.dumps(REPLY), encoding='utf-8')
         self.assertEqual(release_conda.fetch(reply.as_uri())[1], REPLY)
-        self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
+        with mock.patch.object(release_conda.time, 'sleep') as sleep:
+            self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
+        self.assertEqual(sleep.call_count, len(release_conda.WAITS))
         refused = release_conda.urllib.error.HTTPError(release_conda.ANACONDA_URL, 404, 'Not Found', {}, None)
         for error, expected in ((refused, (404, None)), (http.client.BadStatusLine('garbage'), (0, None))):
-            with self.subTest(error=type(error).__name__), \
+            with self.subTest(error=type(error).__name__), mock.patch.object(release_conda.time, 'sleep'), \
                     mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=error):
                 self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), expected)
         # #415: a reply cut short fails as its body is read, with an HTTPException, which is no OSError.
         cut = mock.MagicMock(status=200)
         cut.__enter__.return_value = cut
         cut.read.side_effect = http.client.IncompleteRead(b'{"distribut', 89)
-        with self.subTest(error='IncompleteRead'), \
+        with self.subTest(error='IncompleteRead'), mock.patch.object(release_conda.time, 'sleep'), \
                 mock.patch.object(release_conda.urllib.request, 'urlopen', return_value=cut):
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (0, None))
+
+    def fetched(self, *answers: 'Any') -> 'tuple[tuple[int, Any], int, list[float]]':
+        """:func:`release_conda.fetch`'s answer, its reads and its waits, over :func:`opener`'s ``answers``."""
+        urlopen = opener(*answers)
+        with mock.patch.object(release_conda.urllib.request, 'urlopen', urlopen), \
+                mock.patch.object(release_conda.time, 'sleep') as sleep:
+            answer = release_conda.fetch(release_conda.ANACONDA_URL)
+        return answer, urlopen.call_count, [call.args[0] for call in sleep.call_args_list]
+
+    def test_fetch_retries_a_read_that_fails_as_curl_does(self) -> None:
+        """#425: a blip on a re-run would read a published package as unread, and the upload would run again."""
+        self.assertEqual(release_conda.WAITS, CURL_WAITS)
+        down = release_conda.urllib.error.URLError(ConnectionRefusedError(111, 'Connection refused'))
+        for failure in (down, TimeoutError('timed out'), http.client.RemoteDisconnected('closed'),
+                        (408, None), (429, None), (500, None), (502, None), (503, None), (504, None)):
+            with self.subTest(failure=failure):
+                self.assertEqual(self.fetched(failure, failure, (200, REPLY)), ((200, REPLY), 3, [1, 2]))
+
+    def test_fetch_gives_up_after_its_last_retry(self) -> None:
+        answers = [(503, None)] * (len(CURL_WAITS) + 2)
+        self.assertEqual(self.fetched(*answers), ((503, None), len(CURL_WAITS) + 1, list(CURL_WAITS)))
+        self.assertEqual(self.fetched(*[TimeoutError()] * 5), ((0, None), len(CURL_WAITS) + 1, list(CURL_WAITS)))
+
+    def test_fetch_takes_any_other_status_at_once(self) -> None:
+        # A 404 is the first run's answer, for a version Anaconda has never had.
+        for status in (404, 403, 400, 501):
+            with self.subTest(status=status):
+                self.assertEqual(self.fetched((status, None), (200, REPLY)), ((status, None), 1, []))
+        self.assertEqual(self.fetched((200, REPLY), (503, None)), ((200, REPLY), 1, []))
+
+    def test_fetch_stops_at_its_deadline(self) -> None:
+        # Three reads and their waits leave less than the last wait, which is cut short, and no read follows.
+        clock = [0.0]
+        deadline, cost = release_conda.DEADLINE, 58.5
+
+        def lagging(url: 'str', seconds: 'float') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+            clock[0] += min(cost, seconds)
+            return 503, None
+
+        def wait(seconds: 'float') -> 'None':
+            clock[0] += seconds
+
+        with mock.patch.object(release_conda, 'read', side_effect=lagging) as read, \
+                mock.patch.object(release_conda.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(release_conda.time, 'sleep', side_effect=wait) as sleep:
+            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (503, None))
+        self.assertEqual([call.args[1] for call in read.call_args_list],
+                         [deadline, deadline - cost - 1, deadline - 2 * cost - 3])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2, deadline - 3 * cost - 3])
+        self.assertEqual(clock[0], deadline)
+
+    def test_a_stalled_read_is_given_up_at_the_deadline(self) -> None:
+        # The read would find the package, had the check waited for it.
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+            release.wait(60)
+            return 200, REPLY
+
+        with mock.patch.object(release_conda, 'request', side_effect=stalled) as request, \
+                mock.patch.object(release_conda, 'DEADLINE', 0.5):
+            start = time.monotonic()
+            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (0, None))
+            elapsed = time.monotonic() - start
+        self.assertEqual(request.call_count, 1)
+        self.assertLess(elapsed, 10)
+
+    def test_the_deadline_holds_the_waits_and_two_stalled_reads_inside_the_job(self) -> None:
+        self.assertGreaterEqual(release_conda.DEADLINE, sum(release_conda.WAITS) + 2 * TIMEOUT)
+        if not _workflows.WORKFLOWS.is_dir():
+            self.skipTest('.github/ is not shipped in the source distribution')
+        job = _workflows.load('create-release.yml')['jobs']['conda']
+        self.assertIn('python3 util/release_conda.py leg', [step.get('run') for step in job['steps']])
+        self.assertGreaterEqual(job['timeout-minutes'] * 60 - release_conda.DEADLINE, CONDA_REST * 60)
 
     def test_fetch_gives_a_read_its_timeout(self) -> None:
         answer = mock.MagicMock(status=200)

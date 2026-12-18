@@ -12,8 +12,9 @@
     ``python3``. It reads :data:`ANACONDA_URL` for ``DICTDUMPER_VERSION`` and
     appends ``DICTDUMPER_LEG_EXISTS`` to ``$GITHUB_OUTPUT``: ``true`` where a
     distribution there is for the job's platform and has a :data:`BUILD` build.
-    A reply other than a ``200`` that parses reads ``false``, so the upload runs,
-    and fails loudly where Anaconda has the file, since it is never forced.
+    A read that fails is retried, as :func:`fetch` says, and a last reply other
+    than a ``200`` that parses reads ``false``, so the upload runs, and fails
+    loudly where Anaconda has the file, since it is never forced.
 ``python util/release_conda.py build``
     "Build the conda package", in ``conda-build`` under ``bash -el``, so on
     conda's base ``python``. It runs ``conda build`` on the recipe into a fresh
@@ -44,6 +45,8 @@ import os
 import subprocess  # nosec: B404
 import sys
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING
@@ -56,8 +59,8 @@ except ImportError:  # imported as util.release_conda, or loaded by path
 if TYPE_CHECKING:
     from typing import Any, Optional
 
-__all__ = ['PLATFORMS', 'BUILD', 'ANACONDA_URL', 'RECIPE', 'PATTERNS', 'fetch', 'published', 'packages', 'leg',
-           'build', 'downloaded', 'main']
+__all__ = ['PLATFORMS', 'BUILD', 'ANACONDA_URL', 'RECIPE', 'PATTERNS', 'WAITS', 'RETRIED', 'DEADLINE', 'request',
+           'read', 'fetch', 'published', 'packages', 'leg', 'build', 'downloaded', 'main']
 
 #: The conda platform each job's runner label builds and publishes: one ``noarch`` package (#384).
 PLATFORMS = {
@@ -71,10 +74,17 @@ ANACONDA_URL = 'https://api.anaconda.org/release/jarryshaw/dictdumper/'
 RECIPE = os.path.join('conda', 'dictdumper')
 #: The names of the files ``conda build`` writes that are packages.
 PATTERNS = ('*.tar.bz2', '*.conda')
+#: The seconds :func:`fetch` waits before each retry, as ``curl --retry 3`` waits: a read, and at most three more.
+WAITS = (1, 2, 4)
+#: The statuses :func:`fetch` retries, as ``curl --retry`` does: a timeout, a rate limit and a server error.
+RETRIED = frozenset({408, 429, 500, 502, 503, 504})
+#: How many seconds the reads and the waits have in all: the waits, and two reads that each lose their 60 s to
+#: an address that drops packets.
+DEADLINE = 180
 
 
-def fetch(url: 'str') -> 'tuple[int, Any]':
-    """``url``'s HTTP status and its body parsed as JSON; ``(0, None)`` where it could not be read."""
+def request(url: 'str') -> 'tuple[int, Any]':
+    """``url``'s HTTP status and its body parsed as JSON, read once; ``(0, None)`` where it could not be read."""
     try:
         with urllib.request.urlopen(url, timeout=60) as reply:  # nosec: B310 - a fixed https URL
             return reply.status, json.load(reply)
@@ -82,6 +92,45 @@ def fetch(url: 'str') -> 'tuple[int, Any]':
         return error.code, None
     except (OSError, ValueError, http.client.HTTPException):  # IncompleteRead and BadStatusLine are no OSError (#415)
         return 0, None
+
+
+def read(url: 'str', seconds: 'float') -> 'tuple[int, Any]':
+    """:func:`request`'s answer for ``url``; ``(0, None)`` where it has none within ``seconds``.
+
+    The read runs in a daemon thread, so one still stalled then, in the lookup
+    or on each address in turn, is left to end with the script.
+
+    """
+    answer = []  # type: list[tuple[int, Any]]
+    thread = threading.Thread(target=lambda: answer.append(request(url)), daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return answer[0] if answer else (0, None)
+
+
+def fetch(url: 'str') -> 'tuple[int, Any]':
+    """``url``'s HTTP status and its body parsed as JSON; ``(0, None)`` where it could not be read.
+
+    A read that gets no reply, or a status in :data:`RETRIED`, is retried after
+    each of :data:`WAITS`, as ``curl --retry 3 --retry-connrefused`` retries
+    (#425). A read's timeout holds for each address in turn, so the reads and
+    the waits share :data:`DEADLINE`, inside the ``conda`` job's cap. The last
+    answer stands.
+
+    """
+    deadline = time.monotonic() + DEADLINE
+    status, reply = 0, None
+    for wait in (0, *WAITS):
+        left = deadline - time.monotonic()
+        if wait and left > 0:
+            time.sleep(min(wait, left))
+            left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        status, reply = read(url, left)
+        if status and status not in RETRIED:
+            break
+    return status, reply
 
 
 def published(reply: 'Any', platform: 'str', tag: 'str') -> 'bool':

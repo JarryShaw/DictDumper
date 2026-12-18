@@ -7,14 +7,16 @@
   re-run, whose file the index holds with other bytes, and an index that
   stalls past the check's deadline (#411), which a stalled read's thread
   outlives without holding the exit. The deadline holds the waits and two
-  stalled reads (#415).
+  stalled reads (#415). ``ANNOTATION_LEVEL`` sets the annotations' level, and
+  any level but ``error`` and ``warning`` stops before a read (#425).
 * :class:`TestFetch` reads the page through :mod:`urllib` at its timeout, and a
   failure, a reply cut short or a garbled status line among them (#415).
 * :class:`TestTheSteps` holds the ``pypi`` job of
   :file:`.github/workflows/create-release.yml` to a check of each index after
   the GitHub upload (#406), each capped a minute past the deadline, inside the
-  job's cap (#411). It reads :file:`.github/`, which the source distribution
-  does not ship, so it skips there.
+  job's cap (#411), with the TestPyPI upload capped too and its check warning
+  (#425). It reads :file:`.github/`, which the source distribution does not
+  ship, so it skips there.
 
 """
 
@@ -50,9 +52,14 @@ URL = 'https://pypi.org/simple/dictdumper/'
 WHEEL = 'dictdumper-1.0.0a1-cp314-none-any.whl'
 SDIST = 'dictdumper-1.0.0a1.tar.gz'
 CHECKS = ("Check PyPI lists this leg's files", "Check TestPyPI lists this leg's files")
-#: The fewest minutes the ``pypi`` job may keep beside both checks' caps, for the steps before them, which take
-#: under one.
+#: Each check's annotation level: the TestPyPI one is non-blocking, so it warns (#425).
+LEVELS = {CHECKS[0]: 'error', CHECKS[1]: 'warning'}
+#: The fewest minutes the ``pypi`` job may keep beside the capped steps', for the other steps, which take under
+#: one.
 REST = 5
+#: The slowest TestPyPI upload of the 1.0.0a1 and 0.8.5 runs, in seconds (job 152795490666), whose cap is near
+#: 10 times it (#425).
+SLOWEST_UPLOAD = 6
 #: Seconds :func:`fetch` gives a read, which the deadline makes room for twice (#411).
 TIMEOUT = 60
 #: :func:`main` of the :file:`util/index_listed.py` under ``argv[1]``, its ``DEADLINE`` one second.
@@ -60,6 +67,8 @@ CHILD = ('import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
          "spec = importlib.util.spec_from_file_location('index_listed', sys.argv[1] + '/index_listed.py'); "
          'module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); '
          'module.DEADLINE = 1; sys.exit(module.main([]))')
+#: The environment a check reads besides its index and its files, as the PyPI check's step sets it.
+LEVEL = {'ANNOTATION_LEVEL': 'error'}
 
 
 def load(name: 'str') -> 'ModuleType':
@@ -98,11 +107,11 @@ class TestTheCheck(unittest.TestCase):
         os.chdir(self.root)
         self.addCleanup(os.chdir, cwd)
 
-    def check(self, *replies: 'tuple[int, Any]', files: 'str' = 'dist/*',
+    def check(self, *replies: 'tuple[int, Any]', files: 'str' = 'dist/*', level: 'str' = 'error',
               index: 'str' = 'https://pypi.org/simple/') -> 'tuple[int, str, list[str], int]':
         """The exit status, the output, the URLs read and the waits, with ``fetch`` answering ``replies``."""
         printed = io.StringIO()
-        env = {'DICTDUMPER_INDEX_URL': index, 'DICTDUMPER_FILES': files}
+        env = {'DICTDUMPER_INDEX_URL': index, 'DICTDUMPER_FILES': files, 'ANNOTATION_LEVEL': level}
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
                 mock.patch.object(index_listed, 'fetch', side_effect=replies) as fetch, \
                 mock.patch.object(index_listed.time, 'sleep') as sleep:
@@ -125,6 +134,30 @@ class TestTheCheck(unittest.TestCase):
                       f'{index_listed.ATTEMPTS} reads', printed)
         self.assertIn(f'{SDIST} is on pypi.org', printed)
         self.assertEqual(printed.count('::error'), 1)
+
+    def test_the_testpypi_check_warns_instead(self) -> None:
+        # #425: the TestPyPI check is non-blocking, so its annotations must not show red on a green run.
+        listing = (200, page(SDIST))
+        status, printed, _, _ = self.check(*[listing] * index_listed.ATTEMPTS, level='warning',
+                                           index='https://test.pypi.org/simple/')
+        self.assertEqual(status, 1)
+        self.assertIn(f'::warning title={WHEEL} is not on test.pypi.org::', printed)
+        self.assertNotIn('::error', printed)
+        for files, message in (('nowhere/*', "'nowhere/*' matches no file"), ('', 'DICTDUMPER_FILES names no file')):
+            with self.subTest(files=files):
+                status, printed, _, _ = self.check(files=files, level='warning')
+                self.assertEqual(status, 1)
+                self.assertIn(f'::warning title=Nothing to check::{message}', printed)
+                self.assertNotIn('::error', printed)
+
+    def test_an_unknown_level_stops_before_any_read(self) -> None:
+        for level in ('notice', 'Error', ''):
+            with self.subTest(level=level):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    status, printed, urls, _ = self.check(level=level)
+                self.assertEqual((status, printed, urls), (2, '', []))
+                self.assertEqual(stderr.getvalue(), f'ANNOTATION_LEVEL is {level!r}, not one of error, warning.\n')
 
     def test_a_lagging_index_passes_once_it_lists_the_files(self) -> None:
         replies = ((200, page()), (503, None), (200, page(WHEEL)), (200, page(WHEEL, SDIST)))
@@ -160,7 +193,7 @@ class TestTheCheck(unittest.TestCase):
             clock[0] += seconds
 
         printed = io.StringIO()
-        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl'}
+        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl', **LEVEL}
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
                 mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch, \
                 mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]), \
@@ -186,7 +219,7 @@ class TestTheCheck(unittest.TestCase):
             clock[0] += seconds
 
         printed = io.StringIO()
-        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl'}
+        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl', **LEVEL}
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
                 mock.patch.object(index_listed, 'fetch', side_effect=lagging), \
                 mock.patch.object(index_listed, 'read', wraps=index_listed.read) as read, \
@@ -209,7 +242,7 @@ class TestTheCheck(unittest.TestCase):
         server = socket.create_server(('127.0.0.1', 0))  # listens, and never answers
         self.addCleanup(server.close)
         root = f'http://127.0.0.1:{server.getsockname()[1]}/simple/'
-        env = dict(os.environ, DICTDUMPER_INDEX_URL=root, DICTDUMPER_FILES='dist/*.whl')
+        env = dict(os.environ, DICTDUMPER_INDEX_URL=root, DICTDUMPER_FILES='dist/*.whl', **LEVEL)
         start = time.monotonic()
         result = subprocess.run([sys.executable, '-c', CHILD, str(UTIL)], cwd=self.root, env=env,  # nosec: B603
                                 capture_output=True, text=True, check=False, timeout=20)
@@ -229,7 +262,7 @@ class TestTheCheck(unittest.TestCase):
             return 200, page(WHEEL, SDIST)
 
         printed = io.StringIO()
-        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*'}
+        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*', **LEVEL}
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
                 mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch, \
                 mock.patch.object(index_listed, 'DEADLINE', 0.5):
@@ -323,7 +356,8 @@ class TestTheSteps(unittest.TestCase):
                 step = self.step(check)
                 self.assertEqual(step['run'], 'python3 util/index_listed.py')
                 self.assertEqual(step['env'], {'DICTDUMPER_INDEX_URL': index,
-                                               'DICTDUMPER_FILES': upload['env']['DICTDUMPER_ASSETS']})
+                                               'DICTDUMPER_FILES': upload['env']['DICTDUMPER_ASSETS'],
+                                               'ANNOTATION_LEVEL': LEVELS[check]})
 
     def test_each_check_ends_inside_its_cap_and_the_jobs(self) -> None:
         # #411: the script's deadline a minute inside each check's cap, which fails the step and not the job.
@@ -331,10 +365,25 @@ class TestTheSteps(unittest.TestCase):
         for name, cap in zip(CHECKS, caps):
             with self.subTest(step=name):
                 self.assertEqual(cap * 60 - index_listed.DEADLINE, 60)
-        self.assertGreaterEqual(self.job['timeout-minutes'] - sum(caps), REST)
+        upload = self.step('Publish package to TestPyPI')['timeout-minutes']
+        self.assertGreaterEqual(self.job['timeout-minutes'] - sum(caps) - upload, REST)
+
+    def test_a_stalled_testpypi_upload_fails_before_the_github_upload(self) -> None:
+        # #425: a job past its cap is cancelled, which continue-on-error does not contain; a step past its own fails.
+        step = self.step('Publish package to TestPyPI')
+        cap = step['timeout-minutes']
+        self.assertIsInstance(cap, int)
+        self.assertGreaterEqual(cap * 60, 10 * SLOWEST_UPLOAD)
+        self.assertIs(step['continue-on-error'], True)
+        self.assertLess(self.names.index(step['name']), self.names.index('Upload package to GitHub Release'))
+        others = [entry for entry in self.steps if entry is not step and entry.get('name') not in CHECKS]
+        self.assertEqual([entry.get('name') for entry in others if 'timeout-minutes' in entry], [])
 
     def test_only_the_pypi_check_fails_the_leg(self) -> None:
         self.assertEqual(set(self.step(CHECKS[0])) - {'name', 'env', 'run', 'timeout-minutes'}, set())
+        for name, level in LEVELS.items():
+            with self.subTest(step=name):
+                self.assertEqual(self.step(name)['env']['ANNOTATION_LEVEL'], level)
         testpypi = self.step('Publish package to TestPyPI')
         check = self.step("Check TestPyPI lists this leg's files")
         self.assertIs(testpypi['continue-on-error'], True)

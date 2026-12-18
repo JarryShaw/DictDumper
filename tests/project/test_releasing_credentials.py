@@ -17,15 +17,27 @@ Nothing else reads either, so either can drift from the workflow files unnoticed
   Create Release job naming an environment, with that environment, and its prose
   names each job of another workflow naming one of them, as Sync Develop's
   ``merge``, and no other job, since a credential stored there reaches it too.
+* :class:`TestTheEnvironmentSettings` -- that section and Create Release's header
+  say what no test can read from the repository's settings (#426): a missing
+  environment is created with no protection rules, and the table's environments
+  stay at *No restriction*. Each environment the page limits to ``main`` is named
+  only by jobs held there, and each named by a job running elsewhere is the
+  table's.
+* :class:`TestTheReleaseDocumentation` -- *The Release's Documentation* names
+  ``UNBUILT`` in :file:`util/pages_versions.py`, for a tag Read the Docs does not
+  build, and the ``versions.json`` it writes, and ``AUTOMATED_RELEASE`` in
+  :file:`docs/source/conf.py`, which matches a final or ``.postN`` tag and no
+  pre-release or ``.devN`` one, as the section says (#426).
 
 Each check has a fault test on a copy of the page or the files with one fact broken.
-The source distribution ships neither :file:`docs/` nor :file:`.github/`, so there
-these skip before any subtest, as they do without PyYAML.
+The source distribution ships only the changelog pages of :file:`docs/` and no
+:file:`.github/`, so there these skip before any subtest, as they do without PyYAML.
 
 """
 
 from __future__ import annotations
 
+import ast
 import copy
 import re
 import unittest
@@ -59,6 +71,21 @@ SCOPES = re.compile(r"(?:\band )?(?P<scopes>[a-z]+(?: [a-z]+)?(?:(?:, | and )[a-
                     r"(?P<level>read|write) for (?P<jobs>" + _JOB + r"(?:(?:,? and |, )" + _JOB + r")*)")
 #: A row of the environments table: its job and that job's environment.
 ROW = re.compile(r'(?m)^   \* - ``(?P<job>[\w-]+)``\n     - ``(?P<environment>[\w-]+)``')
+#: GitHub's terms for what an ``environment:`` naming a missing one gets, and for the
+#: deployment policy that holds no job back (#426).
+TERMS = ('no protection rules', 'No restriction')
+#: A job its ``if:`` holds on ``main``.
+ON_MAIN = re.compile(r"\bgithub\.ref\s*==\s*'refs/heads/main'")
+#: An environment the page limits to ``main``, in one clause: ``release-app`` ... limited to ``main``.
+LIMITED = re.compile(r'``(?P<environment>[\w-]+)``[^.;]*?limited to ``main``')
+#: What *The Release's Documentation* names of :file:`util/pages_versions.py` and :file:`docs/source/conf.py`.
+UNBUILT = '``UNBUILT`` in :file:`util/pages_versions.py`'
+RULE = '``AUTOMATED_RELEASE`` in :file:`docs/source/conf.py`'
+SCRIPT = _workflows.ROOT / 'util' / 'pages_versions.py'
+CONF = _workflows.ROOT / 'docs' / 'source' / 'conf.py'
+#: Tags of each kind the section says Read the Docs' automation rule builds, and of each it says it does not.
+BUILT = ('v1.0.0', 'v1.0.0.post1')
+NOT_BUILT = ('v1.0.0a1', 'v1.0.0b1', 'v1.0.0rc1', 'v0.0.1.dev1')
 
 
 def section(page: 'str', title: 'str') -> 'str':
@@ -211,6 +238,90 @@ def environment_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]
     problems += [f"the prose names {possessive(workflow)} ``{job_id}``, which names none of the table's environments"
                  for workflow, job_id in sorted(found - set(sharers) - {(release, row) for row in rows})]
     return problems
+
+
+def header(text: 'str') -> 'str':
+    """The comments of a workflow file before its ``on:``, on one line."""
+    lines = text.split('\non:', 1)[0].splitlines()
+    return ' '.join(' '.join(line.lstrip('#').split()) for line in lines if line.startswith('#'))
+
+
+def runs_on(document: 'dict[str, Any]', job: 'dict[str, Any]') -> 'frozenset[str]':
+    """Where ``job`` runs: ``main`` where its ``if:`` holds it there with no ``||`` to run it elsewhere, else each
+    tag of a workflow only a tag push starts, or anywhere."""
+    condition = str(job.get('if', ''))
+    if ON_MAIN.search(condition) and '||' not in condition:
+        return frozenset({'main'})
+    triggers = document.get('on') or {}
+    push = triggers.get('push') if isinstance(triggers, dict) else None
+    if isinstance(push, dict) and set(triggers) == {'push'} and set(push) == {'tags'}:
+        return frozenset(f'the {tag} tag' for tag in push['tags'])
+    return frozenset({'any ref'})
+
+
+def settings_problems(page: 'str', workflow: 'str', documents: 'dict[str, Any]') -> 'list[str]':
+    """Every way *Environments and Credentials* and ``workflow``, Create Release's text, disagree with the settings
+    the jobs of ``documents`` need."""
+    body = section(page, 'Environments and Credentials')
+    problems = [f'{where} does not say {term!r}' for where, text in (
+        ('the page', ' '.join(body.split())), ("Create Release's header", header(workflow)))
+        for term in TERMS if term not in text]
+    rows = {match['environment'] for match in ROW.finditer(body)}
+    runs = {}  # type: dict[str, dict[tuple[str, str], frozenset[str]]]
+    for document in documents.values():
+        for job_id, job in (document.get('jobs') or {}).items():
+            if environment(job):
+                runs.setdefault(environment(job) or '', {})[(document['name'], job_id)] = runs_on(document, job)
+    limited = {match['environment'] for match in LIMITED.finditer(' '.join(page.split()))}
+    for name in sorted(limited & set(runs)):
+        problems += [f"the page limits ``{name}`` to ``main``, where {possessive(workflow_name)} ``{job_id}`` runs "
+                     f"on {', '.join(sorted(where))}" for (workflow_name, job_id), where in sorted(runs[name].items())
+                     if where != {'main'}]
+    for name, jobs in sorted(runs.items()):
+        elsewhere = sorted(job for job, where in jobs.items() if where != {'main'})
+        if elsewhere and name not in rows:
+            problems.append(f"``{name}`` is not left at No restriction, where {possessive(elsewhere[0][0])} "
+                            f"``{elsewhere[0][1]}`` runs on {', '.join(sorted(jobs[elsewhere[0]]))}")
+    return problems
+
+
+def assigned(script: 'str') -> 'dict[str, Any]':
+    """The names ``script``'s module body assigns, each with its value where it is a constant."""
+    found = {}  # type: dict[str, Any]
+    for node in ast.parse(script).body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] \
+            if isinstance(node, ast.AnnAssign) else []
+        for target in targets:
+            if isinstance(target, ast.Name):
+                found[target.id] = node.value.value if isinstance(node.value, ast.Constant) else None
+    return found
+
+
+def compiled(script: 'str', name: 'str') -> 'Optional[re.Pattern[str]]':
+    """The pattern ``script``'s module body compiles as ``name = re.compile('...')``, if it does."""
+    for node in ast.parse(script).body:
+        if isinstance(node, ast.Assign) and [getattr(target, 'id', None) for target in node.targets] == [name] \
+                and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == 're.compile' \
+                and node.value.args and isinstance(node.value.args[0], ast.Constant):
+            return re.compile(node.value.args[0].value)
+    return None
+
+
+def documentation_problems(page: 'str', script: 'str', conf: 'str') -> 'list[str]':
+    """Every way *The Release's Documentation* disagrees with ``script`` and ``conf``, the text of
+    :file:`util/pages_versions.py` and of :file:`docs/source/conf.py`."""
+    text, names = ' '.join(section(page, "The Release's Documentation").split()), assigned(script)
+    problems = [f'the section does not name {name}' for name in (UNBUILT, RULE) if name not in text]
+    if 'UNBUILT' not in names:
+        problems.append('util/pages_versions.py assigns no UNBUILT')
+    written = names.get('VERSIONS')
+    if not isinstance(written, str) or f'``{written}``' not in text:
+        problems.append(f'the section does not name ``{written}``, the file util/pages_versions.py writes')
+    rule = compiled(conf, 'AUTOMATED_RELEASE')
+    if rule is None:
+        return [*problems, 'docs/source/conf.py compiles no AUTOMATED_RELEASE']
+    problems += [f'AUTOMATED_RELEASE does not build {tag}' for tag in BUILT if not rule.fullmatch(tag)]
+    return problems + [f'AUTOMATED_RELEASE builds {tag}' for tag in NOT_BUILT if rule.fullmatch(tag)]
 
 
 class _PageTests(unittest.TestCase):
@@ -369,6 +480,84 @@ class TestTheEnvironments(_PageTests):
     def test_a_table_it_cannot_read_is_refused(self) -> 'None':
         with self.assertRaisesRegex(AssertionError, 'no table this test can read'):
             environment_problems(self.edited('.. list-table::', '.. table::'), self.documents)
+
+
+class TestTheEnvironmentSettings(_PageTests):
+    """The settings Create Release needs and no test can read, against where each environment's jobs run."""
+
+    def setUp(self) -> 'None':
+        super().setUp()
+        self.workflow = (_workflows.WORKFLOWS / RELEASE).read_text(encoding='utf-8')
+
+    def test_the_page_and_the_header_say_them(self) -> 'None':
+        self.assertEqual(settings_problems(self.page, self.workflow, self.documents), [])
+
+    def test_a_dropped_setting_is_caught(self) -> 'None':
+        page = self.edited('creates\n   it with no protection rules', 'creates\n   it')
+        workflow = self.workflow.replace('at "No restriction"', 'as they are')
+        self.assertEqual(settings_problems(page, workflow, self.documents), [
+            "the page does not say 'no protection rules'", 'Create Release\'s header does not say \'No restriction\''])
+
+    def test_a_main_only_policy_off_main_is_caught(self) -> 'None':
+        for condition in ("${{ vars.RELEASE_APP_CLIENT_ID != '' }}",
+                          "${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}"):
+            with self.subTest(condition=condition):
+                documents = self.copied()
+                documents['stable-branch.yml']['jobs']['mirror']['if'] = condition
+                self.assertEqual(settings_problems(self.page, self.workflow, documents), [
+                    "the page limits ``release-app`` to ``main``, where Stable Branch's ``mirror`` runs on any ref",
+                    "``release-app`` is not left at No restriction, where Stable Branch's ``mirror`` runs on any ref"])
+        page = self.edited('``release-app``, for the other', '``conda-tag`` and ``release-app``, for the other')
+        self.assertEqual(settings_problems(page, self.workflow, self.documents), [
+            "the page limits ``conda-tag`` to ``main``, where Create Release's ``tag`` runs on the v* tag"])
+
+    def test_an_environment_off_the_table_is_caught(self) -> 'None':
+        documents = self.copied()
+        documents['milestone.yml']['jobs']['milestone']['environment'] = 'testpypi'
+        self.assertEqual(settings_problems(self.page, self.workflow, documents), [
+            "``testpypi`` is not left at No restriction, where Milestone's ``milestone`` runs on any ref"])
+
+
+class TestTheReleaseDocumentation(_PageTests):
+    """*The Release's Documentation*, against :file:`util/pages_versions.py` and :file:`docs/source/conf.py`."""
+
+    def setUp(self) -> 'None':
+        super().setUp()
+        self.script = SCRIPT.read_text(encoding='utf-8')
+        self.conf = CONF.read_text(encoding='utf-8')
+
+    def problems(self, page: 'Optional[str]' = None, script: 'Optional[str]' = None,
+                 conf: 'Optional[str]' = None) -> 'list[str]':
+        """:func:`documentation_problems`, over the files but where one is given."""
+        return documentation_problems(page or self.page, script or self.script, conf or self.conf)
+
+    def test_it_names_what_keeps_an_unbuilt_tag_off_read_the_docs(self) -> 'None':
+        self.assertEqual(self.problems(), [])
+
+    def test_a_dropped_or_renamed_name_is_caught(self) -> 'None':
+        page = self.edited(f'listed in {UNBUILT}', 'listed in the script')
+        self.assertEqual(self.problems(page=page), [f'the section does not name {UNBUILT}'])
+        page = self.edited('``AUTOMATED_RELEASE`` in', '``RELEASE`` in')
+        self.assertEqual(self.problems(page=page), [f'the section does not name {RULE}'])
+        script = re.sub(r'(?m)^UNBUILT\b', 'NOT_BUILT', self.script)
+        self.assertEqual(self.problems(script=script), ['util/pages_versions.py assigns no UNBUILT'])
+        script = self.script.replace("VERSIONS = 'versions.json'", "VERSIONS = 'releases.json'")
+        self.assertEqual(self.problems(script=script),
+                         ['the section does not name ``releases.json``, the file util/pages_versions.py writes'])
+        conf = re.sub(r'(?m)^AUTOMATED_RELEASE =', 'RELEASE_TAG =', self.conf)
+        self.assertEqual(self.problems(conf=conf), ['docs/source/conf.py compiles no AUTOMATED_RELEASE'])
+
+    def test_a_rule_building_other_tags_is_caught(self) -> 'None':
+        rule = r"re.compile(r'v\d+\.\d+\.\d+(?:\.post\d+)?')"
+        self.assertEqual(self.conf.count(rule), 1)
+        for pattern, found in ((r"re.compile(r'v\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.post\d+)?')",
+                                ['AUTOMATED_RELEASE builds v1.0.0a1', 'AUTOMATED_RELEASE builds v1.0.0b1',
+                                 'AUTOMATED_RELEASE builds v1.0.0rc1']),
+                               (r"re.compile(r'v\d+\.\d+\.\d+(?:\.dev\d+)?')",
+                                ['AUTOMATED_RELEASE does not build v1.0.0.post1',
+                                 'AUTOMATED_RELEASE builds v0.0.1.dev1'])):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(self.problems(conf=self.conf.replace(rule, pattern)), found)
 
 
 if __name__ == '__main__':

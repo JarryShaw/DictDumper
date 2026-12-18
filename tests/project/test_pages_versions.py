@@ -499,8 +499,11 @@ class TestTheWorkflow(unittest.TestCase):
         self.assertIn("'s/^Publish the documentation of \\([0-9a-f]\\{40\\}\\)$/\\1/p'",
                       next(step['run'] for step in publish['steps'] if step.get('id') == 'fresh'))
         (download,) = [step['run'] for step in publish['steps'] if 'gh run download' in step.get('run', '')]
-        self.assertIn(f"--name {self.build['Upload the built site']['with']['name']}", download)
-        self.assertIn(f"--dir {self.deploy['with']['folder']}", download)
+        # Every attempt's site, the latest moved to the folder published (#443).
+        name = self.build['Upload the built site']['with']['name']
+        self.assertTrue(name.endswith('-${{ github.run_attempt }}'), name)
+        self.assertIn(f"--pattern '{name[:-len('${{ github.run_attempt }}')]}*'", download)
+        self.assertTrue(download.endswith(f'mv "$site" {self.deploy["with"]["folder"]}\n'), download)
 
     def test_the_publish_cleans_the_whole_site(self) -> None:
         """The redirects are in the folder published, so ``clean`` keeps them."""

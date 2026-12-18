@@ -131,9 +131,11 @@ class TestTheJob(unittest.TestCase):
     def test_it_posts_the_uploaded_report_as_scheduled(self) -> None:
         upload = named('Upload the run report')
         self.assertTrue(_workflows.pinned(upload['uses'], 'actions/upload-artifact'))
-        self.assertEqual(upload['with']['name'], 'lint-report')
+        self.assertEqual(upload['with']['name'], 'lint-report-${{ github.run_attempt }}')
         self.assertEqual(upload['with']['path'], '${{ runner.temp }}/lint-report.md')
-        self.assertEqual(posting('Download the report')['with'], {'name': 'lint-report', 'path': 'report'})
+        self.assertEqual(posting('Download the report')['with'], {'pattern': 'lint-report-*', 'path': 'report'})
+        # The latest attempt's report, where the post reads it (#443).
+        self.assertIn('cp "$dir/lint-report.md" report/', posting("Pick the latest attempt's report")['run'])
         post = posting(POST)
         self.assertEqual(post['env'], {'GH_TOKEN': '${{ github.token }}', 'LINT_RESULT': '${{ needs.lint.result }}',
                                        'LINT_STATUS': '${{ needs.lint.outputs.status }}'})
