@@ -18,10 +18,12 @@ under another name too. So a passing upload step proves nothing, and a file the
 index does not list is what this catches. A file listed passes, whoever uploaded
 it, so a re-run whose files the index already has passes too. The page is read
 up to :data:`ATTEMPTS` times, :data:`DELAY` seconds apart, for the index's lag; a
-reply other than a ``200`` that parses lists nothing. A file still not listed
-gets an ``::error``, saying whether the last read got the page or failed, and
-the script exits 1, as it does where ``DICTDUMPER_FILES`` names no file.
-Standard library only.
+reply other than a ``200`` that parses lists nothing. A read's timeout holds for
+each address the index resolves to in turn, so the reads and the waits share
+:data:`DEADLINE`, and :func:`read` gives up on a read still running then (#411).
+A file still not listed gets an ``::error``, saying whether the last read got the
+page or failed, or that the deadline passed, and the script exits 1, as it does
+where ``DICTDUMPER_FILES`` names no file. Standard library only.
 
 """
 
@@ -31,6 +33,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -46,7 +49,7 @@ except ImportError:  # imported as util.index_listed, or loaded by path
 if TYPE_CHECKING:
     from typing import Any, Optional
 
-__all__ = ['PROJECT', 'ACCEPT', 'ATTEMPTS', 'DELAY', 'fetch', 'listed', 'main']
+__all__ = ['PROJECT', 'ACCEPT', 'ATTEMPTS', 'DELAY', 'DEADLINE', 'fetch', 'read', 'listed', 'main']
 
 #: The project's normalized name, its page under the simple API root.
 PROJECT = 'dictdumper'
@@ -55,6 +58,9 @@ ACCEPT = 'application/vnd.pypi.simple.v1+json'
 #: How many times the page is read before a file not listed fails, and how many seconds apart.
 ATTEMPTS = 6
 DELAY = 10
+#: How many seconds the reads and the waits between them have in all: the waits, and two reads that each
+#: lose their 60 s to an address that drops packets.
+DEADLINE = 180
 
 
 def fetch(url: 'str') -> 'tuple[int, Any]':
@@ -72,6 +78,20 @@ def fetch(url: 'str') -> 'tuple[int, Any]':
         return error.code, None
     except (OSError, ValueError):
         return 0, None
+
+
+def read(url: 'str', seconds: 'float') -> 'tuple[int, Any]':
+    """:func:`fetch`'s answer for ``url``; ``(0, None)`` where it has none within ``seconds``.
+
+    The read runs in a daemon thread, so one still stalled then, in the lookup
+    or on each address in turn, is left to end with the script.
+
+    """
+    answer = []  # type: list[tuple[int, Any]]
+    thread = threading.Thread(target=lambda: answer.append(fetch(url)), daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return answer[0] if answer else (0, None)
 
 
 def listed(reply: 'Any') -> 'set[str]':
@@ -99,11 +119,17 @@ def main(argv: 'Optional[list[str]]' = None) -> 'int':
         _actions.annotate('error', 'DICTDUMPER_FILES names no file.', title='Nothing to check')
         return 1
 
-    status, missing = 0, names
+    deadline = time.monotonic() + DEADLINE
+    status, missing, reads = 0, names, 0
     for attempt in range(1, ATTEMPTS + 1):
-        if attempt > 1:
-            time.sleep(DELAY)
-        status, reply = fetch(url)
+        left = deadline - time.monotonic()
+        if attempt > 1 and left > 0:
+            time.sleep(min(DELAY, left))
+            left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        reads = attempt
+        status, reply = read(url, left)
         found = listed(reply) if status == 200 else set()
         missing = [name for name in names if name not in found]
         if not missing:
@@ -113,6 +139,10 @@ def main(argv: 'Optional[list[str]]' = None) -> 'int':
     for name in names:
         if name not in missing:
             print(f'{name} is on {index}', flush=True)
+        elif reads < ATTEMPTS:
+            _actions.annotate('error', f"{url}: the check's {DEADLINE} s ran out after {reads} of {ATTEMPTS} reads, "
+                                       'so whether the index will list the file is unknown.',
+                              title=f'{name} unchecked on {index}')
         elif status == 200:
             _actions.annotate('error', f'{url} does not list it after {ATTEMPTS} reads: the upload was refused, '
                                        'which skip-existing passes. An index refuses a file whose bytes it holds '

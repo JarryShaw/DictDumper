@@ -3,13 +3,16 @@
 
 * :class:`TestTheCheck` runs :func:`main` over a stand-in index, its
   :func:`fetch` replaced and its waits skipped: a file listed, one listed only
-  after the index's lag, one never listed, an index that cannot be read, and a
-  re-run, whose file the index holds with other bytes.
+  after the index's lag, one never listed, an index that cannot be read, a
+  re-run, whose file the index holds with other bytes, and an index that
+  stalls past the check's deadline (#411), which a stalled read's thread
+  outlives without holding the exit.
 * :class:`TestFetch` reads the page, and a failure, through :mod:`urllib`.
 * :class:`TestTheSteps` holds the ``pypi`` job of
   :file:`.github/workflows/create-release.yml` to a check of each index after
-  the GitHub upload (#406). It reads :file:`.github/`, which the source
-  distribution does not ship, so it skips there.
+  the GitHub upload (#406), each capped inside the job's cap (#411). It reads
+  :file:`.github/`, which the source distribution does not ship, so it skips
+  there.
 
 """
 
@@ -22,9 +25,12 @@ import io
 import json
 import os
 import pathlib
+import socket
 import subprocess  # nosec: B404
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -40,6 +46,14 @@ UTIL = ROOT / 'util'
 URL = 'https://pypi.org/simple/dictdumper/'
 WHEEL = 'dictdumper-1.0.0a1-cp314-none-any.whl'
 SDIST = 'dictdumper-1.0.0a1.tar.gz'
+CHECKS = ("Check PyPI lists this leg's files", "Check TestPyPI lists this leg's files")
+#: Minutes the ``pypi`` job keeps beside both checks' caps for the steps before them, which take under one.
+REST = 5
+#: :func:`main` of the :file:`util/index_listed.py` under ``argv[1]``, its ``DEADLINE`` one second.
+CHILD = ('import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
+         "spec = importlib.util.spec_from_file_location('index_listed', sys.argv[1] + '/index_listed.py'); "
+         'module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); '
+         'module.DEADLINE = 1; sys.exit(module.main([]))')
 
 
 def load(name: 'str') -> 'ModuleType':
@@ -128,6 +142,95 @@ class TestTheCheck(unittest.TestCase):
         self.assertNotEqual(rebuilt, listing['files'][0]['hashes']['sha256'])
         self.assertEqual(self.check((200, listing))[0], 0)
 
+    def test_a_read_past_the_deadline_ends_the_check(self) -> None:
+        # #411: a read's timeout holds per address, so a stalled index held each of the reads that long.
+        clock = [0.0]
+
+        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+            clock[0] += 3600
+            return 0, None
+
+        def wait(seconds: 'float') -> 'None':
+            clock[0] += seconds
+
+        printed = io.StringIO()
+        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl'}
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
+                mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch, \
+                mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep:
+            status = index_listed.main([])
+        self.assertEqual((status, [call.args[0] for call in fetch.call_args_list], sleep.call_count), (1, [URL], 0))
+        self.assertIn(f"::error title={WHEEL} unchecked on pypi.org::{URL}: the check's {index_listed.DEADLINE} s "
+                      f'ran out after 1 of {index_listed.ATTEMPTS} reads, so whether the index will list the file is '
+                      'unknown.',
+                      printed.getvalue())
+
+    def test_the_reads_and_the_waits_stop_at_the_deadline(self) -> None:
+        # Each read takes the index's lag; the deadline falls inside the second wait, which is cut short.
+        deadline, delay = index_listed.DEADLINE, index_listed.DELAY
+        cost = (deadline - 1.5 * delay) / 2
+        clock = [0.0]
+
+        def lagging(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+            clock[0] += cost
+            return 200, page()
+
+        def wait(seconds: 'float') -> 'None':
+            clock[0] += seconds
+
+        printed = io.StringIO()
+        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl'}
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
+                mock.patch.object(index_listed, 'fetch', side_effect=lagging), \
+                mock.patch.object(index_listed, 'read', wraps=index_listed.read) as read, \
+                mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep:
+            status = index_listed.main([])
+        self.assertEqual([call.args[1] for call in read.call_args_list], [deadline, deadline - cost - delay])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [delay, deadline - 2 * cost - delay])
+        self.assertEqual((status, clock[0]), (1, deadline))
+        self.assertIn(f"::error title={WHEEL} unchecked on pypi.org::{URL}: the check's {deadline} s ran out after "
+                      f'2 of {index_listed.ATTEMPTS} reads, so whether the index will list the file is unknown.',
+                      printed.getvalue())
+
+    def test_a_stalled_read_does_not_hold_the_exit(self) -> None:
+        # The read's thread is a daemon: any other would keep the script alive for the read's 60 s timeout.
+        server = socket.create_server(('127.0.0.1', 0))  # listens, and never answers
+        self.addCleanup(server.close)
+        root = f'http://127.0.0.1:{server.getsockname()[1]}/simple/'
+        env = dict(os.environ, DICTDUMPER_INDEX_URL=root, DICTDUMPER_FILES='dist/*.whl')
+        start = time.monotonic()
+        result = subprocess.run([sys.executable, '-c', CHILD, str(UTIL)], cwd=self.root, env=env,  # nosec: B603
+                                capture_output=True, text=True, check=False, timeout=20)
+        elapsed = time.monotonic() - start
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertLess(elapsed, 10)
+        self.assertIn(f"::{root}dictdumper/: the check's 1 s ran out after 1 of {index_listed.ATTEMPTS} reads",
+                      result.stdout)
+
+    def test_a_stalled_read_is_given_up_at_the_deadline(self) -> None:
+        # The read would list both files, had the check waited for it.
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+            release.wait(60)
+            return 200, page(WHEEL, SDIST)
+
+        printed = io.StringIO()
+        env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*'}
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
+                mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch, \
+                mock.patch.object(index_listed, 'DEADLINE', 0.5):
+            start = time.monotonic()
+            status = index_listed.main([])
+            elapsed = time.monotonic() - start
+        self.assertEqual((status, fetch.call_count), (1, 1))
+        self.assertLess(elapsed, 10)
+        self.assertEqual(printed.getvalue().count(f"::{URL}: the check's 0.5 s ran out after 1 of "
+                                                  f'{index_listed.ATTEMPTS} reads'), 2)
+
     def test_nothing_to_check_fails_before_any_read(self) -> None:
         for files, message in (('nowhere/*', "'nowhere/*' matches no file"), ('', 'DICTDUMPER_FILES names no file')):
             with self.subTest(files=files):
@@ -181,7 +284,8 @@ class TestTheSteps(unittest.TestCase):
     def setUp(self) -> None:
         if not _workflows.WORKFLOWS.is_dir():
             raise unittest.SkipTest('.github/ is not shipped in the source distribution')
-        self.steps = _workflows.load('create-release.yml')['jobs']['pypi']['steps']
+        self.job = _workflows.load('create-release.yml')['jobs']['pypi']
+        self.steps = self.job['steps']
         self.names = [step.get('name') for step in self.steps]
 
     def step(self, name: 'str') -> 'dict[str, Any]':
@@ -203,8 +307,16 @@ class TestTheSteps(unittest.TestCase):
                 self.assertEqual(step['env'], {'DICTDUMPER_INDEX_URL': index,
                                                'DICTDUMPER_FILES': upload['env']['DICTDUMPER_ASSETS']})
 
+    def test_each_check_ends_inside_its_cap_and_the_jobs(self) -> None:
+        # #411: the script's deadline a minute inside each check's cap, which fails the step and not the job.
+        caps = [self.step(name)['timeout-minutes'] for name in CHECKS]
+        for name, cap in zip(CHECKS, caps):
+            with self.subTest(step=name):
+                self.assertGreaterEqual(cap * 60 - index_listed.DEADLINE, 60)
+        self.assertGreaterEqual(self.job['timeout-minutes'] - sum(caps), REST)
+
     def test_only_the_pypi_check_fails_the_leg(self) -> None:
-        self.assertEqual(set(self.step("Check PyPI lists this leg's files")) - {'name', 'env', 'run'}, set())
+        self.assertEqual(set(self.step(CHECKS[0])) - {'name', 'env', 'run', 'timeout-minutes'}, set())
         testpypi = self.step('Publish package to TestPyPI')
         check = self.step("Check TestPyPI lists this leg's files")
         self.assertIs(testpypi['continue-on-error'], True)
