@@ -138,7 +138,7 @@ The extras are for working on :mod:`dictdumper` itself, installed from a clone a
      - Installs
      - For
    * - ``docs``
-     - ``Sphinx>=7.3``, ``furo``, ``sphinx-autodoc-typehints``,
+     - ``Sphinx>=9.0``, ``furo``, ``sphinx-autodoc-typehints``,
        ``sphinxext-opengraph``, ``sphinx-copybutton`` and ``sphinxcontrib-mermaid``
      - building these docs, and the tests gated on Sphinx, furo or Jinja2
    * - ``test``
