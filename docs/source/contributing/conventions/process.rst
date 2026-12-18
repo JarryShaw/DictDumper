@@ -104,8 +104,8 @@ looked at the labels*; an open issue with no state label is a gap to close.
 
 **Review -- the cross-review verdict on the current patch.** Separate from CI, which
 has a status of its own. ``review: pending`` means no verdict **and nobody producing
-one** -- never reviewed, or the patch changed since the last verdict;
-``review: running`` means a cross-review is in flight against this head;
+one** -- never reviewed, the patch changed since the last verdict, or a review ended
+without one; ``review: running`` means a cross-review is in flight against this head;
 ``review: good-to-go`` and ``review: needs-changes`` are the verdicts. A verdict is
 keyed on the pull request's patch, as ``git patch-id --stable`` identifies it: a push
 that leaves the id unchanged, such as a rebase or a branch update, keeps the verdict,
@@ -116,9 +116,13 @@ on its first sha, and otherwise to ``review: pending`` until a re-review is
 dispatched. ``review: running`` keeps a sweep from dispatching a second reviewer on
 top of one already at work. It is not a verdict, so a push while it runs returns the
 label to ``review: pending`` whatever the patch, and the next review is dispatched on
-the new head. During a fix round the label is the verdict that started it, not
+the new head. A review whose reviewer ended without a verdict, or was stopped past its
+budget, returns the label to ``review: pending`` too, so one is dispatched afresh on
+the head. During a fix round the label stays the verdict the round began from, not
 ``review: running``, and the squash folds the commits under review into the new head,
-so ``review: running`` then covers that head.
+so ``review: running`` then covers that head. A delta verdict that lands before the
+squashed push is held for it, and the label goes straight to that verdict where the
+pushed patch's ``git patch-id --stable`` matches the reviewed stack's.
 
 **Scope.** ``dependencies``, ``python`` and ``github_actions`` say which files a pull
 request updates. They are Dependabot's default labels on its own pull requests, and
