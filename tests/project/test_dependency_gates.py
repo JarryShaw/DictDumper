@@ -581,7 +581,8 @@ class DependencyGateFalsifiabilityTests(unittest.TestCase):
                                      f"python -m pip install -e '.[test]'{pins}")
         gaps = {(gap.flag, gap.job): gap for gap in _dependency_gates.dependency_gate_gaps(doctored)}
         self.assertEqual({key for key in gaps if key[1] == 'project-tests'},
-                         {('HAS_FURO', 'project-tests'), ('HAS_JINJA2', 'project-tests')})
+                         {('HAS_FURO', 'project-tests'), ('HAS_JINJA2', 'project-tests'),
+                          ('HAS_SPHINX', 'project-tests')})
         self.assertEqual(gaps[('HAS_FURO', 'project-tests')].missing, ('furo', 'sphinx'))
         jinja2 = gaps[('HAS_JINJA2', 'project-tests')]
         self.assertEqual(jinja2.missing, ('jinja2',))

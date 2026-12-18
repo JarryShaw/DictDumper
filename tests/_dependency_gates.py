@@ -100,14 +100,15 @@ class Exclusion(NamedTuple):
 #: Sdist tests runs the suite from the sdist, which ships no :file:`docs/`.
 _NO_DOCS = (
     'Sdist tests runs tests/ from the sdist, which ships no docs/ (#201, MANIFEST.in). Every test '
-    'gated on Sphinx, furo or Jinja2 reads or renders a file there, so it skips on that first, and '
-    'the docs extra would run none of them; Project tests and gate run them (#238).'
+    'gated on Sphinx, furo or Jinja2 reads or renders a file there, so it skips on a missing file first, '
+    'and the docs extra would run none of them; Project tests and gate run them (#238).'
 )
 
 #: The deliberate gaps, each checked against the derived one.
 DEPENDENCY_GATE_EXCLUSIONS = {
     'HAS_FURO': Exclusion(dark={'sdist-tests': ('furo', 'sphinx')}, reason=_NO_DOCS),
     'HAS_JINJA2': Exclusion(dark={'sdist-tests': ('jinja2',)}, reason=_NO_DOCS),
+    'HAS_SPHINX': Exclusion(dark={'sdist-tests': ('sphinx',)}, reason=_NO_DOCS),
 }
 
 

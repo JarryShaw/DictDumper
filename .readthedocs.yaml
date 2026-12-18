@@ -11,7 +11,8 @@ version: 2
 build:
   os: ubuntu-24.04
   tools:
-    # A supported CPython of .github/python-versions.toml that Read the Docs offers.
+    # A supported CPython of .github/python-versions.toml that Read the Docs
+    # offers and that docs/requirements.txt's Sphinx supports.
     python: "3.14"
 
 sphinx:
