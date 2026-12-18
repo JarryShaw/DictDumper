@@ -105,6 +105,12 @@ At a Glance
      - --
      - --
      - --
+   * - Conda Dry Run
+     - :file:`conda-dry-run.yml`
+     - --
+     - any branch
+     - --
+     - ``workflow_dispatch``
 
 Every schedule runs on ``main``, the default branch, and the times are UTC. The test
 workflows run on both branches, since ``develop`` carries the next release
@@ -157,8 +163,8 @@ and GitHub Pages builds it only where it is ``main``'s tip.
 Concurrency
 -----------
 
-**In the validation workflows -- Unit Tests, Python Compatibility, Lint and CodeQL --
-only pull-request runs may be superseded.** GitHub cancels a *pending* run whenever a
+**In the validation workflows -- Unit Tests, Python Compatibility, Lint, CodeQL and
+Conda Dry Run -- only pull-request runs may be superseded.** GitHub cancels a *pending* run whenever a
 newer one joins its group, whatever ``cancel-in-progress`` says, so a group shared by
 a branch's pushes would leave a pushed commit untested. They key a pull request's
 group on its ref and every other event's on its run id. Sync Develop, Stable Branch
@@ -491,6 +497,37 @@ through the maintenance deploy key, and no job pushes a branch. ``pypi`` declare
 Spending the release App's token, ``github``'s release fires ``release``, which
 Project Status on Release listens for. One run per tag runs at a time, and none is
 cancelled in progress.
+
+Conda Dry Run
+-------------
+
+**Conda Dry Run** runs Create Release's conda build and install test before the tag,
+publishing nothing (:issue:`389`). Its jobs are Create Release's ``python-versions``,
+``version_check``, ``conda-build`` and ``conda-test``, less the steps checking the
+release tags, which name no commit before the release, and with none of the jobs they
+wait for in a release: the test gate, ``github``'s approval and ``tag``. So
+``conda-build`` builds the dispatched commit, or a pull request's merge commit, at its
+``__version__``, and ``conda-test`` installs that package on every platform and
+CPython. :file:`tests/project/test_conda_dry_run.py` holds each job to Create
+Release's, so a change to one goes in both, and fails a step that tags, uploads to an
+index or a release, posts or reads a secret, a job naming an environment, and a scope
+beyond ``contents: read``.
+
+It runs on a dispatch, which :doc:`releasing` asks for on ``main`` before each tag,
+and on a pull request into any branch that changes a file its jobs read:
+:file:`conda/`, the :file:`LICENSE` the recipe names, :file:`pyproject.toml`, which
+the recipe's ``pip install .`` builds, :file:`dictdumper/__init__.py`, whose
+``__version__`` the package is built and tested at, either workflow,
+:file:`.github/python-versions.toml`, and the :file:`util/` scripts the jobs run with
+:file:`util/_actions.py`, which they import. Left out are the rest of the package's
+code, which Unit Tests builds and imports on every pull request into ``main`` or
+``develop``; :file:`README.md`, which the build reads but builds without, and which
+Unit Tests' installs read on each of those, docs-only ones included; and
+:file:`util/release_tags.py`, which only the tag checks run. No ruleset requires its
+checks: a pull request it does not run on would wait on them.
+
+A dispatch runs the workflow as the branch it names holds it, so the one on ``main``
+needs :file:`conda-dry-run.yml` there, which ``develop``'s merge into ``main`` brings.
 
 Deployment ``environment:``
 ---------------------------

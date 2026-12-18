@@ -1,0 +1,264 @@
+# -*- coding: utf-8 -*-
+"""#389: Conda Dry Run runs Create Release's conda build and install test before the tag, and publishes nothing.
+
+Create Release builds and install-tests the conda package only on a ``v*`` tag, so
+:file:`.github/workflows/conda-dry-run.yml` runs those jobs before one: on a dispatch,
+and on a pull request changing what they read.
+
+* :class:`TestTheJobsAreCreateReleases`: each job is Create Release's job of the
+  same id, compared whole, less each step checking the release tags, which name no
+  commit before the release, and less its needs on the jobs no dry run has: the
+  release test gate, the approval and ``tag``. A change to any key of any step of
+  either copy fails here until the other follows.
+* :class:`TestItPublishesNothing`: no step tags, pushes, uploads to an index or a
+  release, posts, or reads a secret or the job's token, no job names an
+  environment, and each holds ``contents: read`` alone; its one upload is the
+  artifact ``conda-test`` installs. The same scan finds each of Create Release's
+  publishers, so it reads what it passes.
+* :class:`TestWhenItRuns`: a dispatch, and a pull request into any branch that
+  changes a file the jobs read: the recipe and the license file it names,
+  :file:`pyproject.toml`, which the recipe's ``pip install .`` builds, the module
+  it takes ``__version__`` from, both workflows, and each file a checkout or a
+  script of the jobs reads. The filter passes over the rest of the package's code,
+  :file:`README.md`, which the build reads but builds without, the docs and tests,
+  and :file:`util/release_tags.py`, which only the tag checks run. A pull request's
+  runs supersede each other, and a dispatch's never.
+
+The source distribution ships neither :file:`.github/` nor :file:`conda/`, so each
+skips there.
+
+"""
+
+from __future__ import annotations
+
+import ast
+import copy
+import re
+import tomllib
+import unittest
+from typing import TYPE_CHECKING
+
+from tests import _workflows
+
+if TYPE_CHECKING:
+    from typing import Any
+
+ROOT = _workflows.ROOT
+NAME = 'conda-dry-run.yml'
+RELEASE = 'create-release.yml'
+#: Its jobs, in order, each Create Release's job of the same id.
+SHARED = ('python-versions', 'version_check', 'conda-build', 'conda-test')
+#: The jobs of Create Release those need that no dry run has: the release test
+#: gate, the approval and the tag.
+RELEASE_ONLY = frozenset({'unit-tests', 'github', 'tag'})
+#: The step left out of a shared job: the tags it checks name no commit before the release.
+TAG_CHECK = 'python3 util/release_tags.py check'
+CHECK_STEP = "Check the release tags name this run's commit"
+#: What a step that tags, pushes, uploads to an index or a release, posts, or reads
+#: a secret or the job's token runs or uses. ``actions/upload-artifact`` is not one:
+#: its artifact stays in the run.
+PUBLISHING = re.compile(r'softprops/action-gh-release@|pypa/gh-action-pypi-publish@|anaconda/actions/upload-package@|'
+                        r'webfactory/ssh-agent@|actions/create-github-app-token@|util/release_upload\.py|'
+                        r'util/release_tags\.py conda|util/discussion_report\.py|\bgit\s+(?:push|tag)\b|\bgh\s|'
+                        r'\bsecrets\.|\bgithub\.token\b')
+#: Create Release's jobs and steps the scan must find, as ``job`` or ``job: step``.
+PUBLISHERS = ('github', 'tag', 'pypi', 'conda', "github: Mint the release App's token", 'github: Create Release',
+              'tag: Load maintenance deploy key', 'tag: Create Tag', 'pypi: Publish to PyPI',
+              'pypi: Publish package to TestPyPI', 'pypi: Upload package to GitHub Release',
+              'conda: Upload conda packages to Anaconda', 'conda: Upload package to GitHub Release')
+#: A script under :file:`util/`, as a ``run:`` names it.
+SCRIPT = re.compile(r'\butil/(\w+)\.py\b')
+RECIPE = 'conda/dictdumper/meta.yaml'
+#: The recipe's ``license_file`` list.
+LICENSE_FILES = re.compile(r'(?m)^  license_file:\n((?:    - .+\n)+)')
+#: What the recipe's ``pip install .`` builds from: its dependencies, its Python
+#: floor and its build backend.
+BUILT_FROM = ('pyproject.toml',)
+#: Files the filter passes over, one of each kind: the package's code other than
+#: :func:`versioned`'s module, which Unit Tests builds and imports on every pull
+#: request into ``main`` or ``develop``; :file:`README.md`, which the build reads
+#: but builds without, and which Unit Tests' installs read on each of those,
+#: docs-only ones included, so one the build cannot decode fails there first; the
+#: docs; the tests; and the script only the tag checks run.
+PASSED_OVER = ('README.md', 'dictdumper/dumper.py', 'docs/source/index.rst', 'tests/__init__.py',
+               'util/release_tags.py')
+#: A filter entry :func:`matched` reads: a path, or a directory with ``/**``.
+ENTRY = re.compile(r'[\w.-]+(?:/[\w.-]+)*(?:/\*\*)?')
+
+
+def workflow(name: 'str') -> 'dict[str, Any]':
+    """The workflow ``name``, or the caller skipped where :file:`.github/` is not shipped."""
+    if not _workflows.WORKFLOWS.is_dir():
+        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+    return _workflows.load(name)
+
+
+def needs(job: 'dict[str, Any]') -> 'list[str]':
+    value = job.get('needs', [])
+    return [value] if isinstance(value, str) else list(value)
+
+
+def shared(job: 'dict[str, Any]') -> 'dict[str, Any]':
+    """Create Release's ``job`` as the dry run runs it: less its tag checks and its needs on :data:`RELEASE_ONLY`."""
+    job = copy.deepcopy(job)
+    job['steps'] = [step for step in job['steps'] if step.get('run') != TAG_CHECK]
+    if 'needs' in job:
+        job['needs'] = [name for name in needs(job) if name not in RELEASE_ONLY]
+    return job
+
+
+def exposed(spec: 'dict[str, Any]') -> 'list[str]':
+    """Each job of ``spec`` naming an environment or holding more than ``contents: read``, and each publishing step."""
+    found = []
+    for job_id, job in spec['jobs'].items():
+        if 'environment' in job or job.get('permissions') != {'contents': 'read'}:
+            found.append(job_id)
+        found += [f'{job_id}: {step.get("name") or step.get("uses")}' for step in job.get('steps') or []
+                  if PUBLISHING.search(repr(step))]
+    return found
+
+
+def imported(path: 'str') -> 'set[str]':
+    """``path``, a script under :file:`util/`, and each module of :file:`util/` it imports, transitively."""
+    found, todo = set(), [path]  # type: set[str], list[str]
+    while todo:
+        path = todo.pop()
+        if path in found:
+            continue
+        found.add(path)
+        tree = ast.parse((ROOT / path).read_text(encoding='utf-8'))
+        names = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+        names += [alias.name if node.module == 'util' else str(node.module) for node in ast.walk(tree)
+                  if isinstance(node, ast.ImportFrom) and not node.level for alias in node.names]
+        todo += [f'util/{name}.py' for name in names if (ROOT / 'util' / f'{name}.py').is_file()]
+    return found
+
+
+def versioned() -> 'str':
+    """The module :file:`pyproject.toml`'s dynamic version reads ``__version__`` from, as ``--print-version`` does."""
+    project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
+    module = project['tool']['setuptools']['dynamic']['version']['attr'].rpartition('.')[0].replace('.', '/')
+    return f'{module}/__init__.py' if (ROOT / module).is_dir() else f'{module}.py'
+
+
+def read(spec: 'dict[str, Any]') -> 'set[str]':
+    """Each file of the repository a job of ``spec``, the dry run, reads.
+
+    Of the package's code, only :func:`versioned`'s module.
+    """
+    found = {f'.github/workflows/{NAME}', f'.github/workflows/{RELEASE}', *BUILT_FROM, versioned()}
+    for job in spec['jobs'].values():
+        for step in job.get('steps') or []:
+            found.update(str((step.get('with') or {}).get('sparse-checkout', '')).split())
+            for script in SCRIPT.findall(str(step.get('run', ''))):
+                found |= imported(f'util/{script}.py')
+    found.update(path.relative_to(ROOT).as_posix() for path in (ROOT / 'conda').rglob('*') if path.is_file())
+    for block in LICENSE_FILES.findall((ROOT / RECIPE).read_text(encoding='utf-8')):
+        found.update(line.strip().removeprefix('- ').strip() for line in block.splitlines())
+    return found
+
+
+def matched(path: 'str', entries: 'list[str]') -> 'bool':
+    """Whether ``path`` is one of ``entries``, or under one ending in ``/**``."""
+    return any(path == entry or (entry.endswith('/**') and path.startswith(entry[:-2])) for entry in entries)
+
+
+def unfiltered(spec: 'dict[str, Any]', entries: 'list[str]') -> 'list[str]':
+    """Each file :func:`read` finds that no entry of ``entries`` matches, sorted."""
+    return [path for path in sorted(read(spec)) if not matched(path, entries)]
+
+
+class TestTheJobsAreCreateReleases(unittest.TestCase):
+
+    def test_it_runs_the_shared_jobs_alone(self) -> None:
+        self.assertEqual(list(workflow(NAME)['jobs']), list(SHARED))
+
+    def test_each_job_is_create_releases(self) -> None:
+        dry, release = workflow(NAME)['jobs'], workflow(RELEASE)['jobs']
+        for job_id in SHARED:
+            with self.subTest(job=job_id):
+                self.assertEqual(dry[job_id], shared(release[job_id]))
+
+    def test_only_the_tag_checks_and_the_release_jobs_are_left_out(self) -> None:
+        """What :func:`shared` takes away is every tag check and every need of a job no dry run has, and no more."""
+        release = workflow(RELEASE)['jobs']
+        self.assertEqual({name for job_id in SHARED for name in needs(release[job_id])} - set(SHARED), RELEASE_ONLY)
+        checks = {job_id: [step.get('name') for step in release[job_id]['steps'] if step.get('run') == TAG_CHECK]
+                  for job_id in SHARED}
+        self.assertEqual(checks, {'python-versions': [], 'version_check': [CHECK_STEP], 'conda-build': [CHECK_STEP],
+                                  'conda-test': []})
+
+
+class TestItPublishesNothing(unittest.TestCase):
+
+    def test_no_job_or_step_publishes(self) -> None:
+        spec = workflow(NAME)
+        self.assertEqual(spec['permissions'], {})
+        self.assertEqual(exposed(spec), [])
+
+    def test_the_scan_finds_each_of_create_releases_publishers(self) -> None:
+        found = exposed(workflow(RELEASE))
+        for publisher in PUBLISHERS:
+            with self.subTest(publisher=publisher):
+                self.assertIn(publisher, found)
+
+    def test_its_one_upload_is_the_artifact_conda_test_installs(self) -> None:
+        spec = workflow(NAME)
+        uploads = [(job_id, step) for job_id, job in spec['jobs'].items() for step in job['steps']
+                   if re.search('upload', repr(step), re.IGNORECASE)]
+        self.assertEqual([(job_id, step['name']) for job_id, step in uploads],
+                         [('conda-build', 'Upload the conda package')])
+        self.assertTrue(_workflows.pinned(uploads[0][1]['uses'], 'actions/upload-artifact'))
+
+
+class TestWhenItRuns(unittest.TestCase):
+
+    def test_a_dispatch_or_a_pull_request_into_any_branch(self) -> None:
+        """No input, as a dispatch only builds, and no branch filter, so a stacked pull request runs it too."""
+        on = workflow(NAME)['on']
+        self.assertEqual(set(on), {'pull_request', 'workflow_dispatch'})
+        self.assertIsNone(on['workflow_dispatch'])
+        self.assertEqual(list(on['pull_request']), ['paths'])
+
+    def test_the_filter_names_every_file_the_jobs_read(self) -> None:
+        spec = workflow(NAME)
+        self.assertEqual(unfiltered(spec, spec['on']['pull_request']['paths']), [])
+
+    def test_the_scan_finds_the_files_the_jobs_read(self) -> None:
+        self.assertLessEqual({'.github/python-versions.toml', 'LICENSE', RECIPE, 'dictdumper/__init__.py',
+                              'util/_actions.py', 'util/bump_version.py', 'util/python_versions.py',
+                              'util/release_conda.py'},
+                             read(workflow(NAME)))
+
+    def test_a_file_left_out_of_the_filter_is_caught(self) -> None:
+        spec = workflow(NAME)
+        entries = spec['on']['pull_request']['paths']
+        for entry, missing in (('util/_actions.py', ['util/_actions.py']), ('conda/**', [RECIPE]),
+                               ('LICENSE', ['LICENSE']), ('pyproject.toml', ['pyproject.toml']),
+                               ('dictdumper/__init__.py', ['dictdumper/__init__.py'])):
+            with self.subTest(dropped=entry):
+                self.assertEqual(unfiltered(spec, [kept for kept in entries if kept != entry]), missing)
+
+    def test_each_entry_names_what_exists_and_passes_over_the_rest(self) -> None:
+        entries = workflow(NAME)['on']['pull_request']['paths']
+        self.assertEqual(entries, sorted(entries))
+        for entry in entries:
+            with self.subTest(entry=entry):
+                self.assertRegex(entry, f'^{ENTRY.pattern}$')
+                target = ROOT / entry.removesuffix('/**')
+                self.assertTrue(target.is_dir() if entry.endswith('/**') else target.is_file(), entry)
+        for path in PASSED_OVER:
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file(), path)
+                self.assertFalse(matched(path, entries))
+
+    def test_a_pull_requests_runs_supersede_each_other_and_a_dispatchs_never(self) -> None:
+        """GitHub drops a pending run when a newer one joins its group, so a dispatch keys on its run."""
+        self.assertEqual(workflow(NAME)['concurrency'], {
+            'group': "conda-dry-run-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+            'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+        })
+
+
+if __name__ == '__main__':
+    unittest.main()
