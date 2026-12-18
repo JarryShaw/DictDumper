@@ -9,8 +9,8 @@ and on a pull request changing what they read.
   same id, compared whole, less each step checking the release tags, which name no
   commit before the release, and less its needs on the jobs no dry run has: the
   release test gate, the approval and ``tag``. A change to any key of any step of
-  either copy fails here until the other follows. Neither copy of a job has an
-  ``if:``, which the comparison passes when both carry it.
+  either copy fails here until the other follows. Neither copy of a job or of any
+  of its steps has an ``if:``, which the comparison passes when both carry it.
 * :class:`TestItPublishesNothing`: nothing tags, pushes, uploads to an index or a
   release, posts, or reads a secret or the job's token, by name, by index or
   whole, in a step, a job's other keys or the workflow's own, as its ``env:``; no
@@ -198,16 +198,19 @@ class TestTheJobsAreCreateReleases(unittest.TestCase):
         self.assertEqual(checks, {'python-versions': [], 'version_check': [CHECK_STEP], 'conda-build': [CHECK_STEP],
                                   'conda-test': []})
 
-    def test_no_job_has_an_if(self) -> None:
+    def test_no_job_or_step_has_an_if(self) -> None:
         """:func:`shared` copies an ``if:`` whole, so the same one in both passes the comparison.
 
-        In the dry run it could skip the job, and each job needing it, on every dispatch and pull request, and the
-        run would show green.
+        In the dry run, on every dispatch and pull request, one on a job could skip it and each job needing it, and
+        one on a step could skip a step the release runs, while the run shows green.
         """
         for name in (RELEASE, NAME):
             jobs = workflow(name)['jobs']
             with self.subTest(workflow=name):
-                self.assertEqual([job_id for job_id in SHARED if 'if' in jobs[job_id]], [])
+                found = [job_id for job_id in SHARED if 'if' in jobs[job_id]]
+                found += [f'{job_id}: {step.get("name") or step.get("uses")}' for job_id in SHARED
+                          for step in jobs[job_id].get('steps') or [] if 'if' in step]
+                self.assertEqual(found, [])
 
 
 class TestItPublishesNothing(unittest.TestCase):
