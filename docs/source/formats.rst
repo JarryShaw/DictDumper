@@ -142,7 +142,8 @@ Tree also writes some values alike:
 *  :obj:`None` and an empty :class:`str`, :class:`bytes`, :class:`list` or
    :class:`dict`, as ``NIL``;
 *  a number, or any other value, such as ``True`` or a date, and a string of its
-   text;
+   text, while the text fits the ``width``: past it the string wraps and the value
+   stays whole;
 *  a value written as a record and a :class:`dict` holding the record's fields, as
    ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
 *  a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
