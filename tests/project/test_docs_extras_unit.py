@@ -12,6 +12,8 @@ The ``docs`` extra admits no Sphinx before 9.0, the first to register the versio
 directives' aliases, such as ``version-added``, which
 :file:`tests/project/test_docs_version_directives_unit.py` reads as directives: a
 docstring or page using one builds on every Sphinx the extra installs (#398).
+Its Sphinx requirement carries no marker, which would drop the floor wherever it
+is false.
 
 """
 
@@ -117,10 +119,13 @@ class SphinxTests(unittest.TestCase):
                 self.assertEqual(floor(SpecifierSet(text)), Version(expected))
 
     def test_the_docs_extra_admits_no_sphinx_without_the_aliases(self) -> None:
-        found = [requirement.specifier for requirement in map(Requirement, extras()['docs'])
+        found = [requirement for requirement in map(Requirement, extras()['docs'])
                  if canonicalize_name(requirement.name) == 'sphinx']
         self.assertEqual(len(found), 1, f'the docs extra has {len(found)} Sphinx requirements, not one')
-        self.assertGreaterEqual(floor(found[0]), SPHINX, f'the docs extra admits Sphinx{found[0]}')
+        sphinx = found[0]
+        self.assertGreaterEqual(floor(sphinx.specifier), SPHINX, f'the docs extra admits Sphinx{sphinx.specifier}')
+        # A marker would drop the floor wherever it is false, as on a Python it leaves out.
+        self.assertIsNone(sphinx.marker, f'the docs extra marks its Sphinx requirement: {sphinx.marker}')
 
 
 if __name__ == '__main__':
