@@ -1,8 +1,17 @@
 # -*- coding: utf-8 -*-
 """``PLIST`` output, read back with ``plistlib``.
 
-The golden files pin the exact text. Every other case loads the file and
-compares values, so it holds for any equivalent layout.
+The golden files pin the exact text. Every other case that reads the file
+compares values, so it holds for any equivalent layout, except those whose
+point is the written text, which assert it:
+
+* ``test_bool_is_not_a_number``: ``<true/>`` and ``<false/>``, not
+  ``<integer>``, since ``True`` and ``False`` compare equal to ``1`` and ``0``;
+* ``test_xml_legal_strings_stay_strings``: each ``<string>``, a carriage return
+  spelt ``&#13;``, and, as in ``test_carriage_returns_are_kept``, no raw
+  carriage return, which reads back as a line feed (#316);
+* ``test_dates`` and the cases calling ``dump_date``: the ``<date>`` text
+  (#122, #206).
 
 """
 

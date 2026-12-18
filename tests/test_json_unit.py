@@ -1,8 +1,18 @@
 # -*- coding: utf-8 -*-
 """``JSON`` output, read back with ``json``.
 
-The golden files pin the exact text. Every other case loads the file and
-compares values, so it holds for any equivalent layout.
+The golden files pin the exact text. Every other case that reads the file
+compares values, so it holds for any equivalent layout, except those whose
+point is the written text, which assert it and the ``"key": value`` spelling of
+the pair around it:
+
+* ``test_bool_is_not_a_number``: ``true`` and ``false``, which compare equal to
+  ``1`` and ``0``, one inside the inline array ``[ true, 1 ]``;
+* ``test_astral_text``: surrogate pairs, which read back as the characters they
+  spell, one inside an inline array (#137);
+* ``test_mixin_values`` and ``test_huge_ints``: a mixin member and a huge int as
+  ``json.dumps`` writes them (#248, #255);
+* ``test_array_of_arrays_is_inline``: the whole file, tabs included.
 
 """
 
