@@ -14,13 +14,42 @@ hold written as typed objects, and the first release with a test suite and CI.
 * **Changed** -- A ``tuple``, ``set``, ``frozenset``, ``bytearray`` or
   ``memoryview`` value is written as an object of its ``type`` name and its
   ``value``, as are ``JSON``'s ``bytes``, with their ``hex``, and non-finite floats,
-  which JSON has no literal for, and ``PLIST``'s ``None``. ``JSON`` and ``Tree`` write
-  dates in ISO 8601, ``datetime.time`` included.
+  which JSON has no literal for. ``JSON``, ``PLIST`` and ``Tree`` raise
+  ``DumperError`` on a ``range``, where they wrote it as an array. ``JSON`` and
+  ``Tree`` write dates in ISO 8601, ``datetime.time`` included.
+
+* **Changed** -- ``Tree`` writes a NaN or infinite float as ``NaN``, ``Infinity`` or
+  ``-Infinity``, where it wrote ``nan``, ``inf`` or ``-inf``, and raises
+  ``TypeError`` on a ``complex``, where it wrote one. ``Tree`` and ``JSON`` raise
+  ``OverflowError`` on an ``int`` too large for a float, where they wrote its
+  digits.
+
+* **Changed** -- ``PLIST`` writes a ``datetime.date`` as a ``<date>`` at midnight, as
+  it does a ``datetime``, where it wrote a ``<string>`` of its ``str()``;
+  ``plistlib`` cannot read either ``<date>`` until 0.8.5 drops their fractional
+  seconds (:issue:`122`).
+
+* **Changed** -- ``JSON`` writes a member as ``"key": value``, where it wrote
+  ``"key" : value``, and puts each item of an array holding an object on a row of
+  its own, where it wrote ``[ {`` ... ``}, 2 ]`` from its key's row.
 
 * **Changed** -- The deprecated ``dictdumper.html.JavaScript`` becomes
   ``dictdumper.vuejs.VueJS``, and ``Dumper`` and ``XML`` no longer warn that they are
   deprecated. ``Tree`` writes no header line and no blank line before its first
   block, as ``quiet`` did, and drops ``quiet``.
 
+* **Changed** -- ``Tree`` writes an empty ``dict`` value as ``-> NIL``, where nothing
+  followed its key, puts a one-item list on rows below its key, where it wrote the
+  item on the key's row, and opens a ``dict`` in a list with ``|--> --``. It writes
+  a string longer than 40 characters on rows of its own, 40 characters wide, where
+  it wrote one whole on its key's or list item's row, and, until 0.8.2, a string
+  of 3 to 40 characters in a list as ``|--> ---> abc``, where it wrote ``|--> abc``.
+
+* **Changed** -- A dumper is hashable, where ``hash()`` raised ``TypeError``.
+
 * **Added** -- A dumper's ``filename`` property, and a call returns the dumper, so
   calls chain.
+
+* **Fixed** -- A ``JSON`` dumper no longer starts its first block with a ``,``, which
+  ``json.load`` rejects, when another ``JSON`` dumper in the process has already
+  written a block.

@@ -19,6 +19,11 @@ later required, and packaging moved to ``pyproject.toml``. Includes
   ``0.8.4.post1`` wrote ``\U000b``, which JSON has no escape for, and
   ``0.8.4.post2`` corrected it.
 
+* **Changed** -- ``JSON`` and ``PLIST`` write a subclass of ``str``, such as a member
+  of an enum mixing it in, by its characters, as a value, a key and a block name,
+  where they wrote its own ``str()``, ``S.X`` for a member ``X`` of an enum ``S``
+  (:issue:`121`, :pr:`123`).
+
 * **Changed** -- The package requires Python 3.8 or later, where ``>=2.7`` was
   declared, and drops the ``typing-extensions`` requirement ``0.8.4.post3`` added
   for Pythons before 3.8.

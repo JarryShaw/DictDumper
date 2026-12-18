@@ -30,10 +30,10 @@ Breaking Changes
   abstract, so instantiating either, or a subclass that leaves an abstract member
   undefined, raises :exc:`TypeError` (:issue:`135`, :pr:`166`).
 
-* A dumper takes the file name alone, so any other keyword raises :exc:`TypeError`
-  before the file is created, and a call takes ``name`` by keyword only. A subclass
-  with keywords of its own declares them on its ``__init__`` (:issue:`136`,
-  :pr:`174`).
+* A dumper takes the file name and only the keywords it declares, such as Tree's
+  ``width``, so any other keyword raises :exc:`TypeError` before the file is
+  created, and a call takes ``name`` by keyword only. A subclass with keywords of
+  its own declares them on its ``__init__`` (:issue:`136`, :pr:`174`).
 
 * ``__type__`` maps each type to an encoder or the name of a writer, and a value
   takes the entry of the first type in its MRO, where it was a sequence of
@@ -43,8 +43,13 @@ Breaking Changes
   ``X`` for a type ``T`` becomes ``register(T, '_append_X')``;
   :meth:`~dictdumper.dumper.Dumper.object_hook` sees every value before the dumper
   converts it; and a format implements
-  :meth:`~dictdumper.dumper.Dumper.write_block` in place of ``_append_value``
-  (:issue:`165`, :pr:`187`).
+  :meth:`~dictdumper.dumper.Dumper.write_block` in place of ``_append_value``.
+  :meth:`~dictdumper.dumper.Dumper.encode` replaces ``_encode_value`` and
+  ``_encode_func``, returning the converted value and its writer, and
+  :meth:`~dictdumper.dumper.Dumper.write` encodes a value and writes it. The two
+  are removed with no alias, so an override of either is ignored: the conversion
+  an ``_encode_value`` override made goes in ``register`` on a subclass or in
+  ``object_hook`` (:issue:`165`, :pr:`187`, :issue:`332`, :pr:`342`).
 
 * A value of a type :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
   holds a record for, such as :class:`~decimal.Decimal`, no longer reaches a
@@ -65,28 +70,71 @@ Breaking Changes
   a file ``plistlib`` could not read (:issue:`138`, :pr:`170`, :issue:`172`,
   :pr:`178`).
 
+* PLIST writes a carriage return as ``&#13;`` in a string value, a key and a block
+  name, where it wrote it raw, which an XML reader, :mod:`plistlib` included, reads
+  back as a line feed (:issue:`316`, :pr:`328`).
+
 * PLIST converts an aware :class:`~datetime.datetime` to UTC before writing it,
   where it wrote the local time with a ``Z`` suffix, and raises
   :exc:`OverflowError` for one whose UTC year falls outside 1 to 9999
   (:issue:`206`, :pr:`225`).
 
-* Tree ends no row in a space (``a  -> NIL`` is ``a -> NIL``), keeps a string's
-  newlines, wrapping each line on its own, and indents what a list's item holds
-  under that item, the last item's included. To match,
+* Tree ends no row in a space it adds: ``a  -> NIL`` is ``a -> NIL``, and a key
+  whose value goes on rows of its own ends its row at the key, an empty key's at
+  ``|--``. In a list, an empty :class:`dict`, :class:`list`, :class:`str` or
+  :class:`bytes` is ``|--> NIL``, where the :class:`dict` was ``|--> -- -> NIL``
+  and the rest ``|- -> NIL``, a non-empty list opens with ``|--> --``, where it
+  opened with ``|-``, and what an item holds is indented under it, the last item's
+  included. To match,
   :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is false
-  for an empty :class:`dict`, and true for a non-empty :class:`list` or a string
-  holding a newline (:issue:`141`, :issue:`163`, :issue:`164`, :pr:`171`,
-  :issue:`173`, :pr:`175`).
+  for an empty :class:`dict` and true for a non-empty :class:`list`
+  (:issue:`163`, :issue:`164`, :pr:`171`, :issue:`173`, :pr:`175`, :issue:`369`,
+  :pr:`371`).
+
+* Tree writes a string holding a newline on rows of its own, each line wrapping on
+  its own and a line of spaces alone as an empty row, where 0.8.5 wrote a short
+  string's newline raw, putting the next line at column 0, and turned a long
+  string's newlines into spaces; to match,
+  :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is true
+  for such a string. Each row of a string on rows of its own drops the spaces it
+  ends in, where 0.8.5 kept the spaces filling a row before a word longer than a
+  row on Python 3.11 and 3.12 (:issue:`141`, :pr:`171`, :issue:`346`, :pr:`351`).
+
+* Tree escapes each character :meth:`str.isprintable` rejects, in a key, a block
+  name and a value, but a value's line feed, which starts a row: a line break, a
+  control character, a tab, a format character such as a bidi control or U+200B, a
+  space other than U+0020, and a private-use or unassigned code point. A
+  backspace, tab, line feed, form feed or carriage return is written ``\b``,
+  ``\t``, ``\n``, ``\f`` or ``\r``, another character in the BMP as
+  ``\uXXXX`` and one past it as ``\UXXXXXXXX``; a backslash is not escaped.
+  0.8.5 wrote them raw, so a line break in a key or a block name broke the tree, an
+  escape sequence acted on the terminal showing the file and a bidi control could
+  reorder its row, but turned a tab, carriage return, vertical tab or form feed in
+  a string past 40 characters into spaces. A row's width counts escapes, so a
+  string holding them can go on rows of its own, or be cut, where it was not. A row
+  can end after the escape of a tab, vertical tab, form feed or carriage return,
+  and no escape is dropped where a row or a line ends (:issue:`354`, :pr:`361`,
+  :issue:`362`, :pr:`368`, :issue:`370`, :pr:`371`).
+
+* Tree cuts a word longer than a row where it keeps together a character with the
+  combining marks, variation selectors among them, and emoji modifiers after it,
+  and a regional-indicator pair, so a row can hold fewer characters than its
+  width, and one of these longer than a row stays whole on one; 0.8.5 cut after 40
+  code points, so a combining mark could start a row and a flag be split across
+  two. This is a rule of thumb over :mod:`unicodedata`, not Unicode's grapheme
+  clusters, so Hangul conjoining jamo, an Indic conjunct or a prepend character can
+  be split (:issue:`355`, :pr:`361`).
 
 * An :class:`~enum.Enum` member mixing in :class:`str`, :class:`int` or
   :class:`float`, and a subclass of :class:`str` or of a number that overrides
   ``__str__``, are written by their value or base type, as a value, a key and a
-  block name. In JSON and PLIST a number replaces the member's name or the override
-  (``N.A``, ``OVR``), which left the file unreadable; in Tree, ``Fl.F``, ``S.X`` and
-  ``OVR`` become ``1.5``, ``hello`` and ``7``. As a key or block name, a member
-  mixing in another type, such as :class:`~datetime.timedelta`, is written by that
-  type's ``__str__``, as ``0:00:03`` (:issue:`242`, :pr:`247`, :issue:`248`,
-  :pr:`254`, :issue:`256`, :pr:`265`).
+  block name. In JSON and PLIST a number replaces its own ``str()``, such as ``N.A``
+  or the override ``OVR``, which as a value left the file unreadable; in Tree, as a
+  key or a value, ``Fl.F``, ``S.X`` and ``OVR`` become ``1.5``, ``hello`` and
+  ``7``. As a key or block name, a member mixing in another type, such as
+  :class:`~datetime.timedelta`, is written by that type's ``__str__``, as
+  ``0:00:03`` (:issue:`242`, :pr:`247`, :issue:`248`, :pr:`254`, :issue:`256`,
+  :pr:`265`).
 
 * Every dumper writes UTF-8, as the PLIST and XML headers declare, whatever the
   locale: under Latin-1, PLIST and Tree write ``é`` as the bytes ``\xc3\xa9``, where
@@ -102,11 +150,18 @@ Added
   :class:`~dictdumper.utilities.warnings.RegistryWarning` (:issue:`165`,
   :pr:`187`).
 
-* :func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name,
-  built in or advertised by another distribution under the ``dictdumper.formats``
-  entry-point group, and raises
-  :exc:`~dictdumper.utilities.exceptions.FormatError`, a :exc:`LookupError`, for
-  an unknown or doubly advertised name (:issue:`165`, :pr:`187`).
+* :func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name, in
+  any letter case, and raises :exc:`~dictdumper.utilities.exceptions.FormatError`,
+  a :exc:`LookupError`, for an unknown or doubly advertised name, and
+  :exc:`TypeError` for a name that is no :class:`str`. It looks up the built-in
+  names and those registered with a ``format`` class keyword, as in
+  ``class HTML(Dumper, format='html')``, or with
+  :func:`~dictdumper.formats.register_dumper`, then those another distribution
+  advertises under the ``dictdumper.formats`` entry-point group. Registering a name
+  another dumper holds, a built-in one included, replaces it and warns with
+  :class:`~dictdumper.utilities.warnings.RegistryWarning`, but registering a
+  built-in name's own dumper restores it silently (:issue:`165`, :pr:`187`,
+  :issue:`348`, :pr:`350`).
 
 * Every format writes the built-in and common standard library types 0.8.5 could
   not, such as :class:`complex`, :class:`range`, :class:`~datetime.timedelta`,
@@ -120,11 +175,20 @@ Added
 
 * The package is annotated and ships ``py.typed`` (:issue:`133`, :pr:`166`).
 
+* :class:`~dictdumper.formats.tree.Tree` takes a keyword-only ``width``, 40 by
+  default: the characters a string's row holds, escapes included, and past which a
+  string goes on rows of its own; bytes keep 16 to a row, and
+  :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` takes a
+  ``width`` too. A ``width`` that is no :class:`int`, or is a :class:`bool`,
+  raises :exc:`TypeError`, and one below 1 :exc:`ValueError` (:issue:`355`,
+  :pr:`361`).
+
 Fixed
 -----
 
-* JSON writes an :class:`int` too large for a float by its digits, where it raised
-  :exc:`OverflowError` (:issue:`255`, :pr:`263`).
+* JSON and Tree write an :class:`int` too large for a float by its digits, where
+  they raised :exc:`OverflowError` (:issue:`140`, :pr:`171`, :issue:`255`,
+  :pr:`263`).
 
 * PLIST writes a lone surrogate as ``<data>`` in a string value, and as a
   ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`, in a key or block name,
@@ -133,8 +197,10 @@ Fixed
 * Tree writes a block name that is not a string, as JSON and PLIST do, so an
   unnamed block is titled ``None``, where it raised :exc:`TypeError`, and writes a
   :class:`complex`, where it raised as well (:issue:`139`, :issue:`140`,
-  :pr:`171`). It escapes a lone surrogate, as JSON does, where writing one raised
-  :exc:`UnicodeEncodeError` (:issue:`251`, :pr:`262`).
+  :pr:`171`). It writes a string of whitespace alone longer than 40 characters,
+  where it raised :exc:`IndexError` (:issue:`141`, :pr:`171`), and a lone surrogate
+  as its ``\uXXXX`` escape, where writing one raised :exc:`UnicodeEncodeError`
+  (:issue:`251`, :pr:`262`).
 
 * A block that raises leaves the file as the last block that succeeded left it,
   and the dumper able to take the next block; a write failing partway, as on a
@@ -157,10 +223,11 @@ Documentation
   generated from the newest (:issue:`147`, :pr:`189`), and a contributing guide
   records the project's conventions (:issue:`148`, :pr:`190`).
 
-* Diagrams draw the class hierarchy and the write cycle, in the README and on the
-  front page, where each class links to its API entry (:issue:`167`, :pr:`199`,
-  :issue:`228`, :pr:`233`). The README and Code of Conduct are refreshed, and
-  ``SECURITY.md`` is added (:issue:`132`, :pr:`142`, :issue:`210`, :pr:`223`).
+* Diagrams draw the write cycle on the front page and the class hierarchy on
+  :mod:`dictdumper`'s API page, where each class links to its API entry
+  (:issue:`167`, :pr:`199`, :issue:`228`, :pr:`233`, :issue:`324`, :pr:`331`,
+  :issue:`363`). The README and Code of Conduct are refreshed, and ``SECURITY.md``
+  is added (:issue:`132`, :pr:`142`, :issue:`210`, :pr:`223`).
 
 Packaging
 ---------
@@ -170,8 +237,10 @@ Packaging
   those CPython versions and PyPy (:issue:`126`, :issue:`149`, :pr:`168`).
 
 * The package builds from ``pyproject.toml`` alone, with an SPDX license
-  expression, and its source distribution carries the test suite (:issue:`129`,
-  :pr:`153`).
+  expression, its source distribution carries the test suite, and a new ``test``
+  extra installs what the suite needs (:issue:`129`, :pr:`153`). The ``docs`` extra
+  installs the documentation's theme and Sphinx extensions too, where it held
+  Sphinx alone (:issue:`145`, :pr:`182`).
 
 * The conda package needs Python 3.11 or later, and refuses to install beside a
   ``pypcapkit`` of 1.11.2 or older, whose vendored copy of DictDumper an installed

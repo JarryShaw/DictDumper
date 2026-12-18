@@ -3,7 +3,7 @@
 
 A fix to ``JSON``'s string escaping.
 
-* **Fixed** -- ``JSON`` escapes a backslash, ``\b``, ``\f``, ``\n``, ``\r`` and
-  ``\t`` in a string, and writes a character outside ``string.printable`` as a
-  ``\u`` escape, where it escaped ``"`` alone and wrote the rest raw, which is not
-  valid JSON.
+* **Fixed** -- ``JSON`` escapes a backslash, ``\f``, ``\n``, ``\r`` and ``\t`` in a
+  string, and writes a character outside ``string.printable``, a backspace
+  included, as a ``\u`` escape, where it escaped ``"`` alone and wrote the rest
+  raw, which is not valid JSON.
