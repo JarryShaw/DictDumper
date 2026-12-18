@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""``Tree`` output, compared as text.
+"""``Tree`` output, compared as text, and ``indent``, which holds a branch's indentation while Tree writes it.
 
 Non-ASCII output, UTF-8 under any locale, is checked by
 ``tests.test_dumper_unit.TestEncoding``.
@@ -23,6 +23,7 @@ from unittest import mock
 import dictdumper
 from dictdumper.formats.tree import _Wrapper
 from dictdumper.utilities.exceptions import DumperError
+from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
 from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
                             read_text)
 
@@ -1377,6 +1378,20 @@ class TestTreeValues(unittest.TestCase):
                 with self.assertRaises(DumperError) as context:
                     self.dump({'v': value})
                 self.assertIn(type(value).__name__, str(context.exception))
+
+
+class TestIndent(unittest.TestCase):
+    """``indent``, the context a branch's indentation is held in."""
+
+    def test_branch_template_by_default(self) -> None:
+        """``indent`` pushes ``TEMP_BRANCH``, or ``TEMP_SPACES`` given ``branch=False``, and pops it on exit."""
+        ctx = ['x']
+        with indent(ctx):
+            self.assertEqual(ctx, ['x', TEMP_BRANCH])
+        self.assertEqual(ctx, ['x'])
+        with indent(ctx, branch=False):
+            self.assertEqual(ctx, ['x', TEMP_SPACES])
+        self.assertEqual(ctx, ['x'])
 
 
 if __name__ == '__main__':
