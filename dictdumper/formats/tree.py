@@ -316,6 +316,18 @@ class Tree(Dumper):
        :obj:`set` and :obj:`frozenset` as arrays, and :obj:`complex` as a
        number.
 
+    .. versionchanged:: 0.6.3
+
+       Starts a :obj:`list` value holding a :obj:`dict` or more than one item,
+       and a :obj:`tuple` value holding one :obj:`dict`, on a line of its own,
+       as it did a :obj:`tuple` value of more than one item; each began on its
+       key's row, after ``->``.
+
+    .. versionchanged:: 0.6.4
+
+       Writes nothing after the key of an empty :obj:`dict` value, where it
+       wrote ``NIL``; 0.8.0 writes ``-> NIL`` after the key.
+
     .. versionchanged:: 0.8.0
 
        Writes :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`, :obj:`set` and
@@ -326,6 +338,11 @@ class Tree(Dumper):
        :exc:`~dictdumper.utilities.exceptions.DumperError`, a :obj:`complex`
        raises :exc:`TypeError`, and an :obj:`int` too large for a
        :obj:`float` raises :exc:`OverflowError`.
+
+       Writes an empty :obj:`dict` value as ``-> NIL``, where nothing followed
+       its key, and a :obj:`list` value of one item on rows below its key, as
+       a longer one, where it was written as its item. Opens a :obj:`dict` in
+       a list with ``|--> --``, where its first row followed the ``|-->``.
 
     .. versionremoved:: 0.8.0
 

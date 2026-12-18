@@ -70,7 +70,8 @@ class JSON(Dumper):
        :meth:`~dictdumper.dumper.Dumper.make_object` objects, and dates and
        times by their ``isoformat()``; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`, and an :obj:`int`
-       too large for a :obj:`float` raises :exc:`OverflowError`.
+       too large for a :obj:`float` raises :exc:`OverflowError`. Writes a pair
+       as ``"key": value``, where it wrote ``"key" : value``.
 
     .. versionchanged:: 0.8.1
 

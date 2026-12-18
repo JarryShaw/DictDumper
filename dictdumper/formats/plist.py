@@ -79,7 +79,8 @@ class PLIST(XML):
 
        Writes :obj:`bytearray`, :obj:`memoryview`, :obj:`tuple`, :obj:`set` and
        :obj:`frozenset` as :meth:`~dictdumper.dumper.Dumper.make_object`
-       objects; a :obj:`range` raises
+       objects, and a :class:`datetime.date` as a ``<date>`` at midnight,
+       where it wrote a ``<string>`` of its ``str()``; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
 
     .. versionchanged:: 0.8.1
