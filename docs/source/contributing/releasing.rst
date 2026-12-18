@@ -7,12 +7,13 @@ Release Process
    hand, and what Create Release does on its own.
 
    **The manual steps are the central changelog pull request, the docs sweep, the
-   version bump, the tag, the approval and, at a minor or major release, the
-   test-suite audit, merging** ``develop`` **into** ``main`` **from a**
-   ``merge/develop-X.Y.0`` **copy, opening the next line's milestone before the
-   release is published and closing its own once it is.** The bump moves
+   version bump, the Conda Dry Run dispatch, the tag, the approval and, at a minor
+   or major release, the test-suite audit, merging** ``develop`` **into** ``main``
+   **from a** ``merge/develop-X.Y.0`` **copy, opening the next line's milestone
+   before the release is published and closing its own once it is.** The bump moves
    ``dictdumper.__version__``, with :file:`CITATION.cff` to match
-   (`The Version Bump`_); pushing the ``v*`` tag starts
+   (`The Version Bump`_); Conda Dry Run, dispatched on ``main``, must be green before
+   the tag (`Starting a Release`_); pushing the ``v*`` tag starts
    :file:`.github/workflows/create-release.yml`; and a reviewer of the
    ``github-release`` environment approves the release once its test gate has passed.
    Everything after that -- the GitHub Release, the PyPI, TestPyPI and Anaconda
@@ -66,16 +67,17 @@ A final release runs these steps in order (:issue:`126`):
    it gives new items the lowest open one above it (``target_milestone`` in
    :file:`util/milestone.py`).
 #. **The version-bump push, which dates the release's changelog entry**
-   (`The Version Bump`_), with the changelog pull request merged no later, **then the
-   owner's tag** (`Starting a Release`_).
+   (`The Version Bump`_), with the changelog pull request merged no later, **then a
+   Conda Dry Run dispatch on** ``main`` **and, once its run is green, the owner's
+   tag** (`Starting a Release`_).
 
    .. _release-freeze:
 
    **The release freeze** holds ``main`` from that push until the tag: nothing else
-   lands on it. The tag picks the commit Create Release ships, whose Unit Tests and
-   Python Compatibility runs must be green (`Starting a Release`_), so a push between
-   the two either ships without the docs sweep or forces a choice of commit. If the
-   bump leaves ``main`` red, its fix goes straight to it where it is
+   lands on it. The tag picks the commit Create Release ships, whose Unit Tests,
+   Python Compatibility and Conda Dry Run runs must be green (`Starting a Release`_),
+   so a push between the two either ships without the docs sweep or forces a choice of
+   commit. If the bump leaves ``main`` red, its fix goes straight to it where it is
    :ref:`a direct change <maintenance-direct-changes>` and through a pull request
    otherwise, and the freeze restarts from that fix. After the tag, ``main`` moves
    freely: a release ships the commit its tag names, however long its approval waits
