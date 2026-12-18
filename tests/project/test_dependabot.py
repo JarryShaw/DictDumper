@@ -8,6 +8,9 @@
   ``github/codeql-action`` steps, since a later step refuses a configuration a
   different version wrote, and the group claims no other action.
   :class:`TestTheMatcher` checks the pattern matching it relies on.
+* :class:`TestDependabotCanBuildTheEditable`: the ``pip`` job's Pipfile installs this
+  checkout editable, which builds from :file:`pyproject.toml` alone: no
+  :file:`setup.py`, and a static ``readme`` (#433).
 * :class:`TestPyUpKeepsNoConfig`: PyUp is disconnected (#127), so PyPCAPKit's
   turned-off :file:`.pyup.yml` is not ported.
 
@@ -15,7 +18,10 @@
 
 from __future__ import annotations
 
+import pathlib
 import re
+import tempfile
+import tomllib
 import unittest
 from typing import TYPE_CHECKING
 
@@ -39,6 +45,8 @@ ACTIONS = 'github-actions'
 CODEQL_GROUP = 'codeql-action'
 #: The action whose steps that group holds, without the step's sub-path.
 CODEQL = 'github/codeql-action'
+#: The Pipfile entry installing this checkout editable, which the ``pip`` job resolves.
+EDITABLE = re.compile(r'(?m)^dictdumper\s*=\s*\{\s*editable\s*=\s*true\s*,\s*path\s*=\s*"\."\s*\}\s*$')
 
 
 def updates() -> 'dict[str, dict[str, Any]]':
@@ -78,6 +86,21 @@ def grouped(name: 'str', patterns: 'list[str]') -> 'list[str]':
     return [pattern for pattern in patterns
             if re.fullmatch('.*'.join(re.escape(part) for part in pattern.lower().split('*')),
                             name.lower(), re.S)]
+
+
+def editable_build_faults(root: 'pathlib.Path') -> 'list[str]':
+    """What in ``root`` keeps Dependabot from building the Pipfile's editable package."""
+    faults = []  # type: list[str]
+    if EDITABLE.search((root / 'Pipfile').read_text(encoding='utf-8')) is None:
+        faults.append('the Pipfile does not install the checkout editable, so the rest checks nothing')
+    project = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))['project']
+    if 'readme' in project.get('dynamic', []):
+        faults.append('pyproject.toml reads the readme dynamically')
+    if project.get('readme') != 'README.md':
+        faults.append(f"pyproject.toml's readme is {project.get('readme')!r}, not 'README.md'")
+    if (root / 'setup.py').exists():
+        faults.append('setup.py exists, so Dependabot fetches and stubs it rather than pyproject.toml')
+    return faults
 
 
 class _Config(unittest.TestCase):
@@ -163,6 +186,43 @@ class TestTheMatcher(unittest.TestCase):
         self.assertEqual(grouped('actions/checkout', ['*']), ['*'])
         self.assertEqual(grouped(CODEQL, [pattern]), [])
         self.assertEqual(grouped(f'{CODEQL}/init', [f'{CODEQL}/[a-z]*']), [])
+
+
+class TestDependabotCanBuildTheEditable(unittest.TestCase):
+    """The Pipfile's editable ``dictdumper`` reads its readme from :file:`pyproject.toml`.
+
+    As PyPCAPKit's :file:`tests/project/test_actions_pinned_1968.py` has it: with no
+    :file:`setup.py`, ``fetch_project_file`` in Dependabot's Python file fetcher fetches
+    :file:`pyproject.toml` in its place, and the Pipfile updater writes it unstubbed,
+    since ``SetupFileSanitizer`` runs only on a :file:`setup.py`. A static ``readme``
+    does not depend on what a stub would supply.
+    """
+
+    def test_the_checkout_builds_unstubbed_with_a_static_readme(self) -> None:
+        if not (ROOT / 'Pipfile').is_file():
+            self.skipTest('Pipfile is not shipped in the source distribution')
+        self.assertEqual(editable_build_faults(ROOT), [])
+
+    def test_each_fault_is_caught(self) -> None:
+        """The fault case: a tree written for the purpose, with each fault in turn."""
+        pipfile = '[dev-packages]\ndictdumper = {editable = true, path = "."}\n'
+        pyproject = '[project]\nname = "dictdumper"\ndynamic = ["version"]\nreadme = "README.md"\n'
+        cases = [
+            ({'Pipfile': '[dev-packages]\ndictdumper = "*"\n'},
+             ['the Pipfile does not install the checkout editable, so the rest checks nothing']),
+            ({'pyproject.toml': '[project]\nname = "dictdumper"\ndynamic = ["version", "readme"]\n'},
+             ['pyproject.toml reads the readme dynamically', "pyproject.toml's readme is None, not 'README.md'"]),
+            ({'pyproject.toml': pyproject.replace('"README.md"', '{ file = "README.md" }')},
+             ["pyproject.toml's readme is {'file': 'README.md'}, not 'README.md'"]),
+            ({'setup.py': 'import setuptools\nsetuptools.setup()\n'},
+             ['setup.py exists, so Dependabot fetches and stubs it rather than pyproject.toml']),
+        ]
+        for files, faults in cases:
+            with self.subTest(files=sorted(files)), tempfile.TemporaryDirectory(prefix='dictdumper-433-') as tmp:
+                root = pathlib.Path(tmp)
+                for name, text in {'Pipfile': pipfile, 'pyproject.toml': pyproject, **files}.items():
+                    (root / name).write_text(text, encoding='utf-8')
+                self.assertEqual(editable_build_faults(root), faults)
 
 
 class TestPyUpKeepsNoConfig(unittest.TestCase):

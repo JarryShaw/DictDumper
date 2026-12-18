@@ -86,10 +86,11 @@ make vermin-ci    # minimum-Python-version check
 ```
 
 The `Lint` workflow runs all but `isort` on every pull request into `main` or `develop`, through the
-same targets, with `RUN=` emptying the `pipenv run` prefix. **`pycodestyle` and `actionlint` block a
-merge**; `bandit`, `mypy`, `vermin` and `pylint` are advisory, with `continue-on-error`, so their
-findings annotate the run without failing it. `actionlint` lints the workflow YAML, so a change
-under `.github/` can turn `Lint` red.
+same targets, with `RUN=` emptying the `pipenv run` prefix. The test suite runs `isort` instead:
+`tests/project/test_isort_clean.py` fails on an import `make isort` would move. **`pycodestyle` and
+`actionlint` block a merge**; `bandit`, `mypy`, `vermin` and `pylint` are advisory, with
+`continue-on-error`, so their findings annotate the run without failing it. `actionlint` lints the
+workflow YAML, so a change under `.github/` can turn `Lint` red.
 
 One trap: `make vermin` redirects its report into `temp/vermin.txt`, so when vermin fails, Make stops
 at the redirect with the report unread. `make vermin-ci` runs the same flags to stdout, which is why

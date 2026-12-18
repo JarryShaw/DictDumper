@@ -12,12 +12,15 @@
 * the workflows test and build the supported tier and PyPy 3.12, and nothing else,
   as :file:`.github/python-versions.toml` lists them (#149);
 * the license is an SPDX expression with no license classifier, and setuptools is
-  floored at the first release on PyPI that reads one, in the conda recipe too.
+  floored at the first release on PyPI that reads one, in the conda recipe too;
+* :file:`vermin.ini` targets the ``requires-python`` floor with a ``-``, and no
+  Makefile recipe running vermin overrides it (#433).
 
 """
 
 from __future__ import annotations
 
+import configparser
 import pathlib
 import re
 import tomllib
@@ -47,6 +50,32 @@ FIRST_WITH_PEP_639 = (77, 0, 1)
 
 #: A ``setuptools>=X.Y.Z`` requirement, as either file spells it.
 SETUPTOOLS_FLOOR = re.compile(r'^\s*(?:-\s*)?setuptools\s*>=\s*(\d+)\.(\d+)\.(\d+)\s*$')
+
+#: vermin's configuration, which the source distribution leaves out.
+VERMIN_INI = ROOT / 'vermin.ini'
+
+#: The Makefile, whose recipes run vermin from the root, where it finds :data:`VERMIN_INI`.
+MAKEFILE = ROOT / 'Makefile'
+
+#: A vermin option that adds to or clears :data:`VERMIN_INI`'s targets, or stops vermin
+#: reading it.
+VERMIN_OVERRIDE = re.compile(r'(?<!\S)(?:-t=\S*|--target=\S*|--no-target|--no-config-file|--config-file|-c)(?!\S)')
+
+
+def requires_python_floor(requires_python: str) -> str:
+    """The ``X.Y`` of the one ``>=`` clause of ``requires_python``."""
+    floors = [clause.strip()[2:].strip() for clause in requires_python.split(',') if clause.strip().startswith('>=')]
+    if len(floors) != 1 or not re.fullmatch(r'\d+\.\d+', floors[0]):
+        raise AssertionError(f'requires-python {requires_python!r} has no one ">=X.Y" clause')
+    return floors[0]
+
+
+def vermin_targets(text: str) -> list[str]:
+    """The targets of vermin configuration ``text``, read as vermin reads them: each line of ``[vermin] targets``."""
+    parser = configparser.ConfigParser(allow_no_value=True)
+    parser.read_string(text)
+    value = parser.get('vermin', 'targets', fallback=None) or ''
+    return [line.strip() for line in value.strip().splitlines() if line.strip()]
 
 
 def constant_from_floor(operator: str, version: tuple[int, int]) -> bool:
@@ -106,6 +135,53 @@ class RequiresPythonFloorTests(unittest.TestCase):
         assert run is not None
         pythons = [line.strip()[2:] for line in run.group(1).splitlines() if re.match(r'\s*- python\b', line)]
         self.assertEqual(pythons, ['python >=3.11'])
+
+
+class VerminTargetTests(unittest.TestCase):
+    """vermin checks the code against the ``requires-python`` floor (#433)."""
+
+    def setUp(self) -> None:
+        project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']
+        self.floor = requires_python_floor(project['requires-python'])
+
+    def test_vermin_targets_the_floor(self) -> None:
+        """``X.Y-``: nothing needs a newer Python. A bare ``X.Y`` fails unless some code needs exactly that."""
+        if not VERMIN_INI.is_file():
+            self.skipTest('vermin.ini is not shipped in the source distribution')
+        self.assertEqual(vermin_targets(VERMIN_INI.read_text(encoding='utf-8')), [f'{self.floor}-'])
+
+    def test_no_makefile_recipe_overrides_the_target(self) -> None:
+        if not MAKEFILE.is_file():
+            self.skipTest('Makefile is not shipped in the source distribution')
+        text = MAKEFILE.read_text(encoding='utf-8')
+        flags = ' '.join(re.findall(r'(?m)^VERMIN_FLAGS\s*[:?+]?=\s*(.*)$', text))
+        lines = [line.replace('$(VERMIN_FLAGS)', flags)
+                 for line in text.splitlines() if re.match(r'\t\$\(RUN\) vermin\b', line)]
+        self.assertTrue(lines, 'no Makefile recipe runs vermin')
+        self.assertEqual([line for line in lines if VERMIN_OVERRIDE.search(line)], [])
+
+    def test_the_floor_and_the_target_read_back_in_each_spelling(self) -> None:
+        self.assertEqual(requires_python_floor('>=3.11, <4'), '3.11')
+        for text in ('[vermin]\ntargets = 3.11-\n', '[vermin]\ntargets=3.11-\n', '[vermin]\ntargets: 3.11-\n'):
+            with self.subTest(text=text):
+                self.assertEqual(vermin_targets(text), ['3.11-'])
+        self.assertIsNone(VERMIN_OVERRIDE.search('--eval-annotations -vv --no-tips dictdumper'))
+
+    def test_a_target_off_the_floor_is_caught(self) -> None:
+        """The fault case: none of these reads as the floor with a ``-``, or as no override."""
+        for text in ('[vermin]\ntargets = 3.11\n', '[vermin]\ntargets = 3.10-\n', '[vermin]\n#targets = 3.11-\n',
+                     '[vermin]\ntargets =\n  3.11-\n  3.12-\n', '[other]\ntargets = 3.11-\n'):
+            with self.subTest(text=text):
+                self.assertNotEqual(vermin_targets(text), ['3.11-'])
+        with self.assertRaises(configparser.Error):
+            vermin_targets('[vermin]\ntargets = 3.11-\ntargets = 3.12-\n')
+        for requires in ('>3.11', '~=3.11', '>=3', '>=3.11, >=3.12', '<4'):
+            with self.subTest(requires=requires):
+                with self.assertRaises(AssertionError):
+                    requires_python_floor(requires)
+        for flags in ('-t=3.12-', '--target=3.12-', '--no-target', '--no-config-file', '--config-file x', '-c x'):
+            with self.subTest(flags=flags):
+                self.assertIsNotNone(VERMIN_OVERRIDE.search(f'--eval-annotations {flags} dictdumper'))
 
 
 class LicenseMetadataTests(unittest.TestCase):
