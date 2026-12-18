@@ -317,6 +317,10 @@ class TestTheWorkflow(unittest.TestCase):
                 ('step', {'LEAK': '${{ secrets.release_app_private_key }}'}, 'secrets.RELEASE_APP_PRIVATE_KEY'),
                 ('step', {'LEAK': '${{ GITHUB.TOKEN }}'}, 'github.token'),
                 ('step', {'LEAK': '${{ toJSON(SECRETS) }}'}, 'secrets'),
+                ('step', {'LEAK': '${{ github[matrix.key] }}'}, 'github'),
+                ('step', {'LEAK': "${{ github[format('{0}', 'token')] }}"}, 'github'),
+                ('step', {'LEAK': '${{ join(github.*) }}'}, 'github'),
+                ('step', {'LEAK': '${{ secrets[matrix.key] }}'}, 'secrets'),
         ):
             with self.subTest(where=where, env=env):
                 spec = workflow(WORKFLOW)

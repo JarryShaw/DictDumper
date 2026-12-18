@@ -72,10 +72,12 @@ PINNED = re.compile(r'(?m)^\s*(?:- )?uses: (?P<action>[\w.-]+/[\w.-]+(?:/[^@\s]+
                     r'@(?P<sha>[0-9a-f]{40}) # (?P<version>v\d[\w.-]*)\s*$')
 #: A read of a secret or of the run's token: ``secrets`` by name, by index or whole,
 #: as ``secrets.X``, ``secrets['X']``, ``toJSON(secrets)`` or a job's ``secrets:``,
-#: the token by name or by index, and ``github`` whole, as ``toJSON(github)`` or
-#: ``${{ github }}``. In any case, as the runner looks up a context and its keys.
+#: the token by name or by index, and ``github`` whole, as ``toJSON(github)``,
+#: ``${{ github }}``, ``github.*`` or by a key that is no literal, which may be the
+#: token. In any case, as the runner looks up a context and its keys.
 READ = re.compile(r"(?i:(?P<secrets>\bsecrets\b)(?:\s*\.\s*(?P<name>\w+)|\s*\[\s*'(?P<index>\w+)'\s*\])?|"
-                  r'(?P<token>\bgithub\W+token\b)|[(,]\s*github\s*[,)]|\$\{\{\s*github\s*\}\})')
+                  r'(?P<token>\bgithub\W+token\b)|[(,]\s*github\s*[,)]|\$\{\{\s*github\s*\}\}|'
+                  r"\bgithub\s*\.\s*\*|\bgithub\s*\[(?!\s*'[^']*'\s*\]))")
 
 
 @functools.lru_cache(maxsize=CACHE_SIZE)
