@@ -116,8 +116,10 @@ only once that sweep's enumeration has returned.
    that lands before the round's squashed push is held for that push. **Read the
    head's checks at job level before calling it ready**: a red job means it is not,
    whatever the verdict.
-   ``NEEDS CHANGES`` goes back to the original worker, which holds its context, and the
-   pull request's CI runs are cancelled (`After a Merge`_). **A review whose reviewer
+   A ``NEEDS CHANGES`` that takes ``review: needs-changes`` goes back to the original
+   worker, which holds its context, and the pull request's CI runs are cancelled
+   (`After a Merge`_); one on a stack the pushed patch does not match only takes
+   ``review: pending``, cancelling nothing. **A review whose reviewer
    ended without a verdict**, or was stopped past its budget, returns the label to
    ``review: pending``, so the next wave dispatches one afresh on the head. During a
    fix round the label stays the verdict the round began from, so a delta review that
