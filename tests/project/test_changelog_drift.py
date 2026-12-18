@@ -75,7 +75,7 @@ class TestTheJob(unittest.TestCase):
     def test_under_gate_only_the_full_suite_checks_the_same(self) -> None:
         """``gate`` runs :file:`tests/project` too, whose repository test makes the same comparison."""
         run = _workflows.job(WORKFLOW, 'gate')['steps'][-1]['run']
-        self.assertEqual(shlex.split(run)[:4], ['python', '-m', 'pytest', 'tests'])
+        self.assertEqual(shlex.split(run)[:6], ['python', 'util/cap_file_size.py', 'python', '-m', 'pytest', 'tests'])
         self.assertNotIn('--ignore', run)
         self.assertTrue(callable(getattr(changelog_tests.RepositoryStateTests,
                                          'test_committed_changelog_is_in_step_with_the_newest_entry', None)))
