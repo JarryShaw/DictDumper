@@ -302,14 +302,6 @@ jobs:
           skip-existing: true
           attestations: false
 
-      # `skip-existing` passes a refused upload, so the index has to list each
-      # file by name. A re-run's files, already there, pass.
-      - name: Check PyPI lists this leg's files
-        env:
-          DICTDUMPER_INDEX_URL: https://pypi.org/simple/
-          DICTDUMPER_FILES: dist/*
-        run: python3 util/index_listed.py
-
       # A secondary target, which must not hold back the GitHub upload.
       - name: Publish package to TestPyPI
         id: testpypi
@@ -320,15 +312,6 @@ jobs:
           skip-existing: true
           attestations: false
 
-      # Non-blocking, as the upload is, and only after an upload that passed.
-      - name: Check TestPyPI lists this leg's files
-        if: ${{ steps.testpypi.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          DICTDUMPER_INDEX_URL: https://test.pypi.org/simple/
-          DICTDUMPER_FILES: dist/*
-        run: python3 util/index_listed.py
-
       # `gh release upload`, which leaves an uploaded file alone, since a
       # rebuild is not byte-identical, and never updates the release.
       - name: Upload package to GitHub Release
@@ -337,6 +320,26 @@ jobs:
           DICTDUMPER_RELEASE_TAG: v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
           DICTDUMPER_ASSETS: dist/*
         run: python3 util/release_upload.py
+
+      # `skip-existing` passes a refused upload, so the index has to list each
+      # file by name. A re-run's files, already there, pass. After the GitHub
+      # upload, which an index the leg cannot read must not hold back (#406).
+      - name: Check PyPI lists this leg's files
+        env:
+          DICTDUMPER_INDEX_URL: https://pypi.org/simple/
+          DICTDUMPER_FILES: dist/*
+        run: python3 util/index_listed.py
+
+      # Non-blocking, as the upload is, and only after an upload that passed.
+      # After the GitHub upload too, which an index the leg cannot read must
+      # not hold back.
+      - name: Check TestPyPI lists this leg's files
+        if: ${{ steps.testpypi.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          DICTDUMPER_INDEX_URL: https://test.pypi.org/simple/
+          DICTDUMPER_FILES: dist/*
+        run: python3 util/index_listed.py
 
   # The one `noarch: python` package, for every platform and Python (#384),
   # which `conda-test` installs and `conda` publishes. No `environment:`: it
