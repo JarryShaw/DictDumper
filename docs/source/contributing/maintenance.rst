@@ -129,7 +129,7 @@ only once that sweep's enumeration has returned.
 #. **CI**: read ``main``'s and ``develop``'s runs at job level, and fix a red one on
    the same sweep: straight to it where
    :ref:`a direct change <maintenance-direct-changes>` is allowed, and through a pull
-   request otherwise.
+   request otherwise. A run cancelled as superseded (`After a Merge`_) needs no fix.
 #. **Dispatch the next wave** that the throttles allow: a reviewer for each pull
    request at ``review: pending`` on its head, moving its label to
    ``review: running``; a worker for each ``pending`` issue or same-lane pair, and for
@@ -361,10 +361,18 @@ After a Merge
    Compatibility and CodeQL on every sha of ``develop`` or ``main`` older than its
    head, whose results the head makes moot. The head is read afresh from the API in the
    same script, since a stale local ``origin/main`` or ``origin/develop`` would cancel
-   the real head's runs. **This step never cancels**: Project Status, Project Status on
-   Release, Milestone, CI Reports, Coverage Comment, Create Release, Sync Develop, any
-   scheduled run and the head's own runs. A cancelled Project Status run is repaired
-   by one dispatch of Project Status, which reconciles the whole board.
+   the real head's runs. Under a head that changes code, every older sha's results are
+   moot; under one that changes only docs or tests, as :file:`util/classify_changes.py`
+   sorts files, the newest code-changing commit keeps its runs, which test the code the
+   head carries, so pushing docs or tests does not restart the code's verdict. An older
+   run stays until the head's own run of its workflow appears, so the branch is never
+   left without one, and on ``main`` nothing is cancelled while a Create Release run is
+   live: its gate runs ``latest`` alone, so the release relies on its commit's push
+   runs for the other Pythons (:doc:`releasing`).
+   **This step never cancels**: Project Status, Project Status on Release, Milestone,
+   CI Reports, Coverage Comment, Create Release, Sync Develop, any scheduled run and
+   the head's own runs. A cancelled Project Status run is repaired by one dispatch of
+   Project Status, which reconciles the whole board.
 #. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
    under the fix-round queue threshold. A rebase or a branch update keeps the verdict
    when the patch's ``git patch-id --stable`` is unchanged, and, when it is not,
