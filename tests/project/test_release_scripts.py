@@ -18,6 +18,7 @@ of each step is :mod:`tests.project.test_create_release`'s.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import importlib.util
 import io
 import json
@@ -383,8 +384,17 @@ class TestReleaseConda(Scratch):
         self.assertEqual(release_conda.fetch(reply.as_uri())[1], REPLY)
         self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
         refused = release_conda.urllib.error.HTTPError(release_conda.ANACONDA_URL, 404, 'Not Found', {}, None)
-        with mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=refused):
-            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (404, None))
+        for error, expected in ((refused, (404, None)), (http.client.BadStatusLine('garbage'), (0, None))):
+            with self.subTest(error=type(error).__name__), \
+                    mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=error):
+                self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), expected)
+        # #415: a reply cut short fails as its body is read, with an HTTPException, which is no OSError.
+        cut = mock.MagicMock(status=200)
+        cut.__enter__.return_value = cut
+        cut.read.side_effect = http.client.IncompleteRead(b'{"distribut', 89)
+        with self.subTest(error='IncompleteRead'), \
+                mock.patch.object(release_conda.urllib.request, 'urlopen', return_value=cut):
+            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (0, None))
 
     def build(self, built: 'str', runner: 'str' = 'ubuntu-latest', **env: 'str') -> 'subprocess.CompletedProcess[str]':
         self.stub('conda', FAKE_CONDA)

@@ -6,13 +6,15 @@
   after the index's lag, one never listed, an index that cannot be read, a
   re-run, whose file the index holds with other bytes, and an index that
   stalls past the check's deadline (#411), which a stalled read's thread
-  outlives without holding the exit.
-* :class:`TestFetch` reads the page, and a failure, through :mod:`urllib`.
+  outlives without holding the exit. The deadline holds the waits and two
+  stalled reads (#415).
+* :class:`TestFetch` reads the page through :mod:`urllib` at its timeout, and a
+  failure, a reply cut short or a garbled status line among them (#415).
 * :class:`TestTheSteps` holds the ``pypi`` job of
   :file:`.github/workflows/create-release.yml` to a check of each index after
-  the GitHub upload (#406), each capped inside the job's cap (#411). It reads
-  :file:`.github/`, which the source distribution does not ship, so it skips
-  there.
+  the GitHub upload (#406), each capped a minute past the deadline, inside the
+  job's cap (#411). It reads :file:`.github/`, which the source distribution
+  does not ship, so it skips there.
 
 """
 
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -47,8 +50,11 @@ URL = 'https://pypi.org/simple/dictdumper/'
 WHEEL = 'dictdumper-1.0.0a1-cp314-none-any.whl'
 SDIST = 'dictdumper-1.0.0a1.tar.gz'
 CHECKS = ("Check PyPI lists this leg's files", "Check TestPyPI lists this leg's files")
-#: Minutes the ``pypi`` job keeps beside both checks' caps for the steps before them, which take under one.
+#: The fewest minutes the ``pypi`` job may keep beside both checks' caps, for the steps before them, which take
+#: under one.
 REST = 5
+#: Seconds :func:`fetch` gives a read, which the deadline makes room for twice (#411).
+TIMEOUT = 60
 #: :func:`main` of the :file:`util/index_listed.py` under ``argv[1]``, its ``DEADLINE`` one second.
 CHILD = ('import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
          "spec = importlib.util.spec_from_file_location('index_listed', sys.argv[1] + '/index_listed.py'); "
@@ -194,6 +200,10 @@ class TestTheCheck(unittest.TestCase):
                       f'2 of {index_listed.ATTEMPTS} reads, so whether the index will list the file is unknown.',
                       printed.getvalue())
 
+    def test_the_deadline_holds_the_waits_and_two_stalled_reads(self) -> None:
+        # The waits, and two reads that each lose their timeout to an address that drops packets (#411, #415).
+        self.assertGreaterEqual(index_listed.DEADLINE, (index_listed.ATTEMPTS - 1) * index_listed.DELAY + 2 * TIMEOUT)
+
     def test_a_stalled_read_does_not_hold_the_exit(self) -> None:
         # The read's thread is a daemon: any other would keep the script alive for the read's 60 s timeout.
         server = socket.create_server(('127.0.0.1', 0))  # listens, and never answers
@@ -264,14 +274,22 @@ class TestFetch(unittest.TestCase):
         self.assertEqual(request.full_url, URL)
         self.assertEqual(request.get_header('Accept'), 'application/vnd.pypi.simple.v1+json')
         self.assertEqual(request.get_header('Cache-control'), 'max-age=0')
+        self.assertEqual(urlopen.call_args.kwargs, {'timeout': TIMEOUT})
 
     def test_a_failure_reads_as_its_status_or_nothing(self) -> None:
         refused = index_listed.urllib.error.HTTPError(URL, 404, 'Not Found', {}, None)
         for error, expected in ((refused, (404, None)), (index_listed.urllib.error.URLError('down'), (0, None)),
-                                (TimeoutError(), (0, None))):
+                                (TimeoutError(), (0, None)), (http.client.BadStatusLine('garbage'), (0, None))):
             with self.subTest(error=type(error).__name__):
                 with mock.patch.object(index_listed.urllib.request, 'urlopen', side_effect=error):
                     self.assertEqual(index_listed.fetch(URL), expected)
+        # #415: a reply cut short fails as its body is read, with an HTTPException, which is no OSError.
+        cut = mock.MagicMock(status=200)
+        cut.__enter__.return_value = cut
+        cut.read.side_effect = http.client.IncompleteRead(b'{"files": [', 89)
+        with self.subTest(error='IncompleteRead'), \
+                mock.patch.object(index_listed.urllib.request, 'urlopen', return_value=cut):
+            self.assertEqual(index_listed.fetch(URL), (0, None))
         with tempfile.TemporaryDirectory(prefix='dictdumper-230-') as tmp:
             garbled = pathlib.Path(tmp) / 'page'
             garbled.write_text('<html>', encoding='utf-8')
@@ -312,7 +330,7 @@ class TestTheSteps(unittest.TestCase):
         caps = [self.step(name)['timeout-minutes'] for name in CHECKS]
         for name, cap in zip(CHECKS, caps):
             with self.subTest(step=name):
-                self.assertGreaterEqual(cap * 60 - index_listed.DEADLINE, 60)
+                self.assertEqual(cap * 60 - index_listed.DEADLINE, 60)
         self.assertGreaterEqual(self.job['timeout-minutes'] - sum(caps), REST)
 
     def test_only_the_pypi_check_fails_the_leg(self) -> None:
