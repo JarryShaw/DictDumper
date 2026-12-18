@@ -32,10 +32,17 @@ def indent(ctx: list[str], branch: bool = True) -> Iterator[None]:
 
     .. versionadded:: 0.8.0
 
+    .. versionchanged:: 1.0.0
+
+       Pops the template when the body raises too, where it stayed pushed
+       (:issue:`402`).
+
     """
     if branch:
         ctx.append(TEMP_BRANCH)
     else:
         ctx.append(TEMP_SPACES)
-    yield
-    ctx.pop()
+    try:
+        yield
+    finally:
+        ctx.pop()
