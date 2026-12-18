@@ -2,10 +2,14 @@
 """#227: every version directive names a final or post release.
 
 A ``versionadded``, ``versionchanged``, ``versionremoved`` or ``deprecated``
-directive in a :mod:`dictdumper` docstring or doc-comment, or on a page under
-:file:`docs/source/`, names a final or post release, or the release in progress;
-pip skips a pre-release unless asked for one. CI checks out without tags, so the
-releases come from the changelog under :file:`docs/source/changelog/`:
+directive, or its alias ``version-added``, ``version-changed``, ``version-removed``
+or ``version-deprecated``, in a :mod:`dictdumper` docstring or doc-comment, or on a
+page under :file:`docs/source/`, names a final or post release, or the release in
+progress; pip skips a pre-release unless asked for one.
+``sphinx.domains.changeset.setup()`` registers each alias as the same directive from
+Sphinx 9.0 on, so the ``docs`` extra's ``Sphinx>=7.3`` floor lacks them. CI checks
+out without tags, so the releases come from the changelog under
+:file:`docs/source/changelog/`:
 
 * each page there, which is a final release;
 * each post-release a page's lead names with its date, as in ``0.5.0.post1``
@@ -43,11 +47,12 @@ ROOT = _workflows.ROOT
 PACKAGE = ROOT / 'dictdumper'
 CHANGELOG = SOURCE_DIR / 'changelog'
 
-#: A version directive opening its line, capturing its name and the version it names; reST
-#: matches a name in any case and allows any whitespace after the ``..``, and an empty version
-#: is captured to be refused.
-DIRECTIVE = re.compile(r'^\s*\.\.\s+(?P<name>version(?:added|changed|removed)|deprecated)::[ \t]*(?P<version>\S*)',
-                       re.IGNORECASE)
+#: A version directive opening its line, capturing its name and the version it names. The name may be
+#: a hyphenated alias, such as ``version-added``, that ``sphinx.domains.changeset.setup()`` registers
+#: as the same directive; reST matches a name in any case and allows any whitespace after the ``..``,
+#: and an empty version is captured to be refused.
+DIRECTIVE = re.compile(r'^\s*\.\.\s+(?P<name>version(?:added|changed|removed)|deprecated'
+                       r'|version-(?:added|changed|deprecated|removed))::[ \t]*(?P<version>\S*)', re.IGNORECASE)
 #: A directive whose body is a literal block, shown as code rather than run as reST; its name matches in any case.
 CODE = re.compile(r'^\s*\.\.\s+(?:code-block|code|sourcecode)::', re.IGNORECASE)
 #: Explicit markup, such as a directive, which may end in ``::`` without opening a literal block.
@@ -212,6 +217,21 @@ class ReadingTests(unittest.TestCase):
         is read."""
         self.assertEqual(self.read('page.rst', '.. Code-Block:: rst', '', '   .. versionadded:: 1.0.0rc1', '',
                                    '.. VersionAdded:: 9.9.9'), [('page.rst:5: VersionAdded', '9.9.9')])
+
+    def test_a_hyphenated_alias_is_read(self) -> 'None':
+        """Sphinx runs each hyphenated alias as the directive it stands for, so each is read, in any case as reST
+        matches it and with its name as written, and one naming a pre-release is reported; ``versiondeprecated``,
+        which Sphinx does not register, is not read."""
+        self.assertEqual(self.read('page.rst', '.. version-added:: 9.9.9', '.. version-changed:: 9.9.8',
+                                   '.. version-removed:: 9.9.7', '.. Version-Deprecated:: 9.9.6',
+                                   '.. versiondeprecated:: 9.9.5'),
+                         [('page.rst:1: version-added', '9.9.9'), ('page.rst:2: version-changed', '9.9.8'),
+                          ('page.rst:3: version-removed', '9.9.7'), ('page.rst:4: Version-Deprecated', '9.9.6')])
+        with tempfile.TemporaryDirectory() as scratch:
+            path = pathlib.Path(scratch) / 'page.rst'
+            path.write_text('.. version-added:: 1.0.0rc1\n', encoding='utf-8')
+            self.assertEqual(unreleased([path], {'1.0.0'}),
+                             ['page.rst:1: version-added names 1.0.0rc1, which is no final or post release'])
 
 
 class DirectiveTests(unittest.TestCase):
