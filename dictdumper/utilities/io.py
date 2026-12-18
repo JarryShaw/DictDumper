@@ -14,8 +14,10 @@ __all__ = ['Record']
 class Record:
     """In-memory stand-in for the output file while a block is encoded.
 
-    Positions are offset by the append point, so they read as positions in the
-    file, and the record starts at :attr:`Dumper._sptr <dictdumper.dumper.Dumper._sptr>`.
+    Positions are the record's own, offset so that it starts at the append point,
+    :attr:`Dumper._sptr <dictdumper.dumper.Dumper._sptr>`. They count characters
+    where the file counts bytes, so a dumper seeks only to the record's start or
+    to a position :meth:`tell` gave.
 
     """
 
@@ -36,10 +38,11 @@ class Record:
         return self._text.write(s)
 
     def seek(self, pos: int, whence: int = os.SEEK_SET, /) -> int:
-        """Move to ``pos`` relative to ``whence`` and return the new file position.
+        """Move to ``pos`` relative to ``whence`` and return the new position.
 
         Args:
-            pos: offset; under :data:`os.SEEK_SET`, a file position
+            pos: offset; under :data:`os.SEEK_SET`, the record's start or a
+                position :meth:`tell` gave
             whence: :data:`os.SEEK_SET`, :data:`os.SEEK_CUR` or
                 :data:`os.SEEK_END`
 
@@ -49,7 +52,7 @@ class Record:
         return self._text.seek(pos, whence) + self._start
 
     def tell(self) -> int:
-        """Return the current file position."""
+        """Return the current position."""
         return self._text.tell() + self._start
 
     def getvalue(self) -> str:
