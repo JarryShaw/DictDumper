@@ -316,6 +316,21 @@ class TestFailedBlock(unittest.TestCase):
             local = type(dumper_cls.__name__, (dumper_cls,), {'_append': stop_append})
             self.check(local, ext, {'ok': 1, 'bad': 'stop'}, Interrupt)
 
+    def test_list_and_set_changed_in_place(self) -> None:
+        """A list or set attribute the block changes in place comes back with the items it had (#144)."""
+        class Tally(Lines):
+            def __init__(self, fname: str) -> None:
+                self._names: list[object] = []
+                self._keys: set[object] = set()
+                super().__init__(fname)
+
+            def write_block(self, value: dict, file, *, name: str) -> None:
+                self._names.append(name)
+                self._keys.update(value)
+                super().write_block(value, file, name=name)
+
+        self.check(Tally, 'lines', {'ok': 1, 'bad': 2.5}, DumperError)
+
     def test_record_positions_count_from_the_append_point(self) -> None:
         """The in-memory record a block is encoded to takes and gives positions in the file's terms."""
         record = Record(10)
