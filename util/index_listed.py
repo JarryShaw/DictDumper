@@ -30,6 +30,7 @@ where ``DICTDUMPER_FILES`` names no file. Standard library only.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -76,7 +77,7 @@ def fetch(url: 'str') -> 'tuple[int, Any]':
             return reply.status, json.load(reply)
     except urllib.error.HTTPError as error:
         return error.code, None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):  # IncompleteRead and BadStatusLine are no OSError (#415)
         return 0, None
 
 
