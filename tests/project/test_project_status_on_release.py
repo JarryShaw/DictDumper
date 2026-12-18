@@ -13,7 +13,9 @@ trigger and dispatches ``project-status.yml`` on ``main``.
   to the dispatch endpoint, and a refused one fails the step.
 * :class:`TestTheDispatchedRun` holds Project Status to running that dispatch as a
   reconcile: no input to require, the reconcile concurrency group, and
-  ``--reconcile`` from its step, which no item number reaches.
+  ``--reconcile`` from its step, which no item number reaches. It reads the group,
+  ``ITEM`` and the step through :func:`~tests.project.test_project_status.scan`, so
+  those checks run without PyYAML.
 * :class:`TestThePolicy` holds the files the policy covers to the events it
   allows, and this file outside them.
 
@@ -36,7 +38,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
-from tests.project.test_project_status import FAKE_GH, bash_argv, evaluate_expression, workflow, yaml_pairs
+from tests.project.test_project_status import FAKE_GH, bash_argv, evaluate_expression, scan, workflow, workflow_text
 
 if TYPE_CHECKING:
     from typing import Any, Callable
@@ -216,7 +218,7 @@ class TestTheDispatchedRun(_FakeGh):
 
     def setUp(self) -> None:
         super().setUp()
-        self.pairs = list(yaml_pairs(workflow(TARGET)))
+        self.pairs = scan(workflow_text(TARGET))
         self.temp = self.tmp / 'runner-temp'
         self.temp.mkdir()
 

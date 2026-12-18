@@ -195,6 +195,8 @@ def body(count: 'int', sha: 'str', run_url: 'str', template: 'pathlib.Path' = TE
     # The test box, found by its wording rather than by the command it names.
     text = re.sub(r'(?m)^(- \[ \] `[^`\n]+` passes\b.*)$', r"\1 -- not run here; this pull request's checks run it",
                   text)
+    # The changelog box, found by its link rather than by the wording around it.
+    text = re.sub(r'(?m)^(- \[ \] .*\[changelog entry\].*)$', r'\1: N/A — centralised', text)
     description = (f'Merges `{HEAD}` at `{sha[:9]}` into `{BASE}`, which lacks {count} of its commits (#158). '
                    f'Sync Develop pushes a clean merge itself, so this one **conflicts**: resolve it here, '
                    f'then **merge with a merge commit, not a squash**, so `{BASE}` keeps `{HEAD}`\'s history and '

@@ -17,9 +17,10 @@
   and a request refused for a rate limit retried a bounded number of times, the
   refusal read from a mocked :program:`gh` response.
 * :class:`TestWorkflow` -- the triggers, the permissions, the checkout of
-  ``github.sha``, which under ``pull_request_target`` is the base branch's tip,
+  ``github.sha``, which under ``pull_request_target`` is the default branch's tip,
   or a dispatch's ref, and the concurrency groups, asserted over the file with the
-  guards of :mod:`tests.project.test_project_status`.
+  guards of :mod:`tests.project.test_project_status` and the scanner it holds to
+  failing closed.
   :class:`TestTheStep` runs the step's script with a stand-in ``python3``.
 
 The milestones are fixtures, not the repository's own.
@@ -43,7 +44,7 @@ from unittest import mock
 
 from tests import _workflows
 from tests.project.test_project_status import (bash_argv, evaluate_expression, expression_spliced, load_script,
-                                               payload_outside_env, strip_comments, workflow, yaml_pairs)
+                                               payload_outside_env, scan, strip_comments, workflow, yaml_pairs)
 
 if TYPE_CHECKING:
     from typing import Any, Optional
@@ -53,6 +54,8 @@ WORKFLOW = 'milestone.yml'
 JOB = 'milestone'
 STEP = 'Set the milestone'
 REPO = 'JarryShaw/DictDumper'
+#: A pinned ``uses:`` line's version comment, which :func:`scan` refuses as part of a plain scalar.
+PIN_COMMENT = re.compile(r'(?m)^(\s*(?:- )?uses: \S+@[0-9a-f]{40}) # v\S+$')
 
 
 milestone = load_script('milestone')
@@ -641,7 +644,17 @@ class TestWorkflow(unittest.TestCase):
     def setUp(self) -> None:
         self.doc = workflow(WORKFLOW)
         self.raw = (_workflows.WORKFLOWS / WORKFLOW).read_text(encoding='utf-8')
-        self.pairs = list(yaml_pairs(self.doc))
+        # The scanner fails closed on a comment after a plain scalar, so the pin's
+        # version comment goes first; test_the_scanner_reads_what_yaml_reads holds
+        # the result to the YAML.
+        self.pairs = scan(PIN_COMMENT.sub(r'\1', self.raw))
+
+    def test_the_scanner_reads_what_yaml_reads(self) -> None:
+        self.assertEqual(PIN_COMMENT.subn('', self.raw)[1], 1)
+
+        def norm(pairs: 'Any') -> 'list[tuple[tuple[str, ...], str]]':
+            return sorted((path, ' '.join(str(value).split()).lower()) for path, value in pairs)
+        self.assertEqual(norm(self.pairs), norm(yaml_pairs(self.doc)))
 
     def test_triggers(self) -> None:
         on = self.doc['on']

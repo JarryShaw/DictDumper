@@ -5,6 +5,8 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  # No `workflow_dispatch`: every push to main or develop runs the legs, and so
+  # does every pull request into them.
   schedule:
     - cron: '0 4 * * 6'
 
@@ -47,8 +49,8 @@ jobs:
   # workflow is never called, so its own pull_request run is every
   # pull_request run, and every other event, a push included, runs everything.
   # `light` is `true` on a docs-only or a test-only diff, neither of which can
-  # change what this workflow checks: dictdumper/ compiles and imports as on
-  # the base branch.
+  # change what this workflow checks: dictdumper/ compiles and imports, and
+  # util/ compiles, as on the base branch.
   changes:
     name: Classify changed files
     runs-on: ubuntu-latest
@@ -95,7 +97,7 @@ jobs:
         if: ${{ needs.changes.outputs.light == 'true' }}
         env:
           LEG: Python ${{ matrix.python-version }}
-        run: echo "::notice title=Nothing to check on ${LEG}::A docs-only or test-only diff leaves dictdumper/ as on the base branch, so this leg passes without checking it."
+        run: echo "::notice title=Nothing to check on ${LEG}::A docs-only or test-only diff leaves dictdumper/ and util/ as on the base branch, so this leg passes without checking them."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ needs.changes.outputs.light != 'true' }}
@@ -132,5 +134,23 @@ jobs:
           fi
           if ! python -c 'import dictdumper; print(dictdumper.__version__)'; then
             echo "::error title=dictdumper does not import on ${LEG}::See the traceback in this step's log."
+            exit 1
+          fi
+
+      # #428: Create Release's `pypi` legs run util/ scripts on each of their
+      # interpreters, so each leg compiles util/ with its own parser, as Verify
+      # package compiles dictdumper/; tests/project/test_compat_util_floor.py
+      # pins it.
+      - name: Compile the util scripts
+        if: ${{ steps.install.outcome == 'success' }}
+        env:
+          LEG: Python ${{ matrix.python-version }}
+        run: |
+          log="$RUNNER_TEMP/compileall-util.log"
+          if ! python -m compileall -q util > "$log" 2>&1; then
+            cat "$log"
+            count=$(awk '/^\*\*\* Error compiling /{n++} END{print n+0}' "$log")
+            first=$(awk '/^  File "/{sub(/^  /, ""); print; exit}' "$log")
+            echo "::error title=util/ does not compile on ${LEG}::$count scripts fail to compile, the first at ${first:-an unreported place}; see this step's log."
             exit 1
           fi
