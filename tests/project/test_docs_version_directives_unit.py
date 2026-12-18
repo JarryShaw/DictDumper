@@ -7,9 +7,8 @@ or ``version-deprecated``, in a :mod:`dictdumper` docstring or doc-comment, or o
 page under :file:`docs/source/`, names a final or post release, or the release in
 progress; pip skips a pre-release unless asked for one.
 ``sphinx.domains.changeset.setup()`` registers each alias as the same directive from
-Sphinx 9.0 on, so the ``docs`` extra's ``Sphinx>=7.3`` floor lacks them. CI checks
-out without tags, so the releases come from the changelog under
-:file:`docs/source/changelog/`:
+Sphinx 9.0 on, the ``docs`` extra's floor (#398). CI checks out without tags, so the
+releases come from the changelog under :file:`docs/source/changelog/`:
 
 * each page there, which is a final release;
 * each post-release a page's lead names with its date, as in ``0.5.0.post1``

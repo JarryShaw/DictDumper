@@ -66,8 +66,9 @@ tree = "dictdumper.formats.tree:Tree"
 [project.optional-dependencies]
 docs = [
     # docs/requirements.txt pins the build, whose Sphinx needs Python 3.13 or
-    # later; these bounds also resolve on 3.11 and 3.12.
-    "Sphinx>=7.3", "furo", "sphinx-autodoc-typehints", "sphinxext-opengraph", "sphinx-copybutton",
+    # later; these bounds also resolve on 3.11 and 3.12. Sphinx 9.0 is the first
+    # to register the version directives' aliases, such as ``version-added``.
+    "Sphinx>=9.0", "furo", "sphinx-autodoc-typehints", "sphinxext-opengraph", "sphinx-copybutton",
     "sphinxcontrib-mermaid",
 ]
 test = [
