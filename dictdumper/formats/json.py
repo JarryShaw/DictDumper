@@ -201,6 +201,11 @@ class JSON(Dumper):
        for a :class:`datetime.timedelta` one. It was written by its own
        ``str()``, ``D.X`` for a member ``X`` of an enum ``D`` (:issue:`256`).
 
+       Escapes the ``isoformat()`` of a date or a time as it does a string
+       value. It was written raw, so a ``"`` or a character below U+0020 in a
+       subclass's ``isoformat()`` broke the document, and a backslash began an
+       escape sequence (:issue:`444`).
+
     """
 
     ##########################################################################
@@ -412,9 +417,7 @@ class JSON(Dumper):
             file: text stream the block goes to
 
         """
-        text = value.isoformat()
-        labs = f'"{text}"'
-        file.write(labs)
+        self._append_string(value.isoformat(), file)
 
     def _append_number(self, value: int | float, file: TextIO) -> None:
         """Call this function to write number contents.

@@ -248,7 +248,8 @@ class Tree(Dumper):
     * :obj:`None` and an empty :obj:`str`, :obj:`bytes`, :obj:`list` or
       :obj:`dict`, as ``NIL``;
     * a number, or any other value, such as ``True`` or a date, and a string
-      of its text;
+      of its text, while the text fits the ``width``: past it the string
+      wraps and the value stays whole;
     * a value written as a record and a :obj:`dict` holding the record's
       fields, as ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
     * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
@@ -557,6 +558,13 @@ class Tree(Dumper):
        combining mark could start a row and a flag be split across two
        (:issue:`355`).
 
+       Writes the ``isoformat()`` of a date or a time as it writes a string of
+       that text, escaped and with a line feed starting a row, though no
+       ``width`` puts it on rows of its own. It was written raw, so a
+       subclass's ``isoformat()`` holding a line break or an escape sequence
+       broke the tree or acted on the terminal showing the file
+       (:issue:`444`).
+
     """
 
     ##########################################################################
@@ -669,6 +677,8 @@ class Tree(Dumper):
             3. ``value`` is bytestring (:obj:`bytes`) and the length of its hex
                representation is greater than 32 characters, whatever the
                ``width``
+            4. ``value`` is a :class:`datetime.date` or a :class:`datetime.time`
+               whose ``isoformat()`` holds a newline, whatever the ``width``
 
         .. versionadded:: 0.8.0
 
@@ -687,12 +697,18 @@ class Tree(Dumper):
            Counts a string's escaped text, where it counted its characters
            (:issue:`370`).
 
+           A date or a time needs one if its ``isoformat()`` holds a newline
+           (:issue:`444`).
+
         """
         if isinstance(value, (dict, list)):
             return bool(value)
         if isinstance(value, str):
             # NOTE: escaping only lengthens a string, so one past width needs no escaping to tell (#370).
             return len(value) > width or '\n' in value or len(_text(value)) > width
+        if isinstance(value, (datetime.date, datetime.time)):
+            # NOTE: the width puts only a string on rows of its own, so a date goes there only for a line feed (#444).
+            return '\n' in value.isoformat()
         if isinstance(value, bytes):
             return len(value.hex()) > 32
         return False
@@ -913,8 +929,12 @@ class Tree(Dumper):
 
         """
         text = value.isoformat()
-        labs = f'-> {text}'
-        file.write(labs)
+        # NOTE: written as a string of its text, but whole on its key's row unless the text holds a line feed, as
+        # check_newline tells (#444).
+        if text and '\n' not in text:
+            file.write(f'-> {_text(text)}')
+            return
+        self._append_string(text, file)
 
     def _append_number(self, value: int | float | complex, file: TextIO) -> None:
         """Call this function to write number contents.

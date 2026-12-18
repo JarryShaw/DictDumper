@@ -12,6 +12,8 @@ the pair around it:
   spell, one inside an inline array (#137);
 * ``test_mixin_values`` and ``test_huge_ints``: a mixin member and a huge int as
   ``json.dumps`` writes them (#248, #255);
+* ``test_date_text_escaped``: a date's ``isoformat()`` escaped as a string's,
+  which ``json`` reads raw for a C1 or a bidi control (#444);
 * ``test_array_of_arrays_is_inline``: the whole file, tabs included.
 
 """
@@ -43,6 +45,37 @@ JSON_STRINGS = {
     'bmp_last': '\uffff',
     'astral': 'first\U00010000 emoji\U0001F600 last\U0010FFFF',
 }
+
+#: What the ``isoformat()`` of ``dated``'s subclasses returns, each holding a character a string's writer
+#: escapes (#444).
+DATE_TEXTS = {
+    'quote': 'at "noon"',
+    'backslash': 'a\\nb',
+    'line_feed': 'line1\nline2',
+    'carriage_return': 'line1\rline2',
+    'escape': '\x1b[31mred',
+    'c1_control': 'a\x85b',
+    'bidi_control': 'a\u202eb',
+    'tab': 'a\tb',
+    'all': 'at "noon"\\\n\r\x1b[31m\x85\u202e\t',
+}
+
+
+def dated(text: str) -> tuple[datetime.date, datetime.datetime, datetime.time]:
+    """A date, a datetime and a time, each of a subclass whose ``isoformat()`` returns ``text`` (#444)."""
+    class Day(datetime.date):
+        def isoformat(self) -> str:
+            return text
+
+    class Stamp(datetime.datetime):
+        def isoformat(self, sep: str = 'T', timespec: str = 'auto') -> str:
+            return text
+
+    class Clock(datetime.time):
+        def isoformat(self, timespec: str = 'auto') -> str:
+            return text
+
+    return Day(2020, 1, 31), Stamp(2020, 1, 31, 20, 15, 10), Clock(20, 15)
 
 
 class TestJSONFile(unittest.TestCase):
@@ -320,6 +353,29 @@ class TestJSONValues(unittest.TestCase):
                       datetime.time(20, 15, 10, 163010)):
             with self.subTest(value=value):
                 self.assertEqual(self.dump(value), value.isoformat())
+
+    def test_date_text_escaped(self) -> None:
+        """A date, a datetime and a time whose ``isoformat()`` holds a quote, a backslash or a control character are
+        written as a string of that text is, which ``json`` reads back as the text (#444)."""
+        path = os.path.join(self.tmpdir, 'out.json')
+        for case, text in DATE_TEXTS.items():
+            for value in dated(text):
+                with self.subTest(case=case, type=type(value).__mro__[1].__name__):
+                    dictdumper.JSON(path)({'v': value, 'l': [value]}, name='block')
+                    self.assertEqual(load_json(path), {'block': {'v': text, 'l': [text]}})
+                    written = read_text(path)
+                    dictdumper.JSON(path)({'v': text, 'l': [text]}, name='block')
+                    self.assertEqual(written, read_text(path))
+
+    def test_date_keys_and_names_escaped(self) -> None:
+        """Such a date as a key at any depth or a block name is spelt by its ``str()``, its ``isoformat()``, and escaped
+        as a string key is (#444)."""
+        path = os.path.join(self.tmpdir, 'out.json')
+        for case, text in DATE_TEXTS.items():
+            for value in dated(text):
+                with self.subTest(case=case, type=type(value).__mro__[1].__name__):
+                    dictdumper.JSON(path)({value: {value: 1}}, name=value)
+                    self.assertEqual(load_json(path), {text: {text: {text: 1}}})
 
     def test_records_round_trip(self) -> None:
         """A type JSON has no form for is a record, which rebuilds it (#151)."""

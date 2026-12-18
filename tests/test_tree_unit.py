@@ -57,6 +57,40 @@ def read_raw(path: str) -> str:
         return file.read().replace(os.linesep, '\n')
 
 
+#: What the ``isoformat()`` of ``dated``'s subclasses returns, each holding a character a string's writer escapes, or a
+#: line feed, or nothing (#444).
+DATE_TEXTS = {
+    'quote': 'at "noon"',
+    'backslash': 'a\\nb',
+    'line_feed': 'line1\nline2',
+    'long_line': 'line1\n' + 'z' * 45,
+    'carriage_return': 'line1\rline2',
+    'escape': '\x1b[31mred',
+    'c1_control': 'a\x85b',
+    'bidi_control': 'a\u202eb',
+    'tab': 'a\tb',
+    'all': 'at "noon"\\\n\r\x1b[31m\x85\u202e\t',
+    'empty': '',
+}
+
+
+def dated(text: str) -> tuple[datetime.date, datetime.datetime, datetime.time]:
+    """A date, a datetime and a time, each of a subclass whose ``isoformat()`` returns ``text`` (#444)."""
+    class Day(datetime.date):
+        def isoformat(self) -> str:
+            return text
+
+    class Stamp(datetime.datetime):
+        def isoformat(self, sep: str = 'T', timespec: str = 'auto') -> str:
+            return text
+
+    class Clock(datetime.time):
+        def isoformat(self, timespec: str = 'auto') -> str:
+            return text
+
+    return Day(2020, 1, 31), Stamp(2020, 1, 31, 20, 15, 10), Clock(20, 15)
+
+
 class TestTreeFile(unittest.TestCase):
     """The file a ``Tree`` dumper writes, call by call."""
 
@@ -1334,6 +1368,48 @@ class TestTreeValues(unittest.TestCase):
                       datetime.time(20, 15)):
             with self.subTest(value=value):
                 self.assertEqual(self.dump({'d': value}), f'x\n  |-- d -> {value.isoformat()}\n')
+
+    def test_date_text_written_as_a_string(self) -> None:
+        """A date, a datetime and a time whose ``isoformat()`` holds a quote, a backslash or a control character write
+        the rows a string of that text does, on its key's row, in a list and in a branch: escaped, and a line feed
+        starting a row (#141, #444)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for case, text in DATE_TEXTS.items():
+            for value in dated(text):
+                with self.subTest(case=case, type=type(value).__mro__[1].__name__):
+                    files = []
+                    for item in (value, text):
+                        dictdumper.Tree(path)({'d': item, 'l': [item, item], 'b': {'n': item}}, name='x')
+                        files.append(read_raw(path))
+                    self.assertEqual(files[0], files[1])
+                    self.assertTrue(all(char.isprintable() for char in files[0].replace('\n', '')))
+
+    def test_dates_whole_at_any_width(self) -> None:
+        """A date is written whole on its key's row whatever the width, as a number is, since the width puts only a
+        string on rows of its own: a date's text goes there only for a line feed, and is then cut as a string's
+        (#444)."""
+        for value in (datetime.datetime(2020, 1, 31, 20, 15, 10), *dated('at "noon" \x1b[31mred')):
+            with self.subTest(value=value):
+                self.assertFalse(dictdumper.Tree.check_newline(value, width=1))
+                self.assertEqual(self.dump({'d': value}, width=5), f'x\n  |-- d -> {written(value.isoformat())}\n')
+        for value in dated('a\nb'):
+            with self.subTest(value=value):
+                self.assertTrue(dictdumper.Tree.check_newline(value, width=40))
+
+    def test_date_keys_and_names_escaped(self) -> None:
+        """Such a date as a key at any depth or a block name is spelt by its ``str()``, its ``isoformat()``, and
+        escaped as a string key is, its line feed included (#444)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for case, text in DATE_TEXTS.items():
+            for value in dated(text):
+                with self.subTest(case=case, type=type(value).__mro__[1].__name__):
+                    files = []
+                    for item in (value, text):
+                        dictdumper.Tree(path)({item: {item: 1}}, name=item)
+                        files.append(read_raw(path))
+                    self.assertEqual(files[0], files[1])
+                    self.assertEqual(files[0].count('\n'), 3)
+                    self.assertTrue(all(char.isprintable() for char in files[0].replace('\n', '')))
 
     def test_reprs(self) -> None:
         """A type Tree has no form for is its ``repr``, written as a string is (#151)."""
