@@ -195,7 +195,8 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(self.dump({'m': Text.B}), 'x\n  |-- m -> b\n')
 
     def test_enum_mixin_keys_and_names(self) -> None:
-        """A mixin member as a key at any depth or a block name is written as its value; a bool key as before (#242)."""
+        """A mixin member as a key at any depth or a block name is written as its value, and a bool key is spelt
+        ``True`` or ``False`` (#242)."""
         class Text(str, enum.Enum):
             B = 'b'
 

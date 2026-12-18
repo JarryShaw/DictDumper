@@ -84,7 +84,9 @@ class PLIST(XML):
 
        Writes a :class:`datetime.date`, :class:`datetime.timedelta` or
        :class:`datetime.tzinfo` value in a :obj:`dict`, where it raised
-       :exc:`AttributeError`.
+       :exc:`AttributeError`, and an item of a list or tuple whose own type
+       it had no writer for, such as a :class:`datetime.date` or an
+       :class:`~collections.OrderedDict`, where it raised :exc:`KeyError`.
 
     .. versionchanged:: 0.6.1
 
@@ -132,7 +134,10 @@ class PLIST(XML):
 
        Writes :class:`datetime.time`, :obj:`complex`, :class:`decimal.Decimal`
        and the other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
-       holds a record for as that record (:issue:`151`).
+       holds a record for as that record. Such a value raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError`, save a
+       :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a record
+       (:issue:`151`).
 
        Writes a string value holding U+FFFE, U+FFFF or a lone surrogate as
        ``<data>``, and a key or a block name holding any code point XML 1.0

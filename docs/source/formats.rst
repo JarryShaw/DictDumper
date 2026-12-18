@@ -143,7 +143,10 @@ Tree also writes some values alike:
 *  a value written as a record and a :class:`dict` holding the record's fields, as
    ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
 *  a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
-   ``{'a': 'b -> c'}``;
+   ``{'a': 'b -> c'}``, or a key ending in ``' ->'`` and a value starting with
+   ``'-> '``, as ``{'a ->': 'b'}`` and ``{'a': '-> b'}``;
+*  a string on rows of its own whose lines spell another value's rows, and that
+   value, as ``{'k': '--\n |-- b -> c'}`` and ``{'k': [{'b': 'c'}]}``;
 *  an escape and its text, as the keys ``'a\nb'`` and ``'a\\nb'``, since Tree
    does not escape a backslash;
 *  a string and the same with a default-ignorable character :meth:`str.isprintable`

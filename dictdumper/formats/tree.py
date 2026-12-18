@@ -250,7 +250,11 @@ class Tree(Dumper):
     * a value written as a record and a :obj:`dict` holding the record's
       fields, as ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
     * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
-      ``{'a': 'b -> c'}``;
+      ``{'a': 'b -> c'}``, or a key ending in ``' ->'`` and a value starting
+      with ``'-> '``, as ``{'a ->': 'b'}`` and ``{'a': '-> b'}``;
+    * a string on rows of its own whose lines spell another value's rows,
+      and that value, as ``{'k': '--\\n |-- b -> c'}`` and
+      ``{'k': [{'b': 'c'}]}``;
     * an escape and its text, as the keys ``'a\\nb'`` and ``'a\\\\nb'``, since
       Tree does not escape a backslash;
     * a string and the same with a default-ignorable character
@@ -346,7 +350,8 @@ class Tree(Dumper):
     .. versionchanged:: 0.6.4
 
        Writes nothing after the key of an empty :obj:`dict` value, where it
-       wrote ``NIL``; 0.8.0 writes ``-> NIL`` after the key.
+       wrote ``NIL``, or after the ``|-->`` of one in a list, where it wrote
+       ``|--> NIL``; 0.8.0 writes ``-> NIL`` after the key.
 
        No longer prints to standard output, and writes an empty :obj:`list`
        or :obj:`tuple` value as ``NIL`` again, where it raised
@@ -376,7 +381,24 @@ class Tree(Dumper):
        Writes an empty :obj:`dict` value as ``-> NIL``, where nothing followed
        its key, and a :obj:`list` value of one item on rows below its key, as
        a longer one, where it was written as its item. Opens a :obj:`dict` in
-       a list with ``|--> --``, where its first row followed the ``|-->``.
+       a list with ``|--> --`` and a :obj:`list` in a list with ``|-``,
+       drawing either on the rows below, indented under any item but the
+       list's last; the first row of each followed the ``|-->``, the rest
+       were level with the list's items, and a blank line followed the
+       :obj:`dict`.
+
+       Writes a string longer than 40 characters on rows of its own 40
+       characters wide, and opens one in a list with ``|--> --``; it was
+       written whole after its key's ``->`` or the ``|-->``. Writes a string
+       of 3 to 40 characters in a list as ``|--> ---> abc``, where it was
+       ``|--> abc``.
+
+       Ends in a space the row of a key whose value is drawn below it, where
+       it ended at the key, and writes two spaces before the ``->`` of an
+       empty value but :obj:`None`, as ``|-- b  -> NIL``. In a list it writes
+       an empty :obj:`str`, :obj:`bytes` or :obj:`list` as ``|- -> NIL``,
+       where it was ``|--> NIL``, and an empty :obj:`dict` as
+       ``|--> -- -> NIL``, where nothing followed the ``|-->``.
 
     .. versionremoved:: 0.8.0
 
@@ -388,6 +410,11 @@ class Tree(Dumper):
        :class:`~collections.OrderedDict` or a member of an enum mixing in
        :obj:`str`, with that type's writer; it raised
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
+
+    .. versionchanged:: 0.8.2
+
+       Writes a string of 3 to 40 characters in a list as ``|--> abc``, where
+       it was ``|--> ---> abc``.
 
     .. versionchanged:: 1.0.0
 
@@ -410,11 +437,15 @@ class Tree(Dumper):
        U+00A0, and leave whitespace at a row's end beside it or, on Python 3.11
        and 3.12, before a word longer than a row (:issue:`141`, :issue:`346`).
 
-       Writes :obj:`range`, :class:`decimal.Decimal` and the other types
-       :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds a
-       record for, save :class:`datetime.time` and :obj:`complex`, by their
-       :func:`repr`, as a string; one whose record holds items, such as a
-       :class:`collections.deque`, is a branch of its record (:issue:`151`).
+       Writes a value of :obj:`range`, :class:`decimal.Decimal` or another
+       type :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds
+       a record for, save :class:`datetime.time` and :obj:`complex`, by its
+       :func:`repr`, as a string, and one whose record holds items, such as a
+       :class:`collections.deque`, as a branch of its record. Such a value
+       raised :exc:`~dictdumper.utilities.exceptions.DumperError`, save a
+       :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a branch of its
+       record. A key of one of these types is still spelt by its ``str()``,
+       unless it is an enum member mixing in another type (:issue:`151`).
 
        Writes the space before ``->`` only for a value on its key's row: an
        empty value's row is ``|-- b -> NIL``, and a key whose value is drawn

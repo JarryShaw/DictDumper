@@ -72,7 +72,9 @@ class JSON(Dumper):
 
        Writes a :class:`datetime.date`, :class:`datetime.timedelta` or
        :class:`datetime.tzinfo` value in a :obj:`dict`, where it raised
-       :exc:`AttributeError`.
+       :exc:`AttributeError`, and an item of a list or tuple whose own type
+       it had no writer for, such as a :class:`datetime.date` or an
+       :class:`~collections.OrderedDict`, where it raised :exc:`KeyError`.
 
     .. versionchanged:: 0.8.0
 
@@ -82,7 +84,9 @@ class JSON(Dumper):
        times by their ``isoformat()``; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`, and an :obj:`int`
        too large for a :obj:`float` raises :exc:`OverflowError`. Writes a pair
-       as ``"key": value``, where it wrote ``"key" : value``.
+       as ``"key": value``, where it wrote ``"key" : value``, and an array
+       holding an object with each item on a row of its own, where it wrote
+       the items inline after its ``[``.
 
        No longer starts its first block with a ``,`` once another JSON dumper
        has written a block, which left :func:`json.load` unable to read the
@@ -133,7 +137,9 @@ class JSON(Dumper):
 
        Writes :obj:`complex`, :obj:`range`, :class:`decimal.Decimal` and the
        other types :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
-       holds a record for, save :class:`datetime.time`, as that record
+       holds a record for, save :class:`datetime.time`, as that record. Such a
+       value raised :exc:`~dictdumper.utilities.exceptions.DumperError`, save
+       a :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a record
        (:issue:`151`).
 
        Writes a subclass of :obj:`int` or :obj:`float` other than :obj:`bool`,

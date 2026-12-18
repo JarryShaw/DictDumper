@@ -265,7 +265,10 @@ class Dumper(abc.ABC):
         .. versionadded:: 0.6.0
 
            As a class method, which the ``object_hook`` keyword overrode per
-           instance.
+           instance. It returns the string of the :func:`repr` of a value of a
+           type the dumper does not write. Such a value in a :obj:`dict` was
+           written by its ``str()``, save a :class:`datetime.timedelta` or
+           :class:`datetime.tzinfo`, which raised :exc:`AttributeError`.
 
         .. versionchanged:: 0.7.0.post2
 
