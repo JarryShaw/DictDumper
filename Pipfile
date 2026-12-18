@@ -35,7 +35,6 @@ types-setuptools = "*"
 build = "*"
 setuptools = "*"
 wheel = "*"
-twine = "*"
 
 # The newest CPython DictDumper supports.
 [requires]

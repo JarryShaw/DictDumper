@@ -1,4 +1,4 @@
-.PHONY: bootstrap setup pipenv update dist dist-clean dist-build dist-upload git-tag test coverage docs docs-clean docs-autobuild isort vermin vermin-ci pylint mypy bandit pycodestyle mypy-types
+.PHONY: bootstrap setup pipenv dist-clean dist-build test coverage docs docs-clean docs-autobuild isort vermin vermin-ci pylint mypy bandit pycodestyle mypy-types
 
 export PIPENV_VENV_IN_PROJECT=1
 export PIPENV_CACHE_DIR ?= $(CURDIR)/.pipenv-cache
@@ -8,7 +8,6 @@ export all_proxy=
 # One known shell to write recipes against, taken from PATH since Homebrew,
 # Linuxbrew and system installs put it in different places.
 SHELL  := $(shell command -v bash 2>/dev/null || echo /bin/bash)
-VERSION = $(shell cat dictdumper/__init__.py | grep "^__version__" | sed "s/__version__ = '\(.*\)'/\1/")
 
 # The Sphinx project, the one place its path is spelt.
 DOCS = docs
@@ -21,9 +20,8 @@ RUN ?= pipenv run
 bootstrap: pipenv
 setup: pipenv
 
-update: pipenv
-dist: update isort dist-clean dist-build dist-upload
-
+# A local build check. Create Release publishes every release, past its test
+# gate and approval, so no target here uploads, tags or pushes (#394).
 dist-clean:
 	mkdir -p sdist eggs wheels
 	[ -d dist ] && find dist -iname '*.egg' -exec mv {} eggs \; || true
@@ -32,15 +30,6 @@ dist-clean:
 
 dist-build:
 	$(RUN) python -m build
-
-dist-upload:
-	$(RUN) twine check dist/*
-	$(RUN) twine upload dist/* -r pypi --skip-existing
-	$(RUN) twine upload dist/* -r testpypi --skip-existing
-
-git-tag:
-	git tag --sign "v$(VERSION)"
-	git push --tags
 
 pipenv:
 	pipenv install --skip-lock --dev
