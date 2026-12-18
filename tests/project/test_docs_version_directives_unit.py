@@ -159,10 +159,10 @@ ANONYMOUS = re.compile(r'__(?: |$)')
 #: A directive, after its ``..``, writing no node docutils' ``DocInfo`` transform stops at, so a page's field list
 #: after it is still its docinfo; one in :data:`HOLDING` also writes its content's nodes.
 QUIET = re.compile(r'(?:default-role|role|rst-class|cssclass|meta|sectionauthor|codeauthor|moduleauthor'
-                   r'|default-domain|index|py:module|(?:py:)?currentmodule|c:namespace|cpp:namespace|sectnum'
-                   r'|target-notes|title)[ ]?::(?:[ ]+|$)', re.IGNORECASE)
+                   r'|default-domain|index|(?:py:|js:)?module|(?:py:)?currentmodule|c:namespace(?:-push|-pop)?'
+                   r'|cpp:namespace(?:-push|-pop)?|sectnum|target-notes|title)[ ]?::(?:[ ]+|$)', re.IGNORECASE)
 #: A :data:`QUIET` directive writing its content's nodes, the lines past the blank one ending its arguments.
-HOLDING = re.compile(r'(?:rst-class|cssclass|py:module)[ ]?::(?:[ ]+|$)', re.IGNORECASE)
+HOLDING = re.compile(r'(?:rst-class|cssclass|(?:py:|js:)?module)[ ]?::(?:[ ]+|$)', re.IGNORECASE)
 #: A line no directive line below it continues: explicit markup, an anonymous target, a line block, a doctest
 #: block, a section adornment or a table's border, as in docutils' ``Body.patterns``.
 BREAK = re.compile(MARKUP.pattern + '|' + ANONYMOUS.pattern + '|' + UNDERLINE.pattern + r'|\+[-=+]+ *$|' + TOP.pattern)
@@ -325,27 +325,29 @@ def table(lines: 'list[str]', index: 'int', indent: 'int', limit: 'int') -> 'tup
 
 def passed(lines: 'list[str]') -> 'int':
     """The first of ``lines`` past blank lines and any comment, target, substitution definition or :data:`QUIET`
-    directive with its indented block, the nodes docutils' ``DocInfo`` transform passes; a :data:`HOLDING` one
-    with an argument stops it if its content, dedented, does."""
+    directive with its indented block, a target's up to a blank line, the nodes docutils' ``DocInfo`` transform
+    passes; a :data:`HOLDING` one with an argument stops it if its content, dedented, does."""
     index = 0
     while index < len(lines):
         line = lines[index]
-        if line.strip() and ANONYMOUS.match(line) is None:  # an anonymous target, as ``__ http://x``
+        if line.strip():
+            anonymous = ANONYMOUS.match(line) is not None  # an anonymous target, as ``__ http://x``
             markup = EXPLICIT.match(line)
-            if (markup is None or line.startswith('[', markup.end()) or CONSTRUCT.match(line)
-                    and not line.startswith('|', markup.end()) and not QUIET.match(line, markup.end())):
+            if not anonymous and (markup is None or line.startswith('[', markup.end()) or CONSTRUCT.match(line)
+                                  and not line.startswith('|', markup.end()) and not QUIET.match(line, markup.end())):
                 break
-            start = index
-            while index + 1 < len(lines) and (not lines[index + 1].strip() or lines[index + 1][0] == ' '):
+            start, target = index, anonymous or line.startswith('_', markup.end())
+            while index + 1 < len(lines) and (lines[index + 1].strip() and lines[index + 1][0] == ' '
+                                              or not lines[index + 1].strip() and not target):
                 index += 1  # its indented block
-            if (holding := HOLDING.match(line, markup.end())) is not None:
+            if not anonymous and (holding := HOLDING.match(line, markup.end())) is not None:
                 block = lines[start + 1:index + 1]
                 below = next((row for row, text in enumerate(block) if not text.strip()), len(block))
-                content = [text for text in block[below + 1:] if text.strip()]
-                margin = min((len(text) - len(text.lstrip()) for text in content), default=0)
-                if ((line[holding.end():].strip() or below) and content  # no argument fails the directive
+                content = block[below + 1:]  # blank lines kept, as one ends a nested directive's arguments
+                margin = min((len(text) - len(text.lstrip()) for text in content if text.strip()), default=0)
+                if ((line[holding.end():].strip() or below) and any(text.strip() for text in content)
                         and passed(body := [text[margin:] for text in content]) < len(body)):
-                    return start
+                    return start  # no argument fails the directive
         index += 1
     return index
 
@@ -604,7 +606,8 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
             doc = extra[number]
             if number in attributes or number in inline and number not in heads:
                 cuts[number] = split(doc, len(doc) - len(doc.lstrip()))
-            for begin in (opening(doc)[0], *cuts.get(number, ())):
+            below = nexts[index][margins[number]:] if number in moved else None  # the next line, at doc's edge
+            for begin in (opening(doc, below)[0], *cuts.get(number, ())):
                 match = DIRECTIVE.match(doc, begin)
                 if match is not None:
                     found.append((f'{where}:{number}: {match["name"]}', match['version']))
@@ -739,9 +742,11 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
                   and ''.join(lines[index + 1:index + 2]).strip()):
                 mark, under = line[start:].rstrip(), ''.join(lines[index + 2:index + 3])
                 # NOTE: at a page's or a docstring's margin, docutils reads an overline, holding its title and
-                # underline, but under four characters only for a title it fits; else so short a line is text.
-                if start == cut and (len(mark) > 3 or under[start:].rstrip() == mark
-                                     and columns(lines[index + 1][start:].rstrip()) <= len(mark)):
+                # underline, but under four characters only for a title it fits; else so short a line is text. A
+                # docstring's first line sits at that margin too.
+                margin = margins.get(unit) if module else 0
+                if start == margin and (len(mark) > 3 or under[start:].rstrip() == mark
+                                        and columns(lines[index + 1][start:].rstrip()) <= len(mark)):
                     hold = index + 3
                 elif len(mark) < 4:
                     para = (start, unit)
@@ -763,7 +768,11 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
             if not (code or continuing) and (unit != number or number in moved) and below.strip() and (
                     len(below) - len(below.lstrip(' ')) > literal):
                 literal = para = None  # a paragraph's only line, above a deeper one, is a definition list's term
-        if top is not None and top.rstrip().endswith('::') and not LISTED.match(top):
+        # NOTE: a line block's, a doctest's or a directive's own ``::`` opens no literal block; a code block's does.
+        construct = None if top is None else CONSTRUCT.match(top)
+        shown = top is not None and (top.startswith(('| ', '>>> ')) or construct is not None
+                                     and not top[construct.end():].strip() and not CODE.match(top))
+        if top is not None and top.rstrip().endswith('::') and not LISTED.match(top) and not shown:
             rest = [len(row) - len(row.lstrip()) for row in lines[index + 1:last[unit] + 1]
                     if row.strip() and row.strip() not in ('"""', "'''")]
             if rest and rest[0] == min(rest):
@@ -1914,6 +1923,100 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.read('module.py', 'def f():', '    """Text ' + chr(92), 'more ' + chr(92),
                                    '.. versionadded:: 9.9.9', '    """'),
                          [])
+
+    def test_an_attribute_s_first_line_whose_delimiter_opens_no_literal_block_holds_none(self) -> 'None':
+        """napoleon indents the rest of an attribute's doc under a first line ending in ``::``, but a line block's
+        ``::`` is its text and opens no literal block, nor does a doctest's or a directive's own, so a directive
+        after a blank line runs, in a doc-comment and in a docstring; a code block's, a comment's, a directive's
+        text's or a paragraph's ``::`` still holds the rest literal."""
+        self.assertEqual(self.read('module.py', '"""Module a."""', '', '#: | Text::', '#:',
+                                   '#: .. versionadded:: 1.0.0rc1', 'X = 1'),
+                         [('module.py:5: versionadded', '1.0.0rc1')])
+        self.assertEqual(self.read(
+            'module.py',
+            '#: | Text', '#:', '#: .. versionadded:: 1.0.0rc2', 'A = 1', '',                    # 1
+            '#: | Text::', '#:', '#:     .. versionadded:: 1.0.0rc3', 'B = 2', '',              # 6
+            'C = 3', '"""| Text::', '', '.. versionadded:: 1.0.0rc4', '"""', '',                # 11
+            '#: >>> x  # e.g.::', '#:', '#: .. versionadded:: 1.0.0rc5', 'D = 4', '',           # 17
+            '#: .. note::', '#:', '#: .. versionadded:: 1.0.0rc6', 'E = 5', '',                 # 22
+            'class F:', '    """F."""', '', '    #: | Text::', '    #:',                        # 27
+            '    #: .. versionadded:: 1.0.0rc7', '    g = 1', '',                               # 32
+            '#: .. code::', '#:', '#: .. versionadded:: 9.9.1', 'H = 6', '',                    # 35
+            '#: .. a comment::', '#:', '#: .. versionadded:: 9.9.2', 'I = 7', '',               # 40
+            '#: .. note:: Text::', '#:', '#: .. versionadded:: 9.9.3', 'J = 8', '',             # 45
+            '#: Text::', '#:', '#: .. versionadded:: 9.9.4', 'K = 9',                           # 50
+        ), [('module.py:3: versionadded', '1.0.0rc2'), ('module.py:8: versionadded', '1.0.0rc3'),
+            ('module.py:14: versionadded', '1.0.0rc4'), ('module.py:19: versionadded', '1.0.0rc5'),
+            ('module.py:24: versionadded', '1.0.0rc6'), ('module.py:32: versionadded', '1.0.0rc7')])
+
+    def test_a_holding_directive_nested_in_one_keeps_the_blank_line_ending_its_arguments(self) -> 'None':
+        """A blank line ends a nested ``rst-class``'s, ``cssclass``'s or ``py:module``'s arguments too, so its
+        content past it writes nodes into the outer one's and a page's field list after them is rendered; a
+        nested one with no content, or a comment only, leaves the field list the page's docinfo."""
+        for head in (['.. rst-class:: x', '', '   .. rst-class:: y', '', '      Para.'],
+                     ['.. rst-class:: x', '', '   .. py:module:: m1', '', '      Para.'],
+                     ['.. py:module:: m2', '', '   .. rst-class:: x', '', '      Para.'],
+                     ['.. rst-class:: x', '', '   .. rst-class:: y', '      z', '', '      Para.'],
+                     ['.. cssclass:: x', '', '   .. cssclass:: y', '', '      Para.']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc1'),
+                                 [(f'page.rst:{len(head) + 3}: versionadded', '1.0.0rc1')])
+        for head in (['.. rst-class:: x', '', '   .. rst-class:: y'],
+                     ['.. rst-class:: x', '', '   .. rst-class:: y', '', '      .. a comment']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 9.9.9'), [])
+
+    def test_a_target_s_block_ends_at_a_blank_line_before_a_page_s_field_list(self) -> 'None':
+        """docutils' target, named or anonymous, holds the lines indented past it up to a blank line, so a block
+        quote after one ends a page's docinfo and its field list is rendered; a URL going on over an indented line
+        stays the target's, leaving the field list the page's docinfo, as a comment's block quote does."""
+        for head in (['.. _label:', '', '   Para.'], ['.. _label:', '   http://x', '', '   Para.'],
+                     ['__ http://example.com/', '', '   Para.']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc1'),
+                                 [(f'page.rst:{len(head) + 3}: versionadded', '1.0.0rc1')])
+        for head in (['__ http://example.com/', '   path'], ['.. __: http://example.com/', '   path'],
+                     ['.. A comment.', '', '   Para.']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 9.9.9'), [])
+
+    def test_a_module_or_a_namespace_directive_before_a_page_s_field_list_leaves_it_docinfo(self) -> 'None':
+        """``module``, which the ``py`` domain runs by default, ``js:module``, and the C and C++ domains'
+        ``namespace-push`` and ``namespace-pop`` write no node ``DocInfo`` stops at, so a page's field list after
+        one is its docinfo; a module's content writes its nodes, as a ``py:module``'s does."""
+        for head in (['.. module:: m1'], ['.. js:module:: m2'], ['.. c:namespace-push:: ns'], ['.. c:namespace-pop::'],
+                     ['.. cpp:namespace-push:: ns'], ['.. cpp:namespace-pop::']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 9.9.9'), [])
+        for head in (['.. module:: m3', '', '   Para.'], ['.. js:module:: m4', '', '   Para.']):
+            with self.subTest(head='/'.join(head)):
+                self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc1'),
+                                 [(f'page.rst:{len(head) + 3}: versionadded', '1.0.0rc1')])
+
+    def test_a_docstring_s_first_line_under_an_enumerator_opening_no_item_is_a_paragraph(self) -> 'None':
+        """docutils' ``is_enumerated_list_item`` reads the enumerator opening a docstring's first line, at the margin
+        of the lines after it, as a paragraph's text when the line below is at its column and opens with no next
+        enumerator, so a directive after it does not run; above a blank line or the next enumerator it opens an
+        item, whose directive runs."""
+        self.assertEqual(self.read(
+            'module.py',
+            '"""1. .. versionadded:: 9.9.1', 'Text.', '"""', '',                                # 1
+            'def f():', '    """1. .. versionadded:: 9.9.2', '    Text.', '    """', '',         # 5
+            'def g():', '    """1. .. versionadded:: 1.0.0rc1', '', '    Text.', '    """', '',  # 10
+            'def h():', '    """1. .. versionadded:: 1.0.0rc2', '    2. Text.', '    """',       # 16
+        ), [('module.py:11: versionadded', '1.0.0rc1'), ('module.py:17: versionadded', '1.0.0rc2')])
+
+    def test_an_overline_on_a_docstring_s_first_line_holds_its_title(self) -> 'None':
+        """A docstring's first line sits at the margin of the lines after it, so an overline there holds its title
+        and underline, as at a page's margin, in a module's, a class's and a function's docstring; a directive
+        after the underline runs."""
+        self.assertEqual(self.read(
+            'module.py',
+            '"""=====', '.. versionadded:: 9.9.1', '=====', '', 'Text.', '"""', '',                 # 1
+            'class A:', '    """=====', '    .. versionadded:: 9.9.2', '    =====', '    """', '',  # 8
+            'def f():', '    """====', '    .. versionadded:: 9.9.3', '    ====', '',               # 14
+            '    .. versionadded:: 1.0.0rc1', '    """',                                           # 19
+        ), [('module.py:19: versionadded', '1.0.0rc1')])
 
 
 class DirectiveTests(unittest.TestCase):
