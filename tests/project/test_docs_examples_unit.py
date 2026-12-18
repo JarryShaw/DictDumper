@@ -8,6 +8,8 @@ what it printed; a comment after code on its line shows a line of a file its blo
 wrote. :func:`fences` reads the README, the PyPI page, as :func:`blocks` reads a
 page: a fence opening on ``$ cat <file>`` shows that file, tabs and all.
 
+* :class:`BlockTests` -- :func:`blocks` reads each spelling Sphinx renders as a
+  code block: ``code-block``, ``sourcecode`` or ``code``, its name in any case.
 * :class:`ExampleTests` -- each page in :data:`PAGES` shows what its code writes,
   and shows something, with no ``RegistryWarning``; a format name its code
   registers ends with the test (#348).
@@ -46,9 +48,11 @@ if TYPE_CHECKING:
 
 #: The pages whose code runs.
 PAGES = ('usage.rst', 'ext.rst')
-#: A ``code-block`` directive at the left margin, capturing its language.
-BLOCK = re.compile(r'^\.\. code-block:: (?P<language>\S+)\n(?P<options>(?:   :\w+:.*\n)*)\n(?P<body>(?:   .*\n|\n)+)',
-                   re.MULTILINE)
+#: A code block at the left margin, capturing its language: a ``code-block`` or ``sourcecode`` directive, or
+#: ``code``, which ``sphinx.directives.patches.Code`` renders as one but without a ``:caption:``. As docutils reads
+#: a directive, its name matches in any case, spaces follow the ``..``, and one may precede the ``::``.
+BLOCK = re.compile(r'^\.\.[ ]+(?:code-block|sourcecode|code)[ ]?::[ ]+(?P<language>\S+)\n'
+                   r'(?P<options>(?:   :\w+:.*\n)*)\n(?P<body>(?:   .*\n|\n)+)', re.IGNORECASE | re.MULTILINE)
 #: A Markdown fence at the left margin, capturing its language.
 FENCE = re.compile(r'^(?P<fence>`{3,})(?P<language>[^`\s]*)[^\n]*\n(?P<body>.*?)^(?P=fence)[ \t]*$',
                    re.MULTILINE | re.DOTALL)
@@ -60,7 +64,7 @@ TREE = ("dictdumper.JSON('out.json')", "dictdumper.Tree('out.txt')")
 
 
 def blocks(text: 'str') -> 'list[tuple[str, str, str]]':
-    """Each ``code-block`` in ``text``, as its language, its caption and its dedented body."""
+    """Each code block in ``text`` (:data:`BLOCK`), as its language, its caption and its dedented body."""
     found = []  # type: list[tuple[str, str, str]]
     for match in BLOCK.finditer(text):
         caption = re.search(r':caption: (.+)', match['options'])
@@ -124,6 +128,27 @@ def check(found: 'list[tuple[str, str, str]]', root: 'pathlib.Path', *, tabsize:
     finally:
         os.chdir(cwd)
     return shown
+
+
+class BlockTests(unittest.TestCase):
+    """:func:`blocks` reads each spelling Sphinx renders as a code block."""
+
+    def test_a_name_in_any_case_is_read(self) -> None:
+        """docutils matches a directive's name in any case, so a ``Code-Block``'s code runs and the output a
+        ``CODE-BLOCK`` shows is compared."""
+        with tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
+            shown = check(blocks('.. Code-Block:: python\n\n   print(1 + 1)\n\n'
+                                 '.. CODE-BLOCK:: text\n   :caption: Output\n\n   2\n'), pathlib.Path(tmp))
+        self.assertEqual(shown, [('Output', '2', '2')])
+
+    def test_sourcecode_code_and_spaced_delimiters_are_read(self) -> None:
+        """``sourcecode`` and ``code`` render as code blocks, and so does a directive with more than one space after
+        its ``..`` or its ``::``, or with one before the ``::``."""
+        self.assertEqual(blocks('.. sourcecode:: python\n\n   x = 1\n\n.. code:: python\n\n   y = 2\n\n'
+                                '..  code-block :: text\n   :caption: Output\n\n   3\n\n'
+                                '.. code-block::  json\n\n   {}\n'),
+                         [('python', '', 'x = 1'), ('python', '', 'y = 2'), ('text', 'Output', '3'),
+                          ('json', '', '{}')])
 
 
 class ExampleTests(unittest.TestCase):
