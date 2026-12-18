@@ -208,11 +208,12 @@ on a branch up to date with its base: ``Required checks passed``, one
 maintenance one, and the admin role bypass both.
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
-   ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``
-   and ``changelog``, since a ruleset matches check names literally and cannot name
-   every matrix leg. It runs on ``always()``, because GitHub counts a skipped required
-   check as passing, and accepts ``skipped`` from ``test`` and ``coverage`` only when
-   ``changes`` succeeded and called the diff docs-only.
+   ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``,
+   ``installed-package`` and ``changelog``, since a ruleset matches check names
+   literally and cannot name every matrix leg. It runs on ``always()``, because
+   GitHub counts a skipped required check as passing, and accepts ``skipped`` from
+   ``test`` and ``coverage`` only when ``changes`` succeeded and called the diff
+   docs-only.
 *  **The Compat legs are required one by one**, because a job cannot ``needs:`` a job
    in another workflow file. A job-level ``if:`` would report a skipped matrix job
    under its unexpanded name, which matches no required context, so a light diff
@@ -255,6 +256,21 @@ such as one under :file:`docs/` or :file:`.github/`, fails there unless it skips
 naming the file, as :file:`MANIFEST.in` says it does. So the job installs no ``docs``
 extra: every test gated on it reads :file:`docs/`. A test that skips does so before
 its first ``subTest``, since pytest counts a skip inside one as a pass.
+
+Installed Package
+-----------------
+
+Unit Tests' ``installed-package`` job checks the package as pip installs it
+(:issue:`395`). The other jobs import a tree, the checkout or the extracted sdist's, so
+`Sdist Tests`_ sees what the sdist leaves out, but only this job sees what the wheel, or
+pip's install from either distribution, leaves out. It builds the sdist and a wheel
+from it, as Create Release does, installs each into a venv of its own outside the
+checkout, and runs :file:`util/installed_package.py` on both. Each venv's
+interpreter imports from a temporary directory under ``-I``, and the job fails unless
+``dictdumper`` imports from the install, every module of the tree's
+:file:`dictdumper/` imports from the same path there, one no ``__init__`` imports
+included, and ``py.typed`` is in it. It runs once, on ``latest``, on every diff, and
+``required-checks`` needs it.
 
 Changelog Drift
 ---------------
