@@ -88,6 +88,15 @@ class PLIST(XML):
        it had no writer for, such as a :class:`datetime.date` or an
        :class:`~collections.OrderedDict`, where it raised :exc:`KeyError`.
 
+       Writes a subclass of a written type other than :obj:`bool` and
+       :class:`datetime.datetime`, such as an :class:`~collections.OrderedDict`
+       or a :func:`namedtuple <collections.namedtuple>`, as a ``<string>`` of
+       its ``str()``, such as ``<string>Counter({'a': 1})</string>`` or
+       ``<string>P(x=1, y=2)</string>``. As a value in a :obj:`dict`, such a
+       subclass of :obj:`dict`, :obj:`list`, :obj:`tuple`, :obj:`str`,
+       :obj:`bytes`, :obj:`int` or :obj:`float` was written with that type's
+       writer.
+
     .. versionchanged:: 0.6.1
 
        Writes ``<data>`` in Base64, as the property list format requires,
@@ -101,12 +110,21 @@ class PLIST(XML):
        where it wrote a ``<string>`` of its ``str()``; a :obj:`range` raises
        :exc:`~dictdumper.utilities.exceptions.DumperError`.
 
+       Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a
+       subclass of a written type other than :obj:`bool` and
+       :class:`datetime.datetime`, such as an :class:`~collections.OrderedDict`,
+       where it was written as a ``<string>`` of its ``str()``; one of
+       :obj:`bytearray`, :obj:`tuple`, :obj:`set` or :obj:`frozenset` is
+       written as that type is.
+
     .. versionchanged:: 0.8.1
 
-       Writes a subclass of a type it writes, such as an
-       :class:`~collections.OrderedDict` or a member of an enum mixing in
-       :obj:`str`, with that type's writer; it raised
-       :exc:`~dictdumper.utilities.exceptions.DumperError`.
+       Writes a subclass of a written type other than :obj:`bool` and
+       :class:`datetime.datetime`, such as an :class:`~collections.OrderedDict`
+       or a member of an enum mixing in :obj:`str`, with that type's writer;
+       it raised :exc:`~dictdumper.utilities.exceptions.DumperError`, save one
+       of :obj:`bytearray`, :obj:`tuple`, :obj:`set` or :obj:`frozenset`,
+       already written as that type is.
 
     .. versionchanged:: 0.8.5
 
@@ -155,10 +173,10 @@ class PLIST(XML):
        ``True`` or ``False``.
 
        Writes a key or a block name that is a member of an enum mixing in
-       another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
-       as that type's ``str()`` gives it: ``0:00:01`` for a
-       :class:`datetime.timedelta` one. It was written by its own ``str()``,
-       ``D.X`` for a member ``X`` of an enum ``D`` (:issue:`256`).
+       another type with a ``__str__`` of its own, such as :obj:`bytes`, a date
+       or a :class:`decimal.Decimal`, as that ``__str__`` gives it: ``0:00:01``
+       for a :class:`datetime.timedelta` one. It was written by its own
+       ``str()``, ``D.X`` for a member ``X`` of an enum ``D`` (:issue:`256`).
 
        Writes a carriage return as ``&#13;`` in a string value, a key and a
        block name, so :mod:`plistlib` reads it back. It was written raw, which

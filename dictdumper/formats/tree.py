@@ -336,6 +336,14 @@ class Tree(Dumper):
        value as ``NIL`` alone, where an empty :obj:`str` was written
        ``NIL NULL``.
 
+       Writes a subclass of a written type other than :obj:`bool` and
+       :class:`datetime.datetime`, such as an :class:`~collections.OrderedDict`
+       or a :func:`namedtuple <collections.namedtuple>`, by its ``str()``,
+       such as ``-> Counter({'a': 1})`` or ``-> P(x=1, y=2)``. As a value in a
+       :obj:`dict`, such a subclass of :obj:`dict`, :obj:`list`, :obj:`tuple`,
+       :obj:`str`, :obj:`bytes`, :obj:`int` or :obj:`float` was written with
+       that type's writer.
+
     .. versionchanged:: 0.6.3
 
        Starts a :obj:`list` value holding a :obj:`dict` or more than one item,
@@ -378,6 +386,13 @@ class Tree(Dumper):
        raises :exc:`TypeError`, and an :obj:`int` too large for a
        :obj:`float` raises :exc:`OverflowError`.
 
+       Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a
+       subclass of a written type other than :obj:`bool` and
+       :class:`datetime.datetime`, such as an :class:`~collections.OrderedDict`,
+       where it was written by its ``str()``; one of :obj:`bytearray`,
+       :obj:`tuple`, :obj:`set` or :obj:`frozenset` is written as that type
+       is.
+
        Writes an empty :obj:`dict` value as ``-> NIL``, where nothing followed
        its key, and a :obj:`list` value of one item on rows below its key, as
        a longer one, where it was written as its item. Opens a :obj:`dict` in
@@ -406,10 +421,12 @@ class Tree(Dumper):
 
     .. versionchanged:: 0.8.1
 
-       Writes a subclass of a type it writes, such as an
-       :class:`~collections.OrderedDict` or a member of an enum mixing in
-       :obj:`str`, with that type's writer; it raised
-       :exc:`~dictdumper.utilities.exceptions.DumperError`.
+       Writes a subclass of a written type other than :obj:`bool` and
+       :class:`datetime.datetime`, such as an :class:`~collections.OrderedDict`
+       or a member of an enum mixing in :obj:`str`, with that type's writer;
+       it raised :exc:`~dictdumper.utilities.exceptions.DumperError`, save one
+       of :obj:`bytearray`, :obj:`tuple`, :obj:`set` or :obj:`frozenset`,
+       already written as that type is.
 
     .. versionchanged:: 0.8.2
 
@@ -445,7 +462,8 @@ class Tree(Dumper):
        raised :exc:`~dictdumper.utilities.exceptions.DumperError`, save a
        :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a branch of its
        record. A key of one of these types is still spelt by its ``str()``,
-       unless it is an enum member mixing in another type (:issue:`151`).
+       but an enum member mixing in one with a ``__str__`` of its own, such as
+       :class:`datetime.timedelta`, by that ``__str__`` (:issue:`151`).
 
        Writes the space before ``->`` only for a value on its key's row: an
        empty value's row is ``|-- b -> NIL``, and a key whose value is drawn
@@ -481,11 +499,11 @@ class Tree(Dumper):
        :exc:`UnicodeEncodeError` (:issue:`251`).
 
        Writes a key or a block name that is a member of an enum mixing in
-       another type, such as :obj:`bytes`, a date or a :class:`decimal.Decimal`,
-       as that type's ``str()`` gives it: ``0:00:01`` for a
-       :class:`datetime.timedelta` one. As a key it was written by its own
-       ``str()``, ``D.X`` for a member ``X`` of an enum ``D``, and as a block
-       name it raised :exc:`TypeError` (:issue:`139`, :issue:`256`).
+       another type with a ``__str__`` of its own, such as :obj:`bytes`, a date
+       or a :class:`decimal.Decimal`, as that ``__str__`` gives it: ``0:00:01``
+       for a :class:`datetime.timedelta` one. As a key it was written by its
+       own ``str()``, ``D.X`` for a member ``X`` of an enum ``D``, and as a
+       block name it raised :exc:`TypeError` (:issue:`139`, :issue:`256`).
 
        Escapes, in a value, a key at any depth and a block name, each character
        :meth:`str.isprintable` rejects but a value's line feed: ``\\b``,

@@ -44,11 +44,16 @@ entry overrides. A mixin enumeration takes its mixin's entry first, since an
 its MRO (`Lookup`_). :meth:`~dictdumper.dumper.Dumper.default` sees only what no entry
 takes, so a type that gains a base record stops reaching it.
 
-**A mixin enumeration member is spelt as its mixed-in type**, as a key, a block name and a
-record's text: :func:`~dictdumper.utilities.spelling.spell` gives the text
-``_member_type_``'s ``__str__`` does, ``0:00:01`` for a :class:`datetime.timedelta` one.
-Ruled on :issue:`256` over spelling it by the first base defining ``__str__``, which would
-change a subclass that is no member as well.
+**A mixin enumeration member that is a** :class:`str` **is spelt by its characters, one
+that is an** :class:`int`, :class:`float` **or** :class:`complex` **by that type's**
+:func:`repr`, **and any other by its mixed-in type's own** ``__str__`` **where it has one,
+else by its** ``str()``, as a key, a block name and a record's text.
+:func:`~dictdumper.utilities.spelling.spell` checks in that order, taking
+``_member_type_``'s ``__str__`` unless that is :class:`object`'s: ``3`` for a member
+``A = 3`` of an enum mixing in :class:`int`, ``0:00:01`` for a :class:`datetime.timedelta`
+one, but ``Q.A`` for a member ``A`` of an enum ``Q`` mixing in :class:`tuple` or
+:class:`frozenset`. Ruled on :issue:`256` over spelling it by the first base defining
+``__str__``, which would change a subclass that is no member as well.
 
 **A shipped encoder is public, in** :mod:`dictdumper.toolkit`, ruled in review of
 :pr:`241` (:issue:`151`): a format's own in the module named after it. The toolkit

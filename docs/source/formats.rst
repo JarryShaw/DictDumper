@@ -80,10 +80,10 @@ What a ❌ cell's words mean:
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
 *  **keys as text** -- each key written as the text
    :func:`~dictdumper.utilities.spelling.spell` gives it, so a reader gets a string:
-   a number's by its type, a mixin enumeration member's by its mixed-in type, and
-   any other key's by its ``str()``. Two keys of one spelling, such as ``1`` and
-   ``'1'``, are both written, and :func:`json.load` and :func:`plistlib.load` keep
-   the last.
+   a string's by its characters, a number's by its type, a mixin enumeration member's
+   by its mixed-in type's ``__str__`` where that type has one of its own, and any
+   other key's by its ``str()``. Two keys of one spelling, such as ``1`` and ``'1'``,
+   are both written, and :func:`json.load` and :func:`plistlib.load` keep the last.
 *  **keys escaped** -- each key holding a code point the format escapes written
    with that code point's escape, so a reader gets the escape: in PLIST any code
    point XML 1.0 forbids, as ``\uXXXX``, warning with :exc:`UnicodeWarning`, and
