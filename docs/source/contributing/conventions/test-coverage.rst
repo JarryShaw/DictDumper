@@ -23,9 +23,10 @@ the base classes theirs, :file:`tests/test_dumper_unit.py` and
 *  **Every other case reads the file back** where a reader exists, and compares
    values rather than text, so it holds for any equivalent layout: JSON through
    :mod:`json` and PLIST through :mod:`plistlib`, both of which every value in
-   ``ROUND_TRIP`` must survive unchanged. A reader that does not share the writer's
-   code is the check that a closed cycle is not a shared error. Tree has no reader,
-   so its cases compare text.
+   ``ROUND_TRIP`` must survive unchanged. A case whose point is the written text is
+   the exception: it compares that text, and its module's docstring names it. A
+   reader that does not share the writer's code is the check that a closed cycle is
+   not a shared error. Tree has no reader, so its cases compare text.
 *  **A defect gets a test that names it**: the case cites its issue, as ``(#144)`` in
    the test's docstring, and asserts the behaviour the issue asks for.
 
