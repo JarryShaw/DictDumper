@@ -522,12 +522,14 @@ publishing nothing (:issue:`389`). Its jobs are Create Release's ``python-versio
 ``version_check``, ``conda-build`` and ``conda-test``, less the steps checking the
 release tags, which name no commit before the release, and with none of the jobs they
 wait for in a release: the test gate, ``github``'s approval and ``tag``. So
-``conda-build`` builds the dispatched commit, or a pull request's merge commit, at its
-``__version__``, and ``conda-test`` installs that package on every platform and
+``conda-build`` builds the dispatched commit, or a pull request's merge commit, as
+build ``0`` at its ``__version__``, a ``.devN`` version too, which Create Release
+never builds, and ``conda-test`` installs that package on every platform and
 CPython. :file:`tests/project/test_conda_dry_run.py` holds each job to Create
-Release's, so a change to one goes in both, and fails a step that tags, uploads to an
-index or a release, posts or reads a secret, a job naming an environment, and a scope
-beyond ``contents: read``.
+Release's, so a change to one goes in both, and fails anything, in a step or outside
+one, that tags, uploads to an index or a release, posts or reads a secret or the job's
+token, a job naming an environment or passing on secrets, and a scope beyond
+``contents: read``.
 
 It runs on a dispatch, which :doc:`releasing` asks for on ``main`` before each tag,
 and on a pull request into any branch that changes a file its jobs read:
