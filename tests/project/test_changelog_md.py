@@ -8,9 +8,9 @@ is newest (the toctree's first line, not a version sort), the residual guard and
 where its complaints point, and ``--check``, which is worthless if it cannot fail.
 
 Almost every test builds its own changelog tree in a temporary directory, so they
-pass on a source distribution, which ships no :file:`docs/`. The few that read
-the real tree, :class:`RepositoryStateTests` among them, skip only when
-:file:`docs/source` is absent.
+pass on a source distribution, which ships the changelog pages and no other file
+of :file:`docs/`. The few that read the real tree, :class:`RepositoryStateTests`
+among them, skip on a file it leaves out, naming it.
 
 """
 
@@ -37,10 +37,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: :file:`util/changelog_md.py`.
 SCRIPT = ROOT / 'util' / 'changelog_md.py'
 
-#: :file:`docs/source`, which a source distribution leaves out. The repository
-#: tests skip on it rather than on the changelog's own files, so deleting one of
-#: those fails in a checkout.
+#: :file:`docs/source`, of which a source distribution ships only the changelog pages.
 DOCS = ROOT / 'docs' / 'source'
+
+
+def shipped(path: pathlib.Path) -> None:
+    """Skip the caller where ``path``, which a source distribution leaves out, is absent."""
+    if not path.exists():
+        raise unittest.SkipTest(f'{path.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
 
 
 def load_source(path: pathlib.Path, name: str) -> ModuleType:
@@ -339,8 +343,7 @@ class ExtlinksRoleTests(ChangelogTreeMixin):
         self.assertEqual(changelog_md.read_extlinks(conf), {})
 
     def test_the_constant_has_not_drifted_from_conf_py(self) -> None:
-        if not DOCS.is_dir():
-            self.skipTest(f'{DOCS} is absent, as in a source distribution')
+        shipped(changelog_md.CONF)
 
         self.assertEqual(changelog_md.EXTLINKS, changelog_md.read_extlinks())
 
@@ -502,8 +505,7 @@ class ResidualMarkupTests(ChangelogTreeMixin):
         self.assertEqual(changelog_md.residual(markdown), [])
 
     def test_the_real_entries_are_all_within_the_subset(self) -> None:
-        if not DOCS.is_dir():
-            self.skipTest(f'{DOCS} is absent, as in a source distribution')
+        # The source distribution ships the entries, so this runs there too (#427).
         directory = changelog_md.INDEX.parent / 'changelog'
 
         found = {entry.name: changelog_md.residual(changelog_md.convert(entry.read_text(encoding='utf-8')))
@@ -664,8 +666,7 @@ class RepositoryStateTests(unittest.TestCase):
         self.assertEqual(changelog_md.DOCS_URL, linked.group(1))
 
     def test_committed_changelog_is_in_step_with_the_newest_entry(self) -> None:
-        if not DOCS.is_dir():
-            self.skipTest(f'{DOCS} is absent, as in a source distribution')
+        shipped(changelog_md.INDEX)
 
         self.assertTrue(changelog_md.OUTPUT.is_file(), f'{changelog_md.OUTPUT} is missing')
         self.assertEqual(changelog_md.OUTPUT.read_text(encoding='utf-8'), changelog_md.render(),
@@ -676,20 +677,23 @@ class RepositoryStateTests(unittest.TestCase):
         if not manifest.is_file():
             self.skipTest(f'{manifest} is absent')
 
-        self.assertRegex(manifest.read_text(encoding='utf-8'), r'(?m)^include CHANGELOG\.md$')
+        text = manifest.read_text(encoding='utf-8')
+        self.assertRegex(text, r'(?m)^include CHANGELOG\.md$')
+        # CHANGELOG.md holds the newest release; the pages hold every release (#427).
+        self.assertRegex(text, r'(?m)^recursive-include docs/source/changelog \*\.rst$')
 
     def test_the_root_toctree_lists_the_changelog(self) -> None:
-        if not DOCS.is_dir():
-            self.skipTest(f'{DOCS} is absent, as in a source distribution')
         index = DOCS / 'index.rst'
+        shipped(index)
 
         self.assertRegex(index.read_text(encoding='utf-8'), r'(?m)^\.\. toctree::\n(?:   :.*\n)*\n   changelog\n')
+        # The tests reading the page skip without it, so a checkout missing it fails here.
+        self.assertTrue(changelog_md.INDEX.is_file(), f'{changelog_md.INDEX.relative_to(ROOT)} is missing')
 
     def test_index_summary_bullets_track_each_pages_own_heading(self) -> None:
         # The summary repeats each page's version and date by hand, so a page added
         # without a bullet, or a bullet whose date disagrees, goes red here.
-        if not DOCS.is_dir():
-            self.skipTest(f'{DOCS} is absent, as in a source distribution')
+        shipped(changelog_md.INDEX)
 
         toctree = changelog_md.read_toctree(changelog_md.INDEX)
         bullets = re.findall(r'(?m)^\* \*\*([^*]+)\*\* \(([^)]+)\)',
@@ -704,8 +708,7 @@ class RepositoryStateTests(unittest.TestCase):
         self.assertEqual(dict(bullets), headings)
 
     def test_every_page_is_in_the_toctree(self) -> None:
-        if not DOCS.is_dir():
-            self.skipTest(f'{DOCS} is absent, as in a source distribution')
+        shipped(changelog_md.INDEX)
         directory = changelog_md.INDEX.parent / 'changelog'
 
         pages = {f'changelog/{entry.stem}' for entry in directory.glob('*.rst')}

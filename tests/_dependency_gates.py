@@ -97,11 +97,12 @@ class Exclusion(NamedTuple):
     reason: 'str'
 
 
-#: Sdist tests runs the suite from the sdist, which ships no :file:`docs/`.
+#: Sdist tests runs the suite from the sdist, whose :file:`docs/` holds only the changelog pages.
 _NO_DOCS = (
-    'Sdist tests runs tests/ from the sdist, which ships no docs/ (#201, MANIFEST.in). Every test '
-    'gated on Sphinx, furo or Jinja2 reads or renders a file there, so it skips on a missing file first, '
-    'and the docs extra would run none of them; Project tests and gate run them (#238).'
+    'Sdist tests runs tests/ from the sdist, whose docs/ holds only the changelog pages (#201, #427, '
+    'MANIFEST.in). Every test gated on Sphinx, furo or Jinja2 reads or renders a file it leaves out, so it '
+    'skips on that file first, and the docs extra would run none of them; Project tests and gate run them '
+    '(#238).'
 )
 
 #: The deliberate gaps, each checked against the derived one.

@@ -12,8 +12,8 @@
   code, so neither copy goes stale alone.
 
 The Docs build runs ``-W -n``, which already fails a dangling reference; these
-check what a build does not. The source distribution ships no :file:`docs/`, so
-there every check skips.
+check what a build does not. The source distribution ships none of these pages,
+so there every check skips.
 
 """
 
@@ -42,9 +42,9 @@ def toctree(path: 'pathlib.Path', caption: 'str | None' = None) -> 'list[str]':
 
 
 def shipped() -> None:
-    """Skip the caller where :file:`docs/` is missing, as in the source distribution."""
-    if not SOURCE.parent.is_dir():
-        raise unittest.SkipTest('docs/ is not shipped in the source distribution')
+    """Skip the caller where :file:`docs/source/contributing` is missing, as in the source distribution."""
+    if not PAGES.is_dir():
+        raise unittest.SkipTest(f'{PAGES.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
 
 
 def labels(path: 'pathlib.Path') -> 'list[str]':

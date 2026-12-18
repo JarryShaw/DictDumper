@@ -12,8 +12,8 @@ writer writes it as another type or escapes it or its keys.
 * :class:`TableTests` -- the page's table is the one :func:`cell` derives, row for
   row, every example of a row giving its cells.
 
-It imports :mod:`dictdumper` to run the dumpers. The source distribution ships no
-:file:`docs/`, so there these skip.
+It imports :mod:`dictdumper` to run the dumpers. The source distribution ships only
+the changelog pages of :file:`docs/`, so there these skip.
 
 """
 

@@ -12,7 +12,7 @@ would pass. PyPCAPKit checks its README's protocol list against its docs (PyPCAP
 * :class:`FaultTests` -- each check names its fault on a README written for it.
 
 It imports :mod:`dictdumper` to walk the classes. The source distribution ships the
-README but no :file:`docs/`, so there the page check skips.
+README but, of :file:`docs/`, only the changelog pages, so there the page check skips.
 
 """
 

@@ -9,7 +9,8 @@ A horizontal diagram renders too small to read.
 * :class:`StateDiagramTests` -- a state diagram sets ``direction TB``, and nothing in
   it sets another.
 
-The source distribution ships no :file:`docs/`, so the checks of the tree skip there.
+The source distribution ships only the changelog pages of :file:`docs/`, so the checks
+of the tree skip there.
 
 """
 
@@ -172,7 +173,7 @@ def state_faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
 
 
 def pages() -> 'list[pathlib.Path]':
-    """Each page under :file:`docs/source/`; the caller skips where the tree is not shipped."""
+    """Each page under :file:`docs/source/`; the caller skips where the Sphinx project is not shipped."""
     docs()
     return sorted(SOURCE_DIR.rglob('*.rst'))
 

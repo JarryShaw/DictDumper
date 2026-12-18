@@ -22,7 +22,7 @@ page: a fence opening on ``$ cat <file>`` shows that file, tabs and all.
   silent on ``MyJSON``, works on ``JSON`` itself but warns, pointing to a subclass.
 
 It imports :mod:`dictdumper` to run the code. The source distribution ships the
-README but no :file:`docs/`, so there the pages skip.
+README but, of :file:`docs/`, only the changelog pages, so there the pages skip.
 
 """
 

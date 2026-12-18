@@ -90,7 +90,8 @@ so a tab opening it indents nothing.
 * :class:`ReadingTests` -- which lines are read as directives.
 * :class:`DirectiveTests` -- every directive names one of the releases.
 
-The source distribution ships no :file:`docs/`, so there the checks reading it skip.
+The source distribution ships only the changelog pages of :file:`docs/`, so there the
+checks reading the rest of it skip.
 
 """
 
@@ -843,7 +844,7 @@ class ReleaseTests(unittest.TestCase):
     def test_the_changelog_gives_every_kind_of_release(self) -> 'None':
         """A parse missing the pages or their post-releases refuses valid directives, and one keeping a dated
         pre-release accepts a version pip skips."""
-        docs()
+        # The source distribution ships the pages, so this runs there too (#427).
         known = releases()
         self.assertTrue({page.stem for page in CHANGELOG.glob('*.rst')} <= known)
         self.assertTrue(any(Version(version).is_prerelease

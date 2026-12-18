@@ -11,7 +11,8 @@ edit, to :data:`VERSION` as well as to :file:`conf.py`, after every diagram unde
   wrapping the diagrams were drawn for, which Mermaid 12's defaults -- ELK, ``neo``,
   120px wrapping and a 120px minimum node width -- would replace on every diagram.
 
-The source distribution ships no :file:`docs/`, so there these skip.
+The source distribution ships only the changelog pages of :file:`docs/`, so there
+these skip.
 
 """
 
