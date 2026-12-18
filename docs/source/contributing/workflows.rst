@@ -282,6 +282,27 @@ Unit Tests' ``changelog`` job, ``Changelog drift``, runs
 docs-only included. Under ``gate-only``, ``gate``'s full suite makes the same
 comparison through :file:`tests/project/test_changelog_md.py`.
 
+File Size Caps
+--------------
+
+A test that writes without bound fills the runner's disk, and the run then fails as
+something else. So every Unit Tests step that runs the tests runs them as ``python
+util/cap_file_size.py python -m ...`` (:issue:`435`, PyPCAPKit's script): ``test``'s
+``Run unit tests``, ``coverage``'s ``Compare with the base``, which runs the base's,
+``project-tests``' ``Run the project pins``, ``gate``'s ``Run full test suite``,
+``sdist-tests``' ``Run the tests from the sdist``, on the sdist's own copy.
+:file:`util/cap_file_size.py` sets ``RLIMIT_FSIZE``, soft and hard, to its
+``LIMIT``, or keeps a lower hard limit, and
+execs the command, so the step's exit status is the command's and every process it
+starts inherits the cap. A write past it raises ``OSError: [Errno 27] File too
+large`` in Python, which ignores ``SIGXFSZ``, so the test errors; any other program
+is killed by the signal, whose default action the script restores before it execs.
+The script, not ``prlimit --fsize``, since util-linux's :program:`prlimit` is not on
+macOS.
+:file:`tests/project/test_file_size_caps.py` fails a step of Unit Tests or Python
+Compatibility that runs pytest, :mod:`unittest` or ``coverage_report.py --base``
+without the script, and runs the script against a lower limit.
+
 .. _project-pins:
 
 Project Pins
@@ -364,6 +385,22 @@ CI Reports
    publish's results to ``deploy-pages: documentation build report``: as ``push`` on
    a ``workflow_run`` whose build ran, as ``scheduled`` on the schedule, and never on
    a pull request or a dispatch (:issue:`203`).
+
+**The report ends in each job's summary**, one ``<details>`` block a job, in the check
+suite's order (:issue:`436`). GitHub serves no job summary through its API, so a step
+that writes one through a :file:`util/` script sets ``JOB_SUMMARY_COPY``, and
+:file:`util/_actions.py` copies what it writes to the job's ``job-summary.md``. No
+step that runs the tests sets it, since a test writing a summary through the helper
+would write into the copy. Of the relayed workflows' steps, ``coverage``'s ``Report
+coverage`` alone writes one, Python Compatibility's none, so that job alone ends in
+``Name the job summary``, which writes the job's name beside the copy, and ``Upload
+the job summary``, which uploads both as
+``job-summary-<job>-<index>-<attempt>`` (7 days), both on ``always()``. A re-run's
+upload lands beside the earlier attempt's, so the script reads each job's from its
+latest attempt up to the relayed run's, re-run or kept, and needs ``actions: read``.
+The summaries share the room a comment leaves, smallest first, and one cut to fit
+links the run. :file:`tests/project/test_check_suite_report.py` pins the copies and
+the uploads.
 
 A scheduled run posts every time. A push run posts when it is not green, and once more
 when it turns green again, so later green runs stay silent. Reporting never turns a

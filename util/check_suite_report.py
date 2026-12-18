@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Write a test workflow run's report from its check suite (#162).
+"""Write a test workflow run's report from its check suite and its job summaries (#162, #436).
 
 The ``discussion`` job of :file:`.github/workflows/ci-reports.yml`, for Unit
 Tests and Python Compatibility, runs, from a checkout of the default branch's
@@ -10,8 +10,8 @@ script and on the runner's ``python3``::
 with ``GH_TOKEN`` and ``GITHUB_REPOSITORY``, and the triggering run's
 ``workflow_run`` fields, in the environment: ``WORKFLOW``, its workflow's name,
 which :data:`WORKFLOWS` must hold; ``SUITE``, its check suite's node id;
-``RUN_URL``, ``RUN_EVENT``, ``RUN_CONCLUSION``, ``HEAD_SHA`` and
-``HEAD_BRANCH``. It writes the Markdown report to ``FILE``, and the step outputs
+``RUN_ID``, ``RUN_ATTEMPT``, ``RUN_URL``, ``RUN_EVENT``, ``RUN_CONCLUSION``,
+``HEAD_SHA`` and ``HEAD_BRANCH``. It writes the Markdown report to ``FILE``, and the step outputs
 ``post``, ``title``, ``mode`` and ``status`` that ``Post the report to
 Discussions`` hands :file:`util/discussion_report.py`.
 
@@ -23,12 +23,21 @@ annotation is quoted as a code span, so none renders or mentions.
 
 The status (:func:`assess`) starts from the run's conclusion (:data:`CONCLUSIONS`).
 A green run becomes ``warning`` where a job failed without failing it, or, on a
-scheduled run, where an annotation counts. Every leg blocks, so on a push run a
-passing job's annotations neither count nor are listed, unless the run failed.
+scheduled run, where an annotation counts. The only steps forced to succeed copy a
+job summary, so on a push run a passing job's annotations neither count nor are
+listed, unless the run failed.
 
 A run whose legs, the jobs a workflow's ``legs`` pattern names, all skipped, as
 they do where ``changes``' ``code`` is ``false``, tested nothing, so where it did
 not fail it posts nothing (``post=false``).
+
+Each job's summary comes from the artifact ``job-summary-<job>-<index>-<attempt>``
+the job uploads (:func:`download`), since the API serves none: ``job-summary.md``,
+the job's copy of its summary, and ``job-summary.name``, the job's name. A re-run's
+upload lands beside the earlier attempt's, so each job's is read from its latest
+attempt up to ``RUN_ATTEMPT``, re-run or kept. Each is folded into a
+``<details>`` block, and the blocks share what room a comment leaves (:func:`fit`),
+each trimmed to its share with a link to the run.
 
 Reporting must never turn a run red: the script exits 0 whatever happens, and
 where anything goes wrong it writes a ``::warning`` and the report it can. It is
@@ -39,6 +48,7 @@ standard library only, and reaches the API only through :program:`gh`.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import pathlib
@@ -46,6 +56,7 @@ import re
 # The gh CLI, with a fixed argument list and no shell.
 import subprocess  # nosec: B404
 import sys
+import tempfile
 from typing import TYPE_CHECKING, NamedTuple
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
@@ -54,10 +65,10 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Optional, Pattern
+    from typing import Any, Optional, Pattern, Sequence
 
-__all__ = ['Workflow', 'WORKFLOWS', 'CONCLUSIONS', 'TITLE', 'Assessment', 'code', 'ignored', 'assess', 'tested',
-           'thread', 'render', 'main']
+__all__ = ['Workflow', 'WORKFLOWS', 'CONCLUSIONS', 'LIMIT', 'TITLE', 'Assessment', 'code', 'ignored', 'assess',
+           'tested', 'thread', 'download', 'fit', 'render', 'main']
 
 
 class Workflow(NamedTuple):
@@ -78,16 +89,38 @@ WORKFLOWS = {
 #: and ``startup_failure`` among them, is a ``failure``.
 CONCLUSIONS = {'success': 'success', 'cancelled': 'cancelled', 'stale': 'cancelled', 'skipped': 'skipped',
                'neutral': 'skipped'}
+#: The longest body GitHub accepts for a discussion comment, in characters, as
+#: :data:`discussion_report.LIMIT <util.discussion_report.LIMIT>` holds it.
+LIMIT = 65536
+#: The room left in :data:`LIMIT` for the provenance line and marker the post adds.
+FOOTER = 1024
 #: The title of every warning the script writes.
 TITLE = 'CI report not written'
 #: How long one ``gh`` call may take, in seconds.
 TIMEOUT = 120
+#: The longest job summary read, in characters; a longer one is cut there.
+MAX_SUMMARY = 1 << 20
 #: The check-suite query: each job's name, conclusion and first annotations.
 SUITE_QUERY = ('query($id: ID!) { node(id: $id) { ... on CheckSuite { checkRuns(first: 100) {'
                ' pageInfo { hasNextPage }'
                ' nodes { name conclusion annotations(first: 20) { nodes { annotationLevel title message } } } } } } }')
 #: pip's line for a request it retries, which a problem matcher annotates.
 RETRY = re.compile(r'Retrying \(Retry\(.*\)\) after connection ')
+#: The artifacts holding the job summaries, and how one names its job and attempt.
+ARTIFACT = 'job-summary-*'
+UPLOAD = re.compile(r'job-summary-(?P<job>.+)-(?P<attempt>[1-9][0-9]*)')
+#: What ``gh run download`` says, failing, where it found nothing to download, as
+#: :file:`pkg/cmd/run/download/download.go` in cli/cli writes each: a run with no
+#: artifact that has not expired, and one with none :data:`ARTIFACT` matches.
+NOTHING = frozenset({
+    'no valid artifacts found to download',
+    'no artifact matches any of the names or patterns provided',
+    'no artifact matches any of the names provided',
+})
+#: A mention, which a summary's text must not make.
+MENTION = re.compile(r'@(?=[A-Za-z0-9])')
+#: What the report joins its job summaries' blocks by.
+JOIN = '\n\n'
 #: A commit and a run's page, as the report accepts them.
 SHA = re.compile(r'[0-9a-f]{40}')
 RUN_PAGE = re.compile(r'https://[\w.-]+/[\w.-]+/[\w.-]+/actions/runs/\d+')
@@ -131,7 +164,7 @@ def assess(nodes: 'Optional[list[dict[str, Any]]]', conclusion: 'str', mode: 'st
         flagged = [note for note in (node.get('annotations') or {}).get('nodes') or []
                    if note and note.get('annotationLevel') in ('WARNING', 'FAILURE')]
         kept = [note for note in flagged if not ignored(note)]
-        # Every leg blocks, so on a push a passing job's annotations count for nothing.
+        # Only a summary's copy is forced to succeed, so on a push a passing job's annotations count for nothing.
         counts = kept if mode != 'push' else []
         listed = kept if status != 'success' else counts
         dropped = dropped or len(listed) < len(flagged)
@@ -174,9 +207,100 @@ def read_suite(suite: 'str') -> 'tuple[Optional[list[dict[str, Any]]], bool]':
         return None, False
 
 
+def download(repo: 'str', run_id: 'str', attempt: 'str',
+             directory: 'pathlib.Path') -> 'tuple[list[tuple[str, str]], str]':
+    """Each ``(job, summary)`` of the run ``run_id`` up to ``attempt``, and why none could be read, or ``''``."""
+    if not re.fullmatch(r'[0-9]+', run_id):
+        return [], f'the run id {run_id!r} is not a number'
+    if not re.fullmatch(r'[1-9][0-9]*', attempt):
+        return [], f'the run attempt {attempt!r} is not a number'
+    try:
+        proc = subprocess.run(['gh', 'run', 'download', run_id, '--repo', repo, '--pattern', ARTIFACT,  # nosec
+                               '--dir', str(directory)],
+                              capture_output=True, text=True, check=False, timeout=TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as error:
+        return [], f'gh could not run: {error}'
+    if proc.returncode:
+        text = proc.stderr.strip() or proc.stdout.strip()
+        # A run whose jobs wrote no summary uploaded no artifact it matches, which
+        # gh reports as one of NOTHING's lines; anything else is an error.
+        if any(line.strip() in NOTHING for line in text.splitlines()):
+            return [], ''
+        return [], (text.splitlines() or ['gh failed'])[-1]
+    # gh puts each artifact a pattern matches in a folder of its name.
+    latest = {}  # type: dict[str, tuple[int, pathlib.Path]]
+    for folder in sorted(directory.iterdir()):
+        named = UPLOAD.fullmatch(folder.name)
+        if named is None or not folder.is_dir() or folder.is_symlink():
+            continue
+        number = int(named['attempt'])
+        if number <= int(attempt) and number > latest.get(named['job'], (0, folder))[0]:
+            latest[named['job']] = (number, folder)
+    found = []
+    for key in sorted(latest):
+        folder = latest[key][1]
+        page, name = folder / 'job-summary.md', folder / 'job-summary.name'
+        if not page.is_file() or page.is_symlink():
+            continue
+        with open(page, encoding='utf-8', errors='replace') as file:
+            text = file.read(MAX_SUMMARY)
+        job = key
+        if name.is_file() and not name.is_symlink():
+            with open(name, encoding='utf-8', errors='replace') as file:
+                job = (file.read(1000).strip().splitlines() or [job])[0]
+        if text.strip():
+            found.append((job, text))
+    return found, ''
+
+
+def cut(text: 'str', room: 'int') -> 'str':
+    """``text`` cut to at most ``room`` characters, at a line's end where one is near, any code fence closed."""
+    if len(text) <= room:
+        return text
+    head = text[:max(room - 4, 0)]
+    end = head.rfind('\n')
+    if end > len(head) // 2:
+        head = head[:end]
+    if head.count('```') % 2:
+        head += '\n```'
+    return head
+
+
+def fit(blocks: 'list[tuple[str, str]]', room: 'int', url: 'str') -> 'list[str]':
+    """Each ``(job, summary)`` of ``blocks`` as a ``<details>`` block, in order, all within ``room`` characters.
+
+    The room is shared out smallest first, so a short summary is whole and a long
+    one gets what the others leave; a summary over its share is cut to it and
+    says where the whole one is. One whose share cannot hold even that is left
+    out, which :func:`render` says.
+
+    """
+    where = f'[the run]({url})' if RUN_PAGE.fullmatch(url) else "the run's page"
+    note = f'\n\n*Trimmed to fit the comment; the whole summary is on {where}.*'
+    shells = [(f'<details><summary><code>{html.escape(" ".join(job.split())[:200])}</code></summary>\n\n',
+               '\n\n</details>') for job, _ in blocks]
+    # A word joiner after each `@`, so no summary mentions anyone.
+    texts = [MENTION.sub('@' + chr(0x2060), text.strip()) for _, text in blocks]
+    out = [''] * len(blocks)
+    left = room
+    order = sorted(range(len(blocks)), key=lambda index: len(texts[index]))
+    for rank, index in enumerate(order):
+        opening, closing = shells[index]
+        # Each block costs its shell and the blank line :func:`render` joins it by.
+        share = left // (len(order) - rank) - len(opening) - len(closing) - len(JOIN)
+        text = texts[index]
+        if len(text) > share:
+            text = cut(text, share - len(note)) + note if share > 2 * len(note) else ''
+        if text:
+            out[index] = opening + text + closing
+            left -= len(out[index]) + len(JOIN)
+    return [block for block in out if block]
+
+
 def render(workflow: 'str', mode: 'str', conclusion: 'str', sha: 'str', url: 'str', found: 'Assessment',
-           nodes: 'Optional[list[dict[str, Any]]]', more: 'bool') -> 'str':
-    """The Markdown report of the run."""
+           nodes: 'Optional[list[dict[str, Any]]]', more: 'bool',
+           summaries: 'Sequence[tuple[str, str]]' = (), missing: 'str' = '') -> 'str':
+    """The Markdown report of the run, its job summaries last."""
     run = f'The {workflow} run'
     if RUN_PAGE.fullmatch(url):
         run = f'[{workflow} run]({url})'
@@ -195,7 +319,20 @@ def render(workflow: 'str', mode: 'str', conclusion: 'str', sha: 'str', url: 'st
     elif not found.failed and not found.warned:
         lines += ['', 'Every job passed, with no warning that counts.' if found.dropped
                   else 'Every job passed, with no warning.']
-    return '\n'.join(lines)
+    if missing:
+        lines += ['', f'The job summaries could not be read: {code(missing)}.']
+    head = '\n'.join(lines)
+    if not summaries:
+        return head
+    order = {node.get('name'): index for index, node in enumerate(nodes or [])}
+    ordered = sorted(summaries, key=lambda item: (order.get(item[0], len(order)), item[0]))
+    intro = '\n\n**Job summaries:**\n\n'
+    left_out = '\n\n*{} job summaries did not fit; the run holds them.*'
+    blocks = fit(ordered, LIMIT - FOOTER - len(head) - len(intro) - len(left_out) - 10, url)
+    text = head + (intro + JOIN.join(blocks) if blocks else '')
+    if len(blocks) < len(ordered):
+        text += left_out.format(len(ordered) - len(blocks))
+    return text
 
 
 def main(argv: 'Optional[list[str]]' = None) -> 'int':
@@ -227,7 +364,13 @@ def main(argv: 'Optional[list[str]]' = None) -> 'int':
         if found.status in ('success', 'skipped') and not tested(nodes, workflow.legs):
             print(f'No leg of the {name} run ran, as when it changed no code, so nothing is posted.', flush=True)
             return 0
-        report = render(name, mode, conclusion, sha, url, found, nodes, more)
+        # The runner's own variables, which the step does not set.
+        with tempfile.TemporaryDirectory(prefix='job-summaries-', dir=os.environ.get('RUNNER_TEMP') or None) as tmp:
+            summaries, missing = download(os.environ.get('GITHUB_REPOSITORY', ''), env.get('RUN_ID', ''),
+                                          env.get('RUN_ATTEMPT', ''), pathlib.Path(tmp))
+        if missing:
+            _actions.annotate('warning', f'The job summaries could not be read: {missing}', title=TITLE)
+        report = render(name, mode, conclusion, sha, url, found, nodes, more, summaries, missing)
         outputs['post'] = 'true'
     # Anything else is a bug here, which must not fail the run: post the conclusion alone.
     except Exception as error:  # pylint: disable=broad-except

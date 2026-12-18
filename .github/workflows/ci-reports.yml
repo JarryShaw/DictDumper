@@ -7,8 +7,9 @@ name: CI Reports
 # its run has finished.
 #
 # `workflow_run` runs this file as it is on the default branch. The job checks
-# out the default branch's scripts alone, never the run's head, and the run's
-# fields reach the scripts as `env:`.
+# out the default branch's scripts alone, never the run's head; the run's
+# fields reach the scripts as `env:`, and its jobs' summaries, from their
+# `job-summary-*` artifacts, are data the report quotes (#436).
 on:
   workflow_run:
     workflows: ["Unit Tests", "Python Compatibility"]
@@ -32,8 +33,9 @@ jobs:
   # A push run posts as `push` to `<workflow file stem>: <branch> push runs`,
   # and a scheduled one as `scheduled` to `... scheduled runs`;
   # util/check_suite_report.py names the thread and the mode. Never a pull
-  # request's run, whose checks are its report. The job and its steps are
-  # `continue-on-error`; both scripts warn instead of failing.
+  # request's run, whose checks are its report. `actions: read` downloads the
+  # run's job summaries. The job and its steps are `continue-on-error`; both
+  # scripts warn instead of failing.
   discussion:
     name: Post the run report
     if: ${{ github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule' }}
@@ -41,6 +43,7 @@ jobs:
     timeout-minutes: 10
     continue-on-error: true
     permissions:
+      actions: read
       checks: read
       contents: read
       discussions: write
@@ -65,6 +68,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW: ${{ github.event.workflow_run.name }}
           SUITE: ${{ github.event.workflow_run.check_suite_node_id }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}
           RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
