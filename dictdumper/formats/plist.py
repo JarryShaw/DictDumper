@@ -163,6 +163,11 @@ class PLIST(XML):
        It wrote each raw, in a file :mod:`plistlib` could not read, but raised
        :exc:`UnicodeEncodeError` on a lone surrogate (:issue:`172`).
 
+       Converts an aware :class:`datetime.datetime` to UTC before writing it,
+       and raises :exc:`OverflowError` on one whose UTC year falls outside
+       1 to 9999. It wrote the local time with a ``Z`` suffix, which
+       :mod:`plistlib` read back off by its UTC offset (:issue:`206`).
+
        Writes a subclass of :obj:`int` or :obj:`float` other than :obj:`bool`,
        such as a member of an enum mixing one in, as its number: as a value, a
        key at any depth and a block name, and a :obj:`complex` one as a key or

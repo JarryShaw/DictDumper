@@ -271,6 +271,13 @@ class JSON(Dumper):
         Args:
             fname: output file name
 
+        .. versionadded:: 0.8.0
+
+        .. versionremoved:: 1.0.0
+
+           ``**kwargs``, so an unknown keyword raises :exc:`TypeError`
+           (:issue:`136`).
+
         """
         super().__init__(fname)
         self._vctr = collections.defaultdict(int)  # value counter dict

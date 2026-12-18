@@ -94,7 +94,8 @@ What a ❌ cell's words mean:
 *  **at midnight**, **whole seconds**, **in UTC** -- a ``<date>`` holds a UTC time
    to the second (:func:`~dictdumper.utilities.datetime.format_date`), so a date
    reads back as a :class:`~datetime.datetime` at midnight, microseconds are dropped,
-   and an aware time reads back naive, in UTC.
+   and an aware time reads back naive, in UTC; one whose UTC year falls outside
+   1 to 9999 raises :exc:`OverflowError`.
 *  **data, UTF-8** -- a string XML 1.0 cannot carry is written as a ``<data>`` of
    its UTF-8 encoding.
 *  **data, surrogatepass** -- a lone surrogate has no UTF-8 encoding, so the
@@ -103,7 +104,8 @@ What a ❌ cell's words mean:
 *  **paired**, **keys paired** -- a high surrogate directly before a low one, in a
    string or a key, is written as two ``\uXXXX`` escapes, as JSON writes the
    character above U+FFFF they encode in UTF-16, so :func:`json.load` reads back that
-   character.
+   character. Two keys of one spelling, such as ``'\ud83d\ude00'`` and
+   ``'\U0001f600'``, are both written, and :func:`json.load` keeps the last.
 *  **escaped** -- in Tree, each character :meth:`str.isprintable` rejects but a
    value's line feed, which starts a row, written as its escape: a control, a format
    character, a separator but U+0020, a private-use or unassigned code point or a

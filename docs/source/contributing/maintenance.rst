@@ -97,8 +97,8 @@ only once that sweep's enumeration has returned.
 #. **A worker's new pull request**: check its base is ``develop``, or ``main`` for a
    fix to the released line (:ref:`process`), its head sha, and that its diff touches
    only the files its brief gave it; set its type label and milestone; link each issue
-   it closes (`Label State Machines`_); dispatch its cross-review and set
-   ``review: running``.
+   it closes (`Label State Machines`_); set ``review: running`` for the cross-review
+   begun on the worker's first sha, dispatching one on its head where none was begun.
 #. **A verdict landed**: swap to ``review: good-to-go`` or ``review: needs-changes``.
    **Read the head's checks at job level before calling it ready**: a red job means it
    is not, whatever the verdict. ``NEEDS CHANGES`` goes back to the original worker,
@@ -349,8 +349,8 @@ After a Merge
 **The coordinator cancels no run on a pull request**, as a cancelled run leaves a red
 mark on its commit. **A** ``review: needs-changes`` **pull request is the exception**,
 since the fix round replaces its head: its unfinished runs of Unit Tests, Python
-Compatibility, CodeQL, GitHub Pages and Lint are cancelled on every sha of its head
-branch, except one pushed after the verdict.
+Compatibility, CodeQL, GitHub Pages, Lint and Conda Dry Run are cancelled on every
+sha of its head branch, except one pushed after the verdict.
 
 Throttles and Guards
 --------------------
