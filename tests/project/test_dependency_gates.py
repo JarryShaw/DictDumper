@@ -35,6 +35,7 @@ from tests._workflows import HAS_YAML, NO_YAML
 #: What :func:`~tests._dependency_gates.pytest_jobs` reads off the workflow.
 JOBS = {
     'test': Job('test', ('test',), ('tests',), (), 'ignored'),
+    'platforms': Job('platforms', ('test',), ('tests',), ('tests/project',)),
     'project-tests': Job('project-tests', ('test', 'docs'), ('tests/project',), (), 'run'),
     'gate': Job('gate', ('test', 'docs'), ('tests',)),
     'sdist-tests': Job('sdist-tests', ('test',), ('tests',)),

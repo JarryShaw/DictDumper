@@ -19,20 +19,22 @@ these sources:
 
 The labels whose builds count are read from the workflows, not written here: the
 ``runs-on`` of each job whose setup-python installs a version from the file, and
-each label of a literal ``os`` axis such a job runs on. A ``-latest`` label counts
-as its image and every newer one in the table, since GitHub moves the label to the
-newest image.
+each label of a literal ``os`` axis such a job runs on, but for a job with
+``continue-on-error: true``, whose failure fails no run (#434). A ``-latest`` label
+counts as its image and every newer one in the table, since GitHub moves the label
+to the newest image.
 
 1.0.0 keeps one tier, ``supported``, and no end-of-life one (#126), so the rules
 are:
 
 supported
     A CPython branch whose status is ``bugfix`` or ``security``, once setup-python
-    has a stable build of it for every label. A version the file lists stays while
-    it lacks one, with a warning; a new one is held, reported rather than written,
-    until the build exists.
+    has a stable build of it for every ``supported`` label (:func:`workflow_labels`).
+    A version the file lists stays while it lacks one, with a warning; a new one is
+    held, reported rather than written, until the build exists.
 ``latest``
-    The newest supported CPython, as :func:`python_versions.load` requires.
+    The newest supported CPython, as :func:`python_versions.load` requires, so the
+    newest is held the same way for every ``latest`` label too (#434).
 dropped
     ``end-of-life``: the version leaves the file.
 pre-release
@@ -363,43 +365,54 @@ def setup_steps(job: 'dict[str, Any]') -> 'list[dict[str, Any]]':
     return [step for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/setup-python@')]
 
 
-def installs_from_the_file(workflows: 'dict[str, Any]', name: 'str', job_id: 'str') -> 'bool':
-    """Whether a setup-python step of the job installs a matrix leg or a script output."""
+def installs_from_the_file(workflows: 'dict[str, Any]', name: 'str', job_id: 'str') -> 'set[str]':
+    """What the job's setup-python steps install: ``matrix`` for a matrix leg, and each script output."""
+    found = set()  # type: set[str]
     for step in setup_steps(workflows[name]['jobs'][job_id]):
         text = str((step.get('with') or {}).get('python-version', '')).strip()
         if 'matrix.python-version' in text:
-            return True
+            found.add('matrix')
+            continue
         read = READ.fullmatch(text)
-        if read is not None and script_output(workflows, name, job_id, read.group(2)) is not None:
-            return True
-    return False
+        output = None if read is None else script_output(workflows, name, job_id, read.group(2))
+        if output is not None:
+            found.add(output)
+    return found
 
 
-def workflow_labels(workflows: 'dict[str, Any]') -> 'list[str]':
-    """The runner labels the jobs installing a version from the file run on.
+def workflow_labels(workflows: 'dict[str, Any]') -> 'dict[str, list[str]]':
+    """The runner labels the jobs installing a version from the file run on, by what they install.
+
+    ``supported``
+        Where a job installs a matrix leg, or a script output but ``latest``.
+    ``latest``
+        Where a job installs ``latest`` alone, which holds that version alone (#434).
 
     A literal ``runs-on``, or each label of the literal ``os`` axis a ``runs-on:
-    ${{ matrix.os }}`` reads. A job pinning its own version is not one of them.
+    ${{ matrix.os }}`` reads. A job pinning its own version is not one of them, nor
+    one with ``continue-on-error: true``, whose failure fails no run (#434).
 
     """
-    labels = set()  # type: set[str]
+    labels = {'supported': set(), 'latest': set()}  # type: dict[str, set[str]]
     for name, spec in workflows.items():
         for job_id, job in (spec.get('jobs') or {}).items():
-            if not installs_from_the_file(workflows, name, job_id):
+            installs = installs_from_the_file(workflows, name, job_id)
+            if not installs or job.get('continue-on-error') is True:
                 continue
+            found = labels['latest' if installs == {'latest'} else 'supported']
             runs_on = str(job.get('runs-on', ''))
             if AXIS_LABEL.fullmatch(runs_on):
                 axis = ((job.get('strategy') or {}).get('matrix') or {}).get('os')
                 if not isinstance(axis, list) or any('${{' in str(label) for label in axis):
                     raise ValueError(f'{name} {job_id} runs on matrix.os, which is not a literal list')
-                labels.update(map(str, axis))
+                found.update(map(str, axis))
             elif '${{' in runs_on:
                 raise ValueError(f'{name} {job_id} runs on {runs_on!r}, which this cannot read')
             else:
-                labels.add(runs_on)
-    if not labels:
+                found.add(runs_on)
+    if not labels['supported']:
         raise ValueError('found no job installing a version from the file')
-    return sorted(labels)
+    return {key: sorted(found) for key, found in labels.items()}
 
 
 ###############################################################################
@@ -423,15 +436,15 @@ class Result(NamedTuple):
 
 
 class Context(NamedTuple):
-    """What every implementation's rule reads: the parsed sources, the images, the labels."""
+    """What every implementation's rule reads: the parsed sources, the images, the labels by what they install."""
 
     sources: 'dict[str, Any]'
     images: 'list[Image]'
-    labels: 'list[str]'
+    labels: 'dict[str, list[str]]'
 
-    def targets(self) -> 'list[Target]':
+    def targets(self, installs: 'str' = 'supported') -> 'list[Target]':
         found = set()  # type: set[Target]
-        for label in self.labels:
+        for label in self.labels[installs]:
             found.update(label_targets(label, self.images))
         return sorted(found, key=lambda t: (t.platform, t.version or '', t.arch))
 
@@ -491,6 +504,18 @@ def compute_cpython(current: 'dict[str, dict[str, str]]', context: 'Context') ->
                                           'workflow runs, so it is not written'))
         else:
             raise ValueError(f'CPython {version}: unknown status {status!r}')
+    # The newest version written is `latest`, so where a job installs `latest` alone holds it, and it alone (#434).
+    newest = [target for target in context.targets('latest') if target not in targets]
+    for version in sorted(entries, key=pv.key, reverse=True):
+        missing = ', '.join(describe(target) for target in newest if not has(builds, version, [target]))
+        if missing and version not in current:
+            del entries[version]
+            notes.append(Note('held', f'{version} ({reasons[version]}) is not added until setup-python has a '
+                                      f'stable build of it for {missing}'))
+            continue
+        if missing:
+            notes.append(Note('warning', f'setup-python has no stable build of `latest` {version} for {missing}'))
+        break
     return Result(entries, reasons, notes)
 
 

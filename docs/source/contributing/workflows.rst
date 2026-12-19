@@ -213,7 +213,8 @@ maintenance one, and the admin role bypass both.
    literally and cannot name every matrix leg. It runs on ``always()``, because
    GitHub counts a skipped required check as passing, and accepts ``skipped`` from
    ``test`` and ``coverage`` only when ``changes`` succeeded and called the diff
-   docs-only.
+   docs-only. It leaves out ``platforms``, which is non-blocking (`Windows and
+   macOS`_).
 *  **The Compat legs are required one by one**, because a job cannot ``needs:`` a job
    in another workflow file. A job-level ``if:`` would report a skipped matrix job
    under its unexpanded name, which matches no required context, so a light diff
@@ -272,6 +273,32 @@ interpreter imports from a temporary directory under ``-I``, and the job fails u
 included, and ``py.typed`` is in it. It runs once, on ``latest``, on every diff, and
 ``required-checks`` needs it.
 
+Windows and macOS
+-----------------
+
+Unit Tests' ``platforms`` job runs the unit suite, :file:`tests/` less
+:file:`tests/project/`, whose modules check the repository and the Linux jobs
+that run it, on ``windows-latest`` and ``macos-latest`` under ``latest``, as
+``Python <latest> on Windows`` and ``Python <latest> on macOS`` (:issue:`434`).
+The wheel and the noarch conda package install on both, and the dumpers write in
+text mode, where Windows translates line endings, so a release has had a test run
+there, as PyPCAPKit's ``windows`` leg gives its own. It runs on the diffs ``test``
+runs on, and every ``run:`` is bash, Git Bash on Windows. ``Keep LF line endings``
+sets ``core.autocrlf false`` and ``core.eol lf`` before the checkout, so the tests
+read the tree the other legs read, not the CRLF one the image's Git writes under
+:file:`.gitattributes`' ``* text=auto``.
+
+**It is non-blocking:** ``required-checks`` does not need it, and the job continues
+on error, so a failure on either system holds no pull request, no release and no
+GitHub Pages publish, which waits on a green Unit Tests push run, and is fixed in a
+change of its own. Its check run fails, and CI Reports names it, as PyPCAPKit's
+experimental legs do; no step continues on error, which would report the failure
+as a success. A job past its ``timeout-minutes`` is cancelled, which
+``continue-on-error`` is not documented to contain, so setup-python, the install and
+the tests each have a cap under the job's, and a hang fails that step instead.
+Python Versions reads none of its labels, since its failure fails no run.
+:file:`tests/project/test_platform_tests.py` pins the job.
+
 Changelog Drift
 ---------------
 
@@ -290,15 +317,15 @@ something else. So every Unit Tests step that runs the tests runs them as ``pyth
 util/cap_file_size.py python -m ...`` (:issue:`435`, PyPCAPKit's script): ``test``'s
 ``Run unit tests``, ``coverage``'s ``Compare with the base``, which runs the base's,
 ``project-tests``' ``Run the project pins``, ``gate``'s ``Run full test suite``,
-``sdist-tests``' ``Run the tests from the sdist``, on the sdist's own copy.
-:file:`util/cap_file_size.py` sets ``RLIMIT_FSIZE``, soft and hard, to its
-``LIMIT``, or keeps a lower hard limit, and
+``sdist-tests``' ``Run the tests from the sdist``, on the sdist's own copy, and
+``platforms``' ``Run unit tests`` on macOS. :file:`util/cap_file_size.py` sets
+``RLIMIT_FSIZE``, soft and hard, to its ``LIMIT``, or keeps a lower hard limit, and
 execs the command, so the step's exit status is the command's and every process it
 starts inherits the cap. A write past it raises ``OSError: [Errno 27] File too
 large`` in Python, which ignores ``SIGXFSZ``, so the test errors; any other program
 is killed by the signal, whose default action the script restores before it execs.
 The script, not ``prlimit --fsize``, since util-linux's :program:`prlimit` is not on
-macOS.
+macOS. Windows has no ``RLIMIT_FSIZE``, so ``platforms``' Windows leg runs uncapped.
 :file:`tests/project/test_file_size_caps.py` fails a step of Unit Tests or Python
 Compatibility that runs pytest, :mod:`unittest` or ``coverage_report.py --base``
 without the script, and runs the script against a lower limit.

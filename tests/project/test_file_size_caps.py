@@ -4,7 +4,8 @@
 * :class:`TestTheSteps`: each line of a ``run:`` that runs the tests -- pytest,
   directly or under ``coverage run``, :mod:`unittest`, or
   ``util/coverage_report.py --base``, which runs the base's -- runs them as
-  ``python util/cap_file_size.py ...``.
+  ``python util/cap_file_size.py ...``, but the line under the ``platforms`` job's
+  Windows branch, since Windows has no ``RLIMIT_FSIZE``.
 * :class:`TestTheScript`: :file:`util/cap_file_size.py` caps the soft and hard
   limits at its ``LIMIT``, keeps a lower hard one, and execs the command, whose
   exit status is the step's, and which ``SIGXFSZ`` kills unless it is Python.
@@ -42,6 +43,9 @@ TESTS = re.compile(r'-m\s*(?:pytest|unittest)\b|(?:^|[;&|!(]|\bthen|\bdo)\s*(?:[
                    r'|\butil/coverage_report\.py --base\b', re.M)
 #: The cap, opening a command: after an optional ``if !`` and the command's variables.
 CAPPED = re.compile(r'(?:if ! )?(?:[A-Z_]+=\S+ )*python util/cap_file_size\.py \S')
+#: The branch of the job below that runs where the cap cannot.
+WINDOWS = 'if [ "$RUNNER_OS" = "Windows" ]; then'
+UNCAPPED_JOB = ('unit-tests.yml', 'platforms')
 #: A hard limit well under the script's, for a child to write past.
 SMALL = 1 << 20
 
@@ -52,9 +56,16 @@ def uncapped(documents: 'dict[str, Any]') -> 'list[str]':
     for name, document in sorted(documents.items()):
         for job_id, spec in (document.get('jobs') or {}).items():
             for step in spec.get('steps') or []:
+                windows = False
                 for line in str(step.get('run', '')).splitlines():
                     line = line.strip()
-                    if not line.startswith('#') and TESTS.search(line) and not CAPPED.match(line):
+                    if line == WINDOWS:
+                        windows = True
+                    elif line in ('else', 'fi'):
+                        windows = False
+                    if line.startswith('#') or not TESTS.search(line) or CAPPED.match(line):
+                        continue
+                    if not (windows and (name, job_id) == UNCAPPED_JOB):
                         found.append(f'{name} {job_id}: {line}')
     return found
 
@@ -79,7 +90,15 @@ class TestTheSteps(unittest.TestCase):
 
     def test_the_scan_finds_each_test_step(self) -> None:
         self.assertEqual(running_tests(self.documents), {('unit-tests.yml', job) for job in (
-            'test', 'coverage', 'project-tests', 'gate', 'sdist-tests')})
+            'test', 'coverage', 'platforms', 'project-tests', 'gate', 'sdist-tests')})
+
+    def test_the_windows_branch_alone_runs_uncapped(self) -> None:
+        [step] = [step for step in self.documents['unit-tests.yml']['jobs']['platforms']['steps']
+                  if TESTS.search(str(step.get('run', '')))]
+        lines = [line.strip() for line in step['run'].splitlines()]
+        start = lines.index(WINDOWS)
+        self.assertEqual(lines[start:], [WINDOWS, 'python -m pytest "$@"', 'else',
+                                         'python util/cap_file_size.py python -m pytest "$@"', 'fi'])
 
     def test_an_uncapped_step_is_caught(self) -> None:
         documents = copy.deepcopy(self.documents)
@@ -92,7 +111,8 @@ class TestTheSteps(unittest.TestCase):
         [compare] = [step for step in jobs['coverage']['steps'] if step.get('name') == 'Compare with the base']
         compare['run'] = compare['run'].replace('python util/cap_file_size.py ', '')
         [tests] = [step for step in jobs['test']['steps'] if step.get('id') == 'tests']
-        jobs['project-tests']['steps'].append({'run': tests['run'].replace('python util/cap_file_size.py ', '')})
+        jobs['project-tests']['steps'].append({'run': tests['run'].replace(
+            'if [ "$COVERAGE" = "true" ]; then', WINDOWS).replace('python util/cap_file_size.py ', '')})
         self.assertEqual(uncapped(documents), [
             'python-compatibility.yml compatibility: python -m pytest tests',
             'python-compatibility.yml compatibility: pytest tests -p no:cacheprovider',
