@@ -688,8 +688,10 @@ CPython. :file:`tests/project/test_conda_dry_run.py` holds each job to Create
 Release's, so a change to one goes in both and an ``if:`` on a job or step in neither
 but the checkout's second attempt, which runs only when the first fails (:issue:`466`),
 and fails anything, in a step or outside one, that tags, pushes, uploads to an index
-or a release, posts or reads a secret or the job's token, a job naming an environment
-or passing on secrets, and a scope beyond ``contents: read``.
+or a release, posts or refers to a secret or the job's token (by name, by index or
+whole), a job naming an environment or passing on secrets, and a scope beyond
+``contents: read``. The checkouts and setup-python read the token through their
+default inputs, under ``contents: read``.
 
 It runs on a dispatch, which :doc:`releasing` asks for on ``main`` before each tag,
 and on a pull request into any branch that changes a file its jobs read:
