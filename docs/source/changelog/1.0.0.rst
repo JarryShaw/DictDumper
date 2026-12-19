@@ -39,9 +39,9 @@ Breaking Changes
   takes the entry of the first type in its MRO, where it was a sequence of
   ``(type, code)`` pairs matched in order. In 0.8.5, JSON, PLIST and Tree converted
   a :class:`bytearray`, :class:`memoryview`, :class:`tuple`, :class:`set` or
-  :class:`frozenset`, and PLIST ``None`` and JSON :class:`bytes` too, before reading
-  ``__type__``, so a subclass's entry for one went unused; each conversion is now an
-  entry, which a subclass's own replaces.
+  :class:`frozenset`, and JSON :class:`bytes` too, and PLIST dropped ``None``,
+  before reading ``__type__``, so a subclass's entry for one went unused; in 1.0.0
+  each is an entry, which a subclass's own replaces.
   :meth:`~dictdumper.dumper.Dumper.default` returns a value to write in place of
   its argument, where it returned a writer's code, so a ``default`` returning
   ``X`` for a type ``T`` becomes ``register(T, '_append_X')``;
@@ -86,14 +86,15 @@ Breaking Changes
 * Tree ends no row in a space it adds: ``a  -> NIL`` is ``a -> NIL``, and a key
   whose value goes on rows of its own ends its row at the key, an empty key's at
   ``|--``. In a list, an empty :class:`dict`, :class:`list`, :class:`str` or
-  :class:`bytes` is ``|--> NIL``, where the :class:`dict` was ``|--> -- -> NIL``
-  and the rest ``|- -> NIL``, a non-empty list opens with ``|--> --``, where it
-  opened with ``|-``, and what an item holds is indented under it, the last item's
-  included. To match,
-  :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is false
-  for an empty :class:`dict` and true for a non-empty :class:`list`
-  (:issue:`163`, :issue:`164`, :pr:`171`, :issue:`173`, :pr:`175`, :issue:`369`,
-  :pr:`371`).
+  :class:`bytes`, or a false value of a type a subclass registers to its array or
+  branch writer, such as an empty :class:`~collections.UserDict`, is ``|--> NIL``,
+  where the :class:`dict` was ``|--> -- -> NIL`` and the rest ``|- -> NIL``, a
+  non-empty list opens with ``|--> --``, where it opened with ``|-``, and what an
+  item holds is indented under it, the last item's included. To match,
+  :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is true
+  for a :class:`dict` or :class:`list` that is true, where it was true for every
+  :class:`dict` and false for every :class:`list` (:issue:`163`, :issue:`164`,
+  :pr:`171`, :issue:`173`, :pr:`175`, :issue:`369`, :pr:`371`, :issue:`507`).
 
 * Tree writes a string holding a newline on rows of its own, each line wrapping on
   its own and a line of spaces alone as an empty row, where 0.8.5 wrote a short
@@ -185,11 +186,13 @@ Breaking Changes
   ``NIL`` only where it has no hex digits, whatever its truth, and on rows of its
   own past 32 of them, counting a ``hex()`` by its characters, opening with
   ``|--> --`` in a list and ending its key's row at the key. 0.8.5 wrote it as
-  ``NIL`` where the value was false and one whose ``hex()`` was empty as ``->``
-  and a space, measured by its own ``len()`` a :class:`str` subclass that
-  ``hex()`` returned, so one past 32 could stay on its key's row, and wrote one
-  past 32 after a bare ``|-`` row in a list and a space after its key
-  (:issue:`482`, :issue:`484`, :pr:`491`).
+  ``NIL`` where the value was false, and a true one with an empty ``hex()``, or
+  with no ``hex()`` and an empty buffer, such as a :class:`pickle.PickleBuffer` of
+  ``b''``, as ``->`` and a space on its key's row and ``|-->`` and a space in a
+  list. It measured by its own ``len()`` a :class:`str` subclass that ``hex()``
+  returned, so one past 32 could stay on its key's row, and wrote one past 32
+  after a bare ``|-`` row in a list and a space after its key (:issue:`482`,
+  :issue:`484`, :pr:`491`).
 
 * Tree escapes each character :meth:`str.isprintable` rejects in the ``hex()`` of
   a value of a type a subclass registers to its bytes writer, spelt as in a string
@@ -206,9 +209,29 @@ Breaking Changes
   spaces the row ends in: ``'ab cd'`` is written ``ab  c d`` and ``'ab-cd'``
   ``ab -c d``. 0.8.5 cut it as :mod:`textwrap` does, so a space ended a group and
   was dropped, as was a run of spaces, leading ones too: ``'ab cd'`` was written
-  ``ab cd`` and a value of up to 32 spaces as nothing after ``->``. A hyphen broke
-  a group, so ``'ab-cd'`` was written ``ab - cd``, and a row could hold a hyphen
-  alone or end early after one (:issue:`494`, :issue:`496`, :pr:`498`).
+  ``ab cd`` and a value of up to 32 spaces as an empty ``hex()`` was, as ``->``
+  and a space. A hyphen broke a group, so ``'ab-cd'`` was written ``ab - cd``, and
+  a row could hold a hyphen alone or end early after one (:issue:`494`,
+  :issue:`496`, :pr:`498`).
+
+* Tree lays out a value of a type a subclass registers to its array or branch
+  writer, such as a :class:`~collections.UserList` or a
+  :class:`~collections.UserDict`, as it does a :class:`list` or a :class:`dict`: a
+  true one goes below its key, its key's row ending at the key, an empty key's at
+  ``|--``, and a list opening it with ``|--> --``. 0.8.5 ended its key's row in a
+  space, an empty key's in two, and opened it in a list with a bare ``|-`` row
+  (:issue:`501`, :pr:`502`).
+
+* Tree writes below its key a value of a type a subclass registers to its date
+  writer whose ``isoformat()`` holds a line feed, its key's row ending at the key,
+  an empty key's at ``|--``, and a list opening it with ``|--> --``. 0.8.5 wrote
+  the text raw after ``->``, its line feed putting the next line at column 0
+  (:issue:`501`, :pr:`502`).
+
+* Tree writes a value of a type a subclass registers to its bool, number or none
+  writer on one row in a list, as ``|--> True``. 0.8.5 opened it with ``|--> --``
+  for a :class:`dict`, a :class:`str` past 40 characters or a :class:`bytes` past
+  32 hex digits, as ``|--> ---> True`` (:issue:`501`, :pr:`502`).
 
 * JSON escapes the ``isoformat()`` of a :class:`~datetime.date` or a
   :class:`~datetime.time` as it does a string value, where 0.8.5 wrote it raw, so a
@@ -305,6 +328,11 @@ Fixed
   text, where 0.8.5 raised :exc:`TypeError` for a true one with no ``len()``, such
   as ``Decimal('1.5')``, and :exc:`AttributeError` for one with a ``len()`` over 40
   and no ``expandtabs()`` (:pr:`171`).
+
+* Tree writes a value of a type a subclass registers to its number writer by its
+  text, as ``-> {'a': 1}`` for a :class:`dict` subclass, where 0.8.5 took only a
+  value :func:`math.isnan` takes, such as one with ``__float__``, and raised
+  :exc:`TypeError` on any other (:pr:`171`, :issue:`507`).
 
 * PLIST and Tree write the bytes of a value of a type a subclass registers to the
   data or bytes writer whose buffer is not contiguous, and in Tree that has no
