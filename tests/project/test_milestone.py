@@ -57,6 +57,13 @@ STEP = 'Set the milestone'
 REPO = 'JarryShaw/DictDumper'
 #: A pinned ``uses:`` line's version comment, which :func:`scan` refuses as part of a plain scalar.
 PIN_COMMENT = re.compile(r'(?m)^(\s*(?:- )?uses: \S+@[0-9a-f]{40}) # v\S+$')
+#: The second attempt of the job's checkout (#466), which :func:`steps` skips.
+RETRY = 'Retry the checkout'
+
+
+def steps(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+    """The job's steps in ``spec``, a parsed :file:`milestone.yml`, bar its checkout's second attempt."""
+    return [entry for entry in spec['jobs'][JOB]['steps'] if entry.get('name') != RETRY]
 
 
 milestone = load_script('milestone')
@@ -651,7 +658,8 @@ class TestWorkflow(unittest.TestCase):
         self.pairs = scan(PIN_COMMENT.sub(r'\1', self.raw))
 
     def test_the_scanner_reads_what_yaml_reads(self) -> None:
-        self.assertEqual(PIN_COMMENT.subn('', self.raw)[1], 1)
+        # The checkout and its second attempt (#466).
+        self.assertEqual(PIN_COMMENT.subn('', self.raw)[1], 2)
 
         def norm(pairs: 'Any') -> 'list[tuple[tuple[str, ...], str]]':
             return sorted((path, ' '.join(str(value).split()).lower()) for path, value in pairs)
@@ -674,7 +682,7 @@ class TestWorkflow(unittest.TestCase):
         self.assertIsInstance(self.doc['jobs'][JOB]['timeout-minutes'], int)
 
     def test_the_checkout_is_github_sha_and_only_what_the_script_reads(self) -> None:
-        checkout, run = self.doc['jobs'][JOB]['steps']
+        checkout, run = steps(self.doc)
         self.assertTrue(_workflows.pinned(checkout['uses'], 'actions/checkout'), checkout['uses'])
         self.assertEqual(checkout['with']['ref'], '${{ github.sha }}')
         self.assertIs(checkout['with']['persist-credentials'], False)
@@ -702,7 +710,7 @@ class TestWorkflow(unittest.TestCase):
 
     def test_the_token_is_the_job_s_own(self) -> None:
         """No secret, by name, by index or whole, in any key of a job or of the workflow."""
-        _, run = self.doc['jobs'][JOB]['steps']
+        _, run = steps(self.doc)
         self.assertEqual(run['env']['GH_TOKEN'], '${{ github.token }}')
         self.assertEqual(read(self.doc), {JOB: {'github.token'}})
 
@@ -712,7 +720,7 @@ class TestWorkflow(unittest.TestCase):
             with self.subTest(where=where, value=value):
                 spec = workflow(WORKFLOW)
                 job = spec['jobs'][JOB]
-                _, run = job['steps']
+                _, run = steps(spec)
                 run['env']['GH_TOKEN'] = 'token'
                 target = {'workflow': spec, 'job': job, 'step': run}[where]
                 target.setdefault('env', {})['LEAK'] = value
@@ -746,7 +754,7 @@ class TestTheStep(unittest.TestCase):
         self.tmp = pathlib.Path(tmp.name)
         (self.tmp / 'python3').write_text('#!/bin/sh\necho "$@"\n', encoding='utf-8')
         (self.tmp / 'python3').chmod(0o755)
-        self.script = workflow(WORKFLOW)['jobs'][JOB]['steps'][1]['run']
+        self.script = steps(workflow(WORKFLOW))[1]['run']
 
     def run_step(self, item: 'str', dry_run: 'str') -> 'str':
         env = {'PATH': f'{self.tmp}{os.pathsep}{os.environ.get("PATH", "")}', 'ITEM': item, 'DRY_RUN': dry_run}

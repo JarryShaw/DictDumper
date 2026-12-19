@@ -10,7 +10,8 @@ and on a pull request changing what they read.
   commit before the release, and less its needs on the jobs no dry run has: the
   release test gate, the approval and ``tag``. A change to any key of any step of
   either copy fails here until the other follows. Neither copy of a job or of any
-  of its steps has an ``if:``, which the comparison passes when both carry it.
+  of its steps has an ``if:``, which the comparison passes when both carry it, but
+  a checkout's second attempt, which runs only where the first failed (#466).
 * :class:`TestItPublishesNothing`: nothing tags, pushes, uploads to an index or a
   release, posts, or reads a secret or the job's token, by name, by index or
   whole, in a step, a job's other keys or the workflow's own, as its ``env:``; no
@@ -57,6 +58,9 @@ RELEASE_ONLY = frozenset({'unit-tests', 'github', 'tag'})
 #: The step left out of a shared job: the tags it checks name no commit before the release.
 TAG_CHECK = 'python3 util/release_tags.py check'
 CHECK_STEP = "Check the release tags name this run's commit"
+#: The one step with an ``if:``, by its name and its ``if:``: a checkout's second attempt (#466), which
+#: skips only where the first attempt succeeded and fails its job where it fails too.
+RETRY = ('Retry the checkout', "${{ steps.checkout.outcome == 'failure' }}")
 #: What a step that tags, pushes, uploads to an index or a release, posts, or reads
 #: a secret or the job's token runs or uses, a secret or the token read by name, by
 #: index or whole, as :data:`tests._workflows.READ` finds it.
@@ -211,14 +215,16 @@ class TestTheJobsAreCreateReleases(unittest.TestCase):
         """:func:`shared` copies an ``if:`` whole, so the same one in both passes the comparison.
 
         In the dry run, on every dispatch and pull request, one on a job could skip it and each job needing it, and
-        one on a step could skip a step the release runs, while the run shows green.
+        one on a step could skip a step the release runs, while the run shows green. :data:`RETRY` skips
+        nothing a green run needs.
         """
         for name in (RELEASE, NAME):
             jobs = workflow(name)['jobs']
             with self.subTest(workflow=name):
                 found = [job_id for job_id in SHARED if 'if' in jobs[job_id]]
                 found += [f'{job_id}: {step.get("name") or step.get("uses")}' for job_id in SHARED
-                          for step in jobs[job_id].get('steps') or [] if 'if' in step]
+                          for step in jobs[job_id].get('steps') or []
+                          if 'if' in step and (step.get('name'), step['if']) != RETRY]
                 self.assertEqual(found, [])
 
 

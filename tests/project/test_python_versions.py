@@ -392,7 +392,8 @@ class TestTheVersionsJobs(unittest.TestCase):
                 self.assertNotIn('needs', job)
                 permissions = job.get('permissions', spec.get('permissions'))
                 self.assertEqual(permissions, {'contents': 'read'})
-                first, read = job['steps']
+                # The checkout, its second attempt (#466) and the read.
+                first, _, read = job['steps']
                 self.assertTrue(_workflows.pinned(first['uses'], 'actions/checkout'))
                 self.assertEqual(first['with']['sparse-checkout'].split(),
                                  ['.github/python-versions.toml', 'util/_actions.py', 'util/python_versions.py'])

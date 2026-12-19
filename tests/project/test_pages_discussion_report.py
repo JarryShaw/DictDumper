@@ -84,11 +84,13 @@ class TestTheJob(unittest.TestCase):
         self.assertEqual(job['needs'], ['gate', 'deploy-pages', 'publish-pages'])
         self.assertIs(job['continue-on-error'], True)
         self.assertNotIn('environment', job)
-        checkout, post = job['steps']
+        checkout, retry, post = job['steps']
         self.assertTrue(_workflows.pinned(checkout['uses'], 'actions/checkout'), checkout['uses'])
         # The script imports util/_actions.py, and nothing else of the tree runs.
         self.assertEqual(checkout['with'], {'sparse-checkout': 'util/_actions.py\nutil/discussion_report.py\n',
                                             'sparse-checkout-cone-mode': False, 'persist-credentials': False})
+        # The checkout's second attempt (#466).
+        self.assertEqual((retry['uses'], retry['with']), (checkout['uses'], checkout['with']))
         self.assertEqual(post['name'], POST)
         self.assertIs(post['continue-on-error'], True)
 

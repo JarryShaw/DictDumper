@@ -6,10 +6,11 @@ name: Conda Dry Run
 # release tags, which name no commit before the release, and less the jobs no
 # dry run has: the release test gate, `github`'s approval and `tag`.
 # tests/project/test_conda_dry_run.py holds each job to Create Release's, so an
-# edit to one goes in both and an `if:` on a job or step in neither. Nothing,
-# in a step or outside one, tags, pushes, uploads to an index or a release,
-# posts or reads a secret or the job's token, no job names an environment or
-# passes on secrets, and each only reads.
+# edit to one goes in both and an `if:` on a job or step in neither but the
+# checkout's second attempt, which runs only when the first fails (#466).
+# Nothing, in a step or outside one, tags, pushes, uploads to an index or a
+# release, posts or reads a secret or the job's token, no job names an
+# environment or passes on secrets, and each only reads.
 on:
   # A pull request into any branch, a stacked one's included, that changes a
   # file the jobs read: the recipe, the license file it names, pyproject.toml,
@@ -61,6 +62,22 @@ jobs:
       conda: ${{ steps.read.outputs.conda }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          sparse-checkout: |
+            .github/python-versions.toml
+            util/_actions.py
+            util/python_versions.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # #466: the first attempt's blob fetch has no retry of its own.
+      - name: Retry the checkout
+        id: checkout-retry
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             .github/python-versions.toml

@@ -278,8 +278,10 @@ jobs:
 
   # Posts `lint`'s report on every run but a pull request's, as `scheduled`:
   # Lint has no push trigger, and a dispatch is a deliberate report. The only
-  # job holding `discussions: write`. It and its steps are `continue-on-error`,
-  # and util/discussion_report.py warns rather than failing.
+  # job holding `discussions: write`. It and its steps but the checkout's
+  # second attempt are `continue-on-error`, so a checkout that fails twice
+  # still fails the job (#466), and util/discussion_report.py warns rather
+  # than failing.
   discussion:
     name: Post the lint report
     needs: [ lint ]
@@ -293,6 +295,21 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          sparse-checkout: |
+            util/_actions.py
+            util/discussion_report.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # #466: the first attempt's blob fetch has no retry of its own.
+      - name: Retry the checkout
+        id: checkout-retry
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             util/_actions.py
