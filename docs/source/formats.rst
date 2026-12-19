@@ -75,7 +75,10 @@ What a ❌ cell's words mean:
    ``value`` null and its number in ``number``, as ``NaN``, ``Infinity`` or
    ``-Infinity``. Each dumper writes a record as it writes a :class:`dict` of the
    same fields, Tree as a branch, so the two are written alike, as ``(1, 2)`` and
-   ``{'type': 'tuple', 'value': [1, 2]}``.
+   ``{'type': 'tuple', 'value': [1, 2]}``. In a JSON array, a NaN or infinite
+   float's record keeps the items inline, where a :class:`dict` of its fields puts
+   each on a row of its own, though :func:`json.load` reads the two back as the
+   same data.
 *  **repr** -- the value's :func:`repr`, written as text.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
 *  **keys as text** -- each key written as the text
