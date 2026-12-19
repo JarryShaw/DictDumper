@@ -421,17 +421,26 @@ class TestReleaseConda(Scratch):
             self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
         self.assertEqual(sleep.call_count, len(release_conda.WAITS))
         refused = release_conda.urllib.error.HTTPError(release_conda.ANACONDA_URL, 404, 'Not Found', {}, None)
-        for error, expected in ((refused, (404, None)), (http.client.BadStatusLine('garbage'), (0, None))):
-            with self.subTest(error=type(error).__name__), mock.patch.object(release_conda.time, 'sleep'), \
-                    mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=error):
-                self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), expected)
-        # #415: a reply cut short fails as its body is read, with an HTTPException, which is no OSError.
-        cut = mock.MagicMock(status=200)
-        cut.__enter__.return_value = cut
-        cut.read.side_effect = http.client.IncompleteRead(b'{"distribut', 89)
-        with self.subTest(error='IncompleteRead'), mock.patch.object(release_conda.time, 'sleep'), \
-                mock.patch.object(release_conda.urllib.request, 'urlopen', return_value=cut):
-            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (0, None))
+        with self.subTest(error='HTTPError'), mock.patch.object(release_conda.time, 'sleep'), \
+                mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=refused):
+            self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (404, None))
+        # read() answers (0, None) for a thread that raised too, so request() is read directly, over each failure it
+        # meets: OSErrors, json.load()'s JSONDecodeError (a ValueError) and HTTPExceptions that are no OSError (#415).
+
+        def reply(**read: 'Any') -> 'mock.MagicMock':
+            answer = mock.MagicMock(status=200)
+            answer.__enter__.return_value = answer
+            answer.read.configure_mock(**read)
+            return answer
+        down = release_conda.urllib.error.URLError(ConnectionRefusedError(111, 'Connection refused'))
+        reset = reply(side_effect=ConnectionResetError(104, 'Connection reset by peer'))
+        cut = reply(side_effect=http.client.IncompleteRead(b'{"distribut', 89))
+        for error, urlopen in (('URLError', {'side_effect': down}), ('ConnectionResetError', {'return_value': reset}),
+                               ('JSONDecodeError', {'return_value': reply(return_value=b'<html>')}),
+                               ('BadStatusLine', {'side_effect': http.client.BadStatusLine('garbage')}),
+                               ('IncompleteRead', {'return_value': cut})):
+            with self.subTest(error=error), mock.patch.object(release_conda.urllib.request, 'urlopen', **urlopen):
+                self.assertEqual(release_conda.request(release_conda.ANACONDA_URL), (0, None))
 
     def fetched(self, *answers: 'Any') -> 'tuple[tuple[int, Any], int, list[float]]':
         """:func:`release_conda.fetch`'s answer, its reads and its waits, over :func:`opener`'s ``answers``."""
