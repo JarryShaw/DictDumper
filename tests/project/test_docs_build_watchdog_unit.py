@@ -14,7 +14,8 @@ thread's stack and exits first, so the log ends where the build stalled.
   exits with every thread's stack after what it printed. The Sphinx test needs
   Sphinx, and skips without it.
 
-The source distribution ships no :file:`docs/`, so there every test skips.
+The source distribution ships only the changelog pages of :file:`docs/`, so there
+every test skips.
 
 """
 

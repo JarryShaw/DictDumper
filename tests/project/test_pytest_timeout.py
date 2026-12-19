@@ -11,8 +11,8 @@ installs it.
   the other half for its setup and the rest of the suite. ``thread``, which dumps
   every stack however the test hangs and needs no ``SIGALRM``.
   :file:`docs/source/contributing/testing.rst` gives the timeout. The workflow
-  and page checks skip in the source distribution, which ships neither
-  :file:`.github/` nor :file:`docs/`.
+  and page checks skip in the source distribution, which ships no
+  :file:`.github/` and only the changelog pages of :file:`docs/`.
 * :class:`TestItFires` -- a stalled test under that configuration, its timeout
   cut to seconds, ends with its stack before the stall would.
 
