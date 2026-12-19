@@ -1,29 +1,33 @@
 # -*- coding: utf-8 -*-
-"""#437: rendered text cites this repository's issues and pull requests by role.
+"""#437: rendered text cites this repository's issues, pull requests and Discussions by role.
 
 Sphinx renders ``.rst`` pages, docstrings and ``#:`` attribute doc-comments, and
-there an issue is cited as ``:issue:`NNN``` and a pull request as ``:pr:`NNN```.
-The roles render the same ``#NNN`` caption a hand-written link would, from one
-template in :file:`docs/source/conf.py`, and they say which of the two the number
-is. A bare ``#NNN`` in rendered text is not a link at all. Plain ``#`` comments,
-tests and other unrendered files keep ``#NNN``.
+there an issue is cited as ``:issue:`NNN```, a pull request as ``:pr:`NNN``` and a
+Discussion as ``:discussion:`NNN```. The roles render the same ``#NNN`` caption a
+hand-written link would, from one template in :file:`docs/source/conf.py`, and
+they say which of the three the number is. A bare ``#NNN`` in rendered text is not
+a link at all. Plain ``#`` comments, tests and other unrendered files keep
+``#NNN``.
 
 * :class:`ScannerTests` -- the scanners skip literals, code blocks, comments,
   link targets and URL fragments, and flag the rest.
-* :class:`KindTests` -- a role up to :data:`NEWEST` is flagged when :data:`KINDS`
-  records its number as the other kind or as neither; one above it is skipped.
+* :class:`KindTests` -- up to :data:`NEWEST`, an ``:issue:`` or ``:pr:`` role is
+  flagged when :data:`KINDS` records its number as the other kind or as neither,
+  and a ``:discussion:`` role when it records the number at all, as GitHub numbers
+  issues, pull requests and Discussions from one sequence; a role above
+  :data:`NEWEST` is skipped.
 * :class:`RefreshScriptTests` -- :file:`util/issue_pr_kinds.py` writes
   :data:`KINDS_FILE` in its committed form from every page of the tracker, and
   fails on an error or an empty tracker.
 * :class:`RenderedTextTests` -- no ``.rst`` page under :file:`docs/source`, no
   :file:`dictdumper/` docstring and no ``#:`` doc-comment holds a hand-written link
-  to an issue or pull request of this repository, or a bare ``#NNN``, and every
-  role there names what its number is.
+  to an issue, a pull request or a Discussion of this repository, a bare ``#NNN``
+  or a role :func:`wrong_kinds` flags.
 
-Links to other repositories and to a comment on an issue keep their explicit
-URLs, which a role cannot express; ``GH-NNN`` is a deliberate issue form and a
-Unicode report such as ``UAX #29`` names no issue, so neither is matched.
-Everything is read as text or parsed with :mod:`ast` and :mod:`tokenize`;
+Links to other repositories and to a comment on an issue or a Discussion keep
+their explicit URLs, which a role cannot express; ``GH-NNN`` is a deliberate issue
+form and a Unicode report such as ``UAX #29`` names no issue, so neither is
+matched. Everything is read as text or parsed with :mod:`ast` and :mod:`tokenize`;
 :mod:`dictdumper` is not imported and nothing is built. The source distribution
 ships only the changelog pages of :file:`docs/`, so there the scans of the
 repository skip. Ported from PyPCAPKit's.
@@ -52,10 +56,10 @@ if TYPE_CHECKING:
 
 PACKAGE = ROOT / 'dictdumper'
 
-#: A hand-written link, of any caption, to an issue or pull request of this
-#: repository. A URL with a fragment or a further path, such as a comment on an
-#: issue, is not matched: no role can express it.
-HAND_LINK = re.compile(r'`[^`<]*<https://github\.com/JarryShaw/DictDumper/(?:issues|pull)/\d+/?>`_{1,2}')
+#: A hand-written link, of any caption, to an issue, a pull request or a
+#: Discussion of this repository. A URL with a fragment or a further path, such as
+#: a comment on an issue, is not matched: no role can express it.
+HAND_LINK = re.compile(r'`[^`<]*<https://github\.com/JarryShaw/DictDumper/(?:issues|pull|discussions)/\d+/?>`_{1,2}')
 
 #: A bare ``#NNN``. The look-behind leaves out URL fragments (``page#12``),
 #: character references (``&#12;``) and ``##12``.
@@ -65,8 +69,9 @@ BARE_NUMBER = re.compile(r'(?<![\w&#/])#\d+(?![\w-])')
 #: issue or pull request.
 UNICODE_REPORT = re.compile(r'\bU(?:AX|TR|TS)\s+#\d+')
 
-#: An ``:issue:`` or ``:pr:`` role, with or without a caption, and its number.
-ROLE = re.compile(r'(?<![\w`]):(issue|pr):`(?:[^`<]*<)?(\d+)>?`')
+#: An ``:issue:``, ``:pr:`` or ``:discussion:`` role, with or without a caption,
+#: and its number.
+ROLE = re.compile(r'(?<![\w`]):(issue|pr|discussion):`(?:[^`<]*<)?(\d+)>?`')
 
 #: Each issue and pull request number of this repository's tracker, mapped to the
 #: role it takes, as ``python util/issue_pr_kinds.py`` last wrote them; re-run it to
@@ -78,7 +83,7 @@ KINDS = {number: kind for kind, numbers in json.loads(KINDS_FILE.read_text('utf-
 #: Discussion's, is neither an issue nor a pull request.
 NEWEST = max(KINDS)
 
-#: What each role names, for a failure message.
+#: Each kind :data:`KINDS` records, as a failure message names it.
 KIND_NAMES = {'issue': 'an issue', 'pr': 'a pull request'}
 
 #: An inline literal, which renders verbatim.
@@ -87,8 +92,8 @@ INLINE_LITERAL = re.compile(r'``.+?``', re.DOTALL)
 #: Interpreted text that is already a link or a role: a phrase reference, with
 #: or without an embedded target, or a role's argument. Its text is the link's
 #: own caption, such as a section title that names an issue, so a ``#NNN`` in it
-#: is not a bare number. One to an issue or pull request of this repository is
-#: caught as a :data:`HAND_LINK` before this is removed.
+#: is not a bare number. One to an issue, a pull request or a Discussion of this
+#: repository is caught as a :data:`HAND_LINK` before this is removed.
 INTERPRETED = re.compile(r'(?<![\w`]):[\w:+.-]+:`[^`]*`|(?<![\w:`])`[^`]+`_{1,2}')
 
 #: Directives whose body renders verbatim, or is not text at all.
@@ -300,7 +305,7 @@ def scan_python(source: 'str') -> 'Iterator[tuple[int, str]]':
 
 
 def scan_roles(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str, int]]':
-    """The line, role and number of each ``:issue:`` and ``:pr:`` role in ``text``."""
+    """The line, role and number of each ``:issue:``, ``:pr:`` and ``:discussion:`` role in ``text``."""
     body = INLINE_LITERAL.sub(_blank, '\n'.join(rendered_lines(text)))
     for match in ROLE.finditer(body):
         yield first_line + body.count('\n', 0, match.start()), match.group(1), int(match.group(2))
@@ -323,23 +328,29 @@ def repository_matches() -> 'list[tuple[str, int, str]]':
 
 
 def repository_roles() -> 'list[tuple[str, int, str, int]]':
-    """Every ``:issue:`` and ``:pr:`` role in the rendered text of the repository."""
+    """Every ``:issue:``, ``:pr:`` and ``:discussion:`` role in the rendered text of the repository."""
     return [(name, line, role, number) for name, first, body in rendered_texts()
             for line, role, number in scan_roles(body, first)]
 
 
 def wrong_kinds(roles: 'list[tuple[str, int, str, int]]',
                 kinds: 'dict[int, str]') -> 'list[str]':
-    """Each role up to the highest number in ``kinds`` that it records as another kind or lacks.
+    """Each role up to the highest number in ``kinds`` whose number is of another kind.
 
-    A number above that highest is newer than ``kinds`` and is skipped.
+    GitHub numbers issues, pull requests and Discussions from one sequence, and
+    ``kinds`` records no Discussion, so a number up to that highest it lacks is
+    taken as a Discussion's: an ``:issue:`` or ``:pr:`` role is flagged there and
+    where ``kinds`` records the other kind, and a ``:discussion:`` role wherever
+    ``kinds`` records its number. A number above that highest is newer than
+    ``kinds`` and is skipped.
 
     """
     newest = max(kinds)
     return [f'{path}:{line}: :{role}:`{number}` '
             + (f'names {KIND_NAMES[kinds[number]]}' if number in kinds
                else 'is neither an issue nor a pull request')
-            for path, line, role, number in roles if number <= newest and kinds.get(number) != role]
+            for path, line, role, number in roles
+            if number <= newest and (number in kinds if role == 'discussion' else kinds.get(number) != role)]
 
 
 class ScannerTests(unittest.TestCase):
@@ -349,16 +360,18 @@ class ScannerTests(unittest.TestCase):
         return [match for _, match in scan_text(text)]
 
     def test_flags_a_hand_written_link(self) -> None:
-        text = 'See `#12\n<https://github.com/JarryShaw/DictDumper/issues/12>`__ and\n' \
-               '`the fix <https://github.com/JarryShaw/DictDumper/pull/34>`_.\n'
-        self.assertEqual([line for line, _ in scan_text(text)], [1, 3])
+        text = 'See `#12\n<https://github.com/JarryShaw/DictDumper/issues/12>`__,\n' \
+               '`the fix <https://github.com/JarryShaw/DictDumper/pull/34>`_ and\n' \
+               '`the thread <https://github.com/JarryShaw/DictDumper/discussions/56>`__.\n'
+        self.assertEqual([line for line, _ in scan_text(text)], [1, 3, 4])
 
     def test_flags_a_bare_number(self) -> None:
         self.assertEqual(self.matches('Fixed in #12 (#34).\n'), ['#12', '#34'])
 
     def test_keeps_roles_and_other_links(self) -> None:
-        text = (':issue:`12`, :pr:`34`, GH-56, :discussion:`78`,\n'
+        text = (':issue:`12`, :pr:`34`, :discussion:`78`, GH-56,\n'
                 '`a comment <https://github.com/JarryShaw/DictDumper/issues/12#issuecomment-9>`__,\n'
+                '`a reply <https://github.com/JarryShaw/DictDumper/discussions/78#discussioncomment-9>`__,\n'
                 '`upstream #90 <https://github.com/pallets/werkzeug/issues/90>`__ and &#91;,\n'
                 'see `Workflow Scripts (#92)`_.\n')
         self.assertEqual(self.matches(text), [])
@@ -441,7 +454,7 @@ class ScannerTests(unittest.TestCase):
         text = (':issue:`12`, :pr:`34`, :issue:`a caption <56>`, :discussion:`78`,\n'
                 '``:issue:`90``` and::\n\n    :pr:`91`\n\nend :pr:`92`.\n')
         self.assertEqual(list(scan_roles(text)),
-                         [(1, 'issue', 12), (1, 'pr', 34), (1, 'issue', 56), (6, 'pr', 92)])
+                         [(1, 'issue', 12), (1, 'pr', 34), (1, 'issue', 56), (1, 'discussion', 78), (6, 'pr', 92)])
 
 
 class KindTests(unittest.TestCase):
@@ -454,6 +467,16 @@ class KindTests(unittest.TestCase):
                          ['a.rst:1: :issue:`2` names a pull request',
                           'a.rst:2: :pr:`3` names an issue',
                           'a.rst:4: :pr:`5` is neither an issue nor a pull request'])
+
+    def test_flags_a_discussion_role_on_an_issue_or_a_pull_request(self) -> None:
+        """126 is an issue and 300 a pull request; 204, below :data:`NEWEST`, is neither, and a
+        newer number is skipped."""
+        self.assertEqual((KINDS.get(126), KINDS.get(300), KINDS.get(204)), ('issue', 'pr', None))
+        roles = [('a.rst', 1, 'discussion', 126), ('a.rst', 2, 'discussion', 300),
+                 ('a.rst', 3, 'discussion', 204), ('a.rst', 4, 'discussion', NEWEST + 1)]
+        self.assertEqual(wrong_kinds(roles, KINDS),
+                         ['a.rst:1: :discussion:`126` names an issue',
+                          'a.rst:2: :discussion:`300` names a pull request'])
 
     def test_kinds_file_records_each_number_once(self) -> None:
         data = json.loads(KINDS_FILE.read_text('utf-8'))
@@ -497,15 +520,16 @@ class RefreshScriptTests(unittest.TestCase):
 
 
 class RenderedTextTests(unittest.TestCase):
-    """No rendered text cites an issue or pull request without a role of its kind."""
+    """No rendered text cites an issue, a pull request or a Discussion without a role of its kind."""
 
     def setUp(self) -> None:
         docs()
 
     def test_rendered_text_uses_roles(self) -> None:
         offending = [f'{path}:{line}: {text}' for path, line, text in repository_matches()]
-        self.assertEqual(offending, [], 'cite issues as :issue:`NNN` and pull requests as '
-                                        ':pr:`NNN` in .rst pages, docstrings and #: doc-comments')
+        self.assertEqual(offending, [], 'cite issues as :issue:`NNN`, pull requests as :pr:`NNN` and '
+                                        'Discussions as :discussion:`NNN` in .rst pages, docstrings and '
+                                        '#: doc-comments')
 
     def test_roles_name_what_the_number_is(self) -> None:
         self.assertEqual(wrong_kinds(repository_roles(), KINDS), [],

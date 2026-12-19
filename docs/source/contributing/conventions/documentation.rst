@@ -333,19 +333,22 @@ Format and Mechanics
 *  **reStructuredText under** :file:`docs/source/`, **Markdown outside it.** The
    Markdown files at the repository root and the templates under :file:`.github/` are
    Markdown because GitHub and PyPI render them rather than Sphinx.
-*  **Cite an issue or a pull request by role wherever Sphinx renders the text.** In an
-   ``.rst`` page, a docstring or a ``#:`` doc-comment an issue is ``:issue:`NNN```, a
-   pull request ``:pr:`NNN``` and a Discussion ``:discussion:`NNN```, by what the
-   number is: a bare ``#NNN`` renders as plain text there. The roles are
-   ``extlinks`` in :file:`docs/source/conf.py`, each rendering as ``#NNN``. A plain
-   ``#`` comment, a workflow's YAML comment, :file:`tests/` and any other unrendered
-   file keep ``#NNN``, which GitHub links. A link into another repository keeps its
-   URL. :file:`tests/project/test_docs_issue_pr_roles_unit.py` fails on a bare
-   number, a hand-written link or a role of the wrong kind in rendered text
-   (:issue:`437`), taking each number's kind from
-   :file:`tests/project/issue_pr_roles_fixtures/kinds.json`, a snapshot of the
-   tracker: it skips a number above the file's highest until the file records it,
-   and fails on a lower one the file lacks, such as a Discussion's.
+*  **Cite an issue, a pull request or a Discussion by role wherever Sphinx renders
+   the text.** In an ``.rst`` page, a docstring or a ``#:`` doc-comment an issue is
+   ``:issue:`NNN```, a pull request ``:pr:`NNN``` and a Discussion
+   ``:discussion:`NNN```, by what the number is: a bare ``#NNN`` renders as plain text
+   there. The roles are ``extlinks`` in :file:`docs/source/conf.py`, each rendering as
+   ``#NNN``. A plain ``#`` comment, a workflow's YAML comment, :file:`tests/` and any
+   other unrendered file keep ``#NNN``, which GitHub links. A link into another
+   repository keeps its URL. :file:`tests/project/test_docs_issue_pr_roles_unit.py`
+   fails on a bare number, a hand-written link to an issue, a pull request or a
+   Discussion, or a role of the wrong kind in rendered text (:issue:`437`), taking
+   each number's kind from :file:`tests/project/issue_pr_roles_fixtures/kinds.json`,
+   a snapshot of the tracker's issues and pull requests: it skips a number above the
+   file's highest until the file records one at least as high, and takes a lower one
+   the file lacks as a Discussion's, since GitHub numbers all three from one sequence.
+   So an ``:issue:`` or ``:pr:`` role fails on a number the file records as the other
+   kind or lacks, and a ``:discussion:`` role on one the file records.
    ``python util/issue_pr_kinds.py`` rewrites the file, and the weekly Issue and PR
    Kinds workflow proposes the rewrite (:doc:`/contributing/workflows`).
 *  **Prose names the real defining module, not a re-export**:
