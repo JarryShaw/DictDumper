@@ -135,7 +135,7 @@ class TestTheJob(unittest.TestCase):
         self.assertEqual(upload['with']['name'], 'lint-report-${{ github.run_attempt }}')
         self.assertEqual(upload['with']['path'], '${{ runner.temp }}/lint-report.md')
         self.assertEqual(posting('Download the report')['with'], {'pattern': 'lint-report-*', 'path': 'report'})
-        # The latest attempt's report, where the post reads it (#443).
+        # The report of the attempt `lint` names, where the post reads it (#443, #451).
         self.assertIn('cp "$dir/lint-report.md" report/', posting("Pick the latest attempt's report")['run'])
         post = posting(POST)
         self.assertEqual(post['env'], {'GH_TOKEN': '${{ github.token }}', 'LINT_RESULT': '${{ needs.lint.result }}',
@@ -147,7 +147,9 @@ class TestTheJob(unittest.TestCase):
 
     def test_the_report_steps_come_last_and_skip_a_pull_request(self) -> None:
         job = lint()['jobs'][JOB]
-        self.assertEqual(job['outputs'], {'status': '${{ steps.run-report.outputs.status }}'})
+        # tests.project.test_report_attempt evaluates `report-attempt` (#451).
+        self.assertEqual(set(job['outputs']), {'status', 'report-attempt'})
+        self.assertEqual(job['outputs']['status'], '${{ steps.run-report.outputs.status }}')
         steps = job['steps']
         self.assertEqual([entry.get('name') for entry in steps][-2:], ['Write the run report', 'Upload the run report'])
         self.assertEqual(steps[-2]['id'], 'run-report')
