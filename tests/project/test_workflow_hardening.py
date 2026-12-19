@@ -14,7 +14,8 @@ them, so a workflow added there is held to them all.
   scripts through ``env:``. No checkout keeps its token in the repository's git
   config, and none but Milestone and Project Status run on
   ``pull_request_target``, whose own pins are :mod:`tests.project.test_milestone`
-  and :mod:`tests.project.test_project_status`. Coverage Comment checks out nothing
+  and :mod:`tests.project.test_project_status`. Coverage Comment checks out nothing,
+  stops on a head sha or run attempt of another shape before its first ``gh`` call,
   and renders its comment from the artifact's numbers alone.
 * :class:`TestConcurrencyAndCaps`: Unit Tests', Python Compatibility's and
   Coverage Comment's runs supersede each other only on a pull request, and
@@ -39,11 +40,15 @@ workflow through a function their fault rows break.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess  # nosec: B404
 import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     import pathlib
@@ -305,8 +310,6 @@ class TestUntrustedInput(unittest.TestCase):
         (step,) = workflow('coverage-comment.yml')['jobs']['comment']['steps']
         run = step['run']
         self.assertTrue(run.startswith('set -eu\n'))
-        self.assertIn('*[!0-9a-f]*|\'\') echo "::error::unexpected head sha"; exit 1 ;;', run)
-        self.assertIn('*[!0-9]*|\'\') echo "::error::unexpected run attempt"; exit 1 ;;', run)
         self.assertIn('*[!0-9]*|\'\') echo "::notice::No open PR', run)
         # A run whose coverage job uploaded nothing posts nothing, and stays green.
         self.assertIn('if ! gh run download "$RUN_ID" --repo "$REPO" --pattern \'coverage-summary-*\' --dir "$dir"; '
@@ -315,6 +318,25 @@ class TestUntrustedInput(unittest.TestCase):
         # Once in the rendered body and once in the lookup that finds it again.
         self.assertEqual(run.count(MARKER), 2)
         self.assertIn('select(.user.login == "github-actions[bot]"', run)
+
+    @unittest.skipIf(shutil.which('bash') is None or os.name == 'nt', 'needs bash and a POSIX shell')
+    def test_coverage_comment_stops_on_a_head_sha_or_run_attempt_of_another_shape(self) -> None:
+        """Each guard reads its own variable, before the first ``gh`` call puts either in a query."""
+        (step,) = workflow('coverage-comment.yml')['jobs']['comment']['steps']
+        first = re.search(r'^[^#\n]*\bgh ', step['run'], re.MULTILINE)
+        self.assertIsNotNone(first)
+        guards = step['run'][:first.start()]
+        # The step's other variables are set too, as the runner sets them.
+        env = {'PATH': os.environ.get('PATH', ''), 'LC_ALL': 'C', **{name: 'x' for name in step['env']},
+               'RUN_ID': '7', 'RUN_ATTEMPT': '2', 'HEAD_SHA': '0123456789abcdef' * 2 + '01234567'}
+        cases = [({}, 0, '')]
+        cases += [({'HEAD_SHA': sha}, 1, '::error::unexpected head sha\n') for sha in ('', 'zz', 'ABCDEF', '"; id')]
+        cases += [({'RUN_ATTEMPT': attempt}, 1, '::error::unexpected run attempt\n') for attempt in ('', '1x', '-1')]
+        for change, status, output in cases:
+            with self.subTest(**change):
+                done = subprocess.run(bash_argv('-e', '-c', guards), env={**env, **change},  # nosec: B603 B607
+                                      capture_output=True, text=True, check=False, timeout=30)
+                self.assertEqual((done.returncode, done.stdout), (status, output), done.stderr)
 
     def test_the_artifacts_reach_coverage_comment_by_name(self) -> None:
         steps = workflow('unit-tests.yml')['jobs']['coverage']['steps']
