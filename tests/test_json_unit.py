@@ -235,7 +235,8 @@ class TestJSONValues(unittest.TestCase):
         self.assertIs(load_json(path)['flags']['yes'], True)
 
     def test_array_of_arrays_is_inline(self) -> None:
-        """Only an array holding an object puts each item on a row of its own, so one holding arrays alone is inline."""
+        """Only an array holding a value written as an object, save a NaN or infinite float, puts each item on a row
+        of its own, so one holding arrays alone is inline."""
         path = os.path.join(self.tmpdir, 'out.json')
         dictdumper.JSON(path)({'a': [[1, 2], [3]]}, name='x')
         self.assertEqual(read_text(path), '{\n\t"x": {\n\t\t"a": [ [ 1, 2 ], [ 3 ] ]\n\t}\n}')

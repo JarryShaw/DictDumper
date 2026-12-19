@@ -111,8 +111,9 @@ class JSON(Dumper):
        :exc:`~dictdumper.utilities.exceptions.DumperError`, and an :obj:`int`
        too large for a :obj:`float` raises :exc:`OverflowError`. Writes a pair
        as ``"key": value``, where it wrote ``"key" : value``, and an array
-       holding an object with each item on a row of its own, where it wrote
-       the items inline after its ``[``.
+       holding a value it writes as an object, save a NaN or infinite
+       :obj:`float`, with each item on a row of its own, where it wrote the
+       items inline after its ``[``.
 
        Raises :exc:`~dictdumper.utilities.exceptions.DumperError` on a value
        of a type it has no writer for, such as a :class:`decimal.Decimal` or a
