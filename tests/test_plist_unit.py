@@ -434,6 +434,32 @@ class TestPLISTValues(unittest.TestCase):
             with self.assertRaises(TypeError):
                 Buffers(path)({'e': Exporter()}, name='x')
 
+    def test_data_writer_takes_a_buffer_that_is_not_contiguous(self) -> None:
+        """A ``memoryview`` a subclass registers to the data writer is ``<data>`` of its bytes where it is not
+        contiguous too, as PLIST's own record of it holds them, and from 3.12 so is a type whose ``__buffer__`` returns
+        such a view; 3.11 reads no ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError``
+        (#490)."""
+        class Strided:
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'abcd')[::2]
+
+        class Buffers(dictdumper.PLIST):
+            __type__ = {memoryview: '_append_data', Strided: '_append_data'}
+
+        views = {'b': memoryview(b'abcd')[::2], 'r': memoryview(b'abcd')[::-1],
+                 'h': memoryview(array.array('H', [1, 2, 3, 4]))[::2]}
+        path = os.path.join(self.tmpdir, 'out.plist')
+        Buffers(path)(views, name='x')
+        loaded = load_plist(path)['x']
+        self.assertEqual(loaded, {'b': b'ac', 'r': b'dcba', 'h': array.array('H', [1, 3]).tobytes()})
+        self.assertEqual(loaded, {case: self.dump(view)['value'] for case, view in views.items()})
+        if sys.version_info >= (3, 12):
+            Buffers(path)({'s': Strided()}, name='x')
+            self.assertEqual(load_plist(path), {'x': {'s': b'ac'}})
+        else:
+            with self.assertRaises(TypeError):
+                Buffers(path)({'s': Strided()}, name='x')
+
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a record of their type and items."""
         for value in ((1, 'two'), {3}, frozenset({4}), ()):
