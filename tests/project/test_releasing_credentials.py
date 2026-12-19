@@ -13,6 +13,8 @@ Nothing else reads either, so either can drift from the workflow files unnoticed
   permission, variable, environment or workflow, and gives each of those jobs the
   scopes its own token asks for, naming the job as Sync Develop's ``pr``, or bare
   where it is Create Release's or the only such job of its id.
+* :class:`TestTheJobNames` -- a job's workflow is read by its whole name, as the
+  files give it, so Issue and PR Kinds' ``pr`` is one workflow's job.
 * :class:`TestTheEnvironments` -- *Environments and Credentials* tabulates each
   Create Release job naming an environment, with that environment, and its prose
   names each job of another workflow naming one of them, as Sync Develop's
@@ -39,6 +41,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import functools
 import re
 import unittest
 from typing import TYPE_CHECKING
@@ -60,15 +63,17 @@ VARIABLE = re.compile(r'\bvars\.(RELEASE_APP_\w+)')
 BOLD = re.compile(r'\*\*(?P<label>[^*]+)\*\*')
 APP_NAME = re.compile(r'``(?P<name>RELEASE_APP_\w+)``')
 LITERAL = re.compile(r'``(?P<text>[^`]+)``')
+#: The patterns naming a job, each with ``{workflow}`` where :func:`job_patterns` puts the
+#: workflows' names, since a name may hold a lower-case word, as Issue and PR Kinds does.
 #: A job of another workflow, as the prose names it: Sync Develop's ``merge``.
-NAMED_JOB = re.compile(r"(?P<workflow>[A-Z]\w*(?: [A-Z]\w*)*)'s? ``(?P<job>[\w-]+)``")
+NAMED_JOB = r"(?P<workflow>{workflow})'s? ``(?P<job>[\w-]+)``"
 #: A job as the setup gives it scopes, by its workflow or bare: Sync Develop's ``pr``, or ``github``.
-SCOPED_JOB = re.compile(r"(?:(?P<workflow>[A-Z]\w*(?: [A-Z]\w*)*)'s? )?``(?P<job>[\w-]+)``")
+SCOPED_JOB = r"(?:(?P<workflow>{workflow})'s? )?``(?P<job>[\w-]+)``"
 #: :data:`SCOPED_JOB` without its groups, which :data:`SCOPES` repeats.
-_JOB = r"(?:[A-Z]\w*(?: [A-Z]\w*)*'s? )?``[\w-]+``"
+_JOB = r"(?:(?:{workflow})'s? )?``[\w-]+``"
 #: A clause giving jobs their token's scopes: contents and workflows write for ``github`` and ``mirror``.
-SCOPES = re.compile(r"(?:\band )?(?P<scopes>[a-z]+(?: [a-z]+)?(?:(?:, | and )[a-z]+(?: [a-z]+)?)*) "
-                    r"(?P<level>read|write) for (?P<jobs>" + _JOB + r"(?:(?:,? and |, )" + _JOB + r")*)")
+SCOPES = (r"(?:\band )?(?P<scopes>[a-z]+(?: [a-z]+)?(?:(?:, | and )[a-z]+(?: [a-z]+)?)*) "
+          r"(?P<level>read|write) for (?P<jobs>" + _JOB + r"(?:(?:,? and |, )" + _JOB + r")*)")
 #: A row of the environments table: its job and that job's environment.
 ROW = re.compile(r'(?m)^   \* - ``(?P<job>[\w-]+)``\n     - ``(?P<environment>[\w-]+)``')
 #: GitHub's terms for what an ``environment:`` naming a missing one gets, and for the
@@ -142,13 +147,25 @@ def spelt(scopes: 'frozenset[tuple[str, str]]') -> 'str':
     return ' and '.join(parts) or 'no scopes'
 
 
-def stated_scopes(text: 'str') -> 'dict[tuple[Optional[str], str], frozenset[tuple[str, str]]]':
-    """The scopes ``text`` gives each job a clause of :data:`SCOPES` names, keyed by its workflow, or
-    :data:`None` where it is named bare, and its id."""
+@functools.lru_cache(maxsize=None)
+def job_patterns(names: 'frozenset[str]') -> 'tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]':
+    """:data:`NAMED_JOB`, :data:`SCOPED_JOB` and :data:`SCOPES`, a workflow in each named whole by one of
+    ``names``, a longer one first."""
+    workflow = r'(?<!\w)(?:' + '|'.join(map(re.escape, sorted(names, key=lambda name: (-len(name), name)))) + ')'
+    named_job, scoped_job, scopes = (re.compile(pattern.replace('{workflow}', workflow))
+                                     for pattern in (NAMED_JOB, SCOPED_JOB, SCOPES))
+    return named_job, scoped_job, scopes
+
+
+def stated_scopes(text: 'str',
+                  names: 'frozenset[str]') -> 'dict[tuple[Optional[str], str], frozenset[tuple[str, str]]]':
+    """The scopes ``text`` gives each job a clause of :data:`SCOPES` names, keyed by its workflow, one of
+    ``names``, or :data:`None` where it is named bare, and its id."""
+    _, scoped_job, clauses = job_patterns(names)
     found = {}  # type: dict[tuple[Optional[str], str], frozenset[tuple[str, str]]]
-    for clause in SCOPES.finditer(text):
+    for clause in clauses.finditer(text):
         scopes = frozenset((name, clause['level']) for name in re.split(r', | and ', clause['scopes']))
-        for job in SCOPED_JOB.finditer(clause['jobs']):
+        for job in scoped_job.finditer(clause['jobs']):
             found[(job['workflow'], job['job'])] = found.get((job['workflow'], job['job']), frozenset()) | scopes
     return found
 
@@ -190,7 +207,8 @@ def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
                  for found in sorted((literals & every_environment) - environments)]
 
     release = documents[RELEASE]['name']
-    workflows = named(text, {document['name'] for document in documents.values()})
+    workflow_names = frozenset(document['name'] for document in documents.values())
+    workflows = named(text, set(workflow_names))
     problems += [f"the setup does not name {possessive(workflow)} ``{job_id}``, which reads the App's key"
                  for workflow, job_id in sorted(readers)
                  if job_id not in literals or (workflow != release and workflow not in workflows)]
@@ -198,7 +216,7 @@ def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
                  for workflow in sorted(workflows - {workflow for workflow, _ in readers})]
 
     given = {}  # type: dict[tuple[str, str], frozenset[tuple[str, str]]]
-    for (workflow, job_id), scopes in stated_scopes(text).items():
+    for (workflow, job_id), scopes in stated_scopes(text, workflow_names).items():
         # A job named bare is Create Release's, as elsewhere on the page, or the one reader of its id.
         if workflow is not None:
             matches = [(workflow, job_id)] if (workflow, job_id) in readers else []
@@ -232,7 +250,8 @@ def environment_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]
     sharers = {(document['name'], job_id): environment(job) for name, document in sorted(documents.items())
                if name != RELEASE for job_id, job in (document.get('jobs') or {}).items()
                if environment(job) in rows.values()}
-    found = {(match['workflow'], match['job']) for match in NAMED_JOB.finditer(' '.join(prose.split()))}
+    named_job, _, _ = job_patterns(frozenset(document['name'] for document in documents.values()))
+    found = {(match['workflow'], match['job']) for match in named_job.finditer(' '.join(prose.split()))}
     problems += [f"the prose does not name {possessive(workflow)} ``{job_id}``, which names ``{shared}`` too"
                  for (workflow, job_id), shared in sorted(sharers.items()) if (workflow, job_id) not in found]
     problems += [f"the prose names {possessive(workflow)} ``{job_id}``, which names none of the table's environments"
@@ -360,7 +379,7 @@ class TestTheAppSetup(_PageTests):
                            'the setup names no ``RELEASE_APP_BOT_ID``, which a workflow reads'),
             'an environment': ('``release-app``, for the other jobs', 'another, for the other jobs',
                                "the setup names no ``release-app``, where a job reads the App's key"),
-            'a job': (" and Stable Branch's ``mirror``", '',
+            'a job': (" and Stable Branch's\n``mirror``", '',
                       "the setup does not name Stable Branch's ``mirror``, which reads the App's key"),
         }
         for case, (old, new, want) in cases.items():
@@ -417,10 +436,11 @@ class TestTheAppSetup(_PageTests):
     def test_a_job_given_the_wrong_scopes_is_caught(self) -> 'None':
         """Each job's scopes are held to its own token, so two jobs swapping theirs are caught."""
         versions, develop = "Python Versions' ``pr``", "Sync Develop's ``pr``"
+        kinds = "Issue and PR Kinds' ``pr``"
         cases = {
             'two jobs swapped': (
-                f'{versions}, and\n   contents, pull requests and workflows write for {develop}',
-                f'{develop}, and\n   contents, pull requests and workflows write for {versions}',
+                f'{versions} and\n   {kinds}, and contents, pull requests and workflows write for\n   {develop}',
+                f'{develop} and\n   {kinds}, and contents, pull requests and workflows write for\n   {versions}',
                 [f'the setup gives {versions} contents, pull requests and workflows write, where its token asks for '
                  'contents and pull requests write',
                  f'the setup gives {develop} contents and pull requests write, where its token asks for contents, '
@@ -428,6 +448,9 @@ class TestTheAppSetup(_PageTests):
             'a job left out': ('``github``\n   and ``mirror``,', '``github``,',
                                ["the setup gives Stable Branch's ``mirror`` no scopes, where its token asks for "
                                 'contents and workflows write']),
+            # A workflow name holding a lower-case word.
+            'a job of Issue and PR Kinds left out': (f' and\n   {kinds},', ',', [
+                f'the setup gives {kinds} no scopes, where its token asks for contents and pull requests write']),
             'a bare id two jobs share': (f'write for {versions}', 'write for ``pr``', [
                 "the setup gives scopes to ``pr``, which is not one job reading the App's key",
                 f'the setup gives {versions} no scopes, where its token asks for contents and pull requests write']),
@@ -445,6 +468,31 @@ class TestTheAppSetup(_PageTests):
         self.assertEqual(setup_problems(self.page, documents), [
             "the setup gives Python Versions' ``pr`` contents and pull requests write, where its token asks for "
             'contents, pull requests and workflows write'])
+
+
+class TestTheJobNames(unittest.TestCase):
+    """A job is read by its workflow's whole name, which may hold a lower-case word; neither file is read."""
+
+    NAMES = frozenset({'Issue and PR Kinds', 'Python Versions', 'Sync Develop'})
+
+    def test_a_name_with_a_lower_case_word_is_one_workflow(self) -> 'None':
+        named_job, scoped_job, _ = job_patterns(self.NAMES)
+        for pattern in (named_job, scoped_job):
+            with self.subTest(pattern=pattern.pattern):
+                self.assertEqual([(found['workflow'], found['job']) for found in pattern.finditer(
+                    "for Issue and PR Kinds' ``pr``")], [('Issue and PR Kinds', 'pr')])
+        scopes = frozenset({('contents', 'write'), ('pull requests', 'write')})
+        self.assertEqual(stated_scopes("contents and pull requests write for Python Versions' ``pr`` and Issue and "
+                                       "PR Kinds' ``pr``.", self.NAMES),
+                         {('Python Versions', 'pr'): scopes, ('Issue and PR Kinds', 'pr'): scopes})
+
+    def test_the_words_before_a_name_are_not_its_own(self) -> 'None':
+        named_job, _, _ = job_patterns(self.NAMES)
+        for text, expected in (("Python Versions and Sync Develop's ``pr``", [('Sync Develop', 'pr')]),
+                               ("Python Versions' and Sync Develop's ``pr``", [('Sync Develop', 'pr')]),
+                               ("PySync Develop's ``pr``", [])):
+            with self.subTest(text=text):
+                self.assertEqual([(found['workflow'], found['job']) for found in named_job.finditer(text)], expected)
 
 
 class TestTheEnvironments(_PageTests):

@@ -271,17 +271,20 @@ spends it. While ``vars.RELEASE_APP_CLIENT_ID`` is unset the step skips and
 ``GITHUB_TOKEN`` is spent instead.
 
 One-time setup (:issue:`127`), which also serves the App's other jobs, Python
-Versions' and Sync Develop's ``pr`` and Stable Branch's ``mirror`` (:doc:`workflows`):
+Versions', Issue and PR Kinds' and Sync Develop's ``pr`` and Stable Branch's
+``mirror`` (:doc:`workflows`):
 
 #. A GitHub App with the **Contents**, **Pull requests** and **Workflows** repository
    permissions at read and write, installed on this repository. Each job mints its
    token with only the scopes it needs: contents and workflows write for ``github``
-   and ``mirror``, contents and pull requests write for Python Versions' ``pr``, and
-   contents, pull requests and workflows write for Sync Develop's ``pr``.
+   and ``mirror``, contents and pull requests write for Python Versions' ``pr`` and
+   Issue and PR Kinds' ``pr``, and contents, pull requests and workflows write for
+   Sync Develop's ``pr``.
 #. The repository variables ``RELEASE_APP_CLIENT_ID``, the App's Client ID, and
    ``RELEASE_APP_BOT_ID``, its bot's user id
-   (``gh api "/users/<app-slug>[bot]" --jq .id``), which Python Versions' ``pr``
-   writes into the author email of its commit, and leaves out while unset.
+   (``gh api "/users/<app-slug>[bot]" --jq .id``), which Python Versions' and Issue
+   and PR Kinds' ``pr`` write into the author email of their commits, and leave out
+   while unset.
 #. The App's private key as the ``RELEASE_APP_PRIVATE_KEY`` secret of each
    environment below, the same value in each, since an environment's secrets reach
    only the jobs naming it:

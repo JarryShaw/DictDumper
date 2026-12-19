@@ -35,8 +35,9 @@ concurrency:
 
 # Every step that runs the tests runs them under util/cap_file_size.py, which
 # caps the size of each file they write, so a runaway write fails a test rather
-# than filling the runner's disk (#435). tests/project/test_file_size_caps.py
-# fails a step that does not.
+# than filling the runner's disk (#435), except the `platforms` job's Windows
+# leg, since Windows has no RLIMIT_FSIZE. tests/project/test_file_size_caps.py
+# fails any other step that runs them uncapped.
 jobs:
   # The Python versions, from .github/python-versions.toml, for the matrix
   # jobs' `fromJSON` and `gate`'s name. util/python_versions.py needs only the
@@ -225,9 +226,10 @@ jobs:
           pattern: coverage-data-*
           path: coverage-data
 
-      # The highest attempt's is the leg's latest run, whether this attempt
-      # re-ran the leg or kept an earlier one. download-artifact writes a lone
-      # match into `path` itself, and each of several into `path/<name>`.
+      # The highest attempt's up to this run's is the leg's latest run, whether
+      # this attempt re-ran the leg or kept an earlier one (#455).
+      # download-artifact writes a lone match into `path` itself, and each of
+      # several into `path/<name>`.
       - name: Pick the latest attempt's data
         id: data
         run: |
@@ -239,7 +241,7 @@ jobs:
             case "$n" in
               ''|*[!0-9]*) continue ;;
             esac
-            if [ "$n" -gt "$attempt" ]; then
+            if [ "$n" -le "$GITHUB_RUN_ATTEMPT" ] && [ "$n" -gt "$attempt" ]; then
               attempt=$n
               dir=${part%/}
             fi

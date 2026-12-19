@@ -48,6 +48,7 @@ KNOWN = {
     ('create-release.yml', 'conda'): 'anaconda',
     ('create-release.yml', 'github'): GATE,
     ('create-release.yml', 'tag'): 'conda-tag',
+    ('cron-issue-pr-kinds.yml', 'pr'): 'release-app',
     ('cron-python-versions.yml', 'pr'): 'release-app',
     ('stable-branch.yml', 'mirror'): 'release-app',
     ('sync-develop.yml', 'merge'): 'conda-tag',
