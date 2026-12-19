@@ -13,7 +13,7 @@ A ``changes`` that failed, or classified the diff in a way it cannot, lets nothi
 skip. The workflow's shape is pinned too: the aggregate ``needs:`` every job but
 ``python-versions``, ``gate`` and ``platforms``; no job or step sets
 ``continue-on-error``, which reports a failure as a success, but ``platforms``,
-which gates nothing (#434), the two copying ``coverage``'s job summary, which are
+which gates nothing (#434), the steps copying ``coverage``'s job summary, which are
 best-effort (#436), and ``python-versions``' first checkout attempt, whose second
 fails the job where it fails too (#466) -- not one the aggregate needs, nor the
 aggregate, ``required-checks``, which the ruleset requires, nor ``gate``, which a
