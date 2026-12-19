@@ -487,10 +487,18 @@ A re-run's upload lands beside the earlier attempt's under the same name, and ne
 ``actions/download-artifact`` nor ``gh run download`` picks by attempt
 (:issue:`443`), so each artifact a job reads from its own run, or from the run a
 ``workflow_run`` reports, is uploaded as ``<name>-${{ github.run_attempt }}`` and read
-from the highest attempt up to that run's, or from the attempt the job that uploaded
-it names (:issue:`451`). Only an upload nothing reads keeps a bare name, such as Unit
-Tests' ``coverage-html``. :file:`tests/project/test_artifact_attempts.py` fails on an
-upload or a read that strays from it (:issue:`455`).
+from the highest attempt up to that run's. Only an upload nothing reads keeps a bare
+name, such as Unit Tests' ``coverage-html``.
+:file:`tests/project/test_artifact_attempts.py` fails on an upload or a read that
+strays from it (:issue:`455`).
+
+The ``discussion`` jobs of Lint and Python Versions read their report from the attempt
+their producing job, ``lint`` or ``detect``, exports as ``report-attempt``, not from
+the highest: the output is empty unless that job's upload step uploaded one, so where
+a re-run of that job uploads none, the run posts no report rather than an earlier
+attempt's (:issue:`451`). :file:`tests/project/test_report_attempt.py` evaluates that
+output and runs each ``Pick the latest attempt's report`` step through histories of
+re-runs.
 
 Action Pins and Workflow Lint
 -----------------------------
