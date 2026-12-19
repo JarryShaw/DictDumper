@@ -188,10 +188,13 @@ class ClickTargetTests(unittest.TestCase):
         self.assertEqual([fault for page in self.pages for fault in faults(page, SOURCE_DIR)], [])
 
     def test_the_check_reports_each_fault(self) -> 'None':
-        """A callback, an absolute target, a missing document, a missing entry, an unindexed one, a member
-        clicked by its bare name and one only ``:members:`` writes are each named, as is a name under a module, a
-        class or an exception clicked by any ``id`` but the one the build writes, and an entry the check derives
-        none for; a ``mermaid`` directive in another case is read too, and an autodoc one is not."""
+        """A callback, an absolute target, a missing document or one above the root, a missing entry, an unindexed
+        one, a member clicked by its bare name and one only ``:members:`` writes are each named, as is a name under a
+        module, a class or an exception clicked by any ``id`` but the one the build writes, and an entry the check
+        derives none for; a ``mermaid`` directive in another case is read too, and an autodoc one is not."""
+        # Each other kind DOMAIN names, hand-written on 'odd' with an autodoc directive in it, whose entry the build
+        # writes under the class the hand-written one names or is: the id it would take at the top level is dead.
+        hands = ('exception', 'function', 'decorator', 'data', 'method', 'classmethod', 'attribute', 'property')
         pages = {
             'api': ['.. autoclass:: pkg.mod.Cls', '   :members:', '', '   .. autoattribute:: pkg.mod.Cls.attr',
                     '   .. automethod:: meth', '', '.. autoclass:: pkg.mod.Hidden', '   :members:', '   :no-index:', '',
@@ -211,7 +214,10 @@ class ClickTargetTests(unittest.TestCase):
                     '   .. automethod:: meth', '   .. autofunction:: helper', '', '.. py:class:: PyHand', '',
                     '   .. autofunction:: py_helper', '', '.. staticmethod:: smeth', '',
                     '   .. autofunction:: s_helper', '', '.. py:type:: Alias', '', '   .. autofunction:: t_helper',
-                    '', '.. CLASS:: Hand2', '', '   .. autofunction:: c_helper', '', '.. autofunction:: sig(a)', '',
+                    '', '.. CLASS:: Hand2', '', '   .. autofunction:: c_helper', '',
+                    *(line for hand in hands for line in (f'.. {hand}:: Hand.h_{hand}', '',
+                                                          f'   .. autofunction:: {hand}_helper', '')),
+                    '.. autofunction:: sig(a)', '',
                     '.. py:currentmodule:: pkg.other', '', '.. autofunction:: other', '', '.. MODULE:: pkg.third',
                     '', '.. autofunction:: third', '', '.. only:: html', '', '   .. module:: pkg.odd', '',
                     '.. autofunction:: after', '', '.. module:: pkg.odd', '', '.. autofunction:: again'],
@@ -234,7 +240,8 @@ class ClickTargetTests(unittest.TestCase):
                 'mod.html#pkg.mod.Inner.x', 'mod.html#pkg.mod.Cls.Cls.other', 'mod.html#pkg.mod.Cls.foo',
                 'mod.html#pkg.mod.Cls.pkg.mod.foo', 'mod.html#pkg.mod.Cls.Inner.f', 'mod.html#pkg.mod.Cls.g',
                 'mod.html#pkg.mod.Cls.pkg.mod.Inner.w', 'mod.html#Err.code', 'mod.html#code',
-                'mod.html#pkg.mod.bar', 'mod.html#None.bar', 'odd.html#top', 'odd.html#pkg.odd.Outer.Inner.deep',
+                'mod.html#pkg.mod.bar', 'mod.html#None.bar', 'mod.html#bar', 'odd.html#top',
+                'odd.html#pkg.odd.Outer.Inner.deep', *(f'odd.html#pkg.odd.{hand}_helper' for hand in hands),
                 'odd.html#pkg.odd.Hand.meth', 'odd.html#pkg.odd.helper', 'odd.html#pkg.odd.py_helper',
                 'odd.html#pkg.odd.s_helper', 'odd.html#pkg.odd.t_helper', 'odd.html#pkg.odd.c_helper',
                 'odd.html#pkg.odd.sig', 'odd.html#pkg.odd.sig(a)', 'odd.html#pkg.other.third',
@@ -245,6 +252,8 @@ class ClickTargetTests(unittest.TestCase):
             (root / 'sub').mkdir(parents=True)
             for name, lines in pages.items():
                 (root / f'{name}.rst').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+            # A document above the root, where click H's target lands, is still none under it.
+            (root.parent / 'api.rst').write_text('\n'.join(pages['api']) + '\n', encoding='utf-8')
             (root / 'sub' / 'page.rst').write_text('click A href "../api.html#pkg.mod.Cls"\n'
                                                    '\n'
                                                    '.. mermaid::\n'
