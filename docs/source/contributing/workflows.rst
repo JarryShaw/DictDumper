@@ -288,9 +288,10 @@ Unit Tests' ``platforms`` job runs the unit suite, :file:`tests/` less
 :file:`tests/project/`, whose modules check the repository and the Linux jobs
 that run it, on ``windows-latest`` and ``macos-latest`` under ``latest``, as
 ``Python <latest> on Windows`` and ``Python <latest> on macOS`` (:issue:`434`).
-The wheel and the noarch conda package install on both, and the dumpers write in
-text mode, where Windows translates line endings, so a release has had a test run
-there, as PyPCAPKit's ``windows`` leg gives its own. It runs on the diffs ``test``
+The wheel and the noarch conda package install on both, and the dumpers' files
+hold LF line endings on Windows only because they are opened with ``newline=''``
+(:issue:`460`), so a release has had a test run there, as PyPCAPKit's ``windows``
+leg gives its own. It runs on the diffs ``test``
 runs on, and every ``run:`` is bash, Git Bash on Windows. ``Keep LF line endings``
 sets ``core.autocrlf false`` and ``core.eol lf`` before the checkout, so the tests
 read the tree the other legs read, not the CRLF one the image's Git writes under

@@ -3,6 +3,8 @@
 
 ``Dumper`` is abstract, so only its subclasses are constructed (#135).
 
+``TestLineEndings`` compares the bytes written, since its point is the line ending a reader would not see (#460).
+
 """
 
 import array
@@ -485,6 +487,48 @@ class TestEncoding(unittest.TestCase):
         self.assertEqual(load_plist(plist), {'na\u00efve': {'k': 'caf\u00e9'}})
         self.assertEqual(read_text(tree), 'na\u00efve\n  |-- k -> caf\u00e9\n')
         self.assertEqual(read_text(marked), '# caf\u00e9\n# na\u00efve\n')
+
+
+class TestLineEndings(unittest.TestCase):
+    """A file's lines end in LF on every platform, so its bytes are the same everywhere (#460)."""
+
+    #: How each dumper spells the carriage return in ``'c\rd'``.
+    ESCAPED_CR = {dictdumper.JSON: b'c\\rd', dictdumper.PLIST: b'c&#13;d', dictdumper.Tree: b'c\\rd', Lines: b'c\\rd'}
+
+    def dump(self, dumper_cls: type, path: str) -> bytes:
+        """Dump a head, two blocks, a block holding a line feed and a carriage return, and a block that fails in the
+        file, so that ``_restore`` writes the tail back, and return the file's bytes."""
+        dumper = type(dumper_cls.__name__, (dumper_cls,), {'_append': stop_append})(path)
+        dumper({'n': 1}, name='first')({'n': 2}, name='second')({'feed': 'a\nb', 'cr': 'c\rd'}, name='text')
+        with self.assertRaises(Interrupt):
+            dumper({'bad': 'stop'}, name='bad')
+        with open(path, 'rb') as file:
+            return file.read()
+
+    def test_lf_where_open_defaults_to_crlf(self) -> None:
+        """With ``open`` writing CRLF unless given a ``newline``, as on Windows, a dump writes the bytes it writes
+        with the real ``open``, a carriage return in the data still escaped."""
+        real_open = open
+        opened: list[str] = []
+
+        def windows_open(file: str, mode: str = 'r', *args: object, **kwargs: object) -> object:
+            """Open ``file``, writing a line feed as CRLF in text mode unless ``newline`` is given."""
+            opened.append(file)
+            if 'b' not in mode and kwargs.get('newline') is None:
+                kwargs['newline'] = '\r\n'
+            return real_open(file, mode, *args, **kwargs)
+
+        tmpdir = make_tempdir(self)
+        for dumper_cls, ext in DUMPERS:
+            with self.subTest(dumper=dumper_cls.__name__):
+                clean = self.dump(dumper_cls, os.path.join(tmpdir, f'clean.{ext}'))
+                opened.clear()
+                with mock.patch('dictdumper.dumper.open', windows_open, create=True):
+                    data = self.dump(dumper_cls, os.path.join(tmpdir, f'crlf.{ext}'))
+                self.assertTrue(opened)
+                self.assertEqual(data, clean)
+                self.assertNotIn(b'\r', data)
+                self.assertIn(self.ESCAPED_CR[dumper_cls], data)
 
 
 class TestRegistry(unittest.TestCase):
