@@ -378,10 +378,19 @@ class ScannerTests(unittest.TestCase):
                                                  (4, 'https://github.com/JarryShaw/DictDumper/discussions/56')])
 
     def test_flags_a_link_of_any_form_at_its_url(self) -> None:
-        """A standalone URL, a named or an anonymous target, ``http``, a ``www.`` host, a scheme, a host, an
-        owner or a repository in another case and a trailing ``/`` each render a link to the issue."""
+        """A standalone URL, whether in parentheses, brackets or quotes or before closing punctuation, a named or
+        an anonymous target, ``http``, a ``www.`` host, a scheme, a host, an owner or a repository in another case
+        and a trailing ``/`` each render a link to the issue."""
         url = 'https://github.com/JarryShaw/DictDumper/issues/12'
         for text, flagged in ((f'See {url}.\n', [url]),
+                              (f'See the fix (see {url}).\n', [url]),
+                              (f'See the fix [{url}].\n', [url]),
+                              (f"See '{url}'.\n", [url]),
+                              (f'See "{url}".\n', [url]),
+                              (f'See {url}, then\n', [url]),
+                              (f'See {url}; then\n', [url]),
+                              (f'See {url}: then\n', [url]),
+                              (f'See {url}!\n', [url]),
                               (f'See <{url}>, or {url}?\n', [url, url]),
                               (f'See `the fix`_.\n\n.. _the fix: {url}\n', [url]),
                               (f'See `#12`_.\n\n.. _#12:\n   {url}\n', [url]),
