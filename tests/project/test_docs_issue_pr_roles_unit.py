@@ -12,6 +12,9 @@ tests and other unrendered files keep ``#NNN``.
   link targets and URL fragments, and flag the rest.
 * :class:`KindTests` -- a role up to :data:`NEWEST` is flagged when :data:`KINDS`
   records its number as the other kind or as neither; one above it is skipped.
+* :class:`RefreshScriptTests` -- :file:`util/issue_pr_kinds.py` writes
+  :data:`KINDS_FILE` in its committed form from every page of the tracker, and
+  fails on an error or an empty tracker.
 * :class:`RenderedTextTests` -- no ``.rst`` page under :file:`docs/source`, no
   :file:`dictdumper/` docstring and no ``#:`` doc-comment holds a hand-written link
   to an issue or pull request of this repository, or a bare ``#NNN``, and every
@@ -34,11 +37,15 @@ import io
 import json
 import pathlib
 import re
+import subprocess  # nosec: B404
+import tempfile
 import tokenize
 import unittest
 from typing import TYPE_CHECKING
+from unittest import mock
 
 from tests.project.test_docs_diagram_sources_unit import ROOT, SOURCE_DIR, docs
+from util import issue_pr_kinds
 
 if TYPE_CHECKING:
     from typing import Iterator
@@ -62,8 +69,8 @@ UNICODE_REPORT = re.compile(r'\bU(?:AX|TR|TS)\s+#\d+')
 ROLE = re.compile(r'(?<![\w`]):(issue|pr):`(?:[^`<]*<)?(\d+)>?`')
 
 #: Each issue and pull request number of this repository's tracker, mapped to the
-#: role it takes, as the tracker listed them; a role citing a number above
-#: :data:`NEWEST` is checked once the file records it.
+#: role it takes, as ``python util/issue_pr_kinds.py`` last wrote them; re-run it to
+#: check a role citing a number above :data:`NEWEST`.
 KINDS_FILE = pathlib.Path(__file__).resolve().with_name('issue_pr_roles_fixtures') / 'kinds.json'
 KINDS = {number: kind for kind, numbers in json.loads(KINDS_FILE.read_text('utf-8')).items()
          for number in numbers}
@@ -455,6 +462,38 @@ class KindTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertEqual(numbers, sorted(set(numbers)))
         self.assertEqual(set(data['issue']) & set(data['pr']), set())
+
+
+class RefreshScriptTests(unittest.TestCase):
+    """:file:`util/issue_pr_kinds.py` writes :data:`KINDS_FILE` from the tracker."""
+
+    def test_render_writes_the_committed_form(self) -> None:
+        self.assertEqual(issue_pr_kinds.render(KINDS), KINDS_FILE.read_text('utf-8'))
+        self.assertEqual(issue_pr_kinds.OUTPUT, KINDS_FILE)
+
+    def test_fetch_reads_every_page(self) -> None:
+        done = subprocess.CompletedProcess([], 0, stdout='2\tissue\n3\tpr\n', stderr='')
+        with mock.patch.object(issue_pr_kinds.subprocess, 'run', return_value=done) as run:
+            self.assertEqual(issue_pr_kinds.fetch('o/r'), {2: 'issue', 3: 'pr'})
+        command = run.call_args.args[0]
+        self.assertEqual(command[:3], ['gh', 'api', '--paginate'])
+        self.assertIn('repos/o/r/issues?state=all&per_page=100', command)
+
+    def test_fetch_fails_on_an_error_or_an_empty_tracker(self) -> None:
+        for done in (subprocess.CompletedProcess([], 1, stdout='', stderr='HTTP 401'),
+                     subprocess.CompletedProcess([], 0, stdout='', stderr='')):
+            with self.subTest(returncode=done.returncode), \
+                    mock.patch.object(issue_pr_kinds.subprocess, 'run', return_value=done), \
+                    self.assertRaises(RuntimeError):
+                issue_pr_kinds.fetch('o/r')
+
+    def test_main_writes_the_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = pathlib.Path(tmp, 'kinds.json')
+            with mock.patch.object(issue_pr_kinds, 'fetch', return_value={3: 'pr', 2: 'issue'}), \
+                    mock.patch('sys.stdout', new_callable=io.StringIO):
+                self.assertEqual(issue_pr_kinds.main(['--output', str(output)]), 0)
+            self.assertEqual(json.loads(output.read_text('utf-8')), {'issue': [2], 'pr': [3]})
 
 
 class RenderedTextTests(unittest.TestCase):

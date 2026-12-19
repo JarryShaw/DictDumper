@@ -61,6 +61,7 @@ RUNS = {
     'util/discussion_report.py': (['--help'], {}),
     'util/index_listed.py': (['--help'], {}),
     'util/installed_package.py': (['--help'], {}),
+    'util/issue_pr_kinds.py': (['--help'], {}),
     'util/milestone.py': (['--help'], {}),
     'util/project_status.py': (['--help'], {}),
     'util/python_versions.py': (['--help'], {}),

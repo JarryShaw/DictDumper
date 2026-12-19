@@ -210,12 +210,14 @@ class TestTheLatestAttempt(unittest.TestCase):
         self.assertEqual(self.names.index('Download coverage data') + 1, self.steps.index(pick))
         self.assertEqual(self.steps.index(pick) + 1, self.steps.index(report))
         self.assertEqual((pick['id'], report['env']['DATA']), ('data', '${{ steps.data.outputs.dir }}'))
-        for attempts, latest in (((1,), 1), ((1, 2), 2), ((2,), 2), ((9, 10), 10)):
-            with self.subTest(attempts=attempts):
-                work = self.tmp / 'work-{}'.format('-'.join(map(str, attempts)))
+        # #455: a later attempt's data, (1, 2, 3) at attempt 2, is passed over.
+        for attempts, run_attempt, latest in (((1,), 1, 1), ((1, 2), 2, 2), ((2,), 2, 2), ((9, 10), 10, 10),
+                                              ((1, 2, 3), 2, 2)):
+            with self.subTest(attempts=attempts, run_attempt=run_attempt):
+                work = self.tmp / 'work-{}-{}'.format('-'.join(map(str, attempts)), run_attempt)
                 self.lay_out(work / 'coverage-data', 'coverage-data', attempts, isolate=len(attempts) > 1)
                 output = work / 'output'
-                self.bash(pick['run'], work, GITHUB_OUTPUT=str(output))
+                self.bash(pick['run'], work, GITHUB_OUTPUT=str(output), GITHUB_RUN_ATTEMPT=str(run_attempt))
                 (line,) = output.read_text(encoding='utf-8').splitlines()
                 self.assertTrue(line.startswith('dir='), line)
                 self.assertEqual((work / line[4:] / 'attempt').read_text(encoding='utf-8'), f'{latest}\n')

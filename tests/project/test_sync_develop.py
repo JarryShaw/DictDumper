@@ -80,7 +80,8 @@ BARE = {**MAINTENANCE, 'receive.autogc': 'false'}
 
 #: The jobs minting the release App's token in ``release-app``: what each warns
 #: there is none of without the key, and the scopes, each ``write``, its token holds.
-APP_READERS = {('cron-python-versions.yml', 'pr'): ('pull request', ('contents', 'pull-requests')),
+APP_READERS = {('cron-issue-pr-kinds.yml', 'pr'): ('pull request', ('contents', 'pull-requests')),
+               ('cron-python-versions.yml', 'pr'): ('pull request', ('contents', 'pull-requests')),
                ('stable-branch.yml', 'mirror'): ('stable mirror', ('contents', 'workflows')),
                ('sync-develop.yml', 'pr'): ('pull request', ('contents', 'pull-requests', 'workflows'))}
 CHECK_STEP = "Check for the release App's key"

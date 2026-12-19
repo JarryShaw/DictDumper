@@ -61,6 +61,7 @@ TOP_LEVEL = {
     'conda-dry-run.yml': {},
     'coverage-comment.yml': {},
     'create-release.yml': {},
+    'cron-issue-pr-kinds.yml': {},
     'cron-python-versions.yml': {},
     'deploy-pages.yml': {},
     'lint.yml': {},
@@ -483,8 +484,8 @@ class TestBranchFiltersAndDispatch(unittest.TestCase):
     def test_the_scan_finds_the_scheduled_workflows(self) -> None:
         found = specs()
         scheduled = {name for name, spec in found.items() if 'schedule' in triggers(spec)}
-        self.assertLessEqual({*EXEMPT, 'cron-python-versions.yml', 'deploy-pages.yml', 'lint.yml',
-                              'project-status.yml'}, scheduled)
+        self.assertLessEqual({*EXEMPT, 'cron-issue-pr-kinds.yml', 'cron-python-versions.yml', 'deploy-pages.yml',
+                              'lint.yml', 'project-status.yml'}, scheduled)
 
     def test_each_branch_fault_is_caught(self) -> None:
         caught(self, branch_problems, {

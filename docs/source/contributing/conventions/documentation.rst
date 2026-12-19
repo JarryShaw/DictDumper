@@ -346,5 +346,7 @@ Format and Mechanics
    :file:`tests/project/issue_pr_roles_fixtures/kinds.json`, a snapshot of the
    tracker: it skips a number above the file's highest until the file records it,
    and fails on a lower one the file lacks, such as a Discussion's.
+   ``python util/issue_pr_kinds.py`` rewrites the file, and the weekly Issue and PR
+   Kinds workflow proposes the rewrite (:doc:`/contributing/workflows`).
 *  **Prose names the real defining module, not a re-export**:
    ``dictdumper.formats.json.JSON`` rather than ``dictdumper.JSON``.

@@ -4,20 +4,22 @@
 A re-run's upload lands beside the earlier attempt's under the same name, and
 neither download picks by attempt: ``actions/download-artifact`` takes the highest
 artifact id, ``gh run download --name`` the first listed, and ids do not follow
-upload time. So each artifact a job of its own run reads is uploaded as
-``<name>-${{ github.run_attempt }}`` and read as ``<name>-*``, and the reader takes
-the highest attempt up to its run's own, as Unit Tests' ``coverage`` job reads the
-coverage data (#422). Lint's and Python Versions' ``discussion`` jobs take the
-attempt their producing job names instead (#451).
+upload time. So each artifact a job reads from its own run, or from the run a
+``workflow_run`` reports, is uploaded as ``<name>-${{ github.run_attempt }}`` and
+read as ``<name>-*``, and the reader takes the highest attempt up to that run's
+own, as Unit Tests' ``coverage`` job reads the coverage data (#422). Lint's and
+Python Versions' ``discussion`` jobs take the attempt their producing job names
+instead (#451).
 
 * :class:`TestNoBareName`: no ``actions/download-artifact`` step and no ``gh run
-  download`` in :file:`.github/workflows/` reads its run's artifacts by name, or by
-  a pattern other than an upload's name with ``*`` for its attempt.
+  download`` in :file:`.github/workflows/` reads by name, or by a pattern other
+  than an upload's name with ``*`` for its attempt, and every upload is named by
+  attempt but those :data:`UNREAD` names, which no job reads (#455).
 * :class:`TestTheLatestAttempt`: each reader, run under ``bash`` over the layout its
   download writes, takes the highest attempt up to the run's own, past a later
   attempt and a name that is no attempt. :mod:`tests.project.test_coverage_report`
-  runs Unit Tests' own, and :mod:`tests.project.test_report_attempt` the
-  ``discussion`` jobs'.
+  runs Unit Tests' own and Coverage Comment's, and
+  :mod:`tests.project.test_report_attempt` the ``discussion`` jobs'.
 
 The source distribution does not ship :file:`.github/`, so each skips there.
 
@@ -39,6 +41,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from util import check_suite_report
 
 if TYPE_CHECKING:
     from typing import Any
@@ -61,6 +64,7 @@ READERS = {
     ('conda-dry-run.yml', 'conda-test'): ('dictdumper-1.0.0-py_0.conda', '$RUNNER_TEMP/conda-channel/noarch'),
     ('create-release.yml', 'conda-test'): ('dictdumper-1.0.0-py_0.conda', '$RUNNER_TEMP/conda-channel/noarch'),
     ('create-release.yml', 'conda'): ('dictdumper-1.0.0-py_0.conda', None),
+    ('cron-issue-pr-kinds.yml', 'pr'): ('kinds.json', '$RUNNER_TEMP/kinds'),
     ('cron-python-versions.yml', 'pr'): ('plan.json', '$RUNNER_TEMP/proposal'),
     ('deploy-pages.yml', 'publish-pages'): ('index.html', 'docs/build/html'),
 }
@@ -69,6 +73,12 @@ COVERAGE = ('unit-tests.yml', 'coverage')
 #: The readers taking the attempt their producing job names, which
 #: :mod:`tests.project.test_report_attempt` runs (#451).
 NAMED = {('cron-python-versions.yml', 'discussion'), ('lint.yml', 'discussion')}
+#: The reader of another run's artifact, Coverage Comment's of the Unit Tests run it
+#: reports, which :mod:`tests.project.test_coverage_report` runs.
+OTHER_RUN = {('coverage-comment.yml', 'comment')}
+#: The uploads not named by attempt, by their name up to its first expression: no job
+#: or run reads them, and a person downloads the coverage report.
+UNREAD = ('coverage-html',)
 #: A ``gh`` answering ``run download --pattern P --dir D`` with an artifact per attempt.
 FAKE_GH = '''\
 import os, pathlib, sys
@@ -90,12 +100,13 @@ def documents() -> 'dict[str, Any]':
     return {path.name: _workflows.load(path.name) for path in sorted(_workflows.WORKFLOWS.glob('*.y*ml'))}
 
 
-def gh_reads(script: 'str') -> 'list[tuple[str, str]]':
-    """Each ``gh run download`` of its own run's artifacts in ``script``: what it reads by, and the value."""
+def gh_reads(script: 'str') -> 'list[tuple[str, str, str]]':
+    """Each ``gh run download`` in ``script``: the run it reads, ``own`` for its own, what it reads by, and the
+    value."""
     found = []
     for match in GH.finditer(script):
         run_id, kind, value = None, 'every artifact', ''
-        args = iter(shlex.split(match['args'].replace('\\\n', ' ')))
+        args = iter(shlex.split(match['args'].replace('\\\n', ' '), comments=True))
         for arg in args:
             option, equals, given = arg.partition('=')
             if option in GH_OPTIONS:
@@ -103,67 +114,90 @@ def gh_reads(script: 'str') -> 'list[tuple[str, str]]':
                 kind, value = (GH_OPTIONS[option], given) if GH_OPTIONS[option] else (kind, value)
             elif not arg.startswith('-') and run_id is None:
                 run_id = arg
-        if run_id in OWN_RUN:
-            found.append((kind, value))
+        found.append(('own' if run_id in OWN_RUN else str(run_id), kind, value))
     return found
 
 
-def reads(document: 'dict[str, Any]') -> 'list[tuple[str, int, str, str]]':
-    """Each read of its run's own artifacts in ``document``: its job, step index, what it reads by, and the value."""
+def reads(document: 'dict[str, Any]') -> 'list[tuple[str, int, str, str, str]]':
+    """Each artifact read in ``document``: its job, step index, the run it reads, what it reads by, and the value."""
     found = []
     for job_id, job in (document.get('jobs') or {}).items():
         for index, step in enumerate(job.get('steps') or []):
             if str(step.get('uses', '')).startswith('actions/download-artifact@'):
                 given = step.get('with') or {}
-                if 'run-id' not in given:
-                    kind = next((key for key in ('name', 'pattern', 'artifact-ids') if key in given), 'every artifact')
-                    found.append((job_id, index, kind, str(given.get(kind, ''))))
-            found.extend((job_id, index, kind, value) for kind, value in gh_reads(str(step.get('run', ''))))
+                kind = next((key for key in ('name', 'pattern', 'artifact-ids') if key in given), 'every artifact')
+                found.append((job_id, index, str(given.get('run-id', 'own')), kind, str(given.get(kind, ''))))
+            found.extend((job_id, index, *read) for read in gh_reads(str(step.get('run', ''))))
     return found
 
 
+def uploads(document: 'dict[str, Any]') -> 'list[str]':
+    """The name of each artifact ``document`` uploads, as written."""
+    return [str((step.get('with') or {}).get('name', 'artifact')) for job in (document.get('jobs') or {}).values()
+            for step in job.get('steps') or [] if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
+
+
 def problems(found: 'dict[str, Any]') -> 'list[str]':
-    """Every read in the workflows ``found`` of its run's artifacts by a name an earlier attempt shares."""
+    """Every upload in the workflows ``found`` not named by attempt, and every read by a name attempts share."""
     wrong = []
+    every = [upload for document in found.values() for upload in uploads(document)]
     for name, document in sorted(found.items()):
         jobs = document.get('jobs') or {}
-        uploads = [str((step.get('with') or {}).get('name', 'artifact')) for job in jobs.values()
-                   for step in job.get('steps') or []
-                   if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
-        patterns = {upload[:-len(ATTEMPT)] + '-*' for upload in uploads if upload.endswith(ATTEMPT)}
-        for job_id, index, kind, value in reads(document):
+        mine = uploads(document)
+        wrong += [f'{name} uploads {upload}, not named by attempt' for upload in mine
+                  if not upload.endswith(ATTEMPT) and not upload.startswith(UNREAD)]
+        for job_id, index, run, kind, value in reads(document):
             step = jobs[job_id]['steps'][index]
             where = f"{name} {job_id}: {step.get('name') or step.get('uses')}"
+            # Another run's upload may be any workflow's.
+            readable = mine if run == 'own' else every
+            matched = [upload for upload in readable if fnmatch.fnmatchcase(upload, value)]
             if kind in ('name', 'every artifact'):
                 wrong.append(f'{where} reads {value or "every artifact"} by name')
-            elif kind == 'pattern' and value not in patterns:
-                matched = [upload for upload in uploads if fnmatch.fnmatchcase(upload, value)]
+            elif kind != 'pattern' or not matched or not all(upload.endswith(ATTEMPT) for upload in matched):
                 wrong.append(f"{where} reads {value}, matching {', '.join(matched) or 'no upload'}, not an upload "
                              'named by attempt')
+            elif value not in {upload[:-len(ATTEMPT)] + '-*' for upload in matched}:
+                wrong.append(f'{where} reads {value}, which takes more than one upload')
     return wrong
 
 
 class TestNoBareName(unittest.TestCase):
-    """Every download of a run's own artifacts reads them by attempt."""
+    """Every upload a job reads is named by attempt, and every download reads by attempt."""
 
     def setUp(self) -> None:
         self.documents = documents()
 
-    def test_no_download_reads_its_runs_artifact_by_name(self) -> None:
+    def test_no_upload_or_download_shares_a_name_across_attempts(self) -> None:
         self.assertEqual(problems(self.documents), [])
 
     def test_the_scan_finds_each_reader(self) -> None:
-        found = {(name, job_id, kind) for name, document in self.documents.items()
-                 for job_id, _, kind, _ in reads(document)}
-        self.assertEqual(found, {(name, job_id, 'pattern') for name, job_id in [*READERS, *NAMED, COVERAGE]})
-        # Coverage Comment reads another run's, by its id.
-        self.assertEqual(reads(self.documents['coverage-comment.yml']), [])
+        found = {(name, job_id, run == 'own', kind) for name, document in self.documents.items()
+                 for job_id, _, run, kind, _ in reads(document)}
+        self.assertEqual(found, {(name, job_id, (name, job_id) not in OTHER_RUN, 'pattern')
+                                 for name, job_id in [*READERS, *NAMED, COVERAGE, *OTHER_RUN]})
+
+    def test_each_upload_by_attempt_is_read(self) -> None:
+        """An upload by attempt that nothing reads is a stale rename; ``job-summary-*`` is CI Reports'."""
+        patterns = [value for document in self.documents.values() for *_, value in reads(document)]
+        patterns.append(check_suite_report.ARTIFACT)
+        for name, document in sorted(self.documents.items()):
+            for upload in uploads(document):
+                with self.subTest(workflow=name, upload=upload):
+                    read = any(fnmatch.fnmatchcase(upload, pattern) for pattern in patterns)
+                    self.assertEqual(read, upload.endswith(ATTEMPT))
+
+    def test_each_unread_name_is_uploaded(self) -> None:
+        every = [upload for document in self.documents.values() for upload in uploads(document)]
+        for prefix in UNREAD:
+            with self.subTest(prefix=prefix):
+                self.assertTrue(any(upload.startswith(prefix) for upload in every), prefix)
 
     def test_a_read_by_name_is_caught(self) -> None:
-        for name, job_id in sorted([*READERS, *NAMED]):
+        for name, job_id in sorted([*READERS, *NAMED, *OTHER_RUN]):
             with self.subTest(workflow=name, job=job_id):
                 found = _workflows.load(name)
-                [(_, index, _, value)] = [read for read in reads(found) if read[0] == job_id]
+                [(_, index, _, _, value)] = [read for read in reads(found) if read[0] == job_id]
                 step = found['jobs'][job_id]['steps'][index]
                 bare = value[:-len('-*')]
                 if 'run' in step:
@@ -176,25 +210,38 @@ class TestNoBareName(unittest.TestCase):
         self.assertEqual(problems({'lint.yml': found}),
                          ['lint.yml discussion: Download the report reads every artifact by name'])
 
-    def test_a_pattern_an_earlier_attempt_shares_is_caught(self) -> None:
+    def test_an_upload_or_pattern_an_earlier_attempt_shares_is_caught(self) -> None:
         found = _workflows.load('create-release.yml')
         [upload] = [step for step in found['jobs']['conda-build']['steps']
                     if step.get('name') == 'Upload the conda package']
         upload['with']['name'] = 'conda-package'
         self.assertEqual(problems({'create-release.yml': found}), [
-            f'create-release.yml {job_id}: Download the conda package reads conda-package-*, matching no upload, '
-            'not an upload named by attempt' for job_id in ('conda-test', 'conda')])
+            'create-release.yml uploads conda-package, not named by attempt',
+            *(f'create-release.yml {job_id}: Download the conda package reads conda-package-*, matching no upload, '
+              'not an upload named by attempt' for job_id in ('conda-test', 'conda'))])
         found = _workflows.load('lint.yml')
         found['jobs']['discussion']['steps'][1]['with']['pattern'] = 'lint-*'
         self.assertEqual(problems({'lint.yml': found}), [
-            'lint.yml discussion: Download the report reads lint-*, matching lint-report-${{ github.run_attempt }}, '
-            'not an upload named by attempt'])
+            'lint.yml discussion: Download the report reads lint-*, which takes more than one upload'])
+        found = _workflows.load('unit-tests.yml')
+        found['jobs']['coverage']['steps'][-1]['with']['name'] = 'coverage-data-stray'
+        self.assertEqual(problems({'unit-tests.yml': found}), [
+            'unit-tests.yml uploads coverage-data-stray, not named by attempt',
+            'unit-tests.yml coverage: Download coverage data reads coverage-data-*, matching '
+            'coverage-data-${{ github.run_attempt }}, coverage-data-stray, not an upload named by attempt'])
 
-    def test_another_runs_read_is_not_judged(self) -> None:
-        self.assertEqual(gh_reads('gh run download "$RUN_ID" --name coverage-summary --dir "$dir"'), [])
-        self.assertEqual(gh_reads('gh run download "$GITHUB_RUN_ID" -n x \\\n  -D y\ngh run download 1 -n z'),
-                         [('name', 'x')])
-        self.assertEqual(gh_reads('gh run download "$GITHUB_RUN_ID" --pattern=x-* --dir=y'), [('pattern', 'x-*')])
+    def test_another_runs_read_is_judged_too(self) -> None:
+        self.assertEqual(gh_reads('gh run download "$RUN_ID" --name coverage-summary --dir "$dir"'),
+                         [('$RUN_ID', 'name', 'coverage-summary')])
+        self.assertEqual(gh_reads('gh run download "$GITHUB_RUN_ID" -n x \\\n  -D y\ngh run download 1 -p z-*'),
+                         [('own', 'name', 'x'), ('1', 'pattern', 'z-*')])
+        self.assertEqual(gh_reads('gh run download "$GITHUB_RUN_ID" --pattern=x-* --dir=y'),
+                         [('own', 'pattern', 'x-*')])
+        found = _workflows.load('coverage-comment.yml')
+        step = found['jobs']['comment']['steps'][0]
+        step['run'] = step['run'].replace("--pattern 'coverage-summary-*'", '--name coverage-summary')
+        self.assertEqual(problems({**self.documents, 'coverage-comment.yml': found}), [
+            'coverage-comment.yml comment: Post or update the coverage comment reads coverage-summary by name'])
 
 
 @unittest.skipIf(shutil.which('bash') is None or os.name == 'nt', 'needs bash and a POSIX shell')
@@ -220,7 +267,7 @@ class TestTheLatestAttempt(unittest.TestCase):
     def reader(self, name: 'str', job_id: 'str') -> 'tuple[dict[str, Any], dict[str, Any]]':
         """Job ``job_id``'s read of its run's artifact, and the step taking the attempt."""
         steps = self.documents[name]['jobs'][job_id]['steps']
-        [(_, index, _, _)] = [read for read in reads(self.documents[name]) if read[0] == job_id]
+        [(_, index, _, _, _)] = [read for read in reads(self.documents[name]) if read[0] == job_id]
         if 'run' in steps[index]:
             return steps[index], steps[index]
         self.assertTrue(steps[index + 1]['name'].startswith(PICK), steps[index + 1]['name'])
@@ -251,7 +298,7 @@ class TestTheLatestAttempt(unittest.TestCase):
 
     def test_each_reader_is_tested(self) -> None:
         found = {(name, job_id) for name, document in self.documents.items() for job_id, *_ in reads(document)}
-        self.assertEqual(found - {COVERAGE} - NAMED, set(READERS))
+        self.assertEqual(found - {COVERAGE} - NAMED - OTHER_RUN, set(READERS))
 
     def test_each_reader_takes_the_latest_attempt_up_to_its_runs(self) -> None:
         for (name, job_id), (file, landing) in sorted(READERS.items()):
