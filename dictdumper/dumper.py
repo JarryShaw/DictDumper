@@ -534,7 +534,14 @@ class Dumper(abc.ABC):
 
         .. versionchanged:: 0.7.0.post1
 
-           ``name`` may be given positionally.
+           ``name`` may be given positionally, but the wheels for CPython 3.4
+           and 3.5 on macOS carry 0.7.0's code and keep it keyword-only
+           (:issue:`457`).
+
+        .. versionchanged:: 0.7.0.post2
+
+           ``name`` may be given positionally with the wheels for CPython 3.4
+           and 3.5 on macOS too.
 
         .. versionchanged:: 0.8.0
 
