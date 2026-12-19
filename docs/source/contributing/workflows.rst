@@ -595,7 +595,7 @@ and opens that branch's one pull request into ``develop`` if none is open. It ne
 pushes ``develop`` or ``main``, and the next proposal replaces a hand edit to the
 branch, so edit ``develop`` instead. Where moving the branch would change a workflow
 file ``develop`` changed since, which that token cannot push, it deletes the branch
-and pushes it afresh, which closes the old pull request and opens a new one.
+and pushes it afresh, which closes its open pull request, if any, and opens a new one.
 
 Sync Develop
 ------------
