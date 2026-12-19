@@ -892,7 +892,15 @@ class TestTheWorkflow(unittest.TestCase):
             with self.subTest(step=step['name']):
                 self.assertIs(step['continue-on-error'], True)
                 self.assertEqual(step['if'], '${{ !cancelled() }}')
-        self.assertEqual(self.jobs['detect']['outputs']['status'], '${{ steps.run-report.outputs.status }}')
+
+    def test_detect_hands_on_its_outputs_and_no_others(self) -> None:
+        outputs = self.jobs['detect']['outputs']
+        # tests.project.test_report_attempt evaluates `report-attempt` (#451).
+        self.assertEqual(set(outputs), {'changed', 'publish', 'status', 'report-attempt'})
+        self.assertEqual({key: value for key, value in outputs.items() if key != 'report-attempt'},
+                         {'changed': '${{ steps.update.outputs.changed }}',
+                          'publish': '${{ steps.update.outputs.publish }}',
+                          'status': '${{ steps.run-report.outputs.status }}'})
 
     def test_pr_runs_in_release_app_on_main_only_with_its_own_token(self) -> None:
         job = self.jobs['pr']
