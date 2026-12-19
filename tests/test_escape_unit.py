@@ -5,6 +5,7 @@ against what each gives for a ``str`` of its characters. Their other cases are i
 
 """
 
+import enum
 import json
 import unittest
 import warnings
@@ -45,6 +46,19 @@ class Spelt:
         return self.text
 
 
+class Renamed(str):
+    """A ``str`` whose ``str()`` is other text."""
+
+    def __str__(self) -> str:
+        return 'OTHER'
+
+
+class Mixed(str, enum.Enum):
+    """A str-mixin enum, whose member's ``str()`` is its name, ``Mixed.B``, not its value."""
+
+    B = 'a&b'
+
+
 class TestStrSubclasses(unittest.TestCase):
     """Each helper reads a ``str`` subclass by its characters, whatever methods it overrides, as it reads one an
     object's ``str()`` returns (#474, #477)."""
@@ -80,6 +94,14 @@ class TestStrSubclasses(unittest.TestCase):
                 self.assertIs(caught[0].category, UnicodeWarning)
                 self.assertIn(repr(text), str(caught[0].message))
                 self.assertIn(repr(escaped), str(caught[0].message))
+
+    def test_own_str(self) -> None:
+        """Read by its characters, never by its own ``str()``, such as a str-mixin enum member's name (#474)."""
+        for value in (Renamed('a&b'), Mixed.B):
+            with self.subTest(type=type(value).__name__):
+                self.assertEqual(encode_string(value), 'a&b')
+                self.assertEqual(encode_xml(value), 'a&amp;b')
+                self.assertEqual(escape_key(value), 'a&amp;b')
 
 
 if __name__ == '__main__':

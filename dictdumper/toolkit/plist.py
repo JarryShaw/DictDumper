@@ -30,10 +30,13 @@ def encode_buffer(o: bytearray | memoryview) -> dict[str, Any]:
     """Record ``o``'s type and its data, as :obj:`bytes`.
 
     Args:
-        o: object to encode
+        o: object to encode; a subclass of :obj:`bytearray` is read by its
+            bytes, whatever methods it overrides
 
     Returns:
         The :func:`~dictdumper.utilities.encoding.make_object` record.
 
     """
-    return make_object(o, bytes(o))
+    # NOTE: a bytearray subclass is read by bytearray's own copy(), never through a hook it overrides, such as
+    # __bytes__ or __buffer__ (#478).
+    return make_object(o, bytes(bytearray.copy(o) if isinstance(o, bytearray) else o))

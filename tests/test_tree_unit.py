@@ -26,6 +26,7 @@ from unittest import mock
 import dictdumper
 from dictdumper.formats.tree import _Wrapper
 from dictdumper.utilities.exceptions import DumperError
+from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
 from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
                             read_text)
@@ -331,6 +332,15 @@ class TestTreeValues(unittest.TestCase):
         self.assertFalse(dictdumper.Tree.check_newline(Long('abc')))
         self.assertFalse(dictdumper.Tree.check_newline(Lined('abc')))
 
+    def test_long_str_mixin_member_by_its_characters(self) -> None:
+        """A str-mixin enum member past the width goes on rows of its own by its characters, not its own ``str()``, so
+        its key's row ends at the key (#474)."""
+        class Long(str, enum.Enum):
+            TEXT = 'x' * 50
+
+        self.assertEqual(self.dump({'k': Long.TEXT}), self.dump({'k': 'x' * 50}))
+        self.assertTrue(dictdumper.Tree.check_newline(Long.TEXT))
+
     def test_number_writer_takes_other_types(self) -> None:
         """A type a subclass registers to the number writer is written by its ``str()``."""
         class Decimals(dictdumper.Tree):
@@ -350,6 +360,32 @@ class TestTreeValues(unittest.TestCase):
         Decimals(path)({'d': decimal.Decimal('1.5')}, name='x')
         self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
 
+    def test_string_writer_takes_other_types_as_a_str(self) -> None:
+        """A value of a type a subclass registers to the string writer is written as a ``str`` of its text, on a key's
+        row and in a list: a line feed starts a row, the width cuts it and an empty one is ``NIL``, whatever its own
+        ``len()`` and truth (#479)."""
+        class Note:
+            def __init__(self, text: str) -> None:
+                self.text = text
+
+            def __str__(self) -> str:
+                return self.text
+
+        class Empty(Note):
+            def __len__(self) -> int:
+                return 0
+
+        class Notes(dictdumper.Tree):
+            __type__ = {Note: '_append_string', decimal.Decimal: '_append_string'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for value in (Note('ab\ncd'), Note('x' * 50), Note(''), Empty('ab'), decimal.Decimal('0')):
+            text = str(value)
+            for width in (40, 10):
+                with self.subTest(type=type(value).__name__, text=text, width=width):
+                    Notes(path, width=width)({'k': value, 'items': [value]}, name='x')
+                    self.assertEqual(read_text(path), self.dump({'k': text, 'items': [text]}, width=width))
+
     def test_key_str_by_its_characters(self) -> None:
         """A key and a block name whose ``str()`` is a ``str`` subclass are written by its characters, whatever
         methods it overrides, its own iteration and ``isprintable()`` included (#477)."""
@@ -368,9 +404,39 @@ class TestTreeValues(unittest.TestCase):
         dictdumper.Tree(path)({Key(): 'v'}, name=Key())
         self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
 
+    def test_mixin_str_by_its_characters(self) -> None:
+        """A key and a block name that are a member of an enum mixing in a type whose ``__str__`` returns a ``str``
+        subclass are written by its characters, whatever methods it overrides, and spelt as a plain ``str`` (#477)."""
+        class Iterating(str):
+            def __iter__(self) -> Iterator[str]:
+                return iter('XY')
+
+            def isprintable(self) -> bool:
+                return False
+
+        class Data:
+            text: str
+
+            def __new__(cls, text: str) -> 'Data':
+                data = object.__new__(cls)
+                data.text = text
+                return data
+
+            def __str__(self) -> str:
+                return Iterating(self.text)
+
+        class Mixed(Data, enum.Enum):
+            KEY = 'key'
+
+        self.assertIs(type(spell(Mixed.KEY)), str)
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({Mixed.KEY: 'v'}, name=Mixed.KEY)
+        self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
+
     def test_date_isoformat_by_its_characters(self) -> None:
         """A date whose ``isoformat()`` is a ``str`` subclass is written by its characters, whatever methods it
-        overrides: its own ``len()`` and ``in`` decide neither where it goes nor what it holds (#477)."""
+        overrides: its own ``len()`` and ``in`` decide neither where it goes nor what it holds, so one past the width
+        stays whole on its key's row (#444, #477)."""
         class Measuring(str):
             def __len__(self) -> int:
                 return 999
@@ -382,8 +448,13 @@ class TestTreeValues(unittest.TestCase):
             def isoformat(self) -> str:
                 return Measuring('2020-01-02')
 
+        class Stamp(datetime.date):
+            def isoformat(self) -> str:
+                return Measuring('2020-01-02' * 5)
+
         self.assertEqual(self.dump({'d': Day(2020, 1, 2)}), 'x\n  |-- d -> 2020-01-02\n')
         self.assertFalse(dictdumper.Tree.check_newline(Day(2020, 1, 2)))
+        self.assertEqual(self.dump({'d': Stamp(2020, 1, 2)}), f'x\n  |-- d -> {"2020-01-02" * 5}\n')
 
     def test_registered_str_by_its_characters(self) -> None:
         """A value of a type a subclass registers to the string writer, whose ``str()`` is a ``str`` subclass, is
@@ -499,6 +570,120 @@ class TestTreeValues(unittest.TestCase):
             '        |-- value -> ff 6f 6b\n'
             f'        |-- text -> {chr(0xFFFD)}ok\n'
         ))
+
+    def test_bytes_subclass_values_by_their_bytes(self) -> None:
+        """A ``bytes`` subclass value is written by its bytes, whatever methods it overrides: its own ``hex()``,
+        ``len()``, truth and ``__bytes__`` decide neither where it goes nor what its rows hold (#478)."""
+        class Long(bytes):
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'ab' * 20
+
+        class Short(bytes):
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'de'
+
+        class Empty(bytes):
+            def __len__(self) -> int:
+                return 0
+
+        class Falsy(bytes):
+            def __bool__(self) -> bool:
+                return False
+
+        class Converting(bytes):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+        for value in (Long(b'ab'), Short(b'z' * 17), Empty(b'ab'), Falsy(b'ab'), Converting(b'ab')):
+            data = bytes.__bytes__(value)
+            with self.subTest(type=type(value).__name__, data=data):
+                self.assertEqual(self.dump({'v': value, 'items': [value]}), self.dump({'v': data, 'items': [data]}))
+        self.assertFalse(dictdumper.Tree.check_newline(Long(b'ab')))
+        self.assertTrue(dictdumper.Tree.check_newline(Short(b'z' * 17)))
+
+    def test_bytearray_subclass_values_by_their_bytes(self) -> None:
+        """A ``bytearray`` subclass value's record holds its bytes and their text, whatever methods it overrides, its
+        own ``__bytes__``, ``hex()`` and ``decode()`` included (#478)."""
+        class Overriding(bytearray):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'de'
+
+            def decode(self, encoding: str = 'utf-8', errors: str = 'strict') -> str:
+                return 'other'
+
+        self.assertEqual(self.dump({'v': Overriding(b'ab')}), (
+            'x\n'
+            '  |-- v\n'
+            '        |-- type -> Overriding\n'
+            '        |-- value -> 61 62\n'
+            '        |-- text -> ab\n'
+        ))
+
+    def test_buffer_overrides_by_their_bytes(self) -> None:
+        """A ``bytes`` or ``bytearray`` subclass value is written by its bytes, never through its own ``__buffer__``,
+        which Python reads from 3.12 (PEP 688): on 3.11 the case pins nothing (#478)."""
+        class Buffered(bytes):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        class BufferedArray(bytearray):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        self.assertEqual(self.dump({'b': Buffered(b'ab'), 'ba': BufferedArray(b'ab')}), (
+            'x\n'
+            '  |-- b -> 61 62\n'
+            '  |-- ba\n'
+            '        |-- type -> BufferedArray\n'
+            '        |-- value -> 61 62\n'
+            '        |-- text -> ab\n'
+        ))
+
+    def test_bytes_writer_takes_buffers_by_their_bytes(self) -> None:
+        """A ``bytearray`` or ``memoryview`` a subclass registers to the bytes writer, and a ``bytes`` or ``bytearray``
+        subclass value whatever methods it overrides, is written as an exact ``bytes`` of its contents is: empty, short
+        or on rows of its own, on a key's row, nested and in a list, at any width (#478, #481)."""
+        class Buffers(dictdumper.Tree):
+            __type__ = {bytearray: '_append_bytes', memoryview: '_append_bytes'}
+
+        overrides = {
+            '__len__': lambda self: 0,
+            '__bool__': lambda self: False,
+            'hex': lambda self, *args, **kwargs: 'de' * 20,
+            '__bytes__': lambda self: b'zz',
+            '__buffer__': lambda self, flags: memoryview(b'zz'),
+        }
+        subclasses = [type(f'{base.__name__}_{name.strip("_")}', (base,), {name: method})
+                      for base in (bytes, bytearray) for name, method in overrides.items()]
+        kinds = [bytearray, memoryview, *subclasses]
+
+        def placed(value: object) -> dict:
+            return {'k': value, 'n': {'k': value}, 'items': [value, [value]]}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for data in (b'', b'\x01' * 4, b'\x01' * 16, b'\x01' * 17, b'\x01' * 40):
+            for kind in kinds:
+                for options in ({}, {'width': 10}):
+                    with self.subTest(type=kind.__name__, size=len(data), **options):
+                        Buffers(path, **options)(placed(kind(data)), name='x')
+                        self.assertEqual(read_text(path), self.dump(placed(data), **options))
+
+    def test_bytes_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the bytes writer that is no ``bytes``, ``bytearray`` or ``memoryview`` is
+        written by its own ``hex()`` (#478, #481)."""
+        class Digest:
+            def hex(self) -> str:
+                return '6162'
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Digests(path)({'d': Digest(), 'items': [Digest()]}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 61 62\n  |-- items\n        |--> 61 62\n')
 
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a branch of their type and items."""

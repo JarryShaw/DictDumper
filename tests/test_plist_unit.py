@@ -353,6 +353,51 @@ class TestPLISTValues(unittest.TestCase):
             with self.subTest(type=type(value).__name__):
                 self.assertEqual(self.dump(value), {'type': type(value).__name__, 'value': b'bytes'})
 
+    def test_bytes_subclass_values_by_their_bytes(self) -> None:
+        """A ``bytes`` subclass value is ``<data>`` of its bytes, and a ``bytearray`` subclass value's record holds
+        them, whatever methods it overrides, its own ``__bytes__`` and ``hex()`` included (#478)."""
+        class Overriding(bytes):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'de'
+
+        class OverridingArray(bytearray):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'de'
+
+        self.assertEqual(self.dump(Overriding(b'ab')), b'ab')
+        self.assertEqual(self.dump(OverridingArray(b'ab')), {'type': 'OverridingArray', 'value': b'ab'})
+
+    def test_buffer_overrides_by_their_bytes(self) -> None:
+        """A ``bytes`` subclass value is ``<data>`` of its bytes, and a ``bytearray`` subclass value's record holds
+        them, never those of its own ``__buffer__``, which Python reads from 3.12 (PEP 688): on 3.11 the case pins
+        nothing (#478)."""
+        class Buffered(bytes):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        class BufferedArray(bytearray):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        self.assertEqual(self.dump(Buffered(b'ab')), b'ab')
+        self.assertEqual(self.dump(BufferedArray(b'ab')), {'type': 'BufferedArray', 'value': b'ab'})
+
+    def test_data_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the data writer is written as ``<data>`` of its buffer: only a ``bytes`` is
+        read by its bytes (#478)."""
+        class Buffers(dictdumper.PLIST):
+            __type__ = {bytearray: '_append_data', memoryview: '_append_data'}
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        Buffers(path)({'ba': bytearray(b'ab'), 'mv': memoryview(b'ab')}, name='x')
+        self.assertEqual(load_plist(path), {'x': {'ba': b'ab', 'mv': b'ab'}})
+
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a record of their type and items."""
         for value in ((1, 'two'), {3}, frozenset({4}), ()):

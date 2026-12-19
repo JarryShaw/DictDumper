@@ -112,6 +112,20 @@ def _text(value: object) -> str:
     return _written(_escaped(spell(value)))
 
 
+def _bytes_of(value: bytearray | memoryview) -> bytes:
+    """The contents of ``value``, a buffer Tree writes as bytes.
+
+    Args:
+        value: object to write; a subclass of :obj:`bytearray` is read by its
+            bytes, whatever methods it overrides
+
+    Returns:
+        An exact :obj:`bytes` of them (:issue:`481`).
+
+    """
+    return bytes(bytearray.copy(value) if isinstance(value, bytearray) else value)
+
+
 def _continues(text: str, index: int, start: int = 0) -> bool:
     """Whether a cut before ``text[index]`` would split what Tree keeps together.
 
@@ -583,11 +597,26 @@ class Tree(Dumper):
        (:issue:`444`).
 
        Writes a :obj:`str` subclass by its characters, whatever methods it
-       overrides, as a value and as the text a key's or a value's ``str()``
-       or a date's ``isoformat()`` returns. A value was measured by its own
-       ``len()``, so the subclass's ``__len__`` could make it ``NIL`` or put
-       it on rows of its own, and a long one was cut into rows through its
-       own methods (:issue:`474`, :issue:`477`).
+       overrides, as a value and as the text a date's ``isoformat()``
+       returns. A value was measured by its own ``len()``, so the subclass's
+       ``__len__`` could make it ``NIL`` or put it on rows of its own, and a
+       long one was cut into rows through its own methods (:issue:`474`,
+       :issue:`477`).
+
+       Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
+       whatever methods it overrides. A :obj:`bytes` one was written through
+       its own ``hex()``, ``__len__`` and ``__bool__``, so an override could
+       change its digits, make it ``NIL`` or decide whether it went on rows of
+       its own, and a :obj:`bytearray` one's record through its own
+       ``__bytes__``, ``decode()`` and, on Python 3.12 and later,
+       ``__buffer__`` (:issue:`478`).
+
+       Writes a value of a type a subclass registers to the string writer as it
+       writes a :obj:`str` of its text. Such a value was measured by its truth
+       and its ``len()``: a false one was ``NIL``, a type with no ``len()``,
+       such as :class:`~decimal.Decimal`, raised :exc:`TypeError`, and one with
+       a ``__len__`` went whole on its key's row up to a ``len()`` of 40 and
+       raised :exc:`AttributeError` past it (:issue:`479`).
 
     """
 
@@ -726,6 +755,10 @@ class Tree(Dumper):
            A date or a time needs one if its ``isoformat()`` holds a newline
            (:issue:`444`).
 
+           Measures a :obj:`str` subclass by its characters and a :obj:`bytes`
+           subclass by its bytes, where it went through their own ``len()`` and
+           ``hex()`` (:issue:`474`, :issue:`478`).
+
         """
         if isinstance(value, (dict, list)):
             return bool(value)
@@ -739,7 +772,8 @@ class Tree(Dumper):
             # its isoformat() read by its characters, never through a method it overrides (#477).
             return '\n' in str.__str__(value.isoformat())
         if isinstance(value, bytes):
-            return len(value.hex()) > 32
+            # NOTE: a bytes subclass is measured by its bytes, never by a method it overrides, such as hex() (#478).
+            return len(bytes.hex(value)) > 32
         return False
 
     def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
@@ -855,6 +889,12 @@ class Tree(Dumper):
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(text)
+                # NOTE: a value of another type the string writer takes goes as a str of its text, and a bytearray or a
+                # memoryview the bytes writer takes as a bytes, so that check_newline and the writer agree (#479, #481).
+                if writer == self._append_string and not isinstance(enc_text, str):
+                    enc_text = spell(enc_text)
+                elif writer == self._append_bytes and isinstance(enc_text, (bytearray, memoryview)):
+                    enc_text = _bytes_of(enc_text)
                 # NOTE: a value on rows of its own ends its key's row at the key, so an empty key's row ends at '|--'
                 # rather than in a space neither the key nor the value holds (#163, #369).
                 if self.check_newline(enc_text, width=self._width):
@@ -882,6 +922,11 @@ class Tree(Dumper):
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(item)
+                # NOTE: as in _append_branch (#479, #481).
+                if writer == self._append_string and not isinstance(enc_text, str):
+                    enc_text = spell(enc_text)
+                elif writer == self._append_bytes and isinstance(enc_text, (bytearray, memoryview)):
+                    enc_text = _bytes_of(enc_text)
 
                 if self.check_newline(enc_text, width=self._width):
                     file.write('-> --')
@@ -897,9 +942,8 @@ class Tree(Dumper):
 
         """
         # NOTE: a str subclass is written by its characters, never through a method it overrides, such as __len__ or
-        # split() (#474).
-        if isinstance(value, str):
-            value = str.__str__(value)
+        # split() (#474), and a value of another type as a str of its text (#479).
+        value = spell(value)
         if not value:
             self._append_none(None, file)
             return
@@ -934,6 +978,10 @@ class Tree(Dumper):
             file: text stream the block goes to
 
         """
+        # NOTE: a bytes subclass is written by its bytes, never through a method it overrides, such as hex(), __len__
+        # or __bool__ (#478).
+        if isinstance(value, bytes):
+            value = bytes.__bytes__(value)
         if not value:
             self._append_none(None, file)
             return

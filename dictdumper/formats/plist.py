@@ -217,6 +217,11 @@ class PLIST(XML):
        escapes the text it inserts, was escaped twice and read back as other
        text (:issue:`474`, :issue:`477`).
 
+       Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
+       whatever methods it overrides. A :obj:`bytearray` one's record took its
+       data from its own ``__bytes__``, and on Python 3.12 and later either
+       one's data came through its own ``__buffer__`` (:issue:`478`).
+
     """
 
     ##########################################################################
@@ -399,6 +404,10 @@ class PLIST(XML):
             file: text stream the block goes to
 
         """
+        # NOTE: a bytes subclass is written by its bytes, never through a hook it overrides, such as the __buffer__
+        # b64encode() reads (#478).
+        if isinstance(value, bytes):
+            value = bytes.__bytes__(value)
         tabs = '\t' * self._tctr
         text = base64.b64encode(value).decode()
         labs = f'{tabs}<data>{text}</data>\n'
