@@ -490,11 +490,15 @@ class Dumper(abc.ABC):
             :meth:`__init__` and sets them on the instance before calling this,
             for :meth:`_dump_header` to read.
 
+        .. versionchanged:: 0.6.0
+
+           Takes ``object_hook``, a function each value passes through before
+           it is written.
+
         .. versionremoved:: 0.8.0
 
-           The ``object_hook`` keyword, which 0.6.0 added; override
-           :meth:`default` in a subclass instead, or :meth:`object_hook` from
-           0.8.2.
+           The ``object_hook`` keyword; override :meth:`default` in a subclass
+           instead, or :meth:`object_hook` from 0.8.2.
 
         .. versionchanged:: 0.8.3
 

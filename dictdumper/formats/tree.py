@@ -789,7 +789,7 @@ class Tree(Dumper):
             TypeError: ``width`` is no :obj:`int`, or is a :obj:`bool`
             ValueError: ``width`` is below 1
 
-        .. versionadded:: 0.6.5
+        .. versionchanged:: 0.6.5
 
            Takes ``quiet``, to leave out the header line, but raises
            :exc:`NameError`, so no dumper is constructed.

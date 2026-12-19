@@ -18,9 +18,10 @@ All notable changes to DictDumper are recorded here, newest first.
 
 .. note::
 
-   The releases up to 0.8.5 are reconstructed from their source distributions on
-   PyPI, the git history and the GitHub Releases, and dated by their first PyPI
-   upload, in UTC. Each page summarises its release rather than enumerating every
+   The releases up to 0.8.5 are reconstructed from their source distributions,
+   wheels and eggs on PyPI, their conda packages on the ``jarryshaw`` channel, the
+   git history and the GitHub Releases, and dated by their first PyPI upload, in
+   UTC. Each page summarises its release rather than enumerating every
    change. A pre- or post-release has no page of its own: the page of the final
    release that follows it includes it.
 
