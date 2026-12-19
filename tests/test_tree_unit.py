@@ -860,6 +860,105 @@ class TestTreeValues(unittest.TestCase):
             '                   ab\n'
         ))
 
+    def test_bytes_writer_keeps_the_spaces_a_hex_holds(self) -> None:
+        """A space in a registered type's ``hex()`` is a character of its group of two, so a run of them is kept and a
+        value of spaces alone is written: whole on its key's row and a list item's, and on rows of its own each row
+        drops the spaces it ends in, and the value drops the rows of spaces alone it ends in, keeping one empty row if
+        it holds only spaces (#346, #494)."""
+        class Digest:
+            def __init__(self, digits: str) -> None:
+                self.digits = digits
+
+            def hex(self) -> str:
+                return self.digits
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        whole = (('ab cd', 'ab  c d'), ('  ab', '   ab'), ('ab  ', 'ab   '), (' ', ' '), (' ' * 32, ' ' * 47))
+        for digits, text in whole:
+            with self.subTest(digits=digits):
+                Digests(path)({'k': Digest(digits), 'items': [Digest(digits)]}, name='x')
+                self.assertEqual(read_raw(path), f'x\n  |-- k -> {text}\n  |-- items\n        |--> {text}\n')
+        for count in (33, 40, 65):
+            with self.subTest(count=count):
+                Digests(path)({'k': Digest(' ' * count), 'items': [Digest(' ' * count)]}, name='x')
+                self.assertEqual(read_raw(path), (
+                    'x\n'
+                    '  |-- k\n'
+                    '  |     |-->\n'
+                    '  |-- items\n'
+                    '        |--> --\n'
+                    '              |-->\n'
+                ))
+        groups = ' '.join(['de'] * 16)
+        with self.subTest(place='keys'):
+            Digests(path)({'k': Digest('de' * 16 + '  '), 'n': Digest('de' * 20 + ' ' * 30)}, name='x')
+            self.assertEqual(read_raw(path), (
+                'x\n'
+                '  |-- k\n'
+                f'  |     |--> {groups}\n'
+                '  |-- n\n'
+                f'        |--> {groups}\n'
+                '             de de de de\n'
+            ))
+        with self.subTest(place='items'):
+            Digests(path)({'items': [Digest('de' * 16 + '  '), Digest('de' * 20 + ' ' * 30)]}, name='x')
+            self.assertEqual(read_raw(path), (
+                'x\n'
+                '  |-- items\n'
+                '        |--> --\n'
+                f'        |     |--> {groups}\n'
+                '        |--> --\n'
+                f'              |--> {groups}\n'
+                '                   de de de de\n'
+            ))
+        Digests(path)({'k': Digest('de  ad' + ' ' * 30 + 'be'), 'items': [Digest('de' * 16 + '  ab')]}, name='x')
+        self.assertEqual(read_raw(path), (
+            'x\n'
+            '  |-- k\n'
+            '  |     |--> de    ad\n'
+            f'  |          {" " * 6}be\n'
+            '  |-- items\n'
+            '        |--> --\n'
+            f'              |--> {groups}\n'
+            f'                   {" " * 3}ab\n'
+        ))
+
+    def test_bytes_writer_groups_a_hyphen_as_any_character(self) -> None:
+        """A hyphen in a registered type's ``hex()`` is a character of its group of two as any other, where textwrap
+        breaks a word at one, so no group holds a hyphen alone or more than two characters, and a row of its own holds
+        16 groups however the hyphens fall (#496)."""
+        class Digest:
+            def __init__(self, digits: str) -> None:
+                self.digits = digits
+
+            def hex(self) -> str:
+                return self.digits
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for digits, text in (('ab-cd', 'ab -c d'), ('a--bc', 'a- -b c'), ('ab---cd', 'ab -- -c d')):
+            with self.subTest(digits=digits):
+                Digests(path)({'k': Digest(digits), 'items': [Digest(digits)]}, name='x')
+                self.assertEqual(read_raw(path), f'x\n  |-- k -> {text}\n  |-- items\n        |--> {text}\n')
+        Digests(path)({'k': Digest('a' * 30 + 'bc-de' + 'f' * 30), 'items': [Digest('1' * 10 + '-' + '2' * 40)]},
+                      name='x')
+        self.assertEqual(read_raw(path), (
+            'x\n'
+            '  |-- k\n'
+            f'  |     |--> {" ".join(["aa"] * 15)} bc\n'
+            f'  |          -d ef {" ".join(["ff"] * 14)}\n'
+            '  |          f\n'
+            '  |-- items\n'
+            '        |--> --\n'
+            f'              |--> {" ".join(["11"] * 5)} -2 {" ".join(["22"] * 10)}\n'
+            f'                   {" ".join(["22"] * 9)} 2\n'
+        ))
+
     def test_bytes_writer_reads_a_python_buffer(self) -> None:
         """A type a subclass registers to the bytes writer whose buffer comes from a ``__buffer__`` it defines, which
         Python reads from 3.12 (PEP 688), is written by that buffer there. On 3.11 one with no other buffer raises

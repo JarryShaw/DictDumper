@@ -164,31 +164,25 @@ def _hex_rows(digits: str) -> list[list[str]]:
         digits: text :func:`_hex_of` gives a value
 
     Returns:
-        The groups :func:`textwrap.wrap` cuts ``digits`` into, on one row if it
-        holds up to 32 characters, else 32 to a row. A character
-        :meth:`str.isprintable` rejects is a character of its group, written as
-        Tree escapes it in a key, a line feed as ``\\n`` rather than starting a
-        row, and a row holds the groups whose escaped text fits in 32
-        (:issue:`489`).
+        ``digits`` cut into groups of two characters, whatever they are, a
+        space and a hyphen included, one :meth:`str.isprintable` rejects
+        written as Tree escapes it in a key, a line feed as ``\\n`` rather than
+        starting a row. A row holds the groups whose written text fits in 32,
+        so a printable ``digits`` goes 16 groups to a row (:issue:`489`,
+        :issue:`494`, :issue:`496`).
 
     """
-    if digits.isprintable():
-        if len(digits) <= 32:
-            return [textwrap.wrap(digits, 2)]
-        return [textwrap.wrap(row, 2) for row in textwrap.wrap(digits, 32)]
-    # NOTE: textwrap drops a tab or a line break and splits at it, so each character isprintable() rejects is held as
-    # _MARK, which it does neither to, and escaped once its group is cut; a row counts the escapes (#370, #489).
-    chars = iter([char for char in digits if not char.isprintable()])
-    held = ''.join([char if char.isprintable() else _MARK for char in digits])
+    # NOTE: cut by characters, never by textwrap, which splits at a space or a hyphen and drops a space, a tab or a line
+    # break; a row counts each group as it is written, escapes included (#370, #489, #494, #496).
     rows: list[list[str]] = [[]]
     size = 0
-    for group in textwrap.wrap(held, 2):
-        text = _written(''.join([_escape(next(chars)) if char == _MARK else char for char in group]))
-        if rows[-1] and size + len(text) > 32:
+    for index in range(0, len(digits), 2):
+        group = _written(_escaped(digits[index:index + 2]))
+        if rows[-1] and size + len(group) > 32:
             rows.append([])
             size = 0
-        rows[-1].append(text)
-        size += len(text)
+        rows[-1].append(group)
+        size += len(group)
     return rows
 
 
@@ -714,6 +708,23 @@ class Tree(Dumper):
        whose ``__buffer__`` returns one, each raised :exc:`BufferError`
        (:issue:`493`).
 
+       Keeps each space in the ``hex()`` of a value of a type a subclass
+       registers to the bytes writer as a character of the group of two it
+       falls in, so ``'ab cd'`` is written ``ab  c d``. On rows of its own,
+       each row drops the spaces it ends in, and the value drops the rows of
+       spaces alone it ends in, keeping one empty row if it holds only spaces.
+       A space ended a group and was dropped, as was a run of them, leading
+       ones too, so a value of up to 32 spaces was written as nothing after
+       ``->``, and one of 33 or more raised :exc:`IndexError` (:issue:`494`).
+
+       Cuts the ``hex()`` of a value of a type a subclass registers to the
+       bytes writer into groups of two characters, a hyphen as any other, so
+       ``'ab-cd'`` is written ``ab -c d``, and a row of its own holds whole
+       groups up to 32 characters. :mod:`textwrap` cut it, which breaks a word
+       at a hyphen, so ``'ab-cd'`` was written ``ab - cd``, ``'a--bc'`` as
+       ``a -- bc``, and a row could hold a hyphen alone or end early after one
+       (:issue:`496`).
+
     """
 
     ##########################################################################
@@ -1101,7 +1112,11 @@ class Tree(Dumper):
             escaped within its group of two, spelt as in a string, a line feed
             too, as ``\\n``, rather than starting a row: the value goes on rows
             of its own once its escaped text passes 32, and a row holds up to
-            32 characters of that text, in whole groups.
+            32 characters of that text, in whole groups. A space or a hyphen is
+            a character of its group too, written as it is: the value is
+            written whole on its key's row. On rows of its own, each row drops
+            the spaces it ends in, and the value drops the rows of spaces alone
+            it ends in, keeping one empty row if it holds only spaces.
             Python 3.11 reads no ``__buffer__`` a class defines
             (:pep:`688`), so there such a value whose only buffer that is
             raises :exc:`TypeError`, and one whose base has a buffer, such as
@@ -1123,9 +1138,17 @@ class Tree(Dumper):
         if len(_escaped(value_hex)) <= 32:
             labs = f'-> {rows[0]}'
         else:
-            labs = '\n' + ''.join(self._bctx) + '  |-' + f'-> {rows[0]}'
-            for text in rows[1:]:
-                labs += '\n' + ''.join(self._bctx) + f'       {text}'
+            # NOTE: a value on its key's row is written whole. On rows of its own each row drops the spaces it ends in,
+            # and the value drops the rows of spaces alone it ends in, keeping one if it holds only spaces (#346, #494).
+            texts = [text.rstrip(' ') for text in rows]
+            while len(texts) > 1 and not texts[-1]:
+                texts.pop()
+            labs = ''
+            prefix = '  |--> '
+            for text in texts:
+                row = ''.join(self._bctx) + prefix
+                labs += '\n' + (row + text if text else row.rstrip())
+                prefix = '       '
         file.write(labs)
 
     def _append_date(self, value: datetime.date | datetime.time, file: TextIO) -> None:
