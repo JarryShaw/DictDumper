@@ -19,6 +19,8 @@ import re
 import types
 import unittest
 import uuid
+from collections.abc import Iterator
+from typing import SupportsIndex
 from unittest import mock
 
 import dictdumper
@@ -303,6 +305,32 @@ class TestTreeValues(unittest.TestCase):
             '  |-- 8 -> 7\n'
         ))
 
+    def test_str_subclass_values_by_their_characters(self) -> None:
+        """A ``str`` subclass value is written by its characters, whatever methods it overrides: its own ``len()``,
+        ``in`` and ``split()`` decide neither where it goes nor what its rows hold (#474)."""
+        class Empty(str):
+            def __len__(self) -> int:
+                return 0
+
+        class Long(str):
+            def __len__(self) -> int:
+                return 100
+
+        class Lined(str):
+            def __contains__(self, key: object) -> bool:
+                return True
+
+        class Split(str):
+            def split(self, sep: str | None = None, maxsplit: SupportsIndex = -1) -> list[str]:
+                return ['other']
+
+        for value in (Empty('abc'), Long('abc'), Lined('abc'), Split('word ' * 12), Split('ab\ncd')):
+            text = str.__str__(value)
+            with self.subTest(type=type(value).__name__, text=text):
+                self.assertEqual(self.dump({'v': value, 'items': [value]}), self.dump({'v': text, 'items': [text]}))
+        self.assertFalse(dictdumper.Tree.check_newline(Long('abc')))
+        self.assertFalse(dictdumper.Tree.check_newline(Lined('abc')))
+
     def test_number_writer_takes_other_types(self) -> None:
         """A type a subclass registers to the number writer is written by its ``str()``."""
         class Decimals(dictdumper.Tree):
@@ -310,6 +338,72 @@ class TestTreeValues(unittest.TestCase):
 
         path = os.path.join(self.tmpdir, 'out.txt')
         Decimals(path)({'d': decimal.Decimal('1.5')}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
+
+    def test_string_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the string writer is written by its ``str()``: only a ``str`` is read by its
+        characters (#474)."""
+        class Decimals(dictdumper.Tree):
+            __type__ = {decimal.Decimal: '_append_string'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Decimals(path)({'d': decimal.Decimal('1.5')}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
+
+    def test_key_str_by_its_characters(self) -> None:
+        """A key and a block name whose ``str()`` is a ``str`` subclass are written by its characters, whatever
+        methods it overrides, its own iteration and ``isprintable()`` included (#477)."""
+        class Iterating(str):
+            def __iter__(self) -> Iterator[str]:
+                return iter('XY')
+
+            def isprintable(self) -> bool:
+                return False
+
+        class Key:
+            def __str__(self) -> str:
+                return Iterating('key')
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({Key(): 'v'}, name=Key())
+        self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
+
+    def test_date_isoformat_by_its_characters(self) -> None:
+        """A date whose ``isoformat()`` is a ``str`` subclass is written by its characters, whatever methods it
+        overrides: its own ``len()`` and ``in`` decide neither where it goes nor what it holds (#477)."""
+        class Measuring(str):
+            def __len__(self) -> int:
+                return 999
+
+            def __contains__(self, key: object) -> bool:
+                return True
+
+        class Day(datetime.date):
+            def isoformat(self) -> str:
+                return Measuring('2020-01-02')
+
+        self.assertEqual(self.dump({'d': Day(2020, 1, 2)}), 'x\n  |-- d -> 2020-01-02\n')
+        self.assertFalse(dictdumper.Tree.check_newline(Day(2020, 1, 2)))
+
+    def test_registered_str_by_its_characters(self) -> None:
+        """A value of a type a subclass registers to the string writer, whose ``str()`` is a ``str`` subclass, is
+        written by its characters, whatever methods it overrides (#477)."""
+        class Iterating(str):
+            def __iter__(self) -> Iterator[str]:
+                return iter('XY')
+
+            def isprintable(self) -> bool:
+                return False
+
+        class Spelt(decimal.Decimal):
+            def __str__(self) -> str:
+                return Iterating('1.5')
+
+        class Decimals(dictdumper.Tree):
+            __type__ = {Spelt: '_append_string'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Decimals(path)({'d': Spelt('1.5')}, name='x')
         self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
 
     def test_nested_dicts(self) -> None:

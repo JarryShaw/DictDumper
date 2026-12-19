@@ -1,0 +1,86 @@
+# -*- coding: utf-8 -*-
+"""``encode_string``, ``encode_xml`` and ``escape_key`` given a ``str`` subclass, or an object whose ``str()`` is one,
+against what each gives for a ``str`` of its characters. Their other cases are in ``tests.test_json_unit`` and
+``tests.test_plist_unit``.
+
+"""
+
+import json
+import unittest
+import warnings
+from collections.abc import Iterator
+from typing import SupportsIndex
+
+from dictdumper.utilities.escape import encode_string, encode_xml, escape_key
+
+
+class Escaping(str):
+    """A ``str`` whose ``replace()`` escapes the text it inserts, as ``markupsafe.Markup``'s does."""
+
+    def replace(self, old: str, new: str, count: SupportsIndex = -1) -> 'Escaping':
+        return type(self)(str.replace(self, old, new.replace('&', '&amp;'), count))
+
+
+class Iterating(str):
+    """A ``str`` whose iteration yields other characters."""
+
+    def __iter__(self) -> Iterator[str]:
+        return iter('XY')
+
+
+class Representing(str):
+    """A ``str`` whose ``repr()`` is other text."""
+
+    def __repr__(self) -> str:
+        return 'REPR'
+
+
+class Spelt:
+    """An object whose ``str()`` is the ``str`` subclass it holds."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def __str__(self) -> str:
+        return self.text
+
+
+class TestStrSubclasses(unittest.TestCase):
+    """Each helper reads a ``str`` subclass by its characters, whatever methods it overrides, as it reads one an
+    object's ``str()`` returns (#474, #477)."""
+
+    def test_encode_string(self) -> None:
+        """Escaped as ``json.dumps`` escapes its characters, as is the subclass an object's ``str()`` returns (#477)."""
+        text = 'a"b\\c\n\x00\U0001f600'
+        for value in (Iterating(text), Spelt(Iterating(text))):
+            with self.subTest(type=type(value).__name__):
+                self.assertEqual(encode_string(value), json.dumps(text)[1:-1])
+
+    def test_encode_xml(self) -> None:
+        """Escaped once, as a plain ``str``, though its ``replace()`` escapes again, as is the subclass an object's
+        ``str()`` returns (#477)."""
+        text = Escaping('Ann & Bob <b>\r')
+        for value in (text, Spelt(text)):
+            with self.subTest(type=type(value).__name__):
+                escaped = encode_xml(value)
+                self.assertEqual(escaped, 'Ann &amp; Bob &lt;b&gt;&#13;')
+                self.assertIs(type(escaped), str)
+
+    def test_escape_key(self) -> None:
+        """Escaped as a plain ``str``, its warning naming it by the ``repr()`` of its characters, not its own, as is the
+        subclass an object's ``str()`` returns (#477)."""
+        text = 'a\x00b'
+        escaped = 'a\\u0000b'
+        for value in (Representing(text), Spelt(Representing(text))):
+            with self.subTest(type=type(value).__name__):
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter('always')
+                    self.assertEqual(escape_key(value), escaped)
+                self.assertEqual(len(caught), 1)
+                self.assertIs(caught[0].category, UnicodeWarning)
+                self.assertIn(repr(text), str(caught[0].message))
+                self.assertIn(repr(escaped), str(caught[0].message))
+
+
+if __name__ == '__main__':
+    unittest.main()

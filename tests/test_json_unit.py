@@ -26,6 +26,7 @@ import json
 import math
 import os
 import unittest
+from collections.abc import Iterator
 
 import dictdumper
 from dictdumper.utilities.escape import encode_string
@@ -258,6 +259,18 @@ class TestJSONValues(unittest.TestCase):
         self.assertEqual(self.dump(Mapping(a=1)), {'a': 1})
         self.assertEqual(self.dump(Sequence([1, 2])), [1, 2])
 
+    def test_str_subclass_values_by_their_characters(self) -> None:
+        """A ``str`` subclass value is written by its characters, whatever methods it overrides, as its key and the
+        block name are (#474)."""
+        class Iterating(str):
+            def __iter__(self) -> Iterator[str]:
+                return iter('XY')
+
+        text = Iterating('a"b\n')
+        path = os.path.join(self.tmpdir, 'out.json')
+        dictdumper.JSON(path)({'v': text, text: 'key', 'items': [text]}, name=text)
+        self.assertEqual(load_json(path), {'a"b\n': {'v': 'a"b\n', 'a"b\n': 'key', 'items': ['a"b\n']}})
+
     def test_empty_values(self) -> None:
         for value, expected in (({}, {}), ([], []), ('', ''),
                                 (b'', {'type': 'bytes', 'value': '', 'hex': ''})):
@@ -352,6 +365,39 @@ class TestJSONValues(unittest.TestCase):
         path = os.path.join(self.tmpdir, 'out.json')
         Decimals(path)({'d': decimal.Decimal('1.5')}, name='block')
         self.assertEqual(load_json(path), {'block': {'d': 1.5}})
+
+    def test_key_str_by_its_characters(self) -> None:
+        """A key at any depth and a block name whose ``str()`` is a ``str`` subclass are written by its characters,
+        whatever methods it overrides (#477)."""
+        class Iterating(str):
+            def __iter__(self) -> Iterator[str]:
+                return iter('XY')
+
+        class Key:
+            def __str__(self) -> str:
+                return Iterating('k"y')
+
+        path = os.path.join(self.tmpdir, 'out.json')
+        dictdumper.JSON(path)({Key(): 'v', 'items': [{Key(): 'w'}]}, name=Key())
+        self.assertEqual(load_json(path), {'k"y': {'k"y': 'v', 'items': [{'k"y': 'w'}]}})
+
+    def test_registered_str_by_its_characters(self) -> None:
+        """A value of a type a subclass registers to the string writer, whose ``str()`` is a ``str`` subclass, is
+        written by its characters, whatever methods it overrides (#477)."""
+        class Iterating(str):
+            def __iter__(self) -> Iterator[str]:
+                return iter('XY')
+
+        class Spelt(decimal.Decimal):
+            def __str__(self) -> str:
+                return Iterating('1.5')
+
+        class Decimals(dictdumper.JSON):
+            __type__ = {Spelt: '_append_string'}
+
+        path = os.path.join(self.tmpdir, 'out.json')
+        Decimals(path)({'d': Spelt('1.5')}, name='block')
+        self.assertEqual(load_json(path), {'block': {'d': '1.5'}})
 
     def test_dates(self) -> None:
         """Dates and times are written as their ISO 8601 text."""

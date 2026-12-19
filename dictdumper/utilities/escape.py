@@ -48,7 +48,9 @@ def encode_string(value: object) -> str:
 
     Args:
         value: object to escape, converted to :obj:`str` beforehand
-            should it not be one already
+            should it not be one already; a subclass of :obj:`str`, as
+            ``value`` or as the text its ``str()`` returns, is read by its
+            characters, whatever methods it overrides
 
     Returns:
         The escaped text, *without* the enclosing quotation marks.
@@ -68,9 +70,16 @@ def encode_string(value: object) -> str:
        one ``\\u`` escape of its code point, ``\\u1f600`` for U+1F600, which a
        reader takes as U+1F60 and ``0`` (:issue:`137`).
 
+       Reads a subclass of :obj:`str` by its characters, whatever methods it
+       overrides, as ``value`` or as the text its ``str()`` returns. It
+       iterated over the subclass, so the subclass's own ``__iter__`` decided
+       the characters escaped (:issue:`474`, :issue:`477`).
+
     """
     text = ''
-    for char in value if isinstance(value, str) else str(value):
+    # NOTE: a str subclass, as value or as its str(), is read by its characters, never through a method it overrides,
+    # such as __iter__ (#474, #477).
+    for char in str.__str__(value if isinstance(value, str) else str(value)):
         if char in string.printable:
             temp = ESCAPE_DCT.get(char, char)
         elif (code := ord(char)) > 0xFFFF:
@@ -88,7 +97,9 @@ def encode_xml(value: object) -> str:
 
     Args:
         value: object to escape, converted to :obj:`str` beforehand
-            should it not be one already
+            should it not be one already; a subclass of :obj:`str`, as
+            ``value`` or as the text its ``str()`` returns, is read by its
+            characters, whatever methods it overrides
 
     Returns:
         The escaped text, with ``&``, ``<`` and ``>`` replaced by the
@@ -108,8 +119,16 @@ def encode_xml(value: object) -> str:
        Writes a carriage return as ``&#13;``. It was written raw, which an XML
        reader reads as a line feed (:issue:`316`).
 
+       Reads a subclass of :obj:`str` by its characters, whatever methods it
+       overrides, as ``value`` or as the text its ``str()`` returns. It
+       escaped the subclass through its own ``replace()``, so a
+       ``markupsafe.Markup``, whose ``replace()`` escapes the text it inserts,
+       was escaped twice (:issue:`474`, :issue:`477`).
+
     """
-    return escape(value if isinstance(value, str) else str(value), {'\r': '&#13;'})
+    # NOTE: a str subclass, as value or as its str(), is read by its characters, never through a method it overrides,
+    # such as the replace() escape() calls (#474, #477).
+    return escape(str.__str__(value if isinstance(value, str) else str(value)), {'\r': '&#13;'})
 
 
 def escape_key(value: object) -> str:
@@ -117,7 +136,9 @@ def escape_key(value: object) -> str:
 
     Args:
         value: mapping key or block name, converted to :obj:`str` beforehand
-            should it not be one already
+            should it not be one already; a subclass of :obj:`str`, as
+            ``value`` or as the text its ``str()`` returns, is read by its
+            characters, whatever methods it overrides
 
     Returns:
         The text :func:`encode_xml` returns, after each code point XML 1.0
@@ -132,7 +153,9 @@ def escape_key(value: object) -> str:
         escapes, and can collide with a key already spelt that way.
 
     """
-    text = value if isinstance(value, str) else str(value)
+    # NOTE: a str subclass, as value or as its str(), is read by its characters, so the warning names it by those,
+    # never by its own __repr__ (#474, #477).
+    text = str.__str__(value if isinstance(value, str) else str(value))
     safe, count = XML_FORBIDDEN.subn(lambda match: f'\\u{ord(match.group()):04x}', text)
     if count:
         warn(f'PLIST key {text!r} holds a code point XML 1.0 forbids, written as {safe!r}')

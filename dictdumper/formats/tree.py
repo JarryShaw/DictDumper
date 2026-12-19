@@ -581,6 +581,13 @@ class Tree(Dumper):
        broke the tree or acted on the terminal showing the file
        (:issue:`444`).
 
+       Writes a :obj:`str` subclass by its characters, whatever methods it
+       overrides, as a value and as the text a key's or a value's ``str()``
+       or a date's ``isoformat()`` returns. A value was measured by its own
+       ``len()``, so the subclass's ``__len__`` could make it ``NIL`` or put
+       it on rows of its own, and a long one was cut into rows through its
+       own methods (:issue:`474`, :issue:`477`).
+
     """
 
     ##########################################################################
@@ -722,11 +729,14 @@ class Tree(Dumper):
         if isinstance(value, (dict, list)):
             return bool(value)
         if isinstance(value, str):
-            # NOTE: escaping only lengthens a string, so one past width needs no escaping to tell (#370).
+            # NOTE: a str subclass is measured by its characters, never by a method it overrides (#474); escaping only
+            # lengthens a string, so one past width needs no escaping to tell (#370).
+            value = str.__str__(value)
             return len(value) > width or '\n' in value or len(_text(value)) > width
         if isinstance(value, (datetime.date, datetime.time)):
-            # NOTE: the width puts only a string on rows of its own, so a date goes there only for a line feed (#444).
-            return '\n' in value.isoformat()
+            # NOTE: the width puts only a string on rows of its own, so a date goes there only for a line feed (#444),
+            # its isoformat() read by its characters, never through a method it overrides (#477).
+            return '\n' in str.__str__(value.isoformat())
         if isinstance(value, bytes):
             return len(value.hex()) > 32
         return False
@@ -885,6 +895,10 @@ class Tree(Dumper):
             file: text stream the block goes to
 
         """
+        # NOTE: a str subclass is written by its characters, never through a method it overrides, such as __len__ or
+        # split() (#474).
+        if isinstance(value, str):
+            value = str.__str__(value)
         if not value:
             self._append_none(None, file)
             return
@@ -946,7 +960,8 @@ class Tree(Dumper):
             file: text stream the block goes to
 
         """
-        text = value.isoformat()
+        # NOTE: an isoformat() subclass is read by its characters, never through a method it overrides (#477).
+        text = str.__str__(value.isoformat())
         # NOTE: written as a string of its text, but whole on its key's row unless the text holds a line feed, as
         # check_newline tells (#444).
         if text and '\n' not in text:
