@@ -559,7 +559,11 @@ on ``main``.
 *  **Milestone** writes with ``GITHUB_TOKEN``, scoped to ``issues: write`` and
    ``pull-requests: write``. It checks out ``github.sha``, the default branch's tip
    under that event, without persisted credentials, and reads the version from
-   :file:`dictdumper/__init__.py` as text, importing nothing.
+   :file:`dictdumper/__init__.py` as text, importing nothing. Dispatched by hand, it
+   backfills only with its ``dry_run`` input unticked, else reporting what it would
+   change: the items without a milestone above ``backfill_bound`` in
+   :file:`util/milestone.py`, and each issue a pull request among them into ``main``
+   closes, wherever it falls.
 *  **Project Status** writes the board's Status field, and each open issue's own
    status, with ``PROJECT_TOKEN``, a classic token with the
    ``project`` and ``repo`` scopes, since ``GITHUB_TOKEN`` cannot write a user-owned

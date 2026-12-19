@@ -209,9 +209,14 @@ Milestones and the Project Board
 **Milestones are release lines**, titled by minor version (``DictDumper v0.8``,
 ``DictDumper v1.0``). A milestone collects the work of its line, its ``X.Y.0`` and
 the patch releases after it. Milestone sets each item's as it opens, reopens and
-closes, by the rule in :file:`util/milestone.py`'s docstring, and a manual run
-backfills the items without one (:issue:`157`, :doc:`../workflows`). It never creates
-a milestone: opening the next line's is a release step done by hand.
+closes, by the rule in :file:`util/milestone.py`'s docstring (:issue:`157`,
+:doc:`../workflows`). A manual run is a dry run, reporting what a backfill would
+change, unless its ``dry_run`` input is unticked. A backfill takes the items without
+one above the bound that file's ``backfill_bound`` draws at the previous release, and
+none where no release precedes; a pull request into ``main`` among them brings the
+issues it closes, as a run on it does, even one at or below the bound or holding a
+milestone. The workflow never creates a milestone: opening the next line's is a
+release step done by hand.
 
 **The scope issue is the line's plan**: ``release: X.Y.0 scope``, in the milestone,
 listing the owner's rulings for the line and its closing steps. 1.0.0's is
