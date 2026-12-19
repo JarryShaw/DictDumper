@@ -11,9 +11,10 @@ gate, and is run here, as ``bash -e`` runs it, on each kind of diff:
 
 A ``changes`` that failed, or classified the diff in a way it cannot, lets nothing
 skip. The workflow's shape is pinned too: the aggregate ``needs:`` every job but
-``python-versions`` and ``gate``; no job or step sets ``continue-on-error``, which
-reports a failure as a success, but the two copying ``coverage``'s job summary,
-which are best-effort (#436) -- not one the aggregate needs, nor the aggregate,
+``python-versions``, ``gate`` and ``platforms``; no job or step sets
+``continue-on-error``, which reports a failure as a success, but ``platforms``,
+which gates nothing (#434), and the two copying ``coverage``'s job summary, which
+are best-effort (#436) -- not one the aggregate needs, nor the aggregate,
 ``required-checks``, which the ruleset requires, nor ``gate``, which a ``gate-only``
 caller reads; ``gate`` alone runs under ``gate-only``; and no unit test outside
 :file:`tests/project` reads what a docs-only diff changes, so skipping ``test``
@@ -43,10 +44,12 @@ ROOT = _workflows.ROOT
 #: The jobs the aggregate needs, and the step variable each one's result is read into.
 GATING = {'test': 'TEST', 'coverage': 'COVERAGE', 'project-tests': 'PROJECT_TESTS', 'docs': 'DOCS',
           'sdist-tests': 'SDIST_TESTS', 'installed-package': 'INSTALLED_PACKAGE', 'changelog': 'CHANGELOG'}
-#: The jobs the aggregate does not need: the one it reads no result of, and the one only ``gate-only`` runs.
-UNGATED = ('python-versions', 'gate')
-#: What continues on error: the best-effort steps copying ``coverage``'s job summary (#436).
-CONTINUING = (('coverage', 'Name the job summary'), ('coverage', 'Upload the job summary'))
+#: The jobs the aggregate does not need: the one it reads no result of, the one only ``gate-only`` runs,
+#: and the non-blocking ``platforms`` (#434).
+UNGATED = ('python-versions', 'gate', 'platforms')
+#: What continues on error: ``platforms``, which gates nothing (#434), and the
+#: best-effort steps copying ``coverage``'s job summary (#436).
+CONTINUING = (('platforms', ''), ('coverage', 'Name the job summary'), ('coverage', 'Upload the job summary'))
 #: Every job succeeded, on a code diff.
 GREEN = {'CHANGES': 'success', 'CODE': 'true', 'TEST_ONLY': 'false', **{name: 'success' for name in GATING.values()}}
 #: What a test outside :file:`tests/project` could read that a docs-only diff changes.

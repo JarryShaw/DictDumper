@@ -20,6 +20,9 @@ program is killed by it. The script restores the signal's default action before
 it execs, as :mod:`subprocess` does for a child, since an ignored signal stays
 ignored across ``exec``.
 
+:mod:`resource` is POSIX-only, so the ``platforms`` job's Windows leg runs its
+tests without the cap.
+
 """
 
 from __future__ import annotations

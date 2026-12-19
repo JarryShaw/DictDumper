@@ -22,9 +22,10 @@ that passed is named with its warning and failure annotations, other than pip's
 annotation is quoted as a code span, so none renders or mentions.
 
 The status (:func:`assess`) starts from the run's conclusion (:data:`CONCLUSIONS`).
-A green run becomes ``warning`` where a job failed without failing it, or, on a
-scheduled run, where an annotation counts. The only steps forced to succeed copy a
-job summary, so on a push run a passing job's annotations neither count nor are
+A green run becomes ``warning`` where a job failed without failing it, as Unit
+Tests' ``platforms`` can, since it continues on error (#434), or, on a scheduled
+run, where an annotation counts. The only steps forced to succeed copy a job
+summary, so on a push run a passing job's annotations neither count nor are
 listed, unless the run failed.
 
 A run whose legs, the jobs a workflow's ``legs`` pattern names, all skipped, as

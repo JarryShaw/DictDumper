@@ -455,7 +455,7 @@ class TestTheRelay(unittest.TestCase):
 
     def test_each_pattern_names_the_legs(self) -> None:
         """Unit Tests' legs are the jobs ``changes``' ``code`` gates; Compatibility's are its ``Compat`` legs."""
-        expected = {'Unit Tests': {'test', 'coverage'}, 'Python Compatibility': {'compatibility'}}
+        expected = {'Unit Tests': {'test', 'coverage', 'platforms'}, 'Python Compatibility': {'compatibility'}}
         for name, workflow in csr.WORKFLOWS.items():
             jobs = load(f'{workflow.stem}.yml')['jobs']
             named = {job_id for job_id, spec in jobs.items()

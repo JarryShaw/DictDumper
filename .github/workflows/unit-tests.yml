@@ -316,6 +316,81 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The unit suite on Windows and macOS (#434), where the wheel and the noarch
+  # conda package install and the dumpers write in text mode, as PyPCAPKit's
+  # `windows` leg runs it on Windows. One leg a system, on `latest`, on the same
+  # diffs as `test`.
+  #
+  # Non-blocking, as PyPCAPKit's leg is: `required-checks` does not need it, and
+  # the job continues on error, so a failure on either system holds no pull
+  # request, no release and no Pages publish, which waits on the run's success,
+  # and is fixed in a change of its own. Its check run fails, which CI Reports
+  # names, as PyPCAPKit's experimental legs' do; a step continuing on error
+  # would report the failure as a success. Python Versions reads none of its
+  # labels (util/update_python_versions.py's workflow_labels()).
+  #
+  # A job past its `timeout-minutes` is cancelled, which `continue-on-error` is
+  # not documented to contain (PyPCAPKit#3479), so a hang fails a step at its
+  # cap rather than cancelling the job at its own: setup-python's, the
+  # install's and the tests' caps leave the other steps 5 of the job's minutes,
+  # as PyPCAPKit's Windows leg's do, and the tests' leaves pytest-timeout's
+  # timeout half of it.
+  platforms:
+    name: Python ${{ needs.python-versions.outputs.latest }} on ${{ matrix.system }}
+    if: ${{ inputs.gate-only != true && needs.changes.outputs.code != 'false' }}
+    needs: [changes, python-versions]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        include:
+          - os: windows-latest
+            system: Windows
+          - os: macos-latest
+            system: macOS
+
+    steps:
+      # The image's Git checks text out with CRLF on Windows, which
+      # .gitattributes' `* text=auto` leaves to it; LF keeps the tree the tests
+      # read, the fixtures among them, the one the other legs read.
+      - name: Keep LF line endings
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        timeout-minutes: 5
+        with:
+          python-version: ${{ needs.python-versions.outputs.latest }}
+          cache: pip
+
+      - name: Install package and test dependencies
+        shell: bash
+        timeout-minutes: 10
+        run: python -m pip install -e '.[test]'
+
+      # tests/ less tests/project, whose modules check the repository and the
+      # Linux jobs that run it rather than the package. Windows has no
+      # RLIMIT_FSIZE, so util/cap_file_size.py cannot run there.
+      - name: Run unit tests
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -- tests --ignore=tests/project -p no:cacheprovider
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python -m pytest "$@"
+          else
+            python util/cap_file_size.py python -m pytest "$@"
+          fi
+
   # The project pins: the tests/project modules whose run does not vary by
   # interpreter, by tests/_pins.py's is_project_pin(), so one run on `latest` is
   # every leg's answer, and `test` leaves them out (#252). `required-checks`
@@ -565,7 +640,8 @@ jobs:
   #   * The check prints each dependency's result, so a red run names the job.
   #
   # Deliberately NOT `needs: gate`: `gate` runs only under `gate-only: true`,
-  # so depending on it would skip this job on every ordinary run.
+  # so depending on it would skip this job on every ordinary run. Nor
+  # `platforms`, which is non-blocking (see its comment).
   #
   # The docs-only path. On a pull request whose diff touches nothing but
   # docs/** and *.md files outside the code directories, `test` and `coverage`

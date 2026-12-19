@@ -461,9 +461,11 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
                 upv.parse_images(text)
 
     def test_the_live_workflows_install_on_ubuntu(self) -> None:
-        """Create Release's ``conda-test`` legs install conda-forge's Python, not setup-python's (#384)."""
+        """Create Release's ``conda-test`` legs install conda-forge's Python, not setup-python's (#384), and
+        Unit Tests' ``platforms`` fails no run (#434)."""
         checkout()
-        self.assertEqual(upv.workflow_labels(upv.load_workflows(ROOT)), ['ubuntu-latest'])
+        self.assertEqual(upv.workflow_labels(upv.load_workflows(ROOT)),
+                         {'supported': ['ubuntu-latest'], 'latest': ['ubuntu-latest']})
 
     def test_a_runner_it_cannot_read_raises(self) -> None:
         setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}]
@@ -477,6 +479,36 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         for label, job in cases.items():
             with self.subTest(case=label), self.assertRaises(ValueError):
                 upv.workflow_labels({'w.yml': {'jobs': {'j': job}}})
+
+    def test_latest_alone_counts_where_it_alone_is_installed_and_a_job_failing_no_run_nowhere(self) -> None:
+        def job(runs_on: 'str', version: 'str', **spec: 'Any') -> 'dict[str, Any]':
+            return {'runs-on': runs_on, **spec, 'steps': [{'id': 'v', 'run': upv.SCRIPT_STEP}, {
+                'uses': 'actions/setup-python@x', 'with': {'python-version': version}}]}
+        jobs = {'tests': job('ubuntu-latest', '${{ matrix.python-version }}'),
+                'latest': job('windows-latest', '${{ steps.v.outputs.latest }}'),
+                'advisory': job('macos-latest', '${{ matrix.python-version }}', **{'continue-on-error': True})}
+        self.assertEqual(upv.workflow_labels({'w.yml': {'jobs': jobs}}),
+                         {'supported': ['ubuntu-latest'], 'latest': ['windows-latest']})
+
+    def test_only_the_version_becoming_latest_waits_for_a_latest_labels_build(self) -> None:
+        """3.16 waits for its Windows build, as ``latest`` would be it; 3.14 lacks one and stays, unwarned."""
+        linux, windows = {'platform': 'linux', 'platform_version': '26.04', 'arch': 'x64'}, {
+            'platform': 'win32', 'arch': 'x64'}
+        manifest = [{'version': '3.16.0', 'stable': True, 'files': [linux]},
+                    {'version': '3.15.0', 'stable': True, 'files': [linux, windows]},
+                    {'version': '3.14.0', 'stable': True, 'files': [linux]}]
+        cycle = dict.fromkeys(('3.16', '3.15', '3.14'), {'status': 'bugfix'})
+        images = [upv.Image('ubuntu', '26.04', 'x64', ('ubuntu-latest',)),
+                  upv.Image('windows', '2025', 'x64', ('windows-latest',))]
+        context = upv.Context({'release-cycle': cycle, 'manifest': manifest}, images,
+                              {'supported': ['ubuntu-latest'], 'latest': ['windows-latest']})
+        current = dict.fromkeys(('3.14', '3.15'), {'tier': 'supported'})
+        result = upv.compute_cpython(current, context)
+        self.assertEqual((sorted(result.entries), result.notes), (['3.14', '3.15'], [upv.Note(
+            'held', '3.16 (python.org status `bugfix`) is not added until setup-python has a stable build of it '
+                    'for win32 x64')]))
+        manifest[0]['files'].append(windows)
+        self.assertEqual(sorted(upv.compute_cpython(current, context).entries), ['3.14', '3.15', '3.16'])
 
 
 class TestTheVersionFile(unittest.TestCase):
