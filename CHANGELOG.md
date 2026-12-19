@@ -40,6 +40,8 @@ A major release: Python 3.11 or later, the format dumpers moved into `dictdumper
 
 - Every dumper writes UTF-8, as the PLIST and XML headers declare, whatever the locale: under Latin-1, PLIST and Tree write `é` as the bytes `\xc3\xa9`, where, with UTF-8 mode off, the default before Python 3.15 (PEP 686), they wrote `\xe9`, which left the PLIST file one `plistlib` could not read. Both write a character the locale's encoding lacks, such as `中`, where with that mode off they raised `UnicodeEncodeError`, which in a key or a value left the block half-written and the PLIST file unreadable ([#143](https://github.com/JarryShaw/DictDumper/issues/143), [#174](https://github.com/JarryShaw/DictDumper/pull/174)).
 
+- Every dumper writes LF line endings on every platform, where 0.8.5 wrote CRLF on Windows ([#460](https://github.com/JarryShaw/DictDumper/issues/460), [#461](https://github.com/JarryShaw/DictDumper/pull/461)).
+
 ### Added
 
 - `register()` maps a type to an encoder or a writer on a dumper class and its subclasses, and serves as a decorator. A subclass overrides its base's entries; registering on a shipped dumper applies process-wide and warns with `RegistryWarning` ([#165](https://github.com/JarryShaw/DictDumper/issues/165), [#187](https://github.com/JarryShaw/DictDumper/pull/187)).

@@ -157,6 +157,9 @@ Breaking Changes
   they raised :exc:`UnicodeEncodeError`, which in a key or a value left the block
   half-written and the PLIST file unreadable (:issue:`143`, :pr:`174`).
 
+* Every dumper writes LF line endings on every platform, where 0.8.5 wrote CRLF on
+  Windows (:issue:`460`, :pr:`461`).
+
 Added
 -----
 
