@@ -7,7 +7,8 @@ artifact id, ``gh run download --name`` the first listed, and ids do not follow
 upload time. So each artifact a job of its own run reads is uploaded as
 ``<name>-${{ github.run_attempt }}`` and read as ``<name>-*``, and the reader takes
 the highest attempt up to its run's own, as Unit Tests' ``coverage`` job reads the
-coverage data (#422).
+coverage data (#422). Lint's and Python Versions' ``discussion`` jobs take the
+attempt their producing job names instead (#451).
 
 * :class:`TestNoBareName`: no ``actions/download-artifact`` step and no ``gh run
   download`` in :file:`.github/workflows/` reads its run's artifacts by name, or by
@@ -15,7 +16,8 @@ coverage data (#422).
 * :class:`TestTheLatestAttempt`: each reader, run under ``bash`` over the layout its
   download writes, takes the highest attempt up to the run's own, past a later
   attempt and a name that is no attempt. :mod:`tests.project.test_coverage_report`
-  runs Unit Tests' own.
+  runs Unit Tests' own, and :mod:`tests.project.test_report_attempt` the
+  ``discussion`` jobs'.
 
 The source distribution does not ship :file:`.github/`, so each skips there.
 
@@ -59,13 +61,14 @@ READERS = {
     ('conda-dry-run.yml', 'conda-test'): ('dictdumper-1.0.0-py_0.conda', '$RUNNER_TEMP/conda-channel/noarch'),
     ('create-release.yml', 'conda-test'): ('dictdumper-1.0.0-py_0.conda', '$RUNNER_TEMP/conda-channel/noarch'),
     ('create-release.yml', 'conda'): ('dictdumper-1.0.0-py_0.conda', None),
-    ('cron-python-versions.yml', 'discussion'): ('python-versions-report.md', 'report'),
     ('cron-python-versions.yml', 'pr'): ('plan.json', '$RUNNER_TEMP/proposal'),
     ('deploy-pages.yml', 'publish-pages'): ('index.html', 'docs/build/html'),
-    ('lint.yml', 'discussion'): ('lint-report.md', 'report'),
 }
 #: Unit Tests' reader, which :mod:`tests.project.test_coverage_report` runs.
 COVERAGE = ('unit-tests.yml', 'coverage')
+#: The readers taking the attempt their producing job names, which
+#: :mod:`tests.project.test_report_attempt` runs (#451).
+NAMED = {('cron-python-versions.yml', 'discussion'), ('lint.yml', 'discussion')}
 #: A ``gh`` answering ``run download --pattern P --dir D`` with an artifact per attempt.
 FAKE_GH = '''\
 import os, pathlib, sys
@@ -152,12 +155,12 @@ class TestNoBareName(unittest.TestCase):
     def test_the_scan_finds_each_reader(self) -> None:
         found = {(name, job_id, kind) for name, document in self.documents.items()
                  for job_id, _, kind, _ in reads(document)}
-        self.assertEqual(found, {(name, job_id, 'pattern') for name, job_id in [*READERS, COVERAGE]})
+        self.assertEqual(found, {(name, job_id, 'pattern') for name, job_id in [*READERS, *NAMED, COVERAGE]})
         # Coverage Comment reads another run's, by its id.
         self.assertEqual(reads(self.documents['coverage-comment.yml']), [])
 
     def test_a_read_by_name_is_caught(self) -> None:
-        for (name, job_id), (_, _) in sorted(READERS.items()):
+        for name, job_id in sorted([*READERS, *NAMED]):
             with self.subTest(workflow=name, job=job_id):
                 found = _workflows.load(name)
                 [(_, index, _, value)] = [read for read in reads(found) if read[0] == job_id]
@@ -248,7 +251,7 @@ class TestTheLatestAttempt(unittest.TestCase):
 
     def test_each_reader_is_tested(self) -> None:
         found = {(name, job_id) for name, document in self.documents.items() for job_id, *_ in reads(document)}
-        self.assertEqual(found - {COVERAGE}, set(READERS))
+        self.assertEqual(found - {COVERAGE} - NAMED, set(READERS))
 
     def test_each_reader_takes_the_latest_attempt_up_to_its_runs(self) -> None:
         for (name, job_id), (file, landing) in sorted(READERS.items()):
