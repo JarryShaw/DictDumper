@@ -224,8 +224,9 @@ class PLIST(XML):
 
        Writes a value of a type a subclass registers to the data writer by the
        bytes of a :obj:`memoryview` of it, so a buffer that is not contiguous
-       is written too. One whose ``__buffer__`` returns a strided
-       :obj:`memoryview` raised :exc:`BufferError` on CPython 3.12 and later
+       is written too. A :class:`pickle.PickleBuffer` of a strided
+       :obj:`memoryview`, and on CPython 3.12 and later a value whose
+       ``__buffer__`` returns one, each raised :exc:`BufferError`
        (:issue:`490`).
 
     """
