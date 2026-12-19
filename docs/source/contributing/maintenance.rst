@@ -115,7 +115,9 @@ only once that sweep's enumeration has returned.
    review never read, so the next wave reviews the head; a fix round's delta verdict
    that lands before the round's squashed push is held for that push. **Read the
    head's checks at job level before calling it ready**: a red job means it is not,
-   whatever the verdict.
+   whatever the verdict, but for Unit Tests' ``platforms`` legs, which are
+   non-blocking (:doc:`workflows`): a red one holds no pull request, and is named and
+   fixed in a change of its own.
    A ``NEEDS CHANGES`` that takes ``review: needs-changes`` goes back to the original
    worker, which holds its context, and the pull request's CI runs are cancelled
    (`After a Merge`_); one on a stack the pushed patch does not match only takes
@@ -232,7 +234,7 @@ From the cross-review to the merge:
 
    flowchart TD
        accTitle: Pull request lifecycle, cross-review to merge
-       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict on the pushed patch, which labels the pull request review: needs-changes and cancels its CI runs, or a red job sends it back to the original worker, which adds commits on top in its kept worktree. A delta review by the resumed previous reviewer, of 12 to 15 min, begins on the round's first sha and returns the next verdict, while the commits are squashed, pushed under a queue of 40 and verified by the coordinator. A delta verdict that lands before the push is held for it, the label staying the round's verdict until then. Where a delta verdict is held for the push's patch, its git patch-id --stable matching, the label goes straight to it. Otherwise the push puts the pull request at review: running to wait on the delta review's verdict while that review is still running, and at review: pending once it has ended, so the next wave reviews the head. Either verdict landing on a pushed head, on a stack the pushed patch does not match, puts it at review: pending too. GOOD TO GO on the pushed patch with every job green is reported ready, the owner merges and the steps after a merge follow.
+       accDescr: Flowchart, continuing the previous one from its cross-review, CI and fix round: a NEEDS CHANGES verdict on the pushed patch, which labels the pull request review: needs-changes and cancels its CI runs, or a red job other than a platforms leg sends it back to the original worker, which adds commits on top in its kept worktree. A delta review by the resumed previous reviewer, of 12 to 15 min, begins on the round's first sha and returns the next verdict, while the commits are squashed, pushed under a queue of 40 and verified by the coordinator. A delta verdict that lands before the push is held for it, the label staying the round's verdict until then. Where a delta verdict is held for the push's patch, its git patch-id --stable matching, the label goes straight to it. Otherwise the push puts the pull request at review: running to wait on the delta review's verdict while that review is still running, and at review: pending once it has ended, so the next wave reviews the head. Either verdict landing on a pushed head, on a stack the pushed patch does not match, puts it at review: pending too. GOOD TO GO on the pushed patch with every job but the platforms legs green is reported ready, the owner merges and the steps after a merge follow.
 
        R["Labels, milestone,<br/>issue links, then<br/>review: running for<br/>the cross-review on<br/>another model, begun<br/>on the first sha"] --> VD{"Verdict"}
        VD -->|"NEEDS CHANGES<br/>on the pushed patch"| NC["review: needs-changes,<br/>its CI runs cancelled"]
@@ -249,7 +251,7 @@ From the cross-review to the merge:
        PE --> VD
        VD -->|"either verdict landing<br/>on a pushed head, on<br/>a stack the pushed<br/>patch does not match"| PE
        VD -->|"GOOD TO GO<br/>on the pushed patch"| GG["review: good-to-go"]
-       GG --> RDY{"Every job<br/>at the head green?"}
+       GG --> RDY{"Every job but the<br/>platforms legs<br/>green at the head?"}
        CI["CI runs"] --> RDY
        RDY -->|no| FX
        RDY -->|yes| M["Reported ready;<br/>the owner merges"]
@@ -503,7 +505,8 @@ Failure Modes and Their Guards
    * - A watermark moved to the coordinator's own post skipped rulings
      - per-comment handled ids (`The Board Sweep`_)
    * - A pull request merged with a red PyPy job (:issue:`181`)
-     - job-level checks before ready (`The Board Sweep`_)
+     - job-level checks before ready, a red ``platforms`` leg fixed in a change of
+       its own (`The Board Sweep`_)
    * - Cancelled Project Status runs left the board stale
      - never-cancelled list (`After a Merge`_)
    * - Superseded runs held the queue above the push threshold
