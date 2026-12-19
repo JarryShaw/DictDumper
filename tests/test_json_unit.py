@@ -292,6 +292,49 @@ class TestJSONValues(unittest.TestCase):
         """Bytes that are not UTF-8 keep their hex digits, and their text gets U+FFFD."""
         self.assertEqual(self.dump(b'\xff\x00'), {'type': 'bytes', 'value': '\ufffd\x00', 'hex': 'ff00'})
 
+    def test_bytes_subclass_values_by_their_bytes(self) -> None:
+        """A ``bytes`` or ``bytearray`` subclass value's record holds the text and hex digits of its bytes, whatever
+        methods it overrides, its own ``__bytes__``, ``hex()`` and ``decode()`` included (#478)."""
+        class Overriding(bytes):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'de'
+
+            def decode(self, encoding: str = 'utf-8', errors: str = 'strict') -> str:
+                return 'other'
+
+        class OverridingArray(bytearray):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'de'
+
+            def decode(self, encoding: str = 'utf-8', errors: str = 'strict') -> str:
+                return 'other'
+
+        for value in (Overriding(b'ab'), OverridingArray(b'ab')):
+            with self.subTest(type=type(value).__name__):
+                self.assertEqual(self.dump(value), {'type': type(value).__name__, 'value': 'ab', 'hex': '6162'})
+
+    def test_buffer_overrides_by_their_bytes(self) -> None:
+        """A ``bytes`` or ``bytearray`` subclass value's record holds the text and hex digits of its bytes, never
+        those of its own ``__buffer__``, which Python reads from 3.12 (PEP 688): on 3.11 the case pins nothing
+        (#478)."""
+        class Buffered(bytes):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        class BufferedArray(bytearray):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        for value in (Buffered(b'ab'), BufferedArray(b'ab')):
+            with self.subTest(type=type(value).__name__):
+                self.assertEqual(self.dump(value), {'type': type(value).__name__, 'value': 'ab', 'hex': '6162'})
+
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a record of their type and items."""
         for value in ((1, 'two'), {3}, frozenset({4}), ()):

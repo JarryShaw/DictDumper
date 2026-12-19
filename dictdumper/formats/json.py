@@ -214,6 +214,12 @@ class JSON(Dumper):
        subclass's own ``__iter__`` decided the characters written
        (:issue:`474`, :issue:`477`).
 
+       Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
+       whatever methods it overrides. Its record took its ``hex`` from its own
+       ``hex()`` and its text from its own ``decode()``, and on Python 3.12 and
+       later a :obj:`bytearray` one's text through its own ``__buffer__``
+       (:issue:`478`).
+
     """
 
     ##########################################################################
