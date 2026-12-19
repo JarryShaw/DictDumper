@@ -72,7 +72,9 @@ doc-comment after an assignment, on its last line, as Sphinx's ``AfterCommentPar
 takes it. Every ``#:`` line and every assignment's doc is read, though Sphinx takes a
 ``#:`` line only in a run right above an assignment or after one on its last line,
 and records only a module's and a class's variables and an ``__init__``'s ``self``
-attributes.
+attributes; so is a directive past an enumerator opening the text of an entry napoleon
+does not join, as in ``x: 1.``, though it writes the entry's next line at the
+enumerator's column, where ``is_enumerated_list_item`` starts a paragraph as above.
 
 A directive's name matches in any case, as reST matches it (PyPCAPKit#3901). Spaces
 follow its ``..``, and its ``::`` may follow one space and is followed by a space or
@@ -554,7 +556,8 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     :data:`WARNS` that napoleon writes after the entry's name (:func:`dashed`), nor one past the first line of the
     text of an entry of :data:`JOINED`, nor one opened by whitespace other than a space at the margin Sphinx cuts,
     a page's start, the edge the line before sets, blank lines between, or a paragraph's edge; a marker with no
-    text after it, and a table's row, opens none, nor does an enumerator opening no item (:func:`enumerated`). A
+    text after it, and a table's row, opens none, nor does an enumerator opening no item (:func:`enumerated`),
+    except one opening an entry's text, which is passed over unchecked, as the module's docstring says. A
     paragraph's only line ending in ``::``, with a deeper line right below it, is a definition list's term and opens
     no literal block. An underline ends a paragraph on its second line only, and not when shorter than four
     characters and than the line above's :func:`columns`. In a ``.py`` file both lines are in one string or one run
@@ -1935,6 +1938,23 @@ class ReadingTests(unittest.TestCase):
             ('page.rst:20: versionadded', '1.0.0rc4'), ('page.rst:23: versionadded', '1.0.0rc5'),
             ('page.rst:26: versionadded', '1.0.0rc6'), ('page.rst:30: versionadded', '1.0.0rc7'),
             ('page.rst:32: versionadded', '1.0.0rc8'), ('page.rst:33: versionadded', '1.0.0rc9')])
+
+    def test_a_directive_past_an_enumerator_opening_an_entry_s_text_is_read(self) -> 'None':
+        """napoleon writes an entry's next line at the column of an enumerator opening its text, so Sphinx runs a
+        directive past the enumerator only where that line is blank or opens with the next enumerator, as ``c``'s
+        and ``e``'s; each is read, an over-read failing safe that the module's docstring names."""
+        self.assertEqual(self.read(
+            'module.py',
+            'def f(a, b, c, d, e, g):', '    """Summary.', '', '    Args:',                           # 1
+            '        a: 2.', '            .. versionadded:: 1.0.0rc1',                                # 5
+            '        b: 2. .. versionadded:: 1.0.0rc2', '            Text.',                          # 7
+            '        c: 2. .. versionadded:: 1.0.0rc3',                                               # 9
+            '        d: 1.', '            .. versionadded:: 1.0.0rc4',                                # 10
+            '        e: 2.', '            3. .. versionadded:: 1.0.0rc5', '',                         # 12
+            '    Keyword Args:', '        g: (a)', '            .. versionadded:: 1.0.0rc6', '', '    """',  # 15
+        ), [('module.py:6: versionadded', '1.0.0rc1'), ('module.py:7: versionadded', '1.0.0rc2'),
+            ('module.py:9: versionadded', '1.0.0rc3'), ('module.py:11: versionadded', '1.0.0rc4'),
+            ('module.py:13: versionadded', '1.0.0rc5'), ('module.py:17: versionadded', '1.0.0rc6')])
 
     def test_an_entry_s_own_line_text_holds_its_literal_block_past_the_entry(self) -> 'None':
         """napoleon indents an entry's text on a line of its own, ending in ``::``, into a literal block with the
