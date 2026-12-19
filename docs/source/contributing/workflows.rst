@@ -568,7 +568,11 @@ hand. Its checkout keeps no token, so the push goes through ``gh auth setup-git`
 ``bot/python-versions`` holds a commit Python Versions did not make and its open pull
 request does not already propose the rewrite, ``detect`` fails rather than overwrite
 the branch, and ``pr`` does not run until that pull request is merged or closed or the
-branch is deleted.
+branch is deleted. Where no pull request from the branch is open, as its last was
+merged or closed, ``pr`` restarts it from ``main``. Where moving the branch would
+change a workflow file ``main`` changed since, which the App's token cannot push,
+``pr`` deletes the branch and pushes it afresh, which closes its open pull request
+and opens a new one.
 
 Issue and PR Kinds
 ------------------
