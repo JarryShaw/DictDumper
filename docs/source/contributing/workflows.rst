@@ -314,7 +314,7 @@ File Size Caps
 
 A test that writes without bound fills the runner's disk, and the run then fails as
 something else. So every Unit Tests step that runs the tests runs them as ``python
-util/cap_file_size.py python -m ...`` (:issue:`435`, PyPCAPKit's script): ``test``'s
+util/cap_file_size.py <command>`` (:issue:`435`, PyPCAPKit's script): ``test``'s
 ``Run unit tests``, ``coverage``'s ``Compare with the base``, which runs the base's,
 ``project-tests``' ``Run the project pins``, ``gate``'s ``Run full test suite``,
 ``sdist-tests``' ``Run the tests from the sdist``, on the sdist's own copy, and

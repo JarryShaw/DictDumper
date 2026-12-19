@@ -5,7 +5,7 @@ A test that writes without bound fills the runner's disk, and the run then fails
 as something else. So every step of :file:`.github/workflows/unit-tests.yml`
 that runs the tests runs them as::
 
-    python util/cap_file_size.py python -m pytest ...
+    python util/cap_file_size.py <command>
 
 which sets ``RLIMIT_FSIZE``, soft and hard, to :data:`LIMIT` and then replaces
 itself with the command, so the command's exit status is the step's own. Every

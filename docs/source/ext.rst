@@ -198,8 +198,8 @@ as one shipping the sample in a module ``dictdumper_html`` would in its
 A registered name comes before an entry point, and each name is lowercased, so
 ``get_dumper('HTML')`` finds ``HTML`` too. Registering a name another dumper
 holds, a built-in one included, replaces that dumper and warns with
-:exc:`~dictdumper.utilities.warnings.RegistryWarning`, and registering a built-in
-name's own dumper restores it. A format's name need not be its dumper's ``kind``:
-Tree is registered as ``'tree'`` and writes ``'txt'``. :mod:`dictdumper.formats`
-has the lookup's rules, and :ref:`test-coverage` has the tests a built-in dumper
-brings.
+:exc:`~dictdumper.utilities.warnings.RegistryWarning`, but registering a built-in
+name's own dumper restores it silently. A format's name need not be its dumper's
+``kind``: Tree is registered as ``'tree'`` and writes ``'txt'``.
+:mod:`dictdumper.formats` has the lookup's rules, and :ref:`test-coverage` has the
+tests a built-in dumper brings.
