@@ -490,7 +490,7 @@ class TestEncoding(unittest.TestCase):
 
 
 class TestLineEndings(unittest.TestCase):
-    """A file's lines end in LF on every platform, so its bytes are the same everywhere (#460)."""
+    """A file's lines end in LF on every platform (#460)."""
 
     #: How each dumper spells the carriage return in ``'c\rd'``.
     ESCAPED_CR = {dictdumper.JSON: b'c\\rd', dictdumper.PLIST: b'c&#13;d', dictdumper.Tree: b'c\\rd', Lines: b'c\\rd'}
