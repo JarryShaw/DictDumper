@@ -181,6 +181,35 @@ Breaking Changes
   ``__len__``, putting one with a ``__len__`` of up to 40 whole on its key's row, an
   empty text and a line feed included (:issue:`479`, :pr:`486`).
 
+* Tree writes a value of a type a subclass registers to its bytes writer as
+  ``NIL`` only where it has no hex digits, whatever its truth, and on rows of its
+  own past 32 of them, counting a ``hex()`` by its characters, opening with
+  ``|--> --`` in a list and ending its key's row at the key. 0.8.5 wrote it as
+  ``NIL`` where the value was false and one whose ``hex()`` was empty as ``->``
+  and a space, measured by its own ``len()`` a :class:`str` subclass that
+  ``hex()`` returned, so one past 32 could stay on its key's row, and wrote one
+  past 32 after a bare ``|-`` row in a list and a space after its key
+  (:issue:`482`, :issue:`484`, :pr:`491`).
+
+* Tree escapes each character :meth:`str.isprintable` rejects in the ``hex()`` of
+  a value of a type a subclass registers to its bytes writer, spelt as in a string
+  but a line feed as ``\n``, within its group of two, and counts the escapes
+  against the 32 past which the value goes on rows of its own and that a row
+  holds: ``'a\tbc'`` is written ``a\t bc``. 0.8.5 wrote such a character raw, so
+  an escape sequence acted on the terminal showing the file, but ended a group at
+  a tab, line feed, carriage return, vertical tab or form feed and dropped it,
+  writing ``a bc`` (:issue:`489`, :pr:`497`).
+
+* Tree cuts the ``hex()`` of a value of a type a subclass registers to its bytes
+  writer into groups of two characters, a space and a hyphen as any other, and
+  fills a row of its own with whole groups up to 32 characters, dropping the
+  spaces the row ends in: ``'ab cd'`` is written ``ab  c d`` and ``'ab-cd'``
+  ``ab -c d``. 0.8.5 cut it as :mod:`textwrap` does, so a space ended a group and
+  was dropped, as was a run of spaces, leading ones too: ``'ab cd'`` was written
+  ``ab cd`` and a value of up to 32 spaces as nothing after ``->``. A hyphen broke
+  a group, so ``'ab-cd'`` was written ``ab - cd``, and a row could hold a hyphen
+  alone or end early after one (:issue:`494`, :issue:`496`, :pr:`498`).
+
 * JSON escapes the ``isoformat()`` of a :class:`~datetime.date` or a
   :class:`~datetime.time` as it does a string value, where 0.8.5 wrote it raw, so a
   ``"`` or a character below U+0020 in a subclass's ``isoformat()`` broke the
@@ -276,6 +305,19 @@ Fixed
   text, where 0.8.5 raised :exc:`TypeError` for a true one with no ``len()``, such
   as ``Decimal('1.5')``, and :exc:`AttributeError` for one with a ``len()`` over 40
   and no ``expandtabs()`` (:pr:`171`).
+
+* PLIST and Tree write the bytes of a value of a type a subclass registers to the
+  data or bytes writer whose buffer is not contiguous, and in Tree that has no
+  ``hex()``, such as a :class:`pickle.PickleBuffer` of ``memoryview(b'abcd')[::2]``
+  or, on CPython 3.12 and later, a value whose ``__buffer__`` returns that
+  :class:`memoryview`, where 0.8.5 raised :exc:`BufferError` (:issue:`490`,
+  :issue:`493`, :pr:`497`).
+
+* Tree writes the ``hex()`` of a value of a type a subclass registers to its bytes
+  writer that holds a lone surrogate, as its ``\uXXXX`` escape, where writing it
+  raised :exc:`UnicodeEncodeError` (:issue:`489`, :pr:`497`), and one of 33 or
+  more spaces as an empty row, where it raised :exc:`IndexError` (:issue:`494`,
+  :pr:`498`).
 
 Documentation
 -------------
