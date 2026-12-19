@@ -23,7 +23,7 @@ import types
 import unittest
 import uuid
 from collections.abc import Iterator
-from typing import SupportsIndex
+from typing import SupportsIndex, TextIO
 from unittest import mock
 
 import dictdumper
@@ -532,6 +532,206 @@ class TestTreeValues(unittest.TestCase):
         path = os.path.join(self.tmpdir, 'out.txt')
         Decimals(path)({'d': Spelt('1.5')}, name='x')
         self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
+
+    def layouts(self, writer: str, cases: 'list[tuple[object, ...]]') -> None:
+        """Each registered value, written by a subclass registering its type to ``writer``, against the value of the
+        type that writer is named for, on a key's row, under an empty key, nested and in a list, at either width, and
+        against the text a case pins after the two, if it pins one."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for value, like, *pinned in cases:
+            registered = type('Registered', (dictdumper.Tree,), {'__type__': {type(value): writer}})
+            for options in ({}, {'width': 10}):
+                with self.subTest(value=value, **options):
+                    registered(path, **options)({'k': value, '': value, 'n': {'k': value}, 'items': [value]}, name='x')
+                    text = read_text(path)
+                    self.assertEqual(text,
+                                     self.dump({'k': like, '': like, 'n': {'k': like}, 'items': [like]}, **options))
+                    for rows in pinned:
+                        self.assertEqual(text, rows)
+
+    #: A false value with items, as the array and branch writers write it.
+    FALSE_ROWS = 'x\n  |-- k -> NIL\n  |--  -> NIL\n  |-- n\n  |     |-- k -> NIL\n  |-- items\n        |--> NIL\n'
+    #: A true value with no items, as the array and branch writers write it.
+    TRUE_ROWS = 'x\n  |-- k\n  |--\n  |-- n\n  |     |-- k\n  |-- items\n        |--> --\n'
+
+    def test_registered_to_the_array_writer_laid_out_as_a_list(self) -> None:
+        """A type a subclass registers to the array writer is laid out as a ``list`` is: below its key if it is true,
+        its key's row ending at the key and a list opening it with ``|--> --``, else ``NIL`` on that row, by its truth
+        and not its length, as a ``list`` subclass of the same truth is (#501)."""
+        class Falsy(collections.UserList):
+            def __bool__(self) -> bool:
+                return False
+
+        class Truthy(collections.UserList):
+            def __bool__(self) -> bool:
+                return True
+
+        class FalsyList(list):
+            def __bool__(self) -> bool:
+                return False
+
+        class TruthyList(list):
+            def __bool__(self) -> bool:
+                return True
+
+        self.layouts('_append_array', [(collections.UserList([1, 2]), [1, 2]), ((1, 2), [1, 2]),
+                                       (collections.deque([1, 2]), [1, 2]), (collections.UserList(), []),
+                                       (Falsy([1, 2]), FalsyList([1, 2]), self.FALSE_ROWS),
+                                       (Truthy(), TruthyList(), self.TRUE_ROWS)])
+
+    def test_registered_to_the_branch_writer_laid_out_as_a_dict(self) -> None:
+        """A type a subclass registers to the branch writer is laid out as a ``dict`` is: below its key if it is true,
+        its key's row ending at the key and a list opening it with ``|--> --``, else ``NIL`` on that row, by its truth
+        and not its length, as a ``dict`` subclass of the same truth is (#501)."""
+        class Falsy(collections.UserDict):
+            def __bool__(self) -> bool:
+                return False
+
+        class Truthy(collections.UserDict):
+            def __bool__(self) -> bool:
+                return True
+
+        class FalsyDict(dict):
+            def __bool__(self) -> bool:
+                return False
+
+        class TruthyDict(dict):
+            def __bool__(self) -> bool:
+                return True
+
+        self.layouts('_append_branch', [(collections.UserDict(a=1), {'a': 1}),
+                                        (collections.ChainMap({'a': 1}), {'a': 1}),
+                                        (types.MappingProxyType({'a': 1}), {'a': 1}), (collections.UserDict(), {}),
+                                        (Falsy(a=1), FalsyDict(a=1), self.FALSE_ROWS),
+                                        (Truthy(), TruthyDict(), self.TRUE_ROWS)])
+
+    def test_block_laid_out_as_its_branch_writer_reads_it(self) -> None:
+        """A block's own value, which the branch writer writes, ends its name's row at the name if it is true and holds
+        ``NIL`` there if it is false, by its truth and not its type or length, as 0.8.5 wrote each (#504)."""
+        class FalsyDict(dict):
+            def __bool__(self) -> bool:
+                return False
+
+        class TruthyDict(dict):
+            def __bool__(self) -> bool:
+                return True
+
+        class Falsy(collections.UserDict):
+            def __bool__(self) -> bool:
+                return False
+
+        class Truthy(collections.UserDict):
+            def __bool__(self) -> bool:
+                return True
+
+        filled, empty = 'x\n  |-- a -> 1\n', 'x -> NIL\n'
+        for block, rows in (({'a': 1}, filled), ({}, empty), (collections.OrderedDict(a=1), filled),
+                            (collections.OrderedDict(), empty), (collections.UserDict(a=1), filled),
+                            (collections.UserDict(), empty), (types.MappingProxyType({'a': 1}), filled),
+                            (types.MappingProxyType({}), empty), (collections.ChainMap({'a': 1}), filled),
+                            (collections.ChainMap(), empty), (FalsyDict(a=1), empty), (TruthyDict(), 'x\n'),
+                            (Falsy(a=1), empty), (Truthy(), 'x\n')):
+            for options in ({}, {'width': 10}):
+                with self.subTest(block=block, **options):
+                    self.assertEqual(self.dump(block, **options), rows)
+
+    def test_check_newline_tells_a_dict_or_list_by_its_truth(self) -> None:
+        """``check_newline`` puts a ``dict`` or a ``list`` on lines of its own if it is true, not if it holds items, as
+        the branch and array writers tell ``NIL`` from rows (#501, #504)."""
+        class FalsyDict(dict):
+            def __bool__(self) -> bool:
+                return False
+
+        class TruthyDict(dict):
+            def __bool__(self) -> bool:
+                return True
+
+        class FalsyList(list):
+            def __bool__(self) -> bool:
+                return False
+
+        class TruthyList(list):
+            def __bool__(self) -> bool:
+                return True
+
+        for value, needed in (({'a': 1}, True), ({}, False), ([1], True), ([], False), (FalsyDict(a=1), False),
+                              (TruthyDict(), True), (FalsyList([1]), False), (TruthyList(), True)):
+            with self.subTest(value=value):
+                self.assertIs(dictdumper.Tree.check_newline(value), needed)
+
+    def test_registered_to_the_date_writer_laid_out_by_its_isoformat(self) -> None:
+        """A type a subclass registers to the date writer goes below its key where its ``isoformat()`` holds a line
+        feed, as a date does, and stays whole on its key's row where it does not, whatever the width (#501)."""
+        class Stamp:
+            def __init__(self, text: str) -> None:
+                self.text = text
+
+            def isoformat(self) -> str:
+                return self.text
+
+        class Day(datetime.date):
+            text: str
+
+            def isoformat(self) -> str:
+                return self.text
+
+        def day(text: str) -> Day:
+            value = Day(2020, 1, 2)
+            value.text = text
+            return value
+
+        self.layouts('_append_date', [(Stamp(text), day(text)) for text in ('2020-01-02\nT', '2020-01-02' * 2)])
+
+    def test_registered_to_the_bool_writer_on_one_row(self) -> None:
+        """A type a subclass registers to the bool writer is written on one row with ``-> ``, as a ``bool`` is, though
+        its own type would go on rows of its own, such as a ``str`` past the width or a non-empty ``dict`` (#501)."""
+        class Digits(str):
+            pass
+
+        class Flags(collections.OrderedDict):
+            pass
+
+        self.layouts('_append_bool', [(Digits('1' * 45), True), (Flags(a=1), True), (Digits(''), False)])
+
+    def test_registered_to_the_number_writer_on_one_row(self) -> None:
+        """A type a subclass registers to the number writer is written on one row with ``-> ``, as an ``int`` of its
+        digits is, though its own type would go on rows of its own, such as a ``str`` past the width (#501)."""
+        class Digits(str):
+            pass
+
+        self.layouts('_append_number', [(Digits('1' * 45), int('1' * 45))])
+
+    def test_registered_to_the_none_writer_on_one_row(self) -> None:
+        """A type a subclass registers to the none writer is written ``-> NIL`` on one row, as ``None`` is, though its
+        own type would go on rows of its own, such as a ``bytes`` past 32 hex digits or a non-empty ``list`` (#501)."""
+        class Blob(bytes):
+            pass
+
+        class Items(list):
+            pass
+
+        self.layouts('_append_none', [(Blob(b'\x01' * 17), None), (Items([1]), None)])
+
+    def test_registered_to_a_writer_tree_does_not_ship_keeps_check_newline(self) -> None:
+        """A type a subclass registers to a writer of its own keeps ``check_newline`` on the value (#501): a ``str``
+        past the width goes below its key and an ``int`` stays on its key's row, here by a writer handing the string
+        writer its upper-cased text."""
+        class Shouting(dictdumper.Tree):
+            __type__ = {str: '_append_shout', int: '_append_shout'}
+
+            def _append_shout(self, value: object, file: TextIO) -> None:
+                self._append_string(str(value).upper(), file)
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for options in ({}, {'width': 10}):
+            with self.subTest(**options):
+                Shouting(path, **options)({'k': 'a' * 45, '': 5, 'n': {'k': 5}, 'items': ['a' * 45, 5]}, name='x')
+                written = read_text(path)
+                for row in ('\n  |-- k\n', '\n  |--  -> 5\n', '\n  |     |-- k -> 5\n',
+                            '\n  |-- items\n        |--> --\n', '\n        |--> 5\n'):
+                    self.assertIn(row, written)
+                self.assertEqual(written, self.dump({'k': 'A' * 45, '': '5', 'n': {'k': '5'},
+                                                     'items': ['A' * 45, '5']}, **options))
 
     def test_nested_dicts(self) -> None:
         self.assertEqual(self.dump({'a': {'b': {'c': 1}, 'd': [2, 3]}, 'e': 4}), (
