@@ -560,6 +560,9 @@ class Dumper(abc.ABC):
            dumper's instance attributes, where its partial write stayed in the
            file (:issue:`144`, :issue:`224`).
 
+           Writes LF line endings on every platform, where Windows got CRLF
+           (:issue:`460`).
+
         """
         # NOTE: containers are copied, since encoding mutates some in place,
         # e.g. JSON's value counters (#144).
@@ -570,7 +573,7 @@ class Dumper(abc.ABC):
             record = Record(self._sptr)
             # NOTE: Record implements only the TextIO methods the dumpers call.
             self.write_block(value, cast(TextIO, record), name=name)
-            with open(self._file, 'r+', encoding='utf-8') as file:
+            with open(self._file, 'r+', encoding='utf-8', newline='') as file:
                 opened = True
                 self._append(record.getvalue(), file)
         except BaseException as exc:
@@ -597,6 +600,9 @@ class Dumper(abc.ABC):
 
            Writes the file as UTF-8, whatever the locale (:issue:`143`).
 
+           Writes LF line endings on every platform, where Windows got CRLF
+           (:issue:`460`).
+
         .. versionremoved:: 1.0.0
 
            ``**kwargs``: a dumper sets an option of its own on the instance
@@ -604,7 +610,7 @@ class Dumper(abc.ABC):
            (:issue:`136`).
 
         """
-        with open(self._file, 'w', encoding='utf-8') as file:
+        with open(self._file, 'w', encoding='utf-8', newline='') as file:
             file.write(self._hsrt)
             self._sptr = file.tell()
             file.write(self._hend)
@@ -636,7 +642,7 @@ class Dumper(abc.ABC):
 
         """
         try:
-            with open(self._file, 'r+', encoding='utf-8') as file:
+            with open(self._file, 'r+', encoding='utf-8', newline='') as file:
                 self._append('', file)
         except OSError as err:
             exc.add_note(f'{self._file} was not restored ({err}); the next block that succeeds repairs it')
