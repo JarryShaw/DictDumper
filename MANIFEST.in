@@ -9,8 +9,8 @@ include CITATION.cff
 # leaves it out by default.
 include CHANGELOG.md
 # CHANGELOG.md holds one release, so the pages holding every release ship too,
-# as PyPCAPKit's do (#427). Each renders standalone; their index, a toctree only
-# Sphinx reads, stays out with the rest of docs/.
+# as PyPCAPKit's do (#427); their index, a toctree only Sphinx reads, stays out
+# with the rest of docs/.
 recursive-include docs/source/changelog *.rst
 
 # After the grafts, which would otherwise add bytecode back.
