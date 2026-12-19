@@ -304,7 +304,7 @@ html_context = {
 # own size and ``fit-content`` has nothing to size the box from. Each diagram type
 # reads its own copy, so a new type needs its own entry. ``startOnLoad`` repeats the
 # plugin's default, which this setting replaces wholesale. ``_static/mermaid.css``
-# centres a diagram narrower than the page, as the full-width box did.
+# centres a diagram narrower than the page, as the plugin's full-width box does.
 #
 # ``securityLevel`` repeats Mermaid's default. Its schema says ``'strict'`` disables
 # ``click``, but only a callback needs ``'loose'``: an ``href`` link still renders as
