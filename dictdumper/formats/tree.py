@@ -252,6 +252,9 @@ class Tree(Dumper):
       date whose ``isoformat()`` holds no line feed, and a string of its
       text, while the text fits the ``width``: past it the string wraps and
       the value stays whole;
+    * two values Tree writes on one row whose text is the same, at any
+      ``width``, since each stays whole, as the :obj:`int` ``64`` and the
+      :obj:`bytes` ``b'\\x64'``;
     * a value Tree writes by its :func:`repr`, such as a
       :class:`decimal.Decimal`, a :class:`fractions.Fraction`, a
       :class:`datetime.timedelta` or a :class:`uuid.UUID`, or a date or a

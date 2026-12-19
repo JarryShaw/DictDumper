@@ -1132,6 +1132,10 @@ class TestTreeValues(unittest.TestCase):
                 ('a number', 40, [{'v': 1.5}, {'v': '1.5'}]),
                 ('a bool', 40, [{'v': True}, {'v': 'True'}]),
                 ('a date', 40, [{'v': datetime.date(2020, 1, 31)}, {'v': '2020-01-31'}]),
+                *((f'{name} at {width}', width, blocks)
+                  for name, blocks in (('two values on one row', [{'v': 64}, {'v': b'\x64'}]),
+                                       ('two values on one row in a list', [{'v': [64]}, {'v': [b'\x64']}]))
+                  for width in (1, 2, 3, 10, 40, 200)),
                 ('a record', 40, [{'v': (1, 2)}, {'v': {'type': 'tuple', 'value': [1, 2]}}]),
                 ("' -> '", 40, [{'a -> b': 'c'}, {'a': 'b -> c'}]),
                 ("part of ' -> '", 40, [{'a ->': 'b'}, {'a': '-> b'}]),
