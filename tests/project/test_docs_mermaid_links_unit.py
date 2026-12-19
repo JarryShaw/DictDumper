@@ -7,13 +7,23 @@ else checks it.
 
 * :class:`ClickTargetTests` -- each ``click`` under :file:`docs/source/` is a link,
   ``href "<page>.html#<anchor>"`` relative to its page, naming a document there, and
-  ``<anchor>`` is the name an indexed ``auto…`` directive on that document is written
-  with, a bare name nested under a class or exception directive taking that
-  directive's full name as its prefix: the ``id`` the HTML builder gives that entry,
-  for a directive written by its full name or nested by its bare one. The check knows
-  only the entries a directive names, so a click to a member needs the member's own
-  directive, and one to a member only ``:members:`` writes is a fault. A callback is a
-  fault, since ``securityLevel: 'strict'`` drops it.
+  ``<anchor>`` is the ``id`` the HTML builder gives the entry of an indexed ``auto…``
+  directive on that document, derived as the Python domain derives it. At the page's
+  top level, a class's, exception's, function's, decorator's or data's bare name, or a
+  method's, attribute's or property's with one dot, takes as its prefix the module the
+  last ``module``, ``currentmodule`` or ``automodule`` directive above it names, and
+  any other dotted name is the ``id`` as written; a directive's name matches in any
+  case, as docutils matches it, but an autodoc one only in lowercase, since autodoc
+  writes no entry for any other. Directly under a class or exception directive there,
+  a bare name, or a member's with one dot, takes that directive's ``id`` as its
+  prefix, a member led by the class's own name or ``id`` dropping it first. Any other
+  directive gives no ``id`` -- a name with no module to take, a signature, a directive
+  nested deeper or under a hand-written one of the Python domain, or any after a
+  module directive indented under another and before the next at the top level -- so a
+  click to it is a fault. The check knows only the entries a directive names, so a
+  click to a member needs the member's own directive, and one to a member only
+  ``:members:`` writes is a fault. A callback is a fault, since
+  ``securityLevel: 'strict'`` drops it.
 
 The source distribution ships only the changelog pages of :file:`docs/`, so there
 these skip.
@@ -30,13 +40,25 @@ import unittest
 
 from tests.project.test_docs_diagram_sources_unit import SOURCE_DIR, docs
 
-#: A ``mermaid`` directive, capturing its indent.
-MERMAID = re.compile(r'^(?P<indent>\s*)\.\. +mermaid::\s*$')
-#: An autodoc directive that writes an entry, capturing its indent, its kind and the name it is given.
+#: A ``mermaid`` directive, its name in any case as docutils matches one, capturing its indent.
+MERMAID = re.compile(r'^(?P<indent>\s*)\.\. +(?i:mermaid)::\s*$')
+#: An autodoc directive that writes an entry, capturing its indent, its kind and what it is given. Lowercase only:
+#: autodoc crashes on a name not opening with ``auto`` and writes no entry for a kind in another case.
 AUTODOC = re.compile(r'^(?P<indent>\s*)\.\. +auto(?P<kind>class|exception|function|decorator|data|method|attribute'
-                     r'|property):: +(?P<name>\S+)\s*$')
-#: The kinds whose bare-named nested directives document their members.
+                     r'|property):: +(?P<name>\S.*?)\s*$')
+#: The kinds whose nested directives document their members.
 SCOPES = ('class', 'exception')
+#: The kinds autodoc resolves against a class.
+MEMBERS = ('method', 'attribute', 'property')
+#: A directive setting the module a name resolves against, capturing that module, ``None`` for none; ``automodule``
+#: in lowercase only, as :data:`AUTODOC`.
+MODULE = re.compile(r'^\s*\.\. +(?:(?i:(?:py:)?(?:current)?module)|automodule):: +(?P<name>\S+)\s*$')
+#: A hand-written directive of the Python domain, in any case, which sets the class a directive nested in it
+#: resolves against.
+DOMAIN = re.compile(r'^\s*\.\. +(?i:(?:py:)?(?:class|exception|function|decorator|data|method|classmethod'
+                    r'|staticmethod|attribute|property|type))::')
+#: A dotted name with no signature, as a directive names an object.
+DOTTED = re.compile(r'[^\W\d]\w*(?:\.[^\W\d]\w*)*')
 #: The options that keep a directive's entry out of the index, and so without an ``id``.
 NO_INDEX = (':no-index:', ':noindex:')
 #: A ``click`` statement, capturing its node and the rest.
@@ -62,33 +84,66 @@ def diagrams(text: 'str') -> 'list[list[str]]':
             for index, line in enumerate(lines) if (match := MERMAID.match(line)) is not None]
 
 
-def anchors(text: 'str') -> 'set[str]':
-    """The name each indexed autodoc directive in ``text`` is written with.
+def entry(kind: 'str', name: 'str', module: 'str | None', scope: 'str | None') -> 'str | None':
+    """The ``id`` the Python domain gives the entry of an ``auto<kind>`` directive given ``name``, at the page's
+    top level under ``module`` when ``scope`` is :data:`None`, else directly under the class or exception directive
+    whose ``id`` is ``scope``; :data:`None` where autodoc finds no object or the check derives none."""
+    head, _, tail = name.rpartition('.')
+    if DOTTED.fullmatch(name) is None:
+        return None
+    if scope is None:  # as autodoc resolves it: a member needs a class; a bare name, or one dot, takes the module
+        if not head and kind in MEMBERS:
+            return None
+        if not head or kind in MEMBERS and '.' not in head:
+            return f'{module}.{name}' if module else None
+        return name
+    if not head:
+        return f'{scope}.{name}'
+    if kind in MEMBERS and head in (scope, scope.rpartition('.')[2]):  # handle_signature drops the class given again
+        return f'{scope}.{tail}'
+    return f'{scope}.{name}' if kind in MEMBERS and '.' not in head else None
 
-    A bare name nested under a class or exception directive takes that directive's
-    full name as its prefix, so each is the ``id`` the Python domain gives the entry
-    of a directive written by its full name or nested by its bare one. A member only
-    ``:members:`` writes is not among them.
+
+def anchors(text: 'str') -> 'set[str]':
+    """The ``id`` of each indexed autodoc directive's entry in ``text``, as :func:`entry` derives it.
+
+    A name at the page's top level resolves against the module the last ``module``,
+    ``currentmodule`` or ``automodule`` directive above it names, and one directly
+    under a class or exception directive there against that directive's ``id``. One
+    nested deeper, under any other autodoc directive or under a hand-written one of
+    the Python domain, or after a module directive indented under another and before
+    the next at the top level gives none, as does one :func:`entry` derives none for. A
+    member only ``:members:`` writes is not among them.
 
     """
     lines, found = text.splitlines(), set()  # type: list[str], set[str]
-    scopes = []  # type: list[tuple[int, str]]
+    module, known = None, True  # type: str | None, bool
+    scopes = []  # type: list[tuple[int, str | None]]  # each open directive's indent and, for a scope, its id
     for index, line in enumerate(lines):
         indent = len(line) - len(line.lstrip())
         while line.strip() and scopes and scopes[-1][0] >= indent:
             scopes.pop()
+        if (match := MODULE.match(line)) is not None:
+            known = not indent  # one indented under another is not tracked, up to the next at the top level
+            module = None if match['name'] == 'None' else match['name']
+            continue
+        if DOMAIN.match(line) is not None:
+            scopes.append((indent, None))
+            continue
         match = AUTODOC.match(line)
         if match is None:
             continue
-        name = match['name'] if '.' in match['name'] or not scopes else f'{scopes[-1][1]}.{match["name"]}'
-        if match['kind'] in SCOPES:
-            scopes.append((indent, name))
+        if not known or scopes and scopes[-1][1] is None:  # only a top-level scope holds an id
+            name = None
+        else:
+            name = entry(match['kind'], match['name'], module, scopes[-1][1] if scopes else None)
+        scopes.append((indent, name if match['kind'] in SCOPES and not scopes else None))
         options = []  # type: list[str]
         for option in (body.strip() for body in _body(lines, index, indent)):
             if not option.startswith(':'):
                 break
             options.append(option.split()[0])
-        if not any(option in NO_INDEX for option in options):
+        if name is not None and not any(option in NO_INDEX for option in options):
             found.add(name)
     return found
 
@@ -122,7 +177,7 @@ def faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
 
 
 class ClickTargetTests(unittest.TestCase):
-    """Each ``click`` target is an entry the HTML build writes."""
+    """Each ``click`` target is the ``id`` the HTML build writes for an entry, as :func:`anchors` derives it."""
 
     def setUp(self) -> 'None':
         docs()
@@ -134,19 +189,62 @@ class ClickTargetTests(unittest.TestCase):
 
     def test_the_check_reports_each_fault(self) -> 'None':
         """A callback, an absolute target, a missing document, a missing entry, an unindexed one, a member
-        clicked by its bare name and one only ``:members:`` writes are each named."""
+        clicked by its bare name and one only ``:members:`` writes are each named, as is a name under a module, a
+        class or an exception clicked by any ``id`` but the one the build writes, and an entry the check derives
+        none for; a ``mermaid`` directive in another case is read too, and an autodoc one is not."""
+        pages = {
+            'api': ['.. autoclass:: pkg.mod.Cls', '   :members:', '', '   .. autoattribute:: pkg.mod.Cls.attr',
+                    '   .. automethod:: meth', '', '.. autoclass:: pkg.mod.Hidden', '   :members:', '   :no-index:', '',
+                    '.. autoclass:: pkg.mod.Old', '   :noindex:', '', '.. autoclass:: pkg.mod.Shown', '',
+                    '   :no-index:'],
+            'mod': ['.. module:: pkg.mod', '', '.. autofunction:: foo', '.. automethod:: Inner.y',
+                    '.. automethod:: pkg.mod.Inner.z', '.. automethod:: lone', '.. autofunction:: othermod.foo',
+                    '.. autodecorator:: deco', '.. autoproperty:: Inner.p', '.. autodata:: othermod.D',
+                    '.. autofunction:: outerf', '', '   .. autofunction:: innerf', '', '.. autoclass:: Cls', '',
+                    '   .. automethod:: meth', '   .. automethod:: Inner.x', '   .. automethod:: Cls.other',
+                    '   .. autoproperty:: prop', '   .. autofunction:: pkg.mod.foo', '   .. autofunction:: Inner.f',
+                    '   .. autofunction:: Cls.g', '   .. automethod:: pkg.mod.Inner.w', '',
+                    '.. autoexception:: Err', '', '   .. autoattribute:: code', '', '.. currentmodule:: None', '',
+                    '.. autofunction:: bar'],
+            'odd': ['.. automodule:: pkg.odd', '', '.. autofunction:: top', '', '.. autoclass:: pkg.odd.Outer', '',
+                    '   .. autoclass:: Inner', '', '      .. automethod:: deep', '', '.. class:: Hand', '',
+                    '   .. automethod:: meth', '   .. autofunction:: helper', '', '.. py:class:: PyHand', '',
+                    '   .. autofunction:: py_helper', '', '.. staticmethod:: smeth', '',
+                    '   .. autofunction:: s_helper', '', '.. py:type:: Alias', '', '   .. autofunction:: t_helper',
+                    '', '.. CLASS:: Hand2', '', '   .. autofunction:: c_helper', '', '.. autofunction:: sig(a)', '',
+                    '.. py:currentmodule:: pkg.other', '', '.. autofunction:: other', '', '.. MODULE:: pkg.third',
+                    '', '.. autofunction:: third', '', '.. only:: html', '', '   .. module:: pkg.odd', '',
+                    '.. autofunction:: after', '', '.. module:: pkg.odd', '', '.. autofunction:: again'],
+            # Not built: autodoc crashes the build on a directive not opening with a lowercase ``auto``, and writes
+            # no entry for one whose kind is in another case, logging an error.
+            'up': ['.. module:: pkg.up', '', '.. AUTOFUNCTION:: foo', '.. autoFunction:: baz',
+                   '.. AUTOMODULE:: pkg.up2', '', '.. autofunction:: bar'],
+        }
+        # live: ids a Sphinx 9.2.0 build of these pages writes and the check derives; dead: a shape's misreadings,
+        # and ids that build writes for a shape the check derives none for.
+        live = ('api.html#pkg.mod.Shown', 'mod.html#pkg.mod.foo', 'mod.html#pkg.mod.Inner.y',
+                'mod.html#pkg.mod.Inner.z', 'mod.html#othermod.foo', 'mod.html#pkg.mod.deco',
+                'mod.html#pkg.mod.Inner.p', 'mod.html#othermod.D', 'mod.html#pkg.mod.outerf',
+                'mod.html#pkg.mod.Cls', 'mod.html#pkg.mod.Cls.Inner.x',
+                'mod.html#pkg.mod.Cls.other', 'mod.html#pkg.mod.Cls.prop', 'mod.html#pkg.mod.Err',
+                'mod.html#pkg.mod.Err.code', 'odd.html#pkg.odd.top', 'odd.html#pkg.odd.Outer.Inner',
+                'odd.html#pkg.other.other', 'odd.html#pkg.third.third', 'odd.html#pkg.odd.again')
+        dead = ('api.html#pkg.mod.Old', 'mod.html#foo', 'mod.html#Inner.y', 'mod.html#pkg.mod.lone',
+                'mod.html#pkg.mod.othermod.foo', 'mod.html#Inner.p', 'mod.html#Cls', 'mod.html#Inner.x',
+                'mod.html#pkg.mod.Inner.x', 'mod.html#pkg.mod.Cls.Cls.other', 'mod.html#pkg.mod.Cls.foo',
+                'mod.html#pkg.mod.Cls.pkg.mod.foo', 'mod.html#pkg.mod.Cls.Inner.f', 'mod.html#pkg.mod.Cls.g',
+                'mod.html#pkg.mod.Cls.pkg.mod.Inner.w', 'mod.html#Err.code', 'mod.html#code',
+                'mod.html#pkg.mod.bar', 'mod.html#None.bar', 'odd.html#top', 'odd.html#pkg.odd.Outer.Inner.deep',
+                'odd.html#pkg.odd.Hand.meth', 'odd.html#pkg.odd.helper', 'odd.html#pkg.odd.py_helper',
+                'odd.html#pkg.odd.s_helper', 'odd.html#pkg.odd.t_helper', 'odd.html#pkg.odd.c_helper',
+                'odd.html#pkg.odd.sig', 'odd.html#pkg.odd.sig(a)', 'odd.html#pkg.other.third',
+                'odd.html#pkg.odd.after', 'mod.html#pkg.mod.othermod.D', 'mod.html#pkg.mod.outerf.innerf',
+                'mod.html#pkg.mod.innerf', 'up.html#pkg.up.foo', 'up.html#pkg.up.baz', 'up.html#pkg.up2.bar')
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch) / 'source'
             (root / 'sub').mkdir(parents=True)
-            (root / 'api.rst').write_text('.. autoclass:: pkg.mod.Cls\n'
-                                          '   :members:\n'
-                                          '\n'
-                                          '   .. autoattribute:: pkg.mod.Cls.attr\n'
-                                          '   .. automethod:: meth\n'
-                                          '\n'
-                                          '.. autoclass:: pkg.mod.Hidden\n'
-                                          '   :members:\n'
-                                          '   :no-index:\n', encoding='utf-8')
+            for name, lines in pages.items():
+                (root / f'{name}.rst').write_text('\n'.join(lines) + '\n', encoding='utf-8')
             (root / 'sub' / 'page.rst').write_text('click A href "../api.html#pkg.mod.Cls"\n'
                                                    '\n'
                                                    '.. mermaid::\n'
@@ -165,8 +263,16 @@ class ClickTargetTests(unittest.TestCase):
                                                    '       click L href "../api.html#meth"\n'
                                                    '       click M href "../api.html#pkg.mod.Cls.meth"\n'
                                                    '       click N href "../api.html#pkg.mod.Cls.other"\n'
+                                                   + ''.join(f'       click {kind}{index} href "../{target}"\n'
+                                                             for kind, targets in (('L', live), ('D', dead))
+                                                             for index, target in enumerate(targets)) +
                                                    '\n'
-                                                   'click K href "../api.html#pkg.mod.Gone"\n', encoding='utf-8')
+                                                   'click K href "../api.html#pkg.mod.Gone"\n'
+                                                   '\n'
+                                                   '.. MERMAID::\n'
+                                                   '\n'
+                                                   '   flowchart TD\n'
+                                                   '       click O href "../api.html#pkg.mod.Gone"\n', encoding='utf-8')
             self.assertEqual(faults(root / 'sub' / 'page.rst', root), [
                 "sub/page: click C: not a link, and securityLevel 'strict' drops a callback",
                 'sub/page: click D: /api.html#pkg.mod.Cls is not <page>.html#<anchor> relative to its page',
@@ -179,6 +285,10 @@ class ClickTargetTests(unittest.TestCase):
                 'sub/page: click J: ../api.html#pkg.mod.Hidden names no indexed entry a directive on api.rst names',
                 'sub/page: click L: ../api.html#meth names no indexed entry a directive on api.rst names',
                 'sub/page: click N: ../api.html#pkg.mod.Cls.other names no indexed entry a directive on api.rst names',
+                *(f'sub/page: click D{index}: ../{target} names no indexed entry a directive on '
+                  f'{target.split(".")[0]}.rst names'
+                  for index, target in enumerate(dead)),
+                'sub/page: click O: ../api.html#pkg.mod.Gone names no indexed entry a directive on api.rst names',
             ])
 
 

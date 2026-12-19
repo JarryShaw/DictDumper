@@ -168,9 +168,12 @@ The rest of the Mermaid mechanics:
    ``securityLevel: 'loose'``; :file:`docs/source/conf.py` keeps ``'strict'``, under
    which a link still renders. Sphinx's ``-n`` checks no target, so
    :file:`tests/project/test_docs_mermaid_links_unit.py` checks that each targets
-   the entry of an indexed ``auto…`` directive on the linked page: a click to a
-   member needs that member's own directive, and one only ``:members:`` writes
-   fails.
+   the ``id`` the build writes for the entry of an indexed ``auto…`` directive on
+   the linked page, a name taking the module a ``module``, ``currentmodule`` or
+   ``automodule`` directive above it names, or the ``id`` of the class or exception
+   directive it is nested in: a click to a member needs that member's own
+   directive, and one only ``:members:`` writes fails, as does one to a directive
+   whose ``id`` the test does not derive, such as one nested two classes deep.
 *  **A diagram's text alternative** is its ``accTitle`` and ``accDescr``, which
    Mermaid writes into the SVG as its title and description, since the pinned
    ``sphinxcontrib-mermaid`` takes an ``:alt:`` but drops it from the ``raw`` HTML
