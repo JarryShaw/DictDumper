@@ -575,8 +575,10 @@ Issue and PR Kinds
 
 **Issue and PR Kinds** keeps :file:`tests/project/issue_pr_roles_fixtures/kinds.json`
 current, the snapshot of the tracker
-:file:`tests/project/test_docs_issue_pr_roles_unit.py` checks each ``:issue:`` and
-``:pr:`` role against (:issue:`437`, :doc:`conventions/documentation`). Every Monday,
+:file:`tests/project/test_docs_issue_pr_roles_unit.py` checks each ``:issue:``,
+``:pr:`` and ``:discussion:`` role against (:issue:`437`,
+:doc:`conventions/documentation`). The snapshot records no Discussion, so a
+``:discussion:`` role fails on a number it records. Every Monday,
 or on dispatch, its ``detect`` job runs ``python3 util/issue_pr_kinds.py
 --github-output`` on a checkout of ``develop``, which carries the tests, with a
 read-only token and no secret. It proposes nothing when the file is unchanged, or
