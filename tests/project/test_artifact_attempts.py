@@ -206,7 +206,8 @@ class TestNoBareName(unittest.TestCase):
                     step['with'] = {'name': bare, 'path': step['with']['path']}
                 self.assertEqual(problems({name: found}), [f"{name} {job_id}: {step['name']} reads {bare} by name"])
         found = _workflows.load('lint.yml')
-        del found['jobs']['discussion']['steps'][1]['with']['pattern']
+        # [2]: the step after the checkout and its second attempt (#466).
+        del found['jobs']['discussion']['steps'][2]['with']['pattern']
         self.assertEqual(problems({'lint.yml': found}),
                          ['lint.yml discussion: Download the report reads every artifact by name'])
 
@@ -220,7 +221,7 @@ class TestNoBareName(unittest.TestCase):
             *(f'create-release.yml {job_id}: Download the conda package reads conda-package-*, matching no upload, '
               'not an upload named by attempt' for job_id in ('conda-test', 'conda'))])
         found = _workflows.load('lint.yml')
-        found['jobs']['discussion']['steps'][1]['with']['pattern'] = 'lint-*'
+        found['jobs']['discussion']['steps'][2]['with']['pattern'] = 'lint-*'
         self.assertEqual(problems({'lint.yml': found}), [
             'lint.yml discussion: Download the report reads lint-*, which takes more than one upload'])
         found = _workflows.load('unit-tests.yml')

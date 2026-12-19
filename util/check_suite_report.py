@@ -25,8 +25,9 @@ The status (:func:`assess`) starts from the run's conclusion (:data:`CONCLUSIONS
 A green run becomes ``warning`` where a job failed without failing it, as Unit
 Tests' ``platforms`` can, since it continues on error (#434), or, on a scheduled
 run, where an annotation counts. The only steps forced to succeed copy a job
-summary, so on a push run a passing job's annotations neither count nor are
-listed, unless the run failed.
+summary or are a sparse checkout's first attempt, whose job still fails where the
+second attempt fails too (#466), so on a push run a passing job's annotations
+neither count nor are listed, unless the run failed.
 
 A run whose legs, the jobs a workflow's ``legs`` pattern names, all skipped, as
 they do where ``changes``' ``code`` is ``false``, tested nothing, so where it did
@@ -165,7 +166,8 @@ def assess(nodes: 'Optional[list[dict[str, Any]]]', conclusion: 'str', mode: 'st
         flagged = [note for note in (node.get('annotations') or {}).get('nodes') or []
                    if note and note.get('annotationLevel') in ('WARNING', 'FAILURE')]
         kept = [note for note in flagged if not ignored(note)]
-        # Only a summary's copy is forced to succeed, so on a push a passing job's annotations count for nothing.
+        # A step forced to succeed copies a summary or is a checkout's first attempt, whose job still fails where
+        # the second fails too (#466), so on a push a passing job's annotations count for nothing.
         counts = kept if mode != 'push' else []
         listed = kept if status != 'success' else counts
         dropped = dropped or len(listed) < len(flagged)

@@ -40,8 +40,8 @@ from unittest import mock
 
 from tests import _workflows
 from tests._bash import bash_argv
-from tests.project.test_sync_develop import (BASH, CHECK_ENV, CHECK_STEP, MINT_STEP, ROOT, done, evaluate_condition,
-                                             stable_branch, workflow)
+from tests.project.test_sync_develop import (BASH, CHECK_ENV, CHECK_STEP, MINT_STEP, RETRY, ROOT, done,
+                                             evaluate_condition, stable_branch, workflow)
 
 if TYPE_CHECKING:
     from typing import Any, Callable, Optional
@@ -109,9 +109,10 @@ def problems(spec: 'dict[str, Any]') -> 'list[str]':
     checkouts = [entry.get('with') or {} for entry in job.get('steps') or []
                  if str(entry.get('uses', '')).startswith('actions/checkout@')]
     listed = [str(given.get('sparse-checkout') or '').split() for given in checkouts]
-    if listed != [['util/_actions.py', 'util/sync_develop.py', 'util/stable_branch.py']]:
+    # The checkout and its second attempt (#466).
+    if listed != [['util/_actions.py', 'util/sync_develop.py', 'util/stable_branch.py']] * 2:
         found.append(f'the checkout holds {listed}, not the script and what it imports')
-    if [given.get('sparse-checkout-cone-mode') for given in checkouts] != [False]:
+    if [given.get('sparse-checkout-cone-mode') for given in checkouts] != [False] * 2:
         found.append('the checkout reads its list in cone mode, as directories rather than files')
     text = repr(spec)
     for word in ('git push', 'write-all'):
@@ -176,13 +177,15 @@ def guard_problems(spec: 'dict[str, Any]') -> 'list[str]':
 
     Without the client id, ``explain`` warns and ``mirror`` skips; with it but no key, the key check warns
     and every step after it skips. Either way no step mints the token, so the run neither fails nor moves
-    ``stable``. With both, ``mirror`` runs every step and nothing warns. The key reaches its check as
-    whether it is set, never itself.
+    ``stable``. With both, ``mirror`` runs every step but the checkout's second attempt, which runs only
+    where the first fails (#466), and nothing warns. The key reaches its check as whether it is set,
+    never itself.
     """
     mirror = (spec.get('jobs') or {}).get('mirror') or {}
     env = (step(mirror, CHECK_STEP) or {}).get('env')
     found = [] if env == CHECK_ENV else [f"the key check's env is {env!r}, not whether the key is set"]
-    every = [step_name(entry) for entry in mirror.get('steps') or []]
+    # #466: the checkout's second attempt runs only when the first fails.
+    every = [step_name(entry) for entry in mirror.get('steps') or [] if entry.get('name') != RETRY]
     for client, key, steps, warnings in ((CLIENT, KEY, every, []), ('', KEY, [EXPLAIN], [NO_APP]),
                                          (CLIENT, '', [CHECK_STEP], [NO_KEY]), ('', '', [EXPLAIN], [NO_APP])):
         missing = ' or '.join(name for (_, name), value in ((NO_APP, client), (NO_KEY, key)) if not value)

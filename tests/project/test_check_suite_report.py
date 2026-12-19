@@ -428,12 +428,14 @@ class TestTheRelay(unittest.TestCase):
 
     def test_it_checks_out_the_default_branchs_scripts_alone(self) -> None:
         uses = [step for step in self.job['steps'] if 'uses' in step]
-        self.assertEqual(len(uses), 1)
+        # The checkout and its second attempt (#466).
+        self.assertEqual(len(uses), 2)
+        self.assertEqual((uses[1]['uses'], uses[1]['with']), (uses[0]['uses'], uses[0]['with']))
         self.assertTrue(pinned(uses[0]['uses'], 'actions/checkout'))
         self.assertEqual(uses[0]['with'], {
             'sparse-checkout': 'util/_actions.py\nutil/check_suite_report.py\nutil/discussion_report.py\n',
             'sparse-checkout-cone-mode': False, 'persist-credentials': False})
-        self.assertNotIn('head_sha }}', json.dumps(uses[0]))
+        self.assertNotIn('head_sha }}', json.dumps(uses))
 
     def test_it_reads_the_runs_artifacts_and_writes_nothing_else(self) -> None:
         self.assertEqual(self.spec['permissions'], {})

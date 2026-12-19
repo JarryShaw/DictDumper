@@ -232,8 +232,9 @@ jobs:
   # run or a verdict for another commit, which skip `deploy-pages` deliberately,
   # nor on a manual run, which the thread would read as a real one. It reads no
   # artifact and checks out util/discussion_report.py and the util/_actions.py
-  # it imports, alone. The job and its step are `continue-on-error`, and the
-  # script warns rather than failing.
+  # it imports, alone. The job and its steps but the checkout's second attempt
+  # are `continue-on-error`, so a checkout that fails twice still fails the job
+  # (#466), and the script warns rather than failing.
   discussion:
     name: Post the Pages report
     needs: [ gate, deploy-pages, publish-pages ]
@@ -250,6 +251,21 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          sparse-checkout: |
+            util/_actions.py
+            util/discussion_report.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # #466: the first attempt's blob fetch has no retry of its own.
+      - name: Retry the checkout
+        id: checkout-retry
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             util/_actions.py

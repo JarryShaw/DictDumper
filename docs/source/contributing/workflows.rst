@@ -502,6 +502,35 @@ attempt's (:issue:`451`). :file:`tests/project/test_report_attempt.py` evaluates
 output and runs each ``Pick the latest attempt's report`` step through histories of
 re-runs.
 
+Sparse Checkouts
+----------------
+
+A sparse ``actions/checkout`` fetches with ``--filter=blob:none``, so its sparse set's
+blobs come from the promisor remote during ``git checkout``, which the action runs
+once: only its ``git fetch`` is retried (`git-command-manager.ts
+<https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/src/git-command-manager.ts>`__).
+A network stall there would fail the job, so every sparse checkout is a pair, as
+PyPCAPKit's is (:issue:`466`):
+
+*  **The first attempt** has the ``id`` ``checkout``, ``continue-on-error: true`` and a
+   ``timeout-minutes`` of its own, small enough that its job's cap still holds the
+   second attempt and the steps after it.
+*  **The second**, ``Retry the checkout``, has the ``id`` ``checkout-retry`` and the
+   same ``uses`` and ``with``, and runs only when the first attempt's ``outcome`` is
+   ``failure``. It does not continue on error, so a checkout that fails twice still
+   fails its job, and in a job behind ``Check for the release App's key`` it waits on
+   that step as the job's other steps do.
+
+The second run of the action recovers from what the first left: its
+``prepareExistingDirectory`` (`git-directory-helper.ts
+<https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/src/git-directory-helper.ts>`__)
+resets the ``.git`` it finds, or, on the unborn ``HEAD`` a failed checkout leaves,
+deletes it for ``getSource`` to initialise afresh. Each job keeps its sparse set, and a
+local composite action cannot hold the pair, as it needs the checkout first.
+:file:`tests/project/test_sparse_checkout_retry.py` fails on a sparse checkout without
+the pair, and when twice the first attempt's cap, with every other step's cap,
+overruns its job's.
+
 Action Pins and Workflow Lint
 -----------------------------
 
@@ -656,7 +685,8 @@ wait for in a release: the test gate, ``github``'s approval and ``tag``. So
 build ``0`` at its ``__version__``, a ``.devN`` version too, which Create Release
 never builds, and ``conda-test`` installs that package on every platform and
 CPython. :file:`tests/project/test_conda_dry_run.py` holds each job to Create
-Release's, so a change to one goes in both and an ``if:`` on a job or step in neither,
+Release's, so a change to one goes in both and an ``if:`` on a job or step in neither
+but the checkout's second attempt, which runs only when the first fails (:issue:`466`),
 and fails anything, in a step or outside one, that tags, pushes, uploads to an index
 or a release, posts or reads a secret or the job's token, a job naming an environment
 or passing on secrets, and a scope beyond ``contents: read``.

@@ -68,7 +68,9 @@ MIRROR_REF = f'repos/{REPO}/git/refs/heads/{MIRROR}'
 KEY_STEP, DEVELOP_STEP = 'Load maintenance deploy key', 'Check out develop'
 CONFIGURE, MERGE = 'Configure git for the deploy key', 'Merge main into develop and push it'
 WARN = 'Say why no pull request opens'
-MERGE_STEPS = [KEY_STEP, None, DEVELOP_STEP, CONFIGURE, MERGE, WARN]
+#: ``Retry the checkout`` is the second attempt of the checkout before it (#466).
+RETRY = 'Retry the checkout'
+MERGE_STEPS = [KEY_STEP, None, RETRY, DEVELOP_STEP, CONFIGURE, MERGE, WARN]
 DEPLOY_KEY = 'DICTDUMPER_ACTIONS_DEPLOY_KEY'
 GIT = shutil.which('git')
 BASH = shutil.which('bash')
@@ -87,6 +89,8 @@ APP_READERS = {('cron-issue-pr-kinds.yml', 'pr'): ('pull request', ('contents', 
 CHECK_STEP = "Check for the release App's key"
 CHECK_ENV = {'KEY_SET': "${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}"}
 GATED = "${{ steps.key.outputs.set == 'true' }}"
+#: The ``if:`` of a gated checkout's second attempt, which also waits on the first (#466).
+RETRY_GATED = "${{ steps.key.outputs.set == 'true' && steps.checkout.outcome == 'failure' }}"
 MINT_STEP = "Mint the release App's token"
 MINT_ACTION = 'actions/create-github-app-token'
 MINT_KEY = {'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}', 'private-key': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'}
@@ -335,8 +339,9 @@ class TestTheWorkflow(unittest.TestCase):
     def test_each_checkout_holds_what_its_job_reads_and_no_more(self) -> None:
         """Each sparse list names files, outside cone mode, and ``pr`` reads the template the body fills in."""
         scripts = ['util/_actions.py', 'util/sync_develop.py']
-        expected = {'check': [scripts], 'merge': [scripts, None],
-                    'pr': [scripts + ['.github/PULL_REQUEST_TEMPLATE.md']]}
+        # Each sparse checkout and its second attempt (#466).
+        expected = {'check': [scripts] * 2, 'merge': [scripts, scripts, None],
+                    'pr': [scripts + ['.github/PULL_REQUEST_TEMPLATE.md']] * 2}
         for job_id, lists in expected.items():
             with self.subTest(job=job_id):
                 checkouts = [entry.get('with') or {} for entry in self.jobs[job_id]['steps']
@@ -434,7 +439,8 @@ class TestTheReleaseAppSteps(unittest.TestCase):
                 self.assertEqual((first['name'], first['id'], first['env']), (CHECK_STEP, 'key', CHECK_ENV))
                 self.assertNotIn('if', first)
                 self.assertTrue(rest)
-                self.assertEqual([entry.get('if') for entry in rest], [GATED] * len(rest))
+                self.assertEqual([entry.get('if') for entry in rest],
+                                 [RETRY_GATED if entry.get('name') == RETRY else GATED for entry in rest])
 
     def test_the_mint_step_holds_the_apps_inputs_and_that_readers_scopes(self) -> None:
         for name, job_id, job in self.readers():

@@ -13,12 +13,13 @@ A ``changes`` that failed, or classified the diff in a way it cannot, lets nothi
 skip. The workflow's shape is pinned too: the aggregate ``needs:`` every job but
 ``python-versions``, ``gate`` and ``platforms``; no job or step sets
 ``continue-on-error``, which reports a failure as a success, but ``platforms``,
-which gates nothing (#434), and the two copying ``coverage``'s job summary, which
-are best-effort (#436) -- not one the aggregate needs, nor the aggregate,
-``required-checks``, which the ruleset requires, nor ``gate``, which a ``gate-only``
-caller reads; ``gate`` alone runs under ``gate-only``; and no unit test outside
-:file:`tests/project` reads what a docs-only diff changes, so skipping ``test``
-there skips nothing that diff can break.
+which gates nothing (#434), the two copying ``coverage``'s job summary, which are
+best-effort (#436), and ``python-versions``' first checkout attempt, whose second
+fails the job where it fails too (#466) -- not one the aggregate needs, nor the
+aggregate, ``required-checks``, which the ruleset requires, nor ``gate``, which a
+``gate-only`` caller reads; ``gate`` alone runs under ``gate-only``; and no unit
+test outside :file:`tests/project` reads what a docs-only diff changes, so
+skipping ``test`` there skips nothing that diff can break.
 
 """
 
@@ -47,9 +48,11 @@ GATING = {'test': 'TEST', 'coverage': 'COVERAGE', 'project-tests': 'PROJECT_TEST
 #: The jobs the aggregate does not need: the one it reads no result of, the one only ``gate-only`` runs,
 #: and the non-blocking ``platforms`` (#434).
 UNGATED = ('python-versions', 'gate', 'platforms')
-#: What continues on error: ``platforms``, which gates nothing (#434), and the
-#: best-effort steps copying ``coverage``'s job summary (#436).
-CONTINUING = (('platforms', ''), ('coverage', 'Name the job summary'), ('coverage', 'Upload the job summary'))
+#: What continues on error, by job and step name, or id where it has none: ``platforms``, which gates
+#: nothing (#434), the best-effort steps copying ``coverage``'s job summary (#436), and
+#: ``python-versions``' first checkout attempt, whose second fails the job where it fails too (#466).
+CONTINUING = (('platforms', ''), ('coverage', 'Name the job summary'), ('coverage', 'Upload the job summary'),
+              ('python-versions', 'checkout'))
 #: Every job succeeded, on a code diff.
 GREEN = {'CHANGES': 'success', 'CODE': 'true', 'TEST_ONLY': 'false', **{name: 'success' for name in GATING.values()}}
 #: What a test outside :file:`tests/project` could read that a docs-only diff changes.
@@ -157,7 +160,7 @@ class TestTheWorkflowShape(unittest.TestCase):
     def test_only_what_gates_nothing_continues_on_error(self) -> None:
         """Continuing on error reports a failure as a success, which the aggregate would pass to the ruleset, and
         ``gate`` to a ``gate-only`` caller; ``python-versions`` would hand on an empty version, which setup-python
-        takes as the one on ``PATH``. :data:`CONTINUING` gates nothing."""
+        takes as the one on ``PATH``. :data:`CONTINUING` gates nothing, or is backed by a step that fails its job."""
         self.assertLessEqual({'required-checks', 'gate', 'python-versions'}, set(self.jobs))
         found = {}  # type: dict[tuple[str, str], object]
         for job_id, job in self.jobs.items():
@@ -165,7 +168,7 @@ class TestTheWorkflowShape(unittest.TestCase):
                 found[job_id, ''] = job['continue-on-error']
             for step in job['steps']:
                 if 'continue-on-error' in step:
-                    found[job_id, step.get('name', step.get('uses'))] = step['continue-on-error']
+                    found[job_id, step.get('name', step.get('id', step.get('uses')))] = step['continue-on-error']
         self.assertEqual(found, dict.fromkeys(CONTINUING, True))
 
     def test_gate_only_runs_the_gate_alone(self) -> None:

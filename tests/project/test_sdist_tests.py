@@ -66,6 +66,7 @@ READERS = (
     'tests.project.test_lint_workflow',
     'tests.project.test_pages_discussion_report',
     'tests.project.test_project_status_on_release',
+    'tests.project.test_sparse_checkout_retry',
     'tests.project.test_stable_branch',
     'tests.project.test_workflow_hardening',
 )

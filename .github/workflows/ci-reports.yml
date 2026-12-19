@@ -34,8 +34,9 @@ jobs:
   # and a scheduled one as `scheduled` to `... scheduled runs`;
   # util/check_suite_report.py names the thread and the mode. Never a pull
   # request's run, whose checks are its report. `actions: read` downloads the
-  # run's job summaries. The job and its steps are `continue-on-error`; both
-  # scripts warn instead of failing.
+  # run's job summaries. The job and its steps but the checkout's second
+  # attempt are `continue-on-error`, so a checkout that fails twice still fails
+  # the job (#466); both scripts warn instead of failing.
   discussion:
     name: Post the run report
     if: ${{ github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule' }}
@@ -52,6 +53,22 @@ jobs:
       # The default branch, which is what `workflow_run` checks out, and only
       # the scripts; nothing from the run's head.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          sparse-checkout: |
+            util/_actions.py
+            util/check_suite_report.py
+            util/discussion_report.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # #466: the first attempt's blob fetch has no retry of its own.
+      - name: Retry the checkout
+        id: checkout-retry
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             util/_actions.py
