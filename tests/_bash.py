@@ -9,11 +9,11 @@ a project pin takes them from here and stays one (#252).
 __all__ = ['BASH_STARTUP', 'bash_argv']
 
 #: Flags every ``bash`` a test starts is run with, as GitHub Actions runs a
-#: ``shell: bash`` step (#438). Without them, a ``bash -c`` whose parent is a
-#: top-level shell sources :file:`~/.bashrc` when ``SSH_CLIENT`` is set or its
-#: stdin is a socket, and that file's output and ``PATH`` leak into the step under
-#: test. A stdin of :data:`subprocess.DEVNULL` does not help: ``SSH_CLIENT`` alone
-#: is enough.
+#: ``shell: bash`` step (#438). Without them, a ``bash -c`` started with ``SHLVL``
+#: unset or 0, as a top-level shell is, sources :file:`~/.bashrc` when
+#: ``SSH_CLIENT`` is set or its stdin is a socket, and that file's output and
+#: ``PATH`` leak into the step under test. A stdin of :data:`subprocess.DEVNULL`
+#: does not help: ``SSH_CLIENT`` alone is enough.
 BASH_STARTUP = ('--noprofile', '--norc')
 
 
