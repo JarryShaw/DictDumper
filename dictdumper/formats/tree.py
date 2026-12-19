@@ -13,6 +13,7 @@ sample is described as below.
     ............
 
 """
+import binascii
 import datetime
 import decimal
 import enum
@@ -112,18 +113,47 @@ def _text(value: object) -> str:
     return _written(_escaped(spell(value)))
 
 
-def _bytes_of(value: bytearray | memoryview) -> bytes:
+def _bytes_of(value: bytes | bytearray | memoryview) -> bytes:
     """The contents of ``value``, a buffer Tree writes as bytes.
 
     Args:
-        value: object to write; a subclass of :obj:`bytearray` is read by its
-            bytes, whatever methods it overrides
+        value: object to write; a subclass of :obj:`bytes` or :obj:`bytearray`
+            is read by its bytes, whatever methods it overrides
 
     Returns:
-        An exact :obj:`bytes` of them (:issue:`481`).
+        An exact :obj:`bytes` of them (:issue:`478`, :issue:`481`).
 
     """
+    if isinstance(value, bytes):
+        return bytes.__bytes__(value)
     return bytes(bytearray.copy(value) if isinstance(value, bytearray) else value)
+
+
+def _hex_of(value: Any) -> str:
+    """The hex digits Tree's bytes writer writes for ``value``.
+
+    Args:
+        value: object to write: a :obj:`bytes`, :obj:`bytearray` or
+            :obj:`memoryview` is read by its bytes, whatever methods it
+            overrides, and any other by its ``hex()`` where it has one, else by
+            its buffer
+
+    Returns:
+        The digits, a ``hex()`` read by its characters (:issue:`482`,
+        :issue:`484`).
+
+    Raises:
+        TypeError: ``value`` has neither a ``hex()`` nor a buffer, or its
+            ``hex()`` returns no :obj:`str`.
+
+    """
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return _bytes_of(value).hex()
+    # NOTE: a value's own hex() comes before its buffer (#482), and is read by its characters, never through a method a
+    # str subclass overrides (#484).
+    if hasattr(value, 'hex'):
+        return str.__str__(value.hex())
+    return binascii.hexlify(value).decode()
 
 
 def _continues(text: str, index: int, start: int = 0) -> bool:
@@ -618,6 +648,16 @@ class Tree(Dumper):
        a ``__len__`` went whole on its key's row up to a ``len()`` of 40 and
        raised :exc:`AttributeError` past it (:issue:`479`).
 
+       Writes a value of a type a subclass registers to the bytes writer, other
+       than a :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview`, as a
+       :obj:`bytes` of the same hex digits, taken from its ``hex()`` by their
+       characters, else from its buffer: ``NIL`` where there are none, whatever
+       the value's truth, and opened with ``|--> --`` in a list past 32. A
+       false one was ``NIL``, an empty ``hex()`` was written as ``->`` and a
+       space, a ``hex()`` returning a :obj:`str` subclass was measured by that
+       subclass's own ``len()``, and one past 32 digits was opened in a list
+       with a bare ``|-`` row (:issue:`482`, :issue:`484`).
+
     """
 
     ##########################################################################
@@ -735,6 +775,10 @@ class Tree(Dumper):
             4. ``value`` is a :class:`datetime.date` or a :class:`datetime.time`
                whose ``isoformat()`` holds a newline, whatever the ``width``
 
+            A value of another type Tree's bytes writer takes, which this
+            cannot tell, goes on lines of its own by the same rule: if the hex
+            digits that writer writes for it pass 32.
+
         .. versionadded:: 0.8.0
 
         .. versionchanged:: 0.8.2
@@ -773,7 +817,7 @@ class Tree(Dumper):
             return '\n' in str.__str__(value.isoformat())
         if isinstance(value, bytes):
             # NOTE: a bytes subclass is measured by its bytes, never by a method it overrides, such as hex() (#478).
-            return len(bytes.hex(value)) > 32
+            return len(_hex_of(value)) > 32
         return False
 
     def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
@@ -889,15 +933,22 @@ class Tree(Dumper):
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(text)
+                bytes_writer = writer == self._append_bytes
                 # NOTE: a value of another type the string writer takes goes as a str of its text, and a bytearray or a
                 # memoryview the bytes writer takes as a bytes, so that check_newline and the writer agree (#479, #481).
                 if writer == self._append_string and not isinstance(enc_text, str):
                     enc_text = spell(enc_text)
-                elif writer == self._append_bytes and isinstance(enc_text, (bytearray, memoryview)):
+                elif bytes_writer and isinstance(enc_text, (bytearray, memoryview)):
                     enc_text = _bytes_of(enc_text)
+                # NOTE: check_newline tells only a bytes the bytes writer takes, so a value of another type it takes
+                # goes on rows of its own by the hex digits it writes (#482, #484).
+                if bytes_writer and not isinstance(enc_text, bytes):
+                    newline = len(_hex_of(enc_text)) > 32
+                else:
+                    newline = self.check_newline(enc_text, width=self._width)
                 # NOTE: a value on rows of its own ends its key's row at the key, so an empty key's row ends at '|--'
                 # rather than in a space neither the key nor the value holds (#163, #369).
-                if self.check_newline(enc_text, width=self._width):
+                if newline:
                     file.write(f'  |-- {key}' if key else '  |--')
                 else:
                     file.write(f'  |-- {key} ')
@@ -922,13 +973,18 @@ class Tree(Dumper):
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(item)
-                # NOTE: as in _append_branch (#479, #481).
+                bytes_writer = writer == self._append_bytes
+                # NOTE: as in _append_branch (#479, #481, #482, #484).
                 if writer == self._append_string and not isinstance(enc_text, str):
                     enc_text = spell(enc_text)
-                elif writer == self._append_bytes and isinstance(enc_text, (bytearray, memoryview)):
+                elif bytes_writer and isinstance(enc_text, (bytearray, memoryview)):
                     enc_text = _bytes_of(enc_text)
+                if bytes_writer and not isinstance(enc_text, bytes):
+                    newline = len(_hex_of(enc_text)) > 32
+                else:
+                    newline = self.check_newline(enc_text, width=self._width)
 
-                if self.check_newline(enc_text, width=self._width):
+                if newline:
                     file.write('-> --')
 
                 writer(enc_text, file)
@@ -977,16 +1033,27 @@ class Tree(Dumper):
             value: content to be dumped
             file: text stream the block goes to
 
+        Notes:
+            A :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview` is written by
+            the hex digits of its bytes, whatever methods a subclass of one
+            overrides, and a value of another type a subclass registers here by
+            those of its ``hex()`` where it has one, else of its buffer:
+            ``NIL`` where there are none, and on rows of its own past 32.
+            Python 3.11 reads no ``__buffer__`` a class defines
+            (:pep:`688`), so there such a value whose only buffer that is
+            raises :exc:`TypeError`, and one whose base has a buffer, such as
+            an :class:`array.array` subclass, is read by the base's; 3.12 and
+            later read the ``__buffer__``, though PyPy 3.12, like 3.11, reads
+            an :class:`array.array` subclass by the array's own buffer.
+
         """
-        # NOTE: a bytes subclass is written by its bytes, never through a method it overrides, such as hex(), __len__
-        # or __bool__ (#478).
-        if isinstance(value, bytes):
-            value = bytes.__bytes__(value)
-        if not value:
+        # NOTE: written by the digits _hex_of reads, never by a method a bytes subclass overrides, such as hex(),
+        # __len__ or __bool__ (#478), nor by a value's truth (#484).
+        value_hex = _hex_of(value)
+        if not value_hex:
             self._append_none(None, file)
             return
 
-        value_hex = value.hex()
         if len(value_hex) <= 32:
             text = ' '.join(textwrap.wrap(value_hex, 2))
             labs = f'-> {text}'

@@ -12,10 +12,12 @@ import datetime
 import decimal
 import enum
 import fractions
+import io
 import itertools
 import json
 import os
 import re
+import sys
 import types
 import unittest
 import uuid
@@ -684,6 +686,115 @@ class TestTreeValues(unittest.TestCase):
         path = os.path.join(self.tmpdir, 'out.txt')
         Digests(path)({'d': Digest(), 'items': [Digest()]}, name='x')
         self.assertEqual(read_text(path), 'x\n  |-- d -> 61 62\n  |-- items\n        |--> 61 62\n')
+
+    def test_bytes_writer_takes_a_buffer_by_its_bytes(self) -> None:
+        """A type a subclass registers to the bytes writer with no ``hex()``, such as an ``array.array``, is written as
+        a ``bytes`` of its buffer is: empty, short or on rows of its own, on a key's row, nested and in a list, at any
+        width, whatever its own ``len()`` (#482)."""
+        class Unsized(array.array):
+            def __len__(self) -> int:
+                return 0
+
+        class Arrays(dictdumper.Tree):
+            __type__ = {array.array: '_append_bytes'}
+
+        def placed(value: object) -> dict:
+            return {'k': value, 'n': {'k': value}, 'items': [value, [value]]}
+
+        values = [array.array('B', data) for data in (b'', b'\x01\x02', b'\x01' * 16, b'\x01' * 20)]
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for value in (*values, array.array('H', [1, 2]), Unsized('B', b'\x01\x02')):
+            data = memoryview(value).tobytes()
+            for options in ({}, {'width': 10}):
+                with self.subTest(value=value, **options):
+                    Arrays(path, **options)(placed(value), name='x')
+                    self.assertEqual(read_text(path), self.dump(placed(data), **options))
+
+    def test_bytes_writer_takes_a_hex_by_its_digits(self) -> None:
+        """A type a subclass registers to the bytes writer with a ``hex()`` is written as a ``bytes`` of those digits
+        is, read by their characters: ``NIL`` where there are none, whatever its truth, and on rows of its own past 32,
+        its key's row ending at the key and a list item opening with ``|--> --`` (#484)."""
+        class Digest:
+            def __init__(self, digits: str) -> None:
+                self.digits = digits
+
+            def hex(self) -> str:
+                return self.digits
+
+        class Falsy(Digest):
+            def __bool__(self) -> bool:
+                return False
+
+        class Measuring(str):
+            def __len__(self) -> int:
+                return 0
+
+        class Measured(Digest):
+            def hex(self) -> str:
+                return Measuring(self.digits)
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        def placed(value: object) -> dict:
+            return {'k': value, 'n': {'k': value}, 'items': [value, [value]]}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for digits in ('', '6162', 'de' * 16, 'de' * 17, 'ab' * 40):
+            for kind in (Digest, Falsy, Measured):
+                for options in ({}, {'width': 10}):
+                    with self.subTest(type=kind.__name__, digits=len(digits), **options):
+                        Digests(path, **options)(placed(kind(digits)), name='x')
+                        self.assertEqual(read_text(path), self.dump(placed(bytes.fromhex(digits)), **options))
+
+    def test_bytes_writer_reads_a_python_buffer(self) -> None:
+        """A type a subclass registers to the bytes writer whose buffer comes from a ``__buffer__`` it defines, which
+        Python reads from 3.12 (PEP 688), is written by that buffer there. On 3.11 one with no other buffer raises
+        ``TypeError``, and PyPy 3.12, like 3.11, reads an ``array.array`` subclass by the array's own buffer (#482)."""
+        class Exporter:
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'ab')
+
+        class Exported(array.array):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        class Buffers(dictdumper.Tree):
+            __type__ = {Exporter: '_append_bytes', array.array: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        if sys.version_info >= (3, 12):
+            exported = b'ab' if sys.implementation.name == 'pypy' else b'zz'
+            Buffers(path)({'e': Exporter(), 'a': Exported('B', b'ab')}, name='x')
+            self.assertEqual(read_text(path), self.dump({'e': b'ab', 'a': exported}))
+        else:
+            with self.assertRaises(TypeError):
+                Buffers(path)({'e': Exporter()}, name='x')
+            Buffers(path)({'a': Exported('B', b'ab')}, name='x')
+            self.assertEqual(read_text(path), self.dump({'a': b'ab'}))
+
+    def test_bytes_writer_reads_buffers_by_their_bytes_through_write(self) -> None:
+        """The bytes writer reads a ``bytearray`` or ``memoryview`` by its bytes, whatever methods a subclass
+        overrides, when ``write()`` hands it the value as it is, as the branch and list writers hand it a ``bytes``
+        (#478, #481)."""
+        class Overriding(bytearray):
+            def __len__(self) -> int:
+                return 0
+
+            def hex(self, *args: object, **kwargs: object) -> str:
+                return 'de'
+
+        class Buffers(dictdumper.Tree):
+            __type__ = {bytearray: '_append_bytes', memoryview: '_append_bytes'}
+
+        dumper = Buffers(os.path.join(self.tmpdir, 'out.txt'))
+        rows = '\n  |--> ' + ' '.join(['01'] * 16) + '\n       01'
+        for value, text in ((Overriding(b'ab'), '-> 61 62'), (memoryview(b'ab'), '-> 61 62'),
+                            (Overriding(b'\x01' * 17), rows)):
+            with self.subTest(value=value):
+                file = io.StringIO()
+                dumper.write(value, file)
+                self.assertEqual(file.getvalue(), text)
 
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a branch of their type and items."""

@@ -403,11 +403,24 @@ class PLIST(XML):
             value: content to be dumped
             file: text stream the block goes to
 
+        Notes:
+            A :obj:`bytes` or :obj:`bytearray` is written by its bytes,
+            whatever methods a subclass of one overrides, and a value of another
+            type a subclass registers here by its buffer. Python 3.11 reads no
+            ``__buffer__`` a class defines (:pep:`688`), so there such a value
+            whose only buffer that is raises :exc:`TypeError`, and one whose
+            base has a buffer, such as an :class:`array.array` subclass, is read
+            by the base's; 3.12 and later read the ``__buffer__``, though PyPy
+            3.12, like 3.11, reads an :class:`array.array` subclass by the
+            array's own buffer.
+
         """
-        # NOTE: a bytes subclass is written by its bytes, never through a hook it overrides, such as the __buffer__
-        # b64encode() reads (#478).
+        # NOTE: a bytes or bytearray subclass is written by its bytes, never through a hook it overrides, such as the
+        # __buffer__ b64encode() reads (#478, #483).
         if isinstance(value, bytes):
             value = bytes.__bytes__(value)
+        elif isinstance(value, bytearray):
+            value = bytes(bytearray.copy(value))
         tabs = '\t' * self._tctr
         text = base64.b64encode(value).decode()
         labs = f'{tabs}<data>{text}</data>\n'
