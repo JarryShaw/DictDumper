@@ -25,9 +25,10 @@ def format_date(value: datetime.date) -> str:
 
     Notes:
         An aware :obj:`datetime.datetime` is converted to UTC first, as
-        :func:`plistlib.dump` does with ``aware_datetime=True``. A naive one is
-        rendered as it is, since :func:`plistlib.load` reads a ``<date>`` as
-        UTC; converting it would take it as local time instead.
+        :func:`plistlib.dump` does with ``aware_datetime=True``, which it takes
+        from Python 3.13. A naive one is rendered as it is, since
+        :func:`plistlib.load` reads a ``<date>`` as UTC; converting it would
+        take it as local time instead.
 
         The format carries whole seconds only, so microseconds on ``value`` are
         discarded; this is the same rendering :func:`plistlib.dump` produces.
