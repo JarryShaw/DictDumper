@@ -340,9 +340,12 @@ Format and Mechanics
    there. The roles are ``extlinks`` in :file:`docs/source/conf.py`, each rendering as
    ``#NNN``. A plain ``#`` comment, a workflow's YAML comment, :file:`tests/` and any
    other unrendered file keep ``#NNN``, which GitHub links. A link into another
-   repository keeps its URL. :file:`tests/project/test_docs_issue_pr_roles_unit.py`
-   fails on a bare number, a hand-written link to an issue, a pull request or a
-   Discussion, or a role of the wrong kind in rendered text (:issue:`437`), taking
+   repository keeps its URL, as does one to an issue, a pull request or a Discussion
+   with a fragment, a further path or a suffix, such as a comment, a pull request's
+   files or its ``.diff``, which no role can express.
+   :file:`tests/project/test_docs_issue_pr_roles_unit.py` fails on a bare number, the
+   URL of an issue, a pull request or a Discussion, in a link of any form or on its
+   own, or a role of the wrong kind in rendered text (:issue:`437`), taking
    each number's kind from :file:`tests/project/issue_pr_roles_fixtures/kinds.json`,
    a snapshot of the tracker's issues and pull requests: it skips a number above the
    file's highest until the file records one at least as high, and takes a lower one

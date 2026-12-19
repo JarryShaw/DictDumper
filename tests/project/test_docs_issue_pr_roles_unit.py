@@ -10,7 +10,9 @@ a link at all. Plain ``#`` comments, tests and other unrendered files keep
 ``#NNN``.
 
 * :class:`ScannerTests` -- the scanners skip literals, code blocks, comments,
-  link targets and URL fragments, and flag the rest.
+  link captions and URL fragments, and flag the rest; a link to an issue, a pull
+  request or a Discussion of this repository is flagged at its URL, whatever form
+  of link holds it, and one with a fragment, a further path or a suffix is skipped.
 * :class:`KindTests` -- up to :data:`NEWEST`, an ``:issue:`` or ``:pr:`` role is
   flagged when :data:`KINDS` records its number as the other kind or as neither,
   and a ``:discussion:`` role when it records the number at all, as GitHub numbers
@@ -20,17 +22,18 @@ a link at all. Plain ``#`` comments, tests and other unrendered files keep
   :data:`KINDS_FILE` in its committed form from every page of the tracker, and
   fails on an error or an empty tracker.
 * :class:`RenderedTextTests` -- no ``.rst`` page under :file:`docs/source`, no
-  :file:`dictdumper/` docstring and no ``#:`` doc-comment holds a hand-written link
-  to an issue, a pull request or a Discussion of this repository, a bare ``#NNN``
-  or a role :func:`wrong_kinds` flags.
+  :file:`dictdumper/` docstring and no ``#:`` doc-comment holds the URL of an
+  issue, a pull request or a Discussion of this repository, in a link of any form
+  or on its own, a bare ``#NNN`` or a role :func:`wrong_kinds` flags.
 
-Links to other repositories and to a comment on an issue or a Discussion keep
-their explicit URLs, which a role cannot express; ``GH-NNN`` is a deliberate issue
-form and a Unicode report such as ``UAX #29`` names no issue, so neither is
-matched. Everything is read as text or parsed with :mod:`ast` and :mod:`tokenize`;
-:mod:`dictdumper` is not imported and nothing is built. The source distribution
-ships only the changelog pages of :file:`docs/`, so there the scans of the
-repository skip. Ported from PyPCAPKit's.
+Links to other repositories, and to an issue, a pull request or a Discussion with
+a fragment, a further path or a suffix, such as a comment, a pull request's files
+or its ``.diff``, keep their explicit URLs, which a role cannot express;
+``GH-NNN`` is a deliberate issue form and a Unicode report such as
+``UAX #29`` names no issue, so neither is matched. Everything is read as text or
+parsed with :mod:`ast` and :mod:`tokenize`; :mod:`dictdumper` is not imported and
+nothing is built. The source distribution ships only the changelog pages of
+:file:`docs/`, so there the scans of the repository skip. Ported from PyPCAPKit's.
 
 """
 
@@ -56,10 +59,16 @@ if TYPE_CHECKING:
 
 PACKAGE = ROOT / 'dictdumper'
 
-#: A hand-written link, of any caption, to an issue, a pull request or a
-#: Discussion of this repository. A URL with a fragment or a further path, such as
-#: a comment on an issue, is not matched: no role can express it.
-HAND_LINK = re.compile(r'`[^`<]*<https://github\.com/JarryShaw/DictDumper/(?:issues|pull|discussions)/\d+/?>`_{1,2}')
+#: The URL of an issue, a pull request or a Discussion of this repository, which
+#: makes a hand-written link whatever form holds it: an inline link, a standalone
+#: URL or a named or an anonymous target. ``http``, a ``www.`` host and any case
+#: of the scheme, the host, the owner and the repository match too. It ends at the
+#: number, or a ``/`` after it, where what follows past any closing punctuation is
+#: a space, a ``>`` or the end, so one with a fragment, a further path or a suffix,
+#: such as a comment on an issue, a pull request's files or its ``.diff``, is not
+#: matched: no role can express it.
+HAND_LINK = re.compile(r'(?i:https?://(?:www\.)?github\.com/JarryShaw/DictDumper)/(?:issues|pull|discussions)/\d+/?'
+                       r'''(?=[.,;:!?)\]'"]*(?:[\s>]|$))''')
 
 #: A bare ``#NNN``. The look-behind leaves out URL fragments (``page#12``),
 #: character references (``&#12;``) and ``##12``.
@@ -241,17 +250,17 @@ def _blank(match: 're.Match[str]') -> 'str':
 
 
 def scan_text(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str]]':
-    """The line and text of each hand-written link and bare ``#NNN`` in ``text``.
+    """The line and text of each hand-written link's URL and bare ``#NNN`` in ``text``.
 
     Inline literals render verbatim, so they are removed first; then the
-    hand-written links are reported, and every link, role and
+    hand-written links are reported at their URLs, and every link, role and
     :data:`UNICODE_REPORT` is removed, so that neither a caption nor a report's
     number is read as a bare number.
 
     """
     body = INLINE_LITERAL.sub(_blank, '\n'.join(rendered_lines(text)))
     for match in HAND_LINK.finditer(body):
-        yield first_line + body.count('\n', 0, match.start()), ' '.join(match.group().split())
+        yield first_line + body.count('\n', 0, match.start()), match.group()
     rest = UNICODE_REPORT.sub(_blank, INTERPRETED.sub(_blank, body))
     for match in BARE_NUMBER.finditer(rest):
         yield first_line + rest.count('\n', 0, match.start()), match.group()
@@ -360,10 +369,47 @@ class ScannerTests(unittest.TestCase):
         return [match for _, match in scan_text(text)]
 
     def test_flags_a_hand_written_link(self) -> None:
+        """An inline link is flagged at its URL, on the line its URL is on."""
         text = 'See `#12\n<https://github.com/JarryShaw/DictDumper/issues/12>`__,\n' \
                '`the fix <https://github.com/JarryShaw/DictDumper/pull/34>`_ and\n' \
                '`the thread <https://github.com/JarryShaw/DictDumper/discussions/56>`__.\n'
-        self.assertEqual([line for line, _ in scan_text(text)], [1, 3, 4])
+        self.assertEqual(list(scan_text(text)), [(2, 'https://github.com/JarryShaw/DictDumper/issues/12'),
+                                                 (3, 'https://github.com/JarryShaw/DictDumper/pull/34'),
+                                                 (4, 'https://github.com/JarryShaw/DictDumper/discussions/56')])
+
+    def test_flags_a_link_of_any_form_at_its_url(self) -> None:
+        """A standalone URL, a named or an anonymous target, ``http``, a ``www.`` host, a scheme, a host, an
+        owner or a repository in another case and a trailing ``/`` each render a link to the issue."""
+        url = 'https://github.com/JarryShaw/DictDumper/issues/12'
+        for text, flagged in ((f'See {url}.\n', [url]),
+                              (f'See <{url}>, or {url}?\n', [url, url]),
+                              (f'See `the fix`_.\n\n.. _the fix: {url}\n', [url]),
+                              (f'See `#12`_.\n\n.. _#12:\n   {url}\n', [url]),
+                              (f'See `the fix`__.\n\n__ {url}\n', [url]),
+                              (f'See `the fix`__.\n\n.. __: {url}\n', [url]),
+                              ('See `the fix <http://github.com/JarryShaw/DictDumper/pull/34>`_.\n',
+                               ['http://github.com/JarryShaw/DictDumper/pull/34']),
+                              ('See https://github.com/jarryshaw/dictdumper/discussions/56 (or\n'
+                               '`it <https://github.com/JARRYSHAW/DictDumper/issues/12>`__).\n',
+                               ['https://github.com/jarryshaw/dictdumper/discussions/56',
+                                'https://github.com/JARRYSHAW/DictDumper/issues/12']),
+                              ('See https://GitHub.com/JarryShaw/DictDumper/pull/34.\n',
+                               ['https://GitHub.com/JarryShaw/DictDumper/pull/34']),
+                              ('See https://www.github.com/JarryShaw/DictDumper/issues/12 and\n'
+                               '`it <HTTP://WWW.GitHub.COM/JarryShaw/DictDumper/discussions/56>`__.\n',
+                               ['https://www.github.com/JarryShaw/DictDumper/issues/12',
+                                'HTTP://WWW.GitHub.COM/JarryShaw/DictDumper/discussions/56']),
+                              (f'See {url}/ and `the fix <{url}/>`__.\n', [f'{url}/', f'{url}/'])):
+            with self.subTest(text=text):
+                self.assertEqual(self.matches(text), flagged)
+
+    def test_keeps_a_url_past_the_number_and_a_literal_one(self) -> None:
+        """A fragment, a further path or a suffix, such as a comment, a pull request's files or its ``.diff``,
+        is no role's target, and an inline literal renders no link."""
+        url = 'https://github.com/JarryShaw/DictDumper/pull/34'
+        text = (f'See {url}#issuecomment-9, {url}/#discussion_r9, {url}/files,\n'
+                f'{url}.diff, {url}?w=1, `the files <{url}/files>`__ and ``{url}``.\n')
+        self.assertEqual(self.matches(text), [])
 
     def test_flags_a_bare_number(self) -> None:
         self.assertEqual(self.matches('Fixed in #12 (#34).\n'), ['#12', '#34'])
