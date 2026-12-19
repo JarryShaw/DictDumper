@@ -2000,14 +2000,16 @@ class ReadingTests(unittest.TestCase):
     def test_a_target_s_block_ends_at_a_blank_line_before_a_page_s_field_list(self) -> 'None':
         """docutils' target, named or anonymous, holds the lines indented past it up to a blank line, so a block
         quote after one ends a page's docinfo and its field list is rendered; a URL going on over an indented line
-        stays the target's, leaving the field list the page's docinfo, as a comment's block quote does."""
+        stays the target's, leaving the field list the page's docinfo, as a comment's block does, indented by one
+        space or more and going on past a blank line."""
         for head in (['.. _label:', '', '   Para.'], ['.. _label:', '   http://x', '', '   Para.'],
                      ['__ http://example.com/', '', '   Para.']):
             with self.subTest(head='/'.join(head)):
                 self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 1.0.0rc1'),
                                  [(f'page.rst:{len(head) + 3}: versionadded', '1.0.0rc1')])
         for head in (['__ http://example.com/', '   path'], ['.. __: http://example.com/', '   path'],
-                     ['.. A comment.', '', '   Para.']):
+                     ['.. A comment.', '', '   Para.'], ['.. A comment.', ' One space in.'],
+                     ['.. A comment.', '   Its text.', '', '   More.']):
             with self.subTest(head='/'.join(head)):
                 self.assertEqual(self.read('page.rst', *head, '', ':Field:', '   .. versionadded:: 9.9.9'), [])
 
