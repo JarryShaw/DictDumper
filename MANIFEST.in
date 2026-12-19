@@ -1,7 +1,8 @@
 # The sdist ships what running its tests needs: the tests with their fixtures,
 # the util/ scripts tests/project loads, and CITATION.cff, which a test checks
 # against ``__version__``. A test reading a file left out (the conda recipe, a
-# workflow, a page of docs/ but the changelog's) skips, naming that file.
+# workflow, any page of docs/ but the release pages in docs/source/changelog/)
+# skips, naming that file.
 graft tests
 graft util
 include CITATION.cff
@@ -9,8 +10,8 @@ include CITATION.cff
 # leaves it out by default.
 include CHANGELOG.md
 # CHANGELOG.md holds one release, so the pages holding every release ship too,
-# as PyPCAPKit's do (#427); their index, a toctree only Sphinx reads, stays out
-# with the rest of docs/.
+# as PyPCAPKit's do (#427); their index stays out with the rest of docs/, so
+# util/changelog_md.py, which reads its toctree, needs a checkout.
 recursive-include docs/source/changelog *.rst
 
 # After the grafts, which would otherwise add bytecode back.
