@@ -15,6 +15,7 @@ point is the written text, which assert it:
 
 """
 
+import array
 import collections
 import datetime
 import decimal
@@ -389,14 +390,49 @@ class TestPLISTValues(unittest.TestCase):
         self.assertEqual(self.dump(BufferedArray(b'ab')), {'type': 'BufferedArray', 'value': b'ab'})
 
     def test_data_writer_takes_other_types(self) -> None:
-        """A type a subclass registers to the data writer is written as ``<data>`` of its buffer: only a ``bytes`` is
-        read by its bytes (#478)."""
+        """A type a subclass registers to the data writer is written as ``<data>`` of its buffer: only a ``bytes`` or
+        ``bytearray`` is read by its bytes (#478, #483)."""
         class Buffers(dictdumper.PLIST):
             __type__ = {bytearray: '_append_data', memoryview: '_append_data'}
 
         path = os.path.join(self.tmpdir, 'out.plist')
         Buffers(path)({'ba': bytearray(b'ab'), 'mv': memoryview(b'ab')}, name='x')
         self.assertEqual(load_plist(path), {'x': {'ba': b'ab', 'mv': b'ab'}})
+
+    def test_data_writer_takes_a_bytearray_by_its_bytes(self) -> None:
+        """A ``bytearray`` subclass a subclass registers to the data writer is ``<data>`` of its bytes, whatever methods
+        it overrides, never those of its own ``__buffer__``, which CPython reads from 3.12 (PEP 688), so on 3.11 that
+        pins nothing. Another type is read by its buffer: from 3.12 one a ``__buffer__`` it defines gives, and on 3.11
+        one with no other raises ``TypeError``; PyPy 3.12, like 3.11, reads an ``array.array`` subclass by the array's
+        own buffer (#483)."""
+        class Overriding(bytearray):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+        class Exporter:
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'ab')
+
+        class Exported(array.array):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        class Buffers(dictdumper.PLIST):
+            __type__ = {bytearray: '_append_data', Exporter: '_append_data', array.array: '_append_data'}
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        if sys.version_info >= (3, 12):
+            exported = b'ab' if sys.implementation.name == 'pypy' else b'zz'
+            Buffers(path)({'ba': Overriding(b'ab'), 'e': Exporter(), 'a': Exported('B', b'ab')}, name='x')
+            self.assertEqual(load_plist(path), {'x': {'ba': b'ab', 'e': b'ab', 'a': exported}})
+        else:
+            Buffers(path)({'ba': Overriding(b'ab'), 'a': Exported('B', b'ab')}, name='x')
+            self.assertEqual(load_plist(path), {'x': {'ba': b'ab', 'a': b'ab'}})
+            with self.assertRaises(TypeError):
+                Buffers(path)({'e': Exporter()}, name='x')
 
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a record of their type and items."""
