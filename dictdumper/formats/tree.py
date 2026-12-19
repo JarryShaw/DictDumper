@@ -673,7 +673,9 @@ class Tree(Dumper):
         """Check if newline is needed.
 
         Args:
-            value: value to check if new line is needed
+            value: value to check if new line is needed, as
+                :meth:`~dictdumper.dumper.Dumper.encode` returns it, which is
+                what Tree passes
             width: characters a string's row holds, escapes included, which a
                 dumper passes as its own ``width``
 
