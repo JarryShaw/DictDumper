@@ -247,9 +247,22 @@ class Tree(Dumper):
 
     * :obj:`None` and an empty :obj:`str`, :obj:`bytes`, :obj:`list` or
       :obj:`dict`, as ``NIL``;
-    * a number, or any other value, such as ``True`` or a date, and a string
-      of its text, while the text fits the ``width``: past it the string
-      wraps and the value stays whole;
+    * an :obj:`int`, a :obj:`float` or a :obj:`complex`, or any other value
+      Tree writes on one row, such as ``True``, :obj:`bytes` of up to 16 or a
+      date whose ``isoformat()`` holds no line feed, and a string of its
+      text, while the text fits the ``width``: past it the string wraps and
+      the value stays whole;
+    * a value Tree writes by its :func:`repr`, such as a
+      :class:`decimal.Decimal`, a :class:`fractions.Fraction`, a
+      :class:`datetime.timedelta` or a :class:`uuid.UUID`, or a date or a
+      time whose ``isoformat()`` holds a line feed, and a string of its text,
+      at any ``width``, since Tree writes the value as that string;
+    * :obj:`bytes` of more than 16, which keep 16 to a row whatever the
+      ``width``, and a string of their text, at a ``width`` of 47 to 49,
+      where the string wraps 16 to a row too;
+    * a key and a string key of its text, or a block name and a string name
+      of its text, at any ``width``, since neither wraps, as the keys ``1``
+      and ``'1'``;
     * a value written as a record and a :obj:`dict` holding the record's
       fields, as ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
     * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and

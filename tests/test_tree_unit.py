@@ -11,6 +11,7 @@ import collections
 import datetime
 import decimal
 import enum
+import fractions
 import itertools
 import json
 import os
@@ -1110,8 +1111,21 @@ class TestTreeValues(unittest.TestCase):
         file holds what a viewer can show as nothing: a printable default-ignorable character, as
         ``test_printable_default_ignorables_kept`` pins, and the raw spaces ending the row of a key, a block name or a
         string on its key's row or in a list, as ``test_trailing_spaces_kept_where_written_whole`` pins (#346, #356,
-        #369, #370)."""
+        #369, #370). A value Tree writes on one row and a string of its text differ past the width, and bytes of more
+        than 16 and a string of their text differ either side of the widths 47 to 49. A key and a block name stay
+        whole on their row past the width."""
         path = os.path.join(self.tmpdir, 'out.txt')
+
+        def files(width: int, blocks: list[dict], names: tuple[object, ...] = ()) -> list[str]:
+            texts = []
+            for index, block in enumerate(blocks):
+                dictdumper.Tree(path, width=width)(block, name=names[index] if names else 'x')
+                texts.append(read_raw(path))
+            return texts
+
+        record = uuid.UUID('12345678-1234-5678-1234-567812345678')
+        lined = 'abcdefgh\nx'
+        hex16, hex17 = (' '.join(f'{byte:02x}' for byte in range(count)) for count in (16, 17))
         self.assertEqual(self.dump({'a -> b': 'c'}), 'x\n  |-- a -> b -> c\n')
         for case, width, blocks in (
                 ('NIL', 40, [{'v': None}, {'v': ''}, {'v': b''}, {'v': []}, {'v': {}}]),
@@ -1129,13 +1143,35 @@ class TestTreeValues(unittest.TestCase):
                 ('a tab break', 4, [{'v': 'ab\t\ncd'}, {'v': 'ab\tcd'}]),
                 ('a trailing space', 40, [{'v': 'a \nb'}, {'v': 'a\nb'}]),
                 ('a line of spaces', 40, [{'v': 'a\n \nb'}, {'v': 'a\n\nb'}]),
-                ('one row', 2, [{'v': 'ab '}, {'v': ['ab']}])):
+                ('one row', 2, [{'v': 'ab '}, {'v': ['ab']}]),
+                ('a repr', 40, [{'v': record}, {'v': repr(record)}]),
+                *((f'a {type(value).__name__} at {width}', width, [{'v': value}, {'v': repr(value)}])
+                  for value in (decimal.Decimal('1234567.89'), fractions.Fraction(22, 7),
+                                datetime.timedelta(days=1, seconds=5))
+                  for width in (1, 200)),
+                ('a date with a line feed', 3, [*({'v': value} for value in dated(lined)), {'v': lined}]),
+                *((f'bytes of more than 16 at {width}', width, [{'v': bytes(range(17))}, {'v': hex17}])
+                  for width in (47, 48, 49)),
+                ('a key', 1, [{12345: 'v'}, {'12345': 'v'}])):
             with self.subTest(case=case):
-                texts = []
-                for block in blocks:
-                    dictdumper.Tree(path, width=width)(block, name='x')
-                    texts.append(read_raw(path))
+                texts = files(width, blocks)
                 self.assertEqual(texts, texts[:1] * len(blocks))
+        with self.subTest(case='a block name'):
+            self.assertEqual(*files(1, [{'k': 'v'}] * 2, names=(12345, '12345')))
+        with self.subTest(case='a key and a block name past the width'):
+            self.assertEqual(files(1, [{12345: 'v', 'abcde': 'w'}], names=('block',)),
+                             ['block\n  |-- 12345 -> v\n  |-- abcde -> w\n'])
+        for case, width, blocks in (
+                ('a number past the width', 4, [{'v': 12345}, {'v': '12345'}]),
+                ('a float past the width', 2, [{'v': 1.5}, {'v': '1.5'}]),
+                ('a complex past the width', 5, [{'v': 1 + 2j}, {'v': '(1+2j)'}]),
+                ('a bool past the width', 3, [{'v': True}, {'v': 'True'}]),
+                ('a date past the width', 9, [{'v': datetime.date(2020, 1, 31)}, {'v': '2020-01-31'}]),
+                ('bytes of up to 16 past the width', 46, [{'v': bytes(range(16))}, {'v': hex16}]),
+                *((f'bytes of more than 16 at {width}', width, [{'v': bytes(range(17))}, {'v': hex17}])
+                  for width in (46, 50))):
+            with self.subTest(case=case):
+                self.assertNotEqual(*files(width, blocks))
 
     def test_rows_keep_the_escapes_they_end_in(self) -> None:
         """A row of a string on rows of its own drops the spaces it ends in and keeps the escape of any other
