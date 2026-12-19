@@ -332,8 +332,6 @@ class JSON(Dumper):
         Args:
             fname: output file name
 
-        .. versionadded:: 0.8.0
-
         .. versionremoved:: 1.0.0
 
            ``**kwargs``, so an unknown keyword raises :exc:`TypeError`

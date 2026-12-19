@@ -45,5 +45,6 @@ Includes ``0.8.4.post1`` and ``0.8.4.post2`` (both 2020-06-06), ``0.8.4.post3``
   ``sphinx-opengraph``, ``sphinx-copybutton`` and ``furo``.
 
 * **Added** -- A conda package on the ``jarryshaw`` channel, built per Python, 3.8
-  to 3.12, for ``linux-64``, ``osx-64`` and ``osx-arm64`` (``0.8.4.post3``). 0.8.5's
-  builds are for Python 3.9 to 3.15 on ``linux-64`` and ``osx-arm64`` alone.
+  to 3.12, for ``linux-64``, ``osx-64`` and ``osx-arm64`` (``0.8.4.post3``), and 3.9
+  to 3.12 from ``0.8.4.post6``. 0.8.5's builds are for Python 3.9 to 3.15 on
+  ``linux-64`` and ``osx-arm64`` alone.
