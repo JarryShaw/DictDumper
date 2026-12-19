@@ -21,6 +21,7 @@ pytest = ">=8"
 PyYAML = "*"
 packaging = "*"
 pytest-timeout = "*"
+tzdata = {version = "*", markers = "sys_platform == 'win32'"}
 sphinx = "*"
 sphinx-autobuild = "*"
 sphinx-autodoc-typehints = "*"
