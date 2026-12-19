@@ -37,7 +37,11 @@ Breaking Changes
 
 * ``__type__`` maps each type to an encoder or the name of a writer, and a value
   takes the entry of the first type in its MRO, where it was a sequence of
-  ``(type, code)`` pairs matched in order.
+  ``(type, code)`` pairs matched in order. In 0.8.5, JSON, PLIST and Tree converted
+  a :class:`bytearray`, :class:`memoryview`, :class:`tuple`, :class:`set` or
+  :class:`frozenset`, and PLIST ``None`` and JSON :class:`bytes` too, before reading
+  ``__type__``, so a subclass's entry for one went unused; each conversion is now an
+  entry, which a subclass's own replaces.
   :meth:`~dictdumper.dumper.Dumper.default` returns a value to write in place of
   its argument, where it returned a writer's code, so a ``default`` returning
   ``X`` for a type ``T`` becomes ``register(T, '_append_X')``;
@@ -49,7 +53,7 @@ Breaking Changes
   :meth:`~dictdumper.dumper.Dumper.write` encodes a value and writes it. The two
   are removed with no alias, so an override of either is ignored: the conversion
   an ``_encode_value`` override made goes in ``register`` on a subclass or in
-  ``object_hook`` (:issue:`165`, :pr:`187`, :issue:`332`, :pr:`342`).
+  ``object_hook`` (:issue:`165`, :pr:`187`, :issue:`332`, :pr:`342`, :issue:`495`).
 
 * A value of a type :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>`
   holds a record for, such as :class:`~decimal.Decimal`, no longer reaches a
@@ -139,6 +143,43 @@ Breaking Changes
   name, a member mixing in another type, such as :class:`~datetime.timedelta`, is
   written by that type's ``__str__``, as ``0:00:03`` (:issue:`242`, :pr:`247`,
   :issue:`248`, :pr:`254`, :issue:`256`, :pr:`265`).
+
+* JSON, PLIST and Tree write a :class:`str` subclass by its characters, whatever
+  methods it overrides, as a value, a key at any depth and a block name. 0.8.5
+  escaped it by iterating over it in JSON, so its ``__iter__`` decided the
+  characters written, and through its own ``replace()`` in PLIST, so a
+  ``markupsafe.Markup``, whose ``replace()`` escapes the text it inserts, was
+  escaped twice and read back as other text. In Tree, its ``__bool__`` or
+  ``__len__`` decided whether a value was ``NIL``, its ``__len__`` whether it went
+  on rows of its own, a long value was cut from what its ``expandtabs()`` returned,
+  and a short one and a key were written as its ``__format__`` returned (:pr:`171`,
+  :pr:`178`, :pr:`247`, :pr:`254`, :issue:`474`, :pr:`476`).
+
+* JSON and PLIST write by its characters the :class:`str` subclass that the
+  ``str()`` of a key, a block name or a value of a type a subclass registers to the
+  string writer returns, where 0.8.5 iterated over it in JSON and escaped it
+  through its own ``replace()`` in PLIST. JSON and Tree write a :class:`str`
+  subclass that a date's or a time's ``isoformat()`` returns by its characters too,
+  where 0.8.5 wrote what its ``__format__`` returned (:pr:`178`, :issue:`444`,
+  :pr:`446`, :issue:`477`, :pr:`476`).
+
+* JSON, PLIST and Tree write a :class:`bytes` or :class:`bytearray` subclass value
+  by its bytes, whatever methods it overrides. 0.8.5 took the ``hex`` of JSON's
+  record of one from its own ``hex()`` and the text from its own ``decode()``, the
+  bytes of PLIST's and Tree's record of a :class:`bytearray` one from its own
+  ``__bytes__``, and the text of Tree's from its own ``decode()``. Tree wrote a
+  :class:`bytes` one as the digits of its own ``hex()``, which could put it on rows
+  of its own, and as ``NIL`` where its ``__bool__`` or ``__len__`` said false. On
+  CPython 3.12 and later, 0.8.5 also read through the subclass's own ``__buffer__``
+  the bytes PLIST wrote, the text of JSON's record of a :class:`bytearray` one, and
+  the bytes and text of Tree's (:pr:`187`, :issue:`478`, :pr:`486`).
+
+* Tree writes a value of a type a subclass registers to its string writer as it
+  writes a string of that value's text: an empty text as ``NIL``, on rows of its own
+  by the text's length, and a line feed starting a row. 0.8.5 wrote it as ``NIL``
+  where the value was false, as ``Decimal('0')`` is, and otherwise went by its own
+  ``__len__``, putting one with a ``__len__`` of up to 40 whole on its key's row, an
+  empty text and a line feed included (:issue:`479`, :pr:`486`).
 
 * JSON escapes the ``isoformat()`` of a :class:`~datetime.date` or a
   :class:`~datetime.time` as it does a string value, where 0.8.5 wrote it raw, so a
@@ -230,6 +271,11 @@ Fixed
 * :func:`~dictdumper.utilities.textwrap.indent` pops its template off the context
   when the body raises, where it left it pushed; Tree's output is unaffected, as
   each block starts a fresh context (:issue:`402`, :pr:`404`).
+
+* Tree writes a value of a type a subclass registers to its string writer by its
+  text, where 0.8.5 raised :exc:`TypeError` for a true one with no ``len()``, such
+  as ``Decimal('1.5')``, and :exc:`AttributeError` for one with a ``len()`` over 40
+  and no ``expandtabs()`` (:pr:`171`).
 
 Documentation
 -------------
