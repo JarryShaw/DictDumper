@@ -689,6 +689,16 @@ class TestTheCommands(_Tree):
         self.assertTrue(upv.foreign(['abc', 'def']))
         self.assertTrue(upv.foreign([None]))
 
+    def test_the_open_pull_requests_are_this_repositorys_into_base(self) -> None:
+        """Listed by the repository, the bot's branch, the base and the state, a fork's branch of that name left
+        out: no other pull request into ``main`` is the bot's to edit."""
+        self.state_path.write_text(json.dumps({'repo': REPO, 'open': [5]}), encoding='utf-8')
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(upv.open_pull_requests(upv.BRANCH), ['5'])
+        self.assertEqual(self.gh_calls(), [
+            ['pr', 'list', '--repo', REPO, '--head', 'bot/python-versions', '--base', 'main', '--state', 'open',
+             '--json', 'number,isCrossRepository', '--jq', '.[] | select(.isCrossRepository | not) | .number']])
+
     def test_publish_pushes_the_branch_and_opens_then_updates_its_pull_request(self) -> None:
         self.update()
         proposal = str(self.tmp / 'proposal')

@@ -178,12 +178,15 @@ class TestDeciding(unittest.TestCase):
                                                          f'?ref={issue_pr_kinds.BRANCH}')
 
     def test_the_open_pull_request_is_this_repositorys_into_base(self) -> None:
+        """Listed by the repository, the bot's branch, the base and the state, a fork's branch of that name left
+        out: no other pull request into ``develop`` is the bot's."""
         fake = FakeRun(lambda argv: done(stdout='41\n'))
         with mock.patch.object(issue_pr_kinds, 'run', fake):
             self.assertEqual(issue_pr_kinds.open_pull_request('o/r'), '41')
-        (listed,) = fake.made('gh', 'pr', 'list')
-        self.assertEqual(listed[listed.index('--base') + 1], 'develop')
-        self.assertIn('.[] | select(.isCrossRepository | not) | .number', listed)
+        self.assertEqual(fake.made('gh', 'pr', 'list'), [
+            ('gh', 'pr', 'list', '--repo', 'o/r', '--head', 'bot/issue-pr-kinds', '--base', 'develop',
+             '--state', 'open', '--json', 'number,isCrossRepository',
+             '--jq', '.[] | select(.isCrossRepository | not) | .number')])
 
     def test_main_writes_the_decision(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
