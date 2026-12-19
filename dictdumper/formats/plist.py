@@ -210,6 +210,13 @@ class PLIST(XML):
        block name, so :mod:`plistlib` reads it back. It was written raw, which
        an XML reader reads as a line feed, as it does a CRLF (:issue:`316`).
 
+       Writes a subclass of :obj:`str` by its characters, whatever methods it
+       overrides, as a value, a key at any depth and a block name, and as the
+       text a key's or a value's ``str()`` returns. Each was escaped through
+       its own ``replace()``, so a ``markupsafe.Markup``, whose ``replace()``
+       escapes the text it inserts, was escaped twice and read back as other
+       text (:issue:`474`, :issue:`477`).
+
     """
 
     ##########################################################################
@@ -372,6 +379,9 @@ class PLIST(XML):
             it; a surrogate is encoded with the ``surrogatepass`` handler.
 
         """
+        # NOTE: a str subclass, as value or as the str() of a type a subclass registers here (#475), is written by its
+        # characters, never through a method it overrides, such as encode() (#474, #477).
+        value = str.__str__(value if isinstance(value, str) else str(value))
         if XML_FORBIDDEN.search(value) is not None:
             self._append_data(value.encode('utf-8', 'surrogatepass'), file)
             return

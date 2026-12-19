@@ -207,6 +207,13 @@ class JSON(Dumper):
        subclass's ``isoformat()`` broke the document, and a backslash began an
        escape sequence (:issue:`444`).
 
+       Writes a subclass of :obj:`str` by its characters, whatever methods it
+       overrides, as a value, a key at any depth and a block name, and as the
+       text a key's or a value's ``str()`` or a date's ``isoformat()``
+       returns. All but a date's were escaped by iterating over them, so the
+       subclass's own ``__iter__`` decided the characters written
+       (:issue:`474`, :issue:`477`).
+
     """
 
     ##########################################################################

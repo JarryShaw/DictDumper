@@ -30,6 +30,7 @@ import time
 import unittest
 import unittest.mock
 import warnings
+from typing import SupportsIndex
 
 import dictdumper
 import dictdumper.utilities.escape
@@ -292,6 +293,53 @@ class TestPLISTValues(unittest.TestCase):
         self.assertEqual(self.dump(Mapping(a=1)), {'a': 1})
         self.assertEqual(self.dump(Sequence([1, 2])), [1, 2])
         self.assertEqual(self.dump(Data(b'data')), b'data')
+
+    def test_str_subclass_values_by_their_characters(self) -> None:
+        """A ``str`` subclass value is written by its characters, whatever methods it overrides, as its key and the
+        block name are: one whose ``replace()`` escapes the text it inserts, as ``markupsafe.Markup``'s does, is
+        escaped once, and one written as ``<data>`` holds its UTF-8 encoding (#474)."""
+        class Escaping(str):
+            def replace(self, old: str, new: str, count: SupportsIndex = -1) -> 'Escaping':
+                return type(self)(str.replace(self, old, new.replace('&', '&amp;'), count))
+
+            def encode(self, encoding: str = 'utf-8', errors: str = 'strict') -> bytes:
+                return b'other'
+
+        text = Escaping('Ann & Bob <b>')
+        path = os.path.join(self.tmpdir, 'out.plist')
+        dictdumper.PLIST(path)({'v': text, text: 'key', 'items': [text], 'data': Escaping('a\x00b')}, name=text)
+        self.assertEqual(load_plist(path), {'Ann & Bob <b>': {
+            'v': 'Ann & Bob <b>', 'Ann & Bob <b>': 'key', 'items': ['Ann & Bob <b>'], 'data': b'a\x00b',
+        }})
+
+    def test_string_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the string writer is written as a ``<string>`` of its ``str()``, as JSON's
+        and Tree's string writers take it (#475)."""
+        class Decimals(dictdumper.PLIST):
+            __type__ = {decimal.Decimal: '_append_string'}
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        Decimals(path)({'d': decimal.Decimal('1.5')}, name='x')
+        self.assertEqual(load_plist(path), {'x': {'d': '1.5'}})
+
+    def test_registered_str_by_its_characters(self) -> None:
+        """A value of a type a subclass registers to the string writer, whose ``str()`` is a ``str`` subclass, is
+        written by its characters, whatever methods it overrides: one written as ``<data>`` holds its UTF-8
+        encoding (#477)."""
+        class Encoding(str):
+            def encode(self, encoding: str = 'utf-8', errors: str = 'strict') -> bytes:
+                return b'other'
+
+        class Spelt(decimal.Decimal):
+            def __str__(self) -> str:
+                return Encoding('a\x00b')
+
+        class Decimals(dictdumper.PLIST):
+            __type__ = {Spelt: '_append_string'}
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        Decimals(path)({'d': Spelt('1')}, name='x')
+        self.assertEqual(load_plist(path), {'x': {'d': b'a\x00b'}})
 
     def test_empty_values(self) -> None:
         for value in ({}, [], '', b''):
