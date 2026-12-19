@@ -167,8 +167,10 @@ The rest of the Mermaid mechanics:
    so a target starting with ``/`` resolves outside it. A callback needs
    ``securityLevel: 'loose'``; :file:`docs/source/conf.py` keeps ``'strict'``, under
    which a link still renders. Sphinx's ``-n`` checks no target, so
-   :file:`tests/project/test_docs_mermaid_links_unit.py` checks that each names an
-   entry the build emits.
+   :file:`tests/project/test_docs_mermaid_links_unit.py` checks that each targets
+   the entry of an indexed ``auto…`` directive on the linked page: a click to a
+   member needs that member's own directive, and one only ``:members:`` writes
+   fails.
 *  **A diagram's text alternative** is its ``accTitle`` and ``accDescr``, which
    Mermaid writes into the SVG as its title and description, since the pinned
    ``sphinxcontrib-mermaid`` takes an ``:alt:`` but drops it from the ``raw`` HTML
