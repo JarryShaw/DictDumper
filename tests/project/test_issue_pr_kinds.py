@@ -257,12 +257,20 @@ class TestPublishing(unittest.TestCase):
         self.assertEqual(fake.made('gh', 'pr', 'create'), [])
 
     def test_a_workflow_change_on_develop_recreates_the_branch(self) -> None:
+        """A push refused for the workflows permission deletes the branch under its lease and pushes it
+        afresh, and one pull request opens from it, the fake listing none open."""
         fake = self.publish(remote='a' * 40, pushes=(f'refusing {issue_pr_kinds.WORKFLOWS_REFUSAL}', ''))
+        ref = f'refs/heads/{issue_pr_kinds.BRANCH}'
+        lease = f'--force-with-lease={ref}:'
         pushes = fake.made('git', 'push')
-        self.assertEqual([push[-1] for push in pushes], [f'HEAD:refs/heads/{issue_pr_kinds.BRANCH}',
-                                                         f':refs/heads/{issue_pr_kinds.BRANCH}',
-                                                         f'HEAD:refs/heads/{issue_pr_kinds.BRANCH}'])
-        self.assertEqual(pushes[-1][2], f'--force-with-lease=refs/heads/{issue_pr_kinds.BRANCH}:')
+        self.assertEqual(pushes, [('git', 'push', lease + 'a' * 40, 'origin', f'HEAD:{ref}'),
+                                  ('git', 'push', lease + 'a' * 40, 'origin', f':{ref}'),
+                                  ('git', 'push', lease, 'origin', f'HEAD:{ref}')])
+        created = fake.made('gh', 'pr', 'create')
+        self.assertEqual(len(created), 1)
+        self.assertGreater(fake.calls.index(created[0]), fake.calls.index(pushes[-1]))
+        self.assertEqual(created[0][created[0].index('--head') + 1], issue_pr_kinds.BRANCH)
+        self.assertEqual(created[0][created[0].index('--base') + 1], 'develop')
 
     def test_another_push_failure_raises(self) -> None:
         with self.assertRaises(RuntimeError):
