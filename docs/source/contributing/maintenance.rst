@@ -279,10 +279,10 @@ docs tests, and the Docs build (:doc:`testing`) where Sphinx renders the change.
 Where it touches :file:`dictdumper/`, ``make pycodestyle`` runs too, with ``RUN=``
 outside pipenv: it is Lint's blocking step for the code, and no push runs Lint, so a
 line it refuses would turn the next pull request's ``Lint`` red. Lint lints nothing
-under :file:`util/`, so a script there is checked by its tests in ``tests/project/``
-alone. For a direct change that adds a test, the proof that it fails without its fix,
-or catches a named mutation (:ref:`test-coverage`), goes in its worker's report, since
-no pull request carries it.
+under :file:`util/`, so before the push a script there is checked by its tests in
+``tests/project/`` alone. For a direct change that adds a test, the proof that it
+fails without its fix, or catches a named mutation (:ref:`test-coverage`), goes in its
+worker's report, since no pull request carries it.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail
@@ -488,8 +488,8 @@ with the commit last ported from; a change to its contributing pages,
 :file:`.readthedocs.yaml`, is read, and what applies to DictDumper is ported.
 PyPCAPKit-only matter -- its protocols, vendor crawlers, engines and test tiers -- is
 not. A port that is :ref:`a direct change <maintenance-direct-changes>` goes straight
-to ``develop``; any other port to a page or workflow already ported gets an issue and
-a pull request.
+to the branch it targets; any other port to a page or workflow already ported gets an
+issue and a pull request.
 
 Failure Modes and Their Guards
 ------------------------------
