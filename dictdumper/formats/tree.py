@@ -13,7 +13,6 @@ sample is described as below.
     ............
 
 """
-import binascii
 import datetime
 import decimal
 import enum
@@ -136,11 +135,12 @@ def _hex_of(value: Any) -> str:
         value: object to write: a :obj:`bytes`, :obj:`bytearray` or
             :obj:`memoryview` is read by its bytes, whatever methods it
             overrides, and any other by its ``hex()`` where it has one, else by
-            its buffer
+            the bytes of a :obj:`memoryview` of it, contiguous or not
 
     Returns:
         The digits, a ``hex()`` read by its characters (:issue:`482`,
-        :issue:`484`).
+        :issue:`484`), and a buffer's whether or not it is contiguous
+        (:issue:`493`).
 
     Raises:
         TypeError: ``value`` has neither a ``hex()`` nor a buffer, or its
@@ -153,7 +153,43 @@ def _hex_of(value: Any) -> str:
     # str subclass overrides (#484).
     if hasattr(value, 'hex'):
         return str.__str__(value.hex())
-    return binascii.hexlify(value).decode()
+    # NOTE: read as Tree reads a memoryview, so a buffer that is not contiguous is too, which hexlify() refuses (#493).
+    return _bytes_of(memoryview(value)).hex()
+
+
+def _hex_rows(digits: str) -> list[list[str]]:
+    """The groups of two characters Tree's bytes writer writes ``digits`` in, by row.
+
+    Args:
+        digits: text :func:`_hex_of` gives a value
+
+    Returns:
+        The groups :func:`textwrap.wrap` cuts ``digits`` into, on one row if it
+        holds up to 32 characters, else 32 to a row. A character
+        :meth:`str.isprintable` rejects is a character of its group, written as
+        Tree escapes it in a key, a line feed as ``\\n`` rather than starting a
+        row, and a row holds the groups whose escaped text fits in 32
+        (:issue:`489`).
+
+    """
+    if digits.isprintable():
+        if len(digits) <= 32:
+            return [textwrap.wrap(digits, 2)]
+        return [textwrap.wrap(row, 2) for row in textwrap.wrap(digits, 32)]
+    # NOTE: textwrap drops a tab or a line break and splits at it, so each character isprintable() rejects is held as
+    # _MARK, which it does neither to, and escaped once its group is cut; a row counts the escapes (#370, #489).
+    chars = iter([char for char in digits if not char.isprintable()])
+    held = ''.join([char if char.isprintable() else _MARK for char in digits])
+    rows: list[list[str]] = [[]]
+    size = 0
+    for group in textwrap.wrap(held, 2):
+        text = _written(''.join([_escape(next(chars)) if char == _MARK else char for char in group]))
+        if rows[-1] and size + len(text) > 32:
+            rows.append([])
+            size = 0
+        rows[-1].append(text)
+        size += len(text)
+    return rows
 
 
 def _continues(text: str, index: int, start: int = 0) -> bool:
@@ -658,6 +694,26 @@ class Tree(Dumper):
        subclass's own ``len()``, and one past 32 digits was opened in a list
        with a bare ``|-`` row (:issue:`482`, :issue:`484`).
 
+       Escapes each character :meth:`str.isprintable` rejects in the
+       ``hex()`` of a value of a type a subclass registers to the bytes
+       writer, spelt as in a string, within the groups of two characters it is
+       cut into, so ``'de\\x1b[31mad\\x07'`` is written
+       ``de \\u001b[ 31 ma d\\u0007``. A line feed is escaped there too, as
+       ``\\n`` within its group, rather than starting a row as in a string.
+       The escapes count against the 32 past which the value goes on rows of
+       its own and that a row holds. Each such character was written raw, so
+       an escape sequence acted on the terminal showing the file, a tab, line
+       feed, carriage return, vertical tab or form feed ended a group and was
+       dropped, and a lone surrogate raised :exc:`UnicodeEncodeError`
+       (:issue:`489`).
+
+       Writes a value of a type a subclass registers to the bytes writer with
+       no ``hex()`` by the bytes of a :obj:`memoryview` of it, so a buffer
+       that is not contiguous is written too. A :class:`pickle.PickleBuffer`
+       of a strided :obj:`memoryview`, and on CPython 3.12 and later a value
+       whose ``__buffer__`` returns one, each raised :exc:`BufferError`
+       (:issue:`493`).
+
     """
 
     ##########################################################################
@@ -777,7 +833,8 @@ class Tree(Dumper):
 
             A value of another type Tree's bytes writer takes, which this
             cannot tell, goes on lines of its own by the same rule: if the hex
-            digits that writer writes for it pass 32.
+            digits that writer writes for it, escaped as it writes them, pass
+            32.
 
         .. versionadded:: 0.8.0
 
@@ -941,9 +998,9 @@ class Tree(Dumper):
                 elif bytes_writer and isinstance(enc_text, (bytearray, memoryview)):
                     enc_text = _bytes_of(enc_text)
                 # NOTE: check_newline tells only a bytes the bytes writer takes, so a value of another type it takes
-                # goes on rows of its own by the hex digits it writes (#482, #484).
+                # goes on rows of its own by the text it writes, its escapes counted (#482, #484, #489).
                 if bytes_writer and not isinstance(enc_text, bytes):
-                    newline = len(_hex_of(enc_text)) > 32
+                    newline = len(_escaped(_hex_of(enc_text))) > 32
                 else:
                     newline = self.check_newline(enc_text, width=self._width)
                 # NOTE: a value on rows of its own ends its key's row at the key, so an empty key's row ends at '|--'
@@ -974,13 +1031,13 @@ class Tree(Dumper):
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(item)
                 bytes_writer = writer == self._append_bytes
-                # NOTE: as in _append_branch (#479, #481, #482, #484).
+                # NOTE: as in _append_branch (#479, #481, #482, #484, #489).
                 if writer == self._append_string and not isinstance(enc_text, str):
                     enc_text = spell(enc_text)
                 elif bytes_writer and isinstance(enc_text, (bytearray, memoryview)):
                     enc_text = _bytes_of(enc_text)
                 if bytes_writer and not isinstance(enc_text, bytes):
-                    newline = len(_hex_of(enc_text)) > 32
+                    newline = len(_escaped(_hex_of(enc_text))) > 32
                 else:
                     newline = self.check_newline(enc_text, width=self._width)
 
@@ -1037,8 +1094,14 @@ class Tree(Dumper):
             A :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview` is written by
             the hex digits of its bytes, whatever methods a subclass of one
             overrides, and a value of another type a subclass registers here by
-            those of its ``hex()`` where it has one, else of its buffer:
-            ``NIL`` where there are none, and on rows of its own past 32.
+            those of its ``hex()`` where it has one, else of the bytes of a
+            :obj:`memoryview` of it, contiguous or not: ``NIL`` where there are
+            none, and on rows of its own past 32.
+            A character :meth:`str.isprintable` rejects in a ``hex()`` is
+            escaped within its group of two, spelt as in a string, a line feed
+            too, as ``\\n``, rather than starting a row: the value goes on rows
+            of its own once its escaped text passes 32, and a row holds up to
+            32 characters of that text, in whole groups.
             Python 3.11 reads no ``__buffer__`` a class defines
             (:pep:`688`), so there such a value whose only buffer that is
             raises :exc:`TypeError`, and one whose base has a buffer, such as
@@ -1054,17 +1117,14 @@ class Tree(Dumper):
             self._append_none(None, file)
             return
 
-        if len(value_hex) <= 32:
-            text = ' '.join(textwrap.wrap(value_hex, 2))
-            labs = f'-> {text}'
+        # NOTE: a character isprintable() rejects is escaped, spelt as in a string, and counted so, but a line feed is
+        # escaped too and keeps its group rather than starting a row (#370, #489).
+        rows = [' '.join(groups) for groups in _hex_rows(value_hex)]
+        if len(_escaped(value_hex)) <= 32:
+            labs = f'-> {rows[0]}'
         else:
-            labs = '\n' + ''.join(self._bctx) + '  |-'
-
-            text_list = textwrap.wrap(value_hex, 32)
-            text = ' '.join(textwrap.wrap(text_list[0], 2))
-            labs += f'-> {text}'
-            for item in text_list[1:]:
-                text = ' '.join(textwrap.wrap(item, 2))
+            labs = '\n' + ''.join(self._bctx) + '  |-' + f'-> {rows[0]}'
+            for text in rows[1:]:
                 labs += '\n' + ''.join(self._bctx) + f'       {text}'
         file.write(labs)
 

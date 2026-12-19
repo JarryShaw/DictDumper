@@ -16,6 +16,7 @@ import io
 import itertools
 import json
 import os
+import pickle
 import re
 import sys
 import types
@@ -747,6 +748,118 @@ class TestTreeValues(unittest.TestCase):
                         Digests(path, **options)(placed(kind(digits)), name='x')
                         self.assertEqual(read_text(path), self.dump(placed(bytes.fromhex(digits)), **options))
 
+    def test_bytes_writer_escapes_a_hex(self) -> None:
+        """A character ``str.isprintable()`` rejects in the ``hex()`` of a type a subclass registers to the bytes
+        writer is written escaped, as in a string, within the groups of two characters it is cut into: on a key's row,
+        nested and in a list, at any width (#489)."""
+        class Digest:
+            def hex(self) -> str:
+                return 'de\x1b[31mad\x07'
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        value = Digest()
+        for options in ({}, {'width': 10}):
+            with self.subTest(**options):
+                Digests(path, **options)({'k': value, 'n': {'k': value}, 'items': [value, [value]]}, name='x')
+                self.assertEqual(read_raw(path), (
+                    'x\n'
+                    '  |-- k -> de \\u001b[ 31 ma d\\u0007\n'
+                    '  |-- n\n'
+                    '  |     |-- k -> de \\u001b[ 31 ma d\\u0007\n'
+                    '  |-- items\n'
+                    '        |--> de \\u001b[ 31 ma d\\u0007\n'
+                    '        |--> --\n'
+                    '              |--> de \\u001b[ 31 ma d\\u0007\n'
+                ))
+
+    def test_bytes_writer_escapes_each_character_a_hex_holds(self) -> None:
+        """Each character ``str.isprintable()`` rejects in a registered type's ``hex()``, a line feed and a lone
+        surrogate among them, is written as Tree escapes it in a string, within its group of two, and a backslash is
+        left as it is (#489)."""
+        class Digest:
+            def __init__(self, digits: str) -> None:
+                self.digits = digits
+
+            def hex(self) -> str:
+                return self.digits
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for char in (*ESCAPED, '\ud800'):
+            with self.subTest(char=char):
+                Digests(path)({'k': Digest(f'ab{char}cd')}, name='x')
+                self.assertEqual(read_raw(path), f'x\n  |-- k -> ab {written(char)}c d\n')
+        Digests(path)({'k': Digest('ab\\u001bcd')}, name='x')
+        self.assertEqual(read_raw(path), 'x\n  |-- k -> ab \\u 00 1b cd\n')
+
+    def test_bytes_writer_counts_a_hex_by_its_escapes(self) -> None:
+        """A registered type's ``hex()`` goes on rows of its own once its escaped text passes 32, and a row holds up to
+        32 characters of that text in whole groups, so a row can end after an escaped tab and keeps it (#370, #489)."""
+        class Digest:
+            def __init__(self, digits: str) -> None:
+                self.digits = digits
+
+            def hex(self) -> str:
+                return self.digits
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Digests(path)({'k': Digest('de' * 14 + '\x1b\x1b'), 'items': [Digest('de' * 14 + 'a\tbc')]}, name='x')
+        groups = ' '.join(['de'] * 14)
+        self.assertEqual(read_raw(path), (
+            'x\n'
+            '  |-- k\n'
+            f'  |     |--> {groups}\n'
+            '  |          \\u001b\\u001b\n'
+            '  |-- items\n'
+            '        |--> --\n'
+            f'              |--> {groups} a\\t\n'
+            '                   bc\n'
+        ))
+
+    def test_bytes_writer_fills_32_escaped_characters(self) -> None:
+        """A registered type's ``hex()`` of exactly 32 escaped characters stays on its key's row and on a list item's,
+        and on rows of its own a row holds groups up to exactly 32 of them before the next starts a row (#489)."""
+        class Digest:
+            def __init__(self, digits: str) -> None:
+                self.digits = digits
+
+            def hex(self) -> str:
+                return self.digits
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        groups = ' '.join(['de'] * 10)
+        path = os.path.join(self.tmpdir, 'out.txt')
+        whole = Digest('de' * 10 + '\x1b\x1b')
+        Digests(path)({'k': whole, 'items': [whole]}, name='x')
+        self.assertEqual(read_raw(path), (
+            'x\n'
+            f'  |-- k -> {groups} \\u001b\\u001b\n'
+            '  |-- items\n'
+            f'        |--> {groups} \\u001b\\u001b\n'
+        ))
+        rows = Digest('de' * 10 + '\x1b\x1b' + 'ab')
+        Digests(path)({'k': rows, 'items': [rows]}, name='x')
+        self.assertEqual(read_raw(path), (
+            'x\n'
+            '  |-- k\n'
+            f'  |     |--> {groups} \\u001b\\u001b\n'
+            '  |          ab\n'
+            '  |-- items\n'
+            '        |--> --\n'
+            f'              |--> {groups} \\u001b\\u001b\n'
+            '                   ab\n'
+        ))
+
     def test_bytes_writer_reads_a_python_buffer(self) -> None:
         """A type a subclass registers to the bytes writer whose buffer comes from a ``__buffer__`` it defines, which
         Python reads from 3.12 (PEP 688), is written by that buffer there. On 3.11 one with no other buffer raises
@@ -772,6 +885,35 @@ class TestTreeValues(unittest.TestCase):
                 Buffers(path)({'e': Exporter()}, name='x')
             Buffers(path)({'a': Exported('B', b'ab')}, name='x')
             self.assertEqual(read_text(path), self.dump({'a': b'ab'}))
+
+    def test_bytes_writer_reads_a_buffer_that_is_not_contiguous(self) -> None:
+        """A type a subclass registers to the bytes writer with no ``hex()`` is written by the bytes of a ``memoryview``
+        of it, contiguous or not: a ``pickle.PickleBuffer`` of a strided view, where ``pickle`` has one (CPython's
+        comes from ``_pickle``), and from 3.12 a type whose ``__buffer__`` returns such a view; 3.11 reads no
+        ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError`` (#493)."""
+        class Strided:
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'abcd')[::2]
+
+        entries: dict[type, str] = {Strided: '_append_bytes'}
+        if hasattr(pickle, 'PickleBuffer'):
+            entries[pickle.PickleBuffer] = '_append_bytes'
+
+        class Buffers(dictdumper.Tree):
+            __type__ = entries
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        expected = 'x\n  |-- k -> 61 63\n  |-- items\n        |--> 61 63\n'
+        if hasattr(pickle, 'PickleBuffer'):
+            value = pickle.PickleBuffer(memoryview(b'abcd')[::2])
+            Buffers(path)({'k': value, 'items': [value]}, name='x')
+            self.assertEqual(read_text(path), expected)
+        if sys.version_info >= (3, 12):
+            Buffers(path)({'k': Strided(), 'items': [Strided()]}, name='x')
+            self.assertEqual(read_text(path), expected)
+        else:
+            with self.assertRaises(TypeError):
+                Buffers(path)({'k': Strided()}, name='x')
 
     def test_bytes_writer_reads_buffers_by_their_bytes_through_write(self) -> None:
         """The bytes writer reads a ``bytearray`` or ``memoryview`` by its bytes, whatever methods a subclass
