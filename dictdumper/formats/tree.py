@@ -683,10 +683,12 @@ class Tree(Dumper):
        :obj:`bytes` of the same hex digits, taken from its ``hex()`` by their
        characters, else from its buffer: ``NIL`` where there are none, whatever
        the value's truth, and opened with ``|--> --`` in a list past 32. A
-       false one was ``NIL``, an empty ``hex()`` was written as ``->`` and a
-       space, a ``hex()`` returning a :obj:`str` subclass was measured by that
-       subclass's own ``len()``, and one past 32 digits was opened in a list
-       with a bare ``|-`` row (:issue:`482`, :issue:`484`).
+       false one was ``NIL``; a true one with an empty ``hex()``, or with no
+       ``hex()`` and an empty buffer, such as ``pickle.PickleBuffer(b'')``,
+       was written as ``->`` and a space on its key's row and as ``|-->`` and a
+       space in a list; a ``hex()`` returning a :obj:`str` subclass was
+       measured by that subclass's own ``len()``; and one past 32 digits was
+       opened in a list with a bare ``|-`` row (:issue:`482`, :issue:`484`).
 
        Escapes each character :meth:`str.isprintable` rejects in the
        ``hex()`` of a value of a type a subclass registers to the bytes
@@ -714,8 +716,9 @@ class Tree(Dumper):
        each row drops the spaces it ends in, and the value drops the rows of
        spaces alone it ends in, keeping one empty row if it holds only spaces.
        A space ended a group and was dropped, as was a run of them, leading
-       ones too, so a value of up to 32 spaces was written as nothing after
-       ``->``, and one of 33 or more raised :exc:`IndexError` (:issue:`494`).
+       ones too, so a value of up to 32 spaces was written as an empty
+       ``hex()`` was, as ``->`` and a space, and one of 33 or more raised
+       :exc:`IndexError` (:issue:`494`).
 
        Cuts the ``hex()`` of a value of a type a subclass registers to the
        bytes writer into groups of two characters, a hyphen as any other, so
