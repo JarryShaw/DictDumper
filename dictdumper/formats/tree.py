@@ -608,7 +608,7 @@ class Tree(Dumper):
        its own ``hex()``, ``__len__`` and ``__bool__``, so an override could
        change its digits, make it ``NIL`` or decide whether it went on rows of
        its own, and a :obj:`bytearray` one's record through its own
-       ``__bytes__``, ``decode()`` and, on Python 3.12 and later,
+       ``__bytes__``, ``decode()`` and, on CPython 3.12 and later,
        ``__buffer__`` (:issue:`478`).
 
        Writes a value of a type a subclass registers to the string writer as it

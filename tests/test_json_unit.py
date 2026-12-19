@@ -321,7 +321,7 @@ class TestJSONValues(unittest.TestCase):
 
     def test_buffer_overrides_by_their_bytes(self) -> None:
         """A ``bytes`` or ``bytearray`` subclass value's record holds the text and hex digits of its bytes, never
-        those of its own ``__buffer__``, which Python reads from 3.12 (PEP 688): on 3.11 the case pins nothing
+        those of its own ``__buffer__``, which CPython reads from 3.12 (PEP 688): on 3.11 the case pins nothing
         (#478)."""
         class Buffered(bytes):
             def __buffer__(self, flags: int, /) -> memoryview:

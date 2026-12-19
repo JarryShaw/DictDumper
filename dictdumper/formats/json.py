@@ -216,8 +216,8 @@ class JSON(Dumper):
 
        Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
        whatever methods it overrides. Its record took its ``hex`` from its own
-       ``hex()`` and its text from its own ``decode()``, and on Python 3.12 and
-       later a :obj:`bytearray` one's text through its own ``__buffer__``
+       ``hex()`` and its text from its own ``decode()``, and on CPython 3.12
+       and later a :obj:`bytearray` one's text through its own ``__buffer__``
        (:issue:`478`).
 
     """

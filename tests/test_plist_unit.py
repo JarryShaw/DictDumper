@@ -375,7 +375,7 @@ class TestPLISTValues(unittest.TestCase):
 
     def test_buffer_overrides_by_their_bytes(self) -> None:
         """A ``bytes`` subclass value is ``<data>`` of its bytes, and a ``bytearray`` subclass value's record holds
-        them, never those of its own ``__buffer__``, which Python reads from 3.12 (PEP 688): on 3.11 the case pins
+        them, never those of its own ``__buffer__``, which CPython reads from 3.12 (PEP 688): on 3.11 the case pins
         nothing (#478)."""
         class Buffered(bytes):
             def __buffer__(self, flags: int, /) -> memoryview:

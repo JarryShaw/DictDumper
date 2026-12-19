@@ -624,7 +624,7 @@ class TestTreeValues(unittest.TestCase):
 
     def test_buffer_overrides_by_their_bytes(self) -> None:
         """A ``bytes`` or ``bytearray`` subclass value is written by its bytes, never through its own ``__buffer__``,
-        which Python reads from 3.12 (PEP 688): on 3.11 the case pins nothing (#478)."""
+        which CPython reads from 3.12 (PEP 688): on 3.11 the case pins nothing (#478)."""
         class Buffered(bytes):
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'zz')
