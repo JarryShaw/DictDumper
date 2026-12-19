@@ -15,7 +15,10 @@ through :func:`tests._bash.bash_argv`, which does the same. Pinned here:
   out a ``bash`` argv of its own: a list or tuple, alone or leftmost in a ``+``,
   whose head is ``'bash'`` or a path to it, ``str()`` or :func:`shutil.which` of one,
   a name or attribute called ``BASH`` or bound to one in the module, or, splatted
-  with ``*``, a list or tuple opening with one or a name bound to such a list. The
+  with ``*``, a list or tuple opening with one or a name bound to such a list. A
+  binding marks its identifier for the whole module: once ``shell`` or ``x.shell`` is
+  bound to one, every name ``shell`` and every attribute ``.shell``, on any object,
+  counts in every scope, even after a rebinding, so the scan errs towards flagging. The
   scan does not see a ``shell=True`` string, an argv a helper assembles from its
   arguments, or an alias of an alias. This module is exempt, since its control run
   is the plain ``bash -c`` the others must not be.
