@@ -490,7 +490,9 @@ A re-run's upload lands beside the earlier attempt's under the same name, and ne
 from the highest attempt up to that run's. Only an upload nothing reads keeps a bare
 name, such as Unit Tests' ``coverage-html``.
 :file:`tests/project/test_artifact_attempts.py` fails on an upload or a read that
-strays from it (:issue:`455`).
+strays from it (:issue:`455`), and runs each pick of the highest attempt but Unit
+Tests' ``coverage`` job's and Coverage Comment's ``comment`` job's, which
+:file:`tests/project/test_coverage_report.py` runs.
 
 The ``discussion`` jobs of Lint and Python Versions read their report from the attempt
 their producing job, ``lint`` or ``detect``, exports as ``report-attempt``, not from
