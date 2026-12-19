@@ -401,6 +401,12 @@ def read_text(path: str) -> str:
         return file.read()
 
 
+def read_bytes(path: str) -> bytes:
+    """Read ``path`` as written, its line endings included."""
+    with open(path, 'rb') as file:
+        return file.read()
+
+
 def load_json(path: str) -> object:
     """Parse ``path`` with ``json``."""
     with open(path, encoding='utf-8') as file:
@@ -414,7 +420,12 @@ def load_plist(path: str) -> object:
 
 
 def check_golden(test: unittest.TestCase, fmt: str) -> None:
-    """Dump ``golden_blocks`` with ``fmt``, comparing the file to its golden file after every call."""
+    """Dump ``golden_blocks`` with ``fmt``, comparing the file's bytes to its golden file after every call.
+
+    The output is compared as written, its line endings included, and the golden as :func:`read_text` reads it,
+    with universal newlines, so a checkout that writes it with CRLF still matches.
+
+    """
     dumper_cls, ext = GOLDEN_FORMATS[fmt]
     tmpdir = make_tempdir(test)
 
@@ -423,12 +434,12 @@ def check_golden(test: unittest.TestCase, fmt: str) -> None:
         path = os.path.join(tmpdir, f'run_{run}.{ext}')
         dumper = dumper_cls(path)
         with test.subTest(run=run, step=0):
-            test.assertEqual(read_text(path), read_text(golden_path(fmt, 0)))
+            test.assertEqual(read_bytes(path), read_text(golden_path(fmt, 0)).encode('utf-8'))
 
         for step, (name, value) in enumerate(golden_blocks(), start=1):
             dumper(value, name=name)
             with test.subTest(run=run, step=step):
-                test.assertEqual(read_text(path), read_text(golden_path(fmt, step)))
+                test.assertEqual(read_bytes(path), read_text(golden_path(fmt, step)).encode('utf-8'))
 
 
 def regenerate() -> None:

@@ -55,7 +55,7 @@ def written(text: str) -> str:
 def read_raw(path: str) -> str:
     """Read ``path`` as text, keeping a carriage return, which :func:`read_text` reads as a newline."""
     with open(path, encoding='utf-8', newline='') as file:
-        return file.read().replace(os.linesep, '\n')
+        return file.read()
 
 
 #: What the ``isoformat()`` of ``dated``'s subclasses returns, each holding a character a string's writer escapes, or a
@@ -556,9 +556,7 @@ class TestTreeValues(unittest.TestCase):
         path = os.path.join(self.tmpdir, 'out.txt')
         dictdumper.Tree(path)({'s': 'p \nq\t', 'c': 'y' * 38 + ' ' * 5, 'w': 'x\r\ny', 'o': 'x\n   \ny',
                                'b': ' ' * 38 + 'abcdef'}, name='k')
-        with open(path, encoding='utf-8', newline='') as file:  # keeps a CR, which read_text reads as a newline
-            text = file.read().replace(os.linesep, '\n')
-        self.assertEqual(text, (
+        self.assertEqual(read_raw(path), (
             'k\n'
             '  |-- s\n'
             '  |     |--> p\n'

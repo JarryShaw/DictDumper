@@ -30,7 +30,6 @@ import ipaddress
 import itertools
 import json
 import math
-import os
 import pathlib
 import plistlib
 import re
@@ -203,9 +202,8 @@ def dump(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', UnicodeWarning)  # PLIST escaping a key (#172)
         FORMATS[name](str(path))({'value': value}, name='block')
-    # NOTE: universal newlines would read a carriage return as a line feed (#316); only
-    # the line separator a text-mode write puts in is undone.
-    return path.read_bytes().decode('utf-8').replace(os.linesep, '\n')
+    # NOTE: decoded as written, since universal newlines would read a carriage return as a line feed (#316).
+    return path.read_bytes().decode('utf-8')
 
 
 def cell(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
