@@ -95,6 +95,24 @@ FAKE_GH = textwrap.dedent('''\
     elif argv[:2] != ['pr', 'edit']:
         sys.exit('unexpected arguments: %r' % (argv,))
 ''')
+#: A ``pre-receive`` hook for the scratch ``origin``, given the branch and the stand-in ``gh``'s state: it refuses
+#: moving the branch as GitHub refuses a token without the workflows permission, and on a delete closes its pull
+#: request, as GitHub does.
+REFUSING_HOOK = textwrap.dedent('''\
+    import json, sys
+
+    branch, state_path = 'refs/heads/' + sys.argv[1], sys.argv[2]
+    for line in sys.stdin:
+        old, new, ref = line.split()
+        if ref == branch and set(old) != {'0'} and set(new) != {'0'}:
+            sys.exit('refusing to allow a GitHub App to create or update workflow '
+                     '`.github/workflows/unit-tests.yml` without `workflows` permission')
+        if ref == branch and set(new) == {'0'}:
+            with open(state_path, encoding='utf-8') as file:
+                state = json.load(file)
+            with open(state_path, 'w', encoding='utf-8') as file:
+                json.dump(dict(state, open=[]), file)
+''')
 
 #: A client id and a key of the release App.
 CLIENT, KEY = 'Iv23example', 'a private key'
@@ -727,6 +745,38 @@ class TestTheCommands(_Tree):
         main = self.git(self.origin, 'rev-parse', 'main')
         self.assertEqual(self.git(self.origin, 'rev-parse', f'{upv.BRANCH}~1'), main)
         self.assertNotIn('side.txt', self.git(self.origin, 'ls-tree', '--name-only', upv.BRANCH))
+
+    def test_publish_recreates_a_branch_a_workflows_refusal_stops_moving(self) -> None:
+        """Its pull request open, a push refused for the workflows permission deletes the branch under the lease and
+        pushes it afresh, which closes that pull request, so a new one opens."""
+        self.update()
+        proposal = str(self.tmp / 'proposal')
+        self.main('body', proposal)
+        self.assertEqual(self.main('publish', proposal)[0], 0)
+        tip = self.git(self.origin, 'rev-parse', upv.BRANCH).strip()
+        self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
+        script = self.tmp / 'pre-receive.py'
+        script.write_text(REFUSING_HOOK, encoding='utf-8')
+        hook = self.origin / 'hooks' / 'pre-receive'
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{script}' '{upv.BRANCH}' '{self.state_path}'\n",
+                        encoding='utf-8')
+        hook.chmod(0o755)
+        self.gh_calls()
+        with mock.patch.object(upv, 'git', wraps=upv.git) as git:
+            # Another date, so this run's commit is not the branch's and the push would move it.
+            status, printed = self.main('publish', proposal, GIT_COMMITTER_DATE='2001-01-01T00:00:00Z')
+        self.assertEqual(status, 0, printed)
+        self.assertIn(f'::warning title=Recreating {upv.BRANCH}::', printed)
+        lease = f'--force-with-lease=refs/heads/{upv.BRANCH}:'
+        self.assertEqual([call.args[1:] for call in git.call_args_list if call.args[1] == 'push'], [
+            ('push', lease + tip, 'origin', f'HEAD:refs/heads/{upv.BRANCH}'),
+            ('push', lease + tip, 'origin', f':refs/heads/{upv.BRANCH}'),
+            ('push', lease, 'origin', f'HEAD:refs/heads/{upv.BRANCH}')])
+        self.assertEqual([call[:2] for call in self.gh_calls()], [['pr', 'list'], ['pr', 'list'], ['pr', 'create']])
+        self.assertEqual(self.git(self.origin, 'rev-parse', upv.BRANCH), self.git(self.root, 'rev-parse', 'HEAD'))
+        self.assertEqual(self.git(self.origin, 'rev-parse', f'{upv.BRANCH}~1'),
+                         self.git(self.origin, 'rev-parse', 'main'))
 
     def test_publish_refuses_a_hand_commit_and_a_file_it_does_not_write(self) -> None:
         self.update()
