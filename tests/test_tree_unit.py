@@ -436,6 +436,33 @@ class TestTreeValues(unittest.TestCase):
         dictdumper.Tree(path)({Mixed.KEY: 'v'}, name=Mixed.KEY)
         self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
 
+    def test_mixin_str_by_its_characters_not_its_str(self) -> None:
+        """A key and a block name that are a member of an enum mixing in a type whose ``__str__`` returns a ``str``
+        subclass with a ``str()`` of other text are written by its characters, and spelt as a plain ``str`` (#486)."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        class Data:
+            text: str
+
+            def __new__(cls, text: str) -> 'Data':
+                data = object.__new__(cls)
+                data.text = text
+                return data
+
+            def __str__(self) -> str:
+                return Renamed(self.text)
+
+        class Mixed(Data, enum.Enum):
+            KEY = 'key'
+
+        self.assertIs(type(spell(Mixed.KEY)), str)
+        self.assertEqual(spell(Mixed.KEY), 'key')
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({Mixed.KEY: 'v'}, name=Mixed.KEY)
+        self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
+
     def test_date_isoformat_by_its_characters(self) -> None:
         """A date whose ``isoformat()`` is a ``str`` subclass is written by its characters, whatever methods it
         overrides: its own ``len()`` and ``in`` decide neither where it goes nor what it holds, so one past the width
@@ -458,6 +485,32 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(self.dump({'d': Day(2020, 1, 2)}), 'x\n  |-- d -> 2020-01-02\n')
         self.assertFalse(dictdumper.Tree.check_newline(Day(2020, 1, 2)))
         self.assertEqual(self.dump({'d': Stamp(2020, 1, 2)}), f'x\n  |-- d -> {"2020-01-02" * 5}\n')
+
+    def test_date_isoformat_by_its_characters_not_its_str(self) -> None:
+        """A date whose ``isoformat()`` is a ``str`` subclass with a ``str()`` of other text is written by its
+        characters on its key's row and in a list, and one whose ``str()`` holds a line feed its characters do not
+        stays there, as ``check_newline`` tells (#486)."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        class Broken(str):
+            def __str__(self) -> str:
+                return 'a\nb'
+
+        class Day(datetime.date):
+            def isoformat(self) -> str:
+                return Renamed('2020-01-02')
+
+        class Split(datetime.date):
+            def isoformat(self) -> str:
+                return Broken('2020-01-02')
+
+        for kind in (Day, Split):
+            with self.subTest(type=kind.__name__):
+                self.assertFalse(dictdumper.Tree.check_newline(kind(2020, 1, 2)))
+                self.assertEqual(self.dump({'d': kind(2020, 1, 2), 'items': [kind(2020, 1, 2)]}),
+                                 'x\n  |-- d -> 2020-01-02\n  |-- items\n        |--> 2020-01-02\n')
 
     def test_registered_str_by_its_characters(self) -> None:
         """A value of a type a subclass registers to the string writer, whose ``str()`` is a ``str`` subclass, is
@@ -689,27 +742,63 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_text(path), 'x\n  |-- d -> 61 62\n  |-- items\n        |--> 61 62\n')
 
     def test_bytes_writer_takes_a_buffer_by_its_bytes(self) -> None:
-        """A type a subclass registers to the bytes writer with no ``hex()``, such as an ``array.array``, is written as
-        a ``bytes`` of its buffer is: empty, short or on rows of its own, on a key's row, nested and in a list, at any
-        width, whatever its own ``len()`` (#482)."""
+        """A type a subclass registers to the bytes writer with no ``hex()``, such as an ``array.array``, or a
+        ``pickle.PickleBuffer`` where ``pickle`` has one, is written as a ``bytes`` of its buffer is: empty, short or on
+        rows of its own, on a key's row, nested and in a list, at any width, whatever its own ``len()`` and truth, so a
+        true one with an empty buffer is ``NIL`` (#482)."""
         class Unsized(array.array):
             def __len__(self) -> int:
                 return 0
 
+        entries: dict[type, str] = {array.array: '_append_bytes'}
+        if hasattr(pickle, 'PickleBuffer'):
+            entries[pickle.PickleBuffer] = '_append_bytes'
+
         class Arrays(dictdumper.Tree):
-            __type__ = {array.array: '_append_bytes'}
+            __type__ = entries
 
         def placed(value: object) -> dict:
             return {'k': value, 'n': {'k': value}, 'items': [value, [value]]}
 
-        values = [array.array('B', data) for data in (b'', b'\x01\x02', b'\x01' * 16, b'\x01' * 20)]
+        values: list[object] = [array.array('B', data) for data in (b'', b'\x01\x02', b'\x01' * 16, b'\x01' * 20)]
+        values += [array.array('H', [1, 2]), Unsized('B', b'\x01\x02')]
+        if hasattr(pickle, 'PickleBuffer'):
+            values.append(pickle.PickleBuffer(b''))
         path = os.path.join(self.tmpdir, 'out.txt')
-        for value in (*values, array.array('H', [1, 2]), Unsized('B', b'\x01\x02')):
+        for value in values:
             data = memoryview(value).tobytes()
             for options in ({}, {'width': 10}):
                 with self.subTest(value=value, **options):
                     Arrays(path, **options)(placed(value), name='x')
                     self.assertEqual(read_text(path), self.dump(placed(data), **options))
+
+    def test_bytes_writer_takes_a_hex_before_a_buffer(self) -> None:
+        """A type a subclass registers to the bytes writer with both a ``hex()`` and a buffer, such as an
+        ``array.array`` subclass, is written by the digits of its ``hex()``, on its key's row and in a list (#482)."""
+        class Both(array.array):
+            def hex(self) -> str:
+                return 'beef'
+
+        class Arrays(dictdumper.Tree):
+            __type__ = {Both: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Arrays(path)({'a': Both('B', b'ab'), 'items': [Both('B', b'ab')]}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- a -> be ef\n  |-- items\n        |--> be ef\n')
+
+    def test_bytes_writer_takes_a_buffer_before_its_bytes(self) -> None:
+        """A type a subclass registers to the bytes writer with no ``hex()`` is written by its buffer, never by the
+        other bytes its own ``__bytes__`` returns, on its key's row and in a list (#482)."""
+        class Rich(array.array):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+        class Arrays(dictdumper.Tree):
+            __type__ = {Rich: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Arrays(path)({'a': Rich('B', b'ab'), 'items': [Rich('B', b'ab')]}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- a -> 61 62\n  |-- items\n        |--> 61 62\n')
 
     def test_bytes_writer_takes_a_hex_by_its_digits(self) -> None:
         """A type a subclass registers to the bytes writer with a ``hex()`` is written as a ``bytes`` of those digits
@@ -747,6 +836,24 @@ class TestTreeValues(unittest.TestCase):
                     with self.subTest(type=kind.__name__, digits=len(digits), **options):
                         Digests(path, **options)(placed(kind(digits)), name='x')
                         self.assertEqual(read_text(path), self.dump(placed(bytes.fromhex(digits)), **options))
+
+    def test_bytes_writer_takes_a_hex_by_its_characters_not_its_str(self) -> None:
+        """A type a subclass registers to the bytes writer whose ``hex()`` is a ``str`` subclass with a ``str()`` of
+        other digits is written by its characters, on its key's row and in a list (#486)."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'beef'
+
+        class Digest:
+            def hex(self) -> str:
+                return Renamed('6162')
+
+        class Digests(dictdumper.Tree):
+            __type__ = {Digest: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Digests(path)({'d': Digest(), 'items': [Digest()]}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 61 62\n  |-- items\n        |--> 61 62\n')
 
     def test_bytes_writer_escapes_a_hex(self) -> None:
         """A character ``str.isprintable()`` rejects in the ``hex()`` of a type a subclass registers to the bytes

@@ -434,6 +434,20 @@ class TestPLISTValues(unittest.TestCase):
             with self.assertRaises(TypeError):
                 Buffers(path)({'e': Exporter()}, name='x')
 
+    def test_data_writer_takes_a_buffer_before_its_bytes(self) -> None:
+        """A type a subclass registers to the data writer is ``<data>`` of its buffer, never of the other bytes its own
+        ``__bytes__`` returns, under a key and in a list (#483)."""
+        class Rich(array.array):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+        class Arrays(dictdumper.PLIST):
+            __type__ = {Rich: '_append_data'}
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        Arrays(path)({'a': Rich('B', b'ab'), 'items': [Rich('B', b'ab')]}, name='x')
+        self.assertEqual(load_plist(path), {'x': {'a': b'ab', 'items': [b'ab']}})
+
     def test_data_writer_takes_a_buffer_that_is_not_contiguous(self) -> None:
         """A ``memoryview`` a subclass registers to the data writer is ``<data>`` of its bytes where it is not
         contiguous too, as PLIST's own record of it holds them, and from 3.12 so is a type whose ``__buffer__`` returns
