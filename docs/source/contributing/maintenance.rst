@@ -396,7 +396,10 @@ After a Merge
    minor or major release merges a copy of it into ``main`` (:ref:`release-lines`,
    :issue:`311`). The branch of one closed unmerged is deleted through the REST API,
    one branch per call. ``main``, ``develop``, ``gh-pages``, ``stable`` and ``rtd/*``
-   are never deleted, nor ``sync/main`` while its pull request is open.
+   are never deleted, nor a branch an open pull request heads, which deleting it
+   closes, such as ``sync/main``, or ``bot/issue-pr-kinds`` or ``bot/python-versions``
+   once its workflow has opened a pull request from the branch of one closed unmerged
+   (:doc:`workflows`).
 
 **The coordinator cancels no run on a pull request**, as a cancelled run leaves a red
 mark on its commit. **A** ``review: needs-changes`` **pull request is the exception**,
