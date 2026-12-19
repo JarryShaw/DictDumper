@@ -340,6 +340,11 @@ Format and Mechanics
    ``extlinks`` in :file:`docs/source/conf.py`, each rendering as ``#NNN``. A plain
    ``#`` comment, a workflow's YAML comment, :file:`tests/` and any other unrendered
    file keep ``#NNN``, which GitHub links. A link into another repository keeps its
-   URL.
+   URL. :file:`tests/project/test_docs_issue_pr_roles_unit.py` fails on a bare
+   number, a hand-written link or a role of the wrong kind in rendered text
+   (:issue:`437`), taking each number's kind from
+   :file:`tests/project/issue_pr_roles_fixtures/kinds.json`, a snapshot of the
+   tracker: it skips a number above the file's highest until the file records it,
+   and fails on a lower one the file lacks, such as a Discussion's.
 *  **Prose names the real defining module, not a re-export**:
    ``dictdumper.formats.json.JSON`` rather than ``dictdumper.JSON``.
