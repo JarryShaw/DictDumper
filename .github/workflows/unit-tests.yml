@@ -33,6 +33,10 @@ concurrency:
   group: unit-tests-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Every step that runs the tests runs them under util/cap_file_size.py, which
+# caps the size of each file they write, so a runaway write fails a test rather
+# than filling the runner's disk (#435). tests/project/test_file_size_caps.py
+# fails a step that does not.
 jobs:
   # The Python versions, from .github/python-versions.toml, for the matrix
   # jobs' `fromJSON` and `gate`'s name. util/python_versions.py needs only the
@@ -150,9 +154,9 @@ jobs:
             set -- "$@" --ignore="$pin"
           done
           if [ "$COVERAGE" = "true" ]; then
-            python -m coverage run --parallel-mode -m pytest "$@"
+            python util/cap_file_size.py python -m coverage run --parallel-mode -m pytest "$@"
           else
-            python -m pytest "$@"
+            python util/cap_file_size.py python -m pytest "$@"
           fi
 
       # `!cancelled()`, so a failing test still hands on what it measured, with
@@ -243,12 +247,14 @@ jobs:
           echo "Reporting $dir"
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
+      # Its summary lines go to the job's copy too, for `Upload the job summary`.
       - name: Report coverage
         id: report
         env:
           SHA: ${{ github.sha }}
           PYTHON: ${{ steps.python-versions.outputs.latest }}
           DATA: ${{ steps.data.outputs.dir }}
+          JOB_SUMMARY_COPY: ${{ runner.temp }}/job-summary.md
         run: python util/coverage_report.py "$DATA"
 
       - name: Upload coverage HTML report
@@ -273,6 +279,8 @@ jobs:
       # measured as `test` measured the head, and a lower total fails. It reads
       # no token or other run's artifact, so a fork's pull request is gated
       # too, and it runs after a floor failure, so both verdicts show.
+      # It runs the base's tests, so it sets no JOB_SUMMARY_COPY, which a test
+      # writing a summary would write into.
       - name: Compare with the base
         if: ${{ !cancelled() && steps.report.outputs.total != '' && github.event_name == 'pull_request' && github.workflow == 'Unit Tests' }}
         env:
@@ -281,7 +289,32 @@ jobs:
           base=$(git rev-parse HEAD^1)
           git worktree add --detach "$RUNNER_TEMP/base" "$base"
           python -m pip install -e "$RUNNER_TEMP/base[test]"
-          BASE_SHA="$base" python util/coverage_report.py --base "$RUNNER_TEMP/base"
+          BASE_SHA="$base" python util/cap_file_size.py python util/coverage_report.py --base "$RUNNER_TEMP/base"
+
+      # The job's summary, for the report CI Reports posts (#436), since GitHub
+      # serves none through its API: `Report coverage` copies its lines to
+      # job-summary.md, and these name the job and upload both, named by
+      # attempt, as the coverage data is (#443).
+      # Best-effort: `required-checks` needs `coverage`, which a failed copy must
+      # not turn red (#436).
+      - name: Name the job summary
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          JOB_NAME: Coverage
+        run: if [ -s "$RUNNER_TEMP/job-summary.md" ]; then printf '%s\n' "$JOB_NAME" > "$RUNNER_TEMP/job-summary.name"; fi
+
+      - name: Upload the job summary
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: job-summary-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/job-summary.md
+            ${{ runner.temp }}/job-summary.name
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The project pins: the tests/project modules whose run does not vary by
   # interpreter, by tests/_pins.py's is_project_pin(), so one run on `latest` is
@@ -334,7 +367,7 @@ jobs:
               set -- "$@" "$pin"
             done
           fi
-          python -m pytest "$@" -p no:cacheprovider
+          python util/cap_file_size.py python -m pytest "$@" -p no:cacheprovider
 
   # The verdict a shipping workflow asks for: the full suite, tests/project
   # included, on `latest`. Not the matrix, which already ran against this
@@ -360,7 +393,7 @@ jobs:
         run: python -m pip install -e '.[test,docs]'
 
       - name: Run full test suite
-        run: python -m pytest tests -p no:cacheprovider
+        run: python util/cap_file_size.py python -m pytest tests -p no:cacheprovider
 
   # The Sphinx build, nitpicky and with warnings as errors, on the pins Read the
   # Docs and the Pages build install. `required-checks` needs it, so it gates
@@ -428,10 +461,11 @@ jobs:
         run: python -m pip install "$RUNNER_TEMP/sdist[test]"
 
       # `-rs` lists each skip with its reason, so the log shows what was left out.
+      # The sdist ships util/, so the cap is its own copy.
       - name: Run the tests from the sdist
         run: |
           cd "$RUNNER_TEMP/sdist"
-          python -m pytest tests -p no:cacheprovider -rs
+          python util/cap_file_size.py python -m pytest tests -p no:cacheprovider -rs
 
   # The package as pip installs it (#395). The other jobs import a tree, the
   # checkout or the extracted sdist's, so `sdist-tests` sees what the sdist

@@ -444,9 +444,8 @@ class DependencyGateSelectionTests(unittest.TestCase):
         self.assertEqual(list(sections), list(_workflows.load(_dependency_gates.WORKFLOW.name)['jobs']))
 
     def test_a_comment_does_not_change_the_selection(self) -> None:
-        doctored = doctored_workflow(self, '        run: python -m pytest tests -p no:cacheprovider\n',
-                                     '        # python -m pytest tests --ignore=tests/project\n'
-                                     '        run: python -m pytest tests -p no:cacheprovider\n')
+        gate = '        run: python util/cap_file_size.py python -m pytest tests -p no:cacheprovider\n'
+        doctored = doctored_workflow(self, gate, '        # python -m pytest tests --ignore=tests/project\n' + gate)
         self.assertEqual({job.name: job for job in _dependency_gates.pytest_jobs(doctored)}, JOBS)
 
     def test_a_job_whose_pytest_step_is_renamed_is_still_read(self) -> None:

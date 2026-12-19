@@ -57,6 +57,8 @@ FAKE_PYTHON = textwrap.dedent('''\
             for name in ('pyproject.toml', 'tests/__init__.py'):
                 archive.addfile(tarfile.TarInfo(f'dictdumper-0.0.0/{name}'), io.BytesIO())
 ''')
+#: How the step runs pytest: under :file:`util/cap_file_size.py` (#435).
+PYTEST = ('util/cap_file_size.py', 'python', '-m', 'pytest')
 #: The modules :class:`TestTheSkips` runs, whose tests read :file:`.github/` in a ``subTest``.
 READERS = (
     'tests.project.test_codeql_report',
@@ -138,8 +140,8 @@ class TestTheSteps(unittest.TestCase):
         [build] = self.calls('-m', 'build')
         self.assertIn('--sdist', build['args'])
         self.assertEqual(build['cwd'], str(checkout))
-        [test] = self.calls('-m', 'pytest')
-        self.assertEqual(test['args'][2], 'tests')
+        [test] = self.calls(*PYTEST)
+        self.assertEqual(test['args'][len(PYTEST)], 'tests')
         tree = pathlib.Path(test['cwd'])
         # The archive's top-level directory, outside the checkout.
         self.assertTrue((tree / 'pyproject.toml').is_file(), tree)
@@ -150,7 +152,7 @@ class TestTheSteps(unittest.TestCase):
     def test_no_sdist_runs_no_tests(self) -> None:
         failed, _ = self.run_steps(FAKE_NO_SDIST='1')
         self.assertEqual(failed, STEPS[0])
-        self.assertEqual(self.calls('-m', 'pytest'), [])
+        self.assertEqual(self.calls(*PYTEST), [])
 
 
 class SubtestSkips(unittest.TestResult):

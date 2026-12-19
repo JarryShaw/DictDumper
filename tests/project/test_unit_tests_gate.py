@@ -12,7 +12,8 @@ gate, and is run here, as ``bash -e`` runs it, on each kind of diff:
 A ``changes`` that failed, or classified the diff in a way it cannot, lets nothing
 skip. The workflow's shape is pinned too: the aggregate ``needs:`` every job but
 ``python-versions`` and ``gate``; no job or step sets ``continue-on-error``, which
-reports a failure as a success -- not one the aggregate needs, nor the aggregate,
+reports a failure as a success, but the two copying ``coverage``'s job summary,
+which are best-effort (#436) -- not one the aggregate needs, nor the aggregate,
 ``required-checks``, which the ruleset requires, nor ``gate``, which a ``gate-only``
 caller reads; ``gate`` alone runs under ``gate-only``; and no unit test outside
 :file:`tests/project` reads what a docs-only diff changes, so skipping ``test``
@@ -44,6 +45,8 @@ GATING = {'test': 'TEST', 'coverage': 'COVERAGE', 'project-tests': 'PROJECT_TEST
           'sdist-tests': 'SDIST_TESTS', 'installed-package': 'INSTALLED_PACKAGE', 'changelog': 'CHANGELOG'}
 #: The jobs the aggregate does not need: the one it reads no result of, and the one only ``gate-only`` runs.
 UNGATED = ('python-versions', 'gate')
+#: What continues on error: the best-effort steps copying ``coverage``'s job summary (#436).
+CONTINUING = (('coverage', 'Name the job summary'), ('coverage', 'Upload the job summary'))
 #: Every job succeeded, on a code diff.
 GREEN = {'CHANGES': 'success', 'CODE': 'true', 'TEST_ONLY': 'false', **{name: 'success' for name in GATING.values()}}
 #: What a test outside :file:`tests/project` could read that a docs-only diff changes.
@@ -148,16 +151,19 @@ class TestTheWorkflowShape(unittest.TestCase):
         self.assertEqual(job['if'], '${{ always() && inputs.gate-only != true }}')
         self.assertEqual(set(job['needs']) | set(UNGATED) | {'required-checks'}, set(self.jobs))
 
-    def test_no_job_continues_on_error(self) -> None:
+    def test_only_what_gates_nothing_continues_on_error(self) -> None:
         """Continuing on error reports a failure as a success, which the aggregate would pass to the ruleset, and
         ``gate`` to a ``gate-only`` caller; ``python-versions`` would hand on an empty version, which setup-python
-        takes as the one on ``PATH``."""
+        takes as the one on ``PATH``. :data:`CONTINUING` gates nothing."""
         self.assertLessEqual({'required-checks', 'gate', 'python-versions'}, set(self.jobs))
+        found = {}  # type: dict[tuple[str, str], object]
         for job_id, job in self.jobs.items():
-            with self.subTest(job=job_id):
-                self.assertNotIn('continue-on-error', job)
-                for step in job['steps']:
-                    self.assertNotIn('continue-on-error', step, step.get('name', step.get('uses')))
+            if 'continue-on-error' in job:
+                found[job_id, ''] = job['continue-on-error']
+            for step in job['steps']:
+                if 'continue-on-error' in step:
+                    found[job_id, step.get('name', step.get('uses'))] = step['continue-on-error']
+        self.assertEqual(found, dict.fromkeys(CONTINUING, True))
 
     def test_gate_only_runs_the_gate_alone(self) -> None:
         inputs = self.spec['on']['workflow_call']['inputs']
@@ -186,7 +192,8 @@ class TestTheWorkflowShape(unittest.TestCase):
         pins = self.jobs['project-tests']['steps'][-1]
         self.assertEqual(self.jobs['project-tests']['needs'], ['changes'])
         self.assertEqual(pins['env'], {'CODE': '${{ needs.changes.outputs.code }}'})
-        self.assertEqual(self.jobs['gate']['steps'][-1]['run'], 'python -m pytest tests -p no:cacheprovider')
+        self.assertEqual(self.jobs['gate']['steps'][-1]['run'],
+                         'python util/cap_file_size.py python -m pytest tests -p no:cacheprovider')
 
     def test_the_changes_job_classifies_this_workflows_own_pull_requests(self) -> None:
         (_, step) = self.jobs['changes']['steps']

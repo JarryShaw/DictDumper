@@ -1,19 +1,25 @@
 # -*- coding: utf-8 -*-
-"""#162: :file:`util/check_suite_report.py`, and :file:`.github/workflows/ci-reports.yml` that runs it.
+"""#162, #436: :file:`util/check_suite_report.py`, and :file:`.github/workflows/ci-reports.yml` that runs it.
 
 * :class:`TestTheAssessment` covers :func:`assess`, :func:`tested`,
   :func:`thread`, :func:`code` and :func:`render` on hand-made jobs.
+* :class:`TestTheSummaries` covers :func:`fit` and :func:`cut`, and the job
+  summaries :func:`render` ends in.
 * :class:`TestTheScript` runs the script as the ``Write the run report`` step
   runs it, against a stand-in ``gh`` on ``PATH`` answering the check-suite query
-  from a scratch state file. Nothing reaches GitHub.
+  and the job summaries' download from a scratch state file. Nothing reaches GitHub.
 * :class:`TestTheRelay` pins :file:`ci-reports.yml`: the workflows it relays,
   the default branch's scripts alone checked out, and the legs each workflow's
   pattern names.
+* :class:`TestTheCopies` pins the relayed workflows' side: each step writing a
+  summary through a script copies it, none running the tests does, and each job
+  with a copy uploads it by attempt.
 
 """
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import os
@@ -25,8 +31,10 @@ import tempfile
 import textwrap
 import unittest
 from typing import TYPE_CHECKING
+from unittest import mock
 
 from tests._workflows import ROOT, WORKFLOWS, load, pinned
+from tests.project.test_file_size_caps import TESTS
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -147,18 +155,120 @@ class TestTheAssessment(unittest.TestCase):
                 self.assertTrue(text.endswith(tail), text)
 
 
-#: The stand-in ``gh``: ``gh api graphql -f query=... -f id=...`` only, answered
-#: from ``$FAKE_GH_STATE``; the id it was asked for goes to ``$FAKE_GH_LOG``.
+class TestTheSummaries(unittest.TestCase):
+    """:func:`fit`, :func:`cut`, and the job summaries :func:`render` ends in (#436)."""
+
+    def test_the_room_is_shared_smallest_first(self) -> None:
+        big, small = csr.fit([('Big', 'x' * 5000), ('Small', 'short')], 3000, RUN_URL)
+        self.assertTrue(small.endswith('\n\nshort\n\n</details>'), small)
+        self.assertIn(f'*Trimmed to fit the comment; the whole summary is on [the run]({RUN_URL}).*', big)
+        self.assertLessEqual(len(big) + len(small) + 2 * len(csr.JOIN), 3000)
+        # The long one gets what the short one leaves.
+        self.assertGreater(len(big), 2000)
+
+    def test_a_share_too_small_for_the_note_leaves_the_block_out(self) -> None:
+        self.assertEqual(csr.fit([('Job', 'x' * 500)], 100, RUN_URL), [])
+
+    def test_a_cut_ends_at_a_line_and_closes_its_code_fence(self) -> None:
+        text = csr.cut('```\n' + 'line\n' * 100, 60)
+        self.assertLessEqual(len(text), 60)
+        self.assertEqual(text.count('```'), 2)
+        self.assertTrue(text.endswith('line\n```'), text)
+        self.assertEqual(csr.cut('short', 60), 'short')
+
+    def test_a_name_is_escaped_and_no_summary_mentions(self) -> None:
+        [block] = csr.fit([('<b>Coverage</b>', 'cc @owner')], 1000, 'not a run page')
+        self.assertTrue(block.startswith('<details><summary><code>&lt;b&gt;Coverage&lt;/b&gt;</code></summary>'))
+        self.assertIn('cc @' + chr(0x2060) + 'owner', block)
+
+    def test_the_report_ends_in_them_in_the_suites_order(self) -> None:
+        nodes = [job('Python 3.15'), job('Coverage')]
+        found = csr.assess(nodes, 'success', 'push')
+        report = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, found, nodes, False,
+                            [('Coverage', 'total'), ('Python 3.15', 'legs')], '')
+        head, _, tail = report.partition('\n\n**Job summaries:**\n\n')
+        self.assertEqual(head, csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, found, nodes, False))
+        self.assertLess(tail.index('<code>Python 3.15'), tail.index('<code>Coverage'))
+        missing = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, found, nodes, False, [], 'HTTP 404')
+        self.assertTrue(missing.endswith('\n\nThe job summaries could not be read: `HTTP 404`.'), missing)
+
+    def test_summaries_that_do_not_fit_are_counted(self) -> None:
+        nodes = [job('Coverage')]
+        found = csr.assess(nodes, 'success', 'push')
+        blocks = [(f'Job {index}', 'x' * 4000) for index in range(400)]
+        report = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, found, nodes, False, blocks, '')
+        self.assertLessEqual(len(report), csr.LIMIT - csr.FOOTER)
+        self.assertRegex(report, r'\n\n\*\d+ job summaries did not fit; the run holds them\.\*$')
+
+    def test_the_limit_is_the_posts(self) -> None:
+        spec = importlib.util.spec_from_file_location('discussion_report', ROOT / 'util' / 'discussion_report.py')
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(csr.LIMIT, module.LIMIT)
+
+
+class TestTheDownload(unittest.TestCase):
+    """:func:`download` reads each job's copy to a bound, and nothing a link points at (#436)."""
+
+    def download(self, artifacts: 'dict[str, dict[str, str]]', links: 'dict[str, str]') -> 'list[Any]':
+        """What :func:`download` reads where gh wrote ``artifacts`` and each of ``links``, to its target."""
+        def run(argv: 'list[str]', **_: 'Any') -> 'subprocess.CompletedProcess[str]':
+            directory = pathlib.Path(argv[argv.index('--dir') + 1])
+            for name, files in artifacts.items():
+                (directory / name).mkdir()
+                for file_name, content in files.items():
+                    (directory / name / file_name).write_text(content, encoding='utf-8')
+            for link, target in links.items():
+                (directory / link).symlink_to(directory / target)
+            return subprocess.CompletedProcess(argv, 0, '', '')
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(csr.subprocess, 'run', run):
+            found, why = csr.download('JarryShaw/DictDumper', '99', '1', pathlib.Path(directory))
+        self.assertEqual(why, '')
+        return found
+
+    def test_a_link_is_read_as_nothing(self) -> None:
+        outside = {'job-summary.md': 'not the job\'s', 'job-summary.name': 'Not the job'}
+        found = self.download(
+            {'outside': outside, 'job-summary-docs-0-1': {}, 'job-summary-lint-0-1': {'job-summary.md': 'lint'}},
+            {'job-summary-test-0-1': 'outside', 'job-summary-docs-0-1/job-summary.md': 'outside/job-summary.md',
+             'job-summary-lint-0-1/job-summary.name': 'outside/job-summary.name'})
+        self.assertEqual(found, [('lint-0', 'lint')])
+
+    def test_a_summary_is_read_to_its_bound_and_a_name_to_its_first_line(self) -> None:
+        found = self.download({'job-summary-coverage-0-1': {'job-summary.md': 'x' * (csr.MAX_SUMMARY + 1),
+                                                            'job-summary.name': 'Coverage\nnot the name'}}, {})
+        self.assertEqual(found, [('Coverage', 'x' * csr.MAX_SUMMARY)])
+
+
+#: The stand-in ``gh``: ``gh api graphql -f query=... -f id=...`` and ``gh run
+#: download ID --repo R --pattern P --dir D``, answered from ``$FAKE_GH_STATE``;
+#: what it was asked for goes to ``$FAKE_GH_LOG``. A download writes each of the
+#: state's ``artifacts`` into a folder of its name, as a pattern's does, and fails
+#: as gh does where there is none.
 FAKE_GH = textwrap.dedent('''\
-    import json, os, sys
+    import json, os, pathlib, sys
 
     argv = sys.argv[1:]
+    with open(os.environ['FAKE_GH_STATE'], encoding='utf-8') as file:
+        state = json.load(file)
+    if argv[:2] == ['run', 'download']:
+        given = dict(zip(argv[3::2], argv[4::2]))
+        with open(os.environ['FAKE_GH_LOG'], 'a', encoding='utf-8') as file:
+            file.write('download %s %s %s\\n' % (argv[2], given['--repo'], given['--pattern']))
+        if state.get('download_fail') or not state.get('artifacts'):
+            print(state.get('download_fail') or 'no valid artifacts found to download', file=sys.stderr)
+            sys.exit(1)
+        for name, files in state['artifacts'].items():
+            folder = pathlib.Path(given['--dir'], name)
+            folder.mkdir(parents=True)
+            for file_name, content in files.items():
+                (folder / file_name).write_text(content, encoding='utf-8')
+        sys.exit(0)
     if argv[:3] != ['api', 'graphql', '-f'] or not argv[3].startswith('query=') or argv[4] != '-f':
         sys.exit('unexpected arguments: %r' % (argv,))
     with open(os.environ['FAKE_GH_LOG'], 'a', encoding='utf-8') as file:
         file.write(argv[5] + '\\n')
-    with open(os.environ['FAKE_GH_STATE'], encoding='utf-8') as file:
-        state = json.load(file)
     if state.get('fail'):
         print('gh: ' + state['fail'], file=sys.stderr)
         sys.exit(1)
@@ -188,13 +298,15 @@ class TestTheScript(unittest.TestCase):
         self.base.update(PATH=f'{bin_dir}{os.pathsep}{self.base.get("PATH", "")}', FAKE_GH_STATE=str(self.state),
                          FAKE_GH_LOG=str(self.log), GITHUB_OUTPUT=str(self.output), GH_TOKEN='token',
                          GITHUB_REPOSITORY='JarryShaw/DictDumper', WORKFLOW='Unit Tests', SUITE='CS_1',
-                         RUN_URL=RUN_URL, RUN_EVENT='push', RUN_CONCLUSION='success', HEAD_SHA=SHA,
-                         HEAD_BRANCH='main', PYTHONIOENCODING='utf-8')
+                         RUN_ID='99', RUN_ATTEMPT='2', RUN_URL=RUN_URL, RUN_EVENT='push', RUN_CONCLUSION='success',
+                         HEAD_SHA=SHA, HEAD_BRANCH='main', PYTHONIOENCODING='utf-8')
 
     def run_script(self, nodes: 'Optional[list[dict[str, Any]]]' = None, fail: 'str' = '',
+                   artifacts: 'Optional[dict[str, dict[str, str]]]' = None, download_fail: 'str' = '',
                    **env: 'str') -> 'tuple[subprocess.CompletedProcess[str], dict[str, str], Optional[str]]':
         """The run, its step outputs, and the report it wrote, if any."""
-        self.state.write_text(json.dumps({'nodes': nodes or [], 'fail': fail}), encoding='utf-8')
+        self.state.write_text(json.dumps({'nodes': nodes or [], 'fail': fail, 'artifacts': artifacts or {},
+                                          'download_fail': download_fail}), encoding='utf-8')
         for path in (self.output, self.report, self.log):
             path.unlink(missing_ok=True)
         result = subprocess.run([sys.executable, str(SCRIPT), '--report', str(self.report)],  # nosec: B603
@@ -211,7 +323,8 @@ class TestTheScript(unittest.TestCase):
         result, outputs, report = self.run_script(nodes, RUN_CONCLUSION='failure')
         self.assertEqual(outputs, {'post': 'true', 'title': 'unit-tests: main push runs', 'mode': 'push',
                                    'status': 'failure'})
-        self.assertEqual(self.log.read_text(encoding='utf-8'), 'id=CS_1\n')
+        self.assertEqual(self.log.read_text(encoding='utf-8'),
+                         'id=CS_1\ndownload 99 JarryShaw/DictDumper job-summary-*\n')
         self.assertIn('- `Docs build` (failure)', report)
         self.assertNotIn('::warning', result.stdout)
 
@@ -254,6 +367,38 @@ class TestTheScript(unittest.TestCase):
         self.assertIn(f'{WARNING}AttributeError: ', result.stdout)
         self.assertEqual(report, '### Unit Tests run, which concluded `success`\n')
 
+    def test_each_jobs_summary_is_its_latest_attempts_up_to_the_runs(self) -> None:
+        """A re-run's upload lands beside the earlier attempt's; a job the re-run kept keeps its own (#443)."""
+        artifacts = {
+            'job-summary-coverage-0-1': {'job-summary.md': 'first attempt\n', 'job-summary.name': 'Coverage\n'},
+            'job-summary-coverage-0-2': {'job-summary.md': 'total @owner\n', 'job-summary.name': 'Coverage\n'},
+            'job-summary-coverage-0-3': {'job-summary.md': 'a later attempt\n', 'job-summary.name': 'Coverage\n'},
+            'job-summary-coverage-0': {'job-summary.md': 'no attempt\n'},
+            'job-summary-kept-0-1': {'job-summary.md': 'kept\n'},
+            'job-summary-blank-0-2': {'job-summary.md': ' \n', 'job-summary.name': 'Blank\n'},
+        }
+        result, outputs, report = self.run_script([job('Python 3.15'), job('Coverage')], artifacts=artifacts)
+        self.assertEqual(outputs['post'], 'true')
+        self.assertNotIn('::warning', result.stdout)
+        _, _, tail = report.partition('\n\n**Job summaries:**\n\n')
+        self.assertEqual(tail, '<details><summary><code>Coverage</code></summary>\n\ntotal @' + chr(0x2060)
+                         + 'owner\n\n</details>\n\n<details><summary><code>kept-0</code></summary>\n\nkept\n\n'
+                         '</details>\n')
+
+    def test_no_summary_is_no_warning_and_one_it_cannot_read_is_one(self) -> None:
+        result, _, report = self.run_script([job('Python 3.15')])
+        self.assertNotIn('::warning', result.stdout)
+        self.assertNotIn('job summaries', report)
+        for env, why in (({'download_fail': 'HTTP 404: Not Found'}, 'HTTP 404: Not Found'),
+                         ({'RUN_ATTEMPT': ''}, "the run attempt '' is not a number"),
+                         ({'RUN_ID': 'x'}, "the run id 'x' is not a number")):
+            with self.subTest(why=why):
+                result, outputs, report = self.run_script([job('Python 3.15')], **env)
+                self.assertEqual(outputs['post'], 'true')
+                self.assertEqual([line for line in result.stdout.splitlines() if line.startswith(WARNING)],
+                                 [f'{WARNING}The job summaries could not be read: {why}'])
+                self.assertTrue(report.endswith(f'\n\nThe job summaries could not be read: `{why}`.\n'), report)
+
 
 class TestTheRelay(unittest.TestCase):
     """:file:`.github/workflows/ci-reports.yml`."""
@@ -290,13 +435,19 @@ class TestTheRelay(unittest.TestCase):
             'sparse-checkout-cone-mode': False, 'persist-credentials': False})
         self.assertNotIn('head_sha }}', json.dumps(uses[0]))
 
+    def test_it_reads_the_runs_artifacts_and_writes_nothing_else(self) -> None:
+        self.assertEqual(self.spec['permissions'], {})
+        self.assertEqual(self.job['permissions'], {'actions': 'read', 'checks': 'read', 'contents': 'read',
+                                                   'discussions': 'write'})
+
     def test_the_report_step_hands_the_script_every_field_it_reads(self) -> None:
         [report] = [step for step in self.job['steps'] if step.get('id') == 'report']
         self.assertIs(report['continue-on-error'], True)
         source = SCRIPT.read_text(encoding='utf-8')
         read = set(re.findall(r"env\.get\('([A-Z_]+)'", source)) | {'GH_TOKEN'}
         self.assertEqual(set(report['env']), read)
-        for key, field in (('WORKFLOW', 'name'), ('SUITE', 'check_suite_node_id'), ('RUN_URL', 'html_url'),
+        for key, field in (('WORKFLOW', 'name'), ('SUITE', 'check_suite_node_id'), ('RUN_ID', 'id'),
+                           ('RUN_ATTEMPT', 'run_attempt'), ('RUN_URL', 'html_url'),
                            ('RUN_EVENT', 'event'), ('RUN_CONCLUSION', 'conclusion'), ('HEAD_SHA', 'head_sha'),
                            ('HEAD_BRANCH', 'head_branch')):
             with self.subTest(env=key):
@@ -314,6 +465,83 @@ class TestTheRelay(unittest.TestCase):
         gated = {job_id for job_id, spec in load('unit-tests.yml')['jobs'].items()
                  if 'needs.changes.outputs.code' in str(spec.get('if', ''))}
         self.assertEqual(gated, expected['Unit Tests'])
+
+
+class TestTheCopies(unittest.TestCase):
+    """The relayed workflows copy each summary a script writes, and upload it by attempt (#436)."""
+
+    def setUp(self) -> None:
+        if not WORKFLOWS.is_dir():
+            self.skipTest('.github/ is not shipped in the source distribution')
+        self.documents = {workflow.stem: load(f'{workflow.stem}.yml') for workflow in csr.WORKFLOWS.values()}
+
+    def test_each_step_writing_a_summary_copies_it_but_one_running_the_tests(self) -> None:
+        self.assertEqual(copy_problems(self.documents), [])
+        self.assertEqual(copying(self.documents), {('unit-tests', 'coverage')})
+
+    def test_a_missing_or_a_stray_copy_is_caught(self) -> None:
+        documents = copy.deepcopy(self.documents)
+        [report] = [step for step in documents['unit-tests']['jobs']['coverage']['steps']
+                    if step.get('id') == 'report']
+        del report['env']['JOB_SUMMARY_COPY']
+        [compare] = [step for step in documents['unit-tests']['jobs']['coverage']['steps']
+                     if step.get('name') == 'Compare with the base']
+        compare['env']['JOB_SUMMARY_COPY'] = '${{ runner.temp }}/job-summary.md'
+        self.assertEqual(copy_problems(documents), [
+            'unit-tests coverage: Report coverage writes a summary through coverage_report.py and copies none',
+            'unit-tests coverage: Compare with the base runs the tests and copies their summaries'])
+
+    def test_each_copying_job_ends_in_naming_and_uploading_it(self) -> None:
+        """Both run whatever failed, and fail no job, which ``required-checks`` may need."""
+        for stem, job_id in sorted(copying(self.documents)):
+            with self.subTest(workflow=stem, job=job_id):
+                spec = self.documents[stem]['jobs'][job_id]
+                name, upload = spec['steps'][-2:]
+                self.assertEqual((name['name'], name['if'], name['continue-on-error']),
+                                 ('Name the job summary', '${{ always() }}', True))
+                self.assertEqual(name['env'], {'JOB_NAME': spec['name']})
+                self.assertEqual(name['run'], 'if [ -s "$RUNNER_TEMP/job-summary.md" ]; then printf \'%s\\n\' '
+                                              '"$JOB_NAME" > "$RUNNER_TEMP/job-summary.name"; fi')
+                self.assertEqual((upload['name'], upload['if'], upload['continue-on-error']),
+                                 ('Upload the job summary', '${{ always() }}', True))
+                self.assertTrue(pinned(upload['uses'], 'actions/upload-artifact'))
+                self.assertEqual(upload['with'], {
+                    'name': 'job-summary-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}',
+                    'path': '${{ runner.temp }}/job-summary.md\n${{ runner.temp }}/job-summary.name\n',
+                    'if-no-files-found': 'ignore', 'retention-days': 7})
+                self.assertTrue(csr.UPLOAD.fullmatch(upload['with']['name'].replace(
+                    '${{ github.job }}', job_id).replace('${{ strategy.job-index }}', '0').replace(
+                    '${{ github.run_attempt }}', '1')))
+
+
+#: The :file:`util/` scripts that write a step summary through :file:`util/_actions.py`.
+WRITERS = frozenset(path.stem for path in (ROOT / 'util').glob('*.py')
+                    if re.search(r'\b_actions\.(?:summary|open_summary)\(', path.read_text(encoding='utf-8')))
+
+
+def copy_problems(documents: 'dict[str, Any]') -> 'list[str]':
+    """Each step of ``documents`` that writes a summary through a script and copies none, or runs the tests
+    and copies theirs, which a test writing a summary would write into."""
+    wrong = []
+    for stem, document in documents.items():
+        for job_id, spec in document['jobs'].items():
+            for step in spec.get('steps', []):
+                run, where = str(step.get('run', '')), f"{stem} {job_id}: {step.get('name') or step.get('uses')}"
+                copies = 'JOB_SUMMARY_COPY' in (step.get('env') or {})
+                if TESTS.search(run):
+                    if copies:
+                        wrong.append(f'{where} runs the tests and copies their summaries')
+                    continue
+                for script in sorted(set(re.findall(r'\butil/(\w+)\.py\b', run)) & WRITERS):
+                    if not copies:
+                        wrong.append(f'{where} writes a summary through {script}.py and copies none')
+    return wrong
+
+
+def copying(documents: 'dict[str, Any]') -> 'set[tuple[str, str]]':
+    """Each ``(workflow stem, job)`` of ``documents`` with a step setting ``JOB_SUMMARY_COPY``."""
+    return {(stem, job_id) for stem, document in documents.items() for job_id, spec in document['jobs'].items()
+            if any('JOB_SUMMARY_COPY' in (step.get('env') or {}) for step in spec.get('steps', []))}
 
 
 if __name__ == '__main__':

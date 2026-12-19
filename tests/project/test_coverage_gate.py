@@ -253,7 +253,7 @@ class TestTheGateInTheWorkflow(unittest.TestCase):
             'base=$(git rev-parse HEAD^1)',
             'git worktree add --detach "$RUNNER_TEMP/base" "$base"',
             'python -m pip install -e "$RUNNER_TEMP/base[test]"',
-            'BASE_SHA="$base" python util/coverage_report.py --base "$RUNNER_TEMP/base"',
+            'BASE_SHA="$base" python util/cap_file_size.py python util/coverage_report.py --base "$RUNNER_TEMP/base"',
         ])
 
     def test_the_base_is_measured_as_the_coverage_leg_measures_the_head(self) -> None:

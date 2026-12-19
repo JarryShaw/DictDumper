@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 #: The arguments the ``test`` step gives pytest before it leaves out each pin.
 TESTS = ['tests', '-p', 'no:cacheprovider']
+#: How both steps run ``python``: under :file:`util/cap_file_size.py` (#435).
+CAP = ['util/cap_file_size.py', 'python']
 
 
 def scratch(case: 'unittest.TestCase') -> 'pathlib.Path':
@@ -183,7 +185,7 @@ class TestTheSteps(unittest.TestCase):
             with self.subTest(coverage=coverage):
                 status, output, argv = self.run_step(self.tests, COVERAGE=coverage)
                 self.assertEqual(status, 0, output)
-                self.assertEqual(argv, [*command, *TESTS, *ignored])
+                self.assertEqual(argv, [*CAP, *command, *TESTS, *ignored])
 
     def test_project_tests_runs_the_pins_and_all_of_tests_project_on_a_docs_only_diff(self) -> None:
         for code, selection in (('true', list(_pins.project_pin_paths())), ('', list(_pins.project_pin_paths())),
@@ -191,7 +193,7 @@ class TestTheSteps(unittest.TestCase):
             with self.subTest(code=code):
                 status, output, argv = self.run_step(self.pins, CODE=code)
                 self.assertEqual(status, 0, output)
-                self.assertEqual(argv, ['-m', 'pytest', *selection, '-p', 'no:cacheprovider'])
+                self.assertEqual(argv, [*CAP, '-m', 'pytest', *selection, '-p', 'no:cacheprovider'])
 
     def test_a_selection_that_cannot_be_computed_fails(self) -> None:
         for step, env in ((self.tests, {'COVERAGE': ''}), (self.pins, {'CODE': 'true'})):

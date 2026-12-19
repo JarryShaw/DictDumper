@@ -489,7 +489,7 @@ RUN = 'python3 util/discussion_report.py'
 POSTERS = {
     'codeql-analysis.yml': {'contents': 'read', 'discussions': 'write', 'security-events': 'read'},
     'cron-python-versions.yml': {'contents': 'read', 'discussions': 'write'},
-    'ci-reports.yml': {'checks': 'read', 'contents': 'read', 'discussions': 'write'},
+    'ci-reports.yml': {'actions': 'read', 'checks': 'read', 'contents': 'read', 'discussions': 'write'},
     'deploy-pages.yml': {'contents': 'read', 'discussions': 'write'},
     'lint.yml': {'contents': 'read', 'discussions': 'write'},
 }
