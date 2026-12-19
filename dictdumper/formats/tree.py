@@ -501,8 +501,9 @@ class Tree(Dumper):
        Writes a value of :obj:`range`, :class:`decimal.Decimal` or another
        type :attr:`Dumper.__type__ <dictdumper.dumper.Dumper.__type__>` holds
        a record for, save :class:`datetime.time` and :obj:`complex`, by its
-       :func:`repr`, as a string, and one whose record holds items, such as a
-       :class:`collections.deque`, as a branch of its record. Such a value
+       :func:`repr`, as a string, and one whose record holds items or
+       attributes, such as a :class:`collections.deque` or a
+       :class:`types.SimpleNamespace`, as a branch of its record. Such a value
        raised :exc:`~dictdumper.utilities.exceptions.DumperError`, save a
        :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a branch of its
        record. A key of one of these types is still spelt by its ``str()``,
