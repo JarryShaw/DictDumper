@@ -63,8 +63,9 @@ jobs:
     name: Set the milestone
     runs-on: ubuntu-latest
     # One item is a few API calls. A backfill is one listing page per 100 items
-    # plus one update per item that changed, a second apart, and a rate-limited
-    # request may wait minutes before its retry.
+    # and a few reads per pull request among them, plus one update per item
+    # that changed, a second apart, and a rate-limited request may wait minutes
+    # before its retry.
     timeout-minutes: 60
     permissions:
       contents: read
@@ -72,7 +73,8 @@ jobs:
       pull-requests: write
 
     steps:
-      # The default branch, or a dispatch's ref, and only the files the next step reads.
+      # The default branch, or a dispatch's ref, and only the files the
+      # `Set the milestone` step reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         continue-on-error: true
