@@ -774,6 +774,215 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual({type_ for type_, _ in asked}, {str, bytes, Own})
         self.assertEqual([options for _, options in asked], [{'width': 10}] * len(asked))
 
+    @staticmethod
+    def answering(answer: bool, entries: 'dict[type, str] | None' = None,
+                  asked: 'list[object] | None' = None) -> type[dictdumper.Tree]:
+        """A subclass registering ``entries`` whose ``check_newline`` returns ``answer`` of any value, adding each value
+        it is asked of to ``asked``."""
+        class Answering(dictdumper.Tree):
+            __type__ = entries or {}
+
+            @staticmethod
+            def check_newline(value: object, **options: int) -> bool:  # pylint: disable=unused-argument
+                if asked is not None:
+                    asked.append(value)
+                return answer
+
+        return Answering
+
+    #: What a subclass whose ``check_newline`` returns ``True`` or ``False`` writes for ``{'b': data, 'l': [data]}``, by
+    #: that answer and ``data`` (#515).
+    ANSWERED_ROWS = {
+        (True, b''): 'x\n  |-- b -> NIL\n  |-- l\n        |--> NIL\n',
+        (True, b'x'): 'x\n  |-- b\n  |     |--> 78\n  |-- l\n        |--> --\n              |--> 78\n',
+        (True, b'ABCDEFGHIJKLMNOPQ'): (
+            'x\n'
+            '  |-- b\n'
+            '  |     |--> 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 50\n'
+            '  |          51\n'
+            '  |-- l\n'
+            '        |--> --\n'
+            '              |--> 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 50\n'
+            '                   51\n'
+        ),
+        (False, b''): 'x\n  |-- b -> NIL\n  |-- l\n        |--> NIL\n',
+        (False, b'x'): 'x\n  |-- b -> 78\n  |-- l\n        |--> 78\n',
+        (False, b'ABCDEFGHIJKLMNOPQ'): (
+            'x\n'
+            '  |-- b -> 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 50 51\n'
+            '  |-- l\n'
+            '        |--> 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 50 51\n'
+        ),
+    }
+
+    def test_check_newline_override_lays_out_a_bytes(self) -> None:
+        """A ``bytes`` goes on rows of its own where a subclass's ``check_newline`` says so, as a string does, its
+        key's row ending at the key and a list opening it with ``|--> --``, and is otherwise written whole on its key's
+        row, each of its groups, in a dict and in a list; an empty one is ``NIL`` whatever it says (#515)."""
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for (answer, data), rows in self.ANSWERED_ROWS.items():
+            with self.subTest(answer=answer, size=len(data)):
+                self.answering(answer)(path)({'b': data, 'l': [data]}, name='x')
+                self.assertEqual(read_text(path), rows)
+
+    def test_check_newline_override_writes_an_empty_value_nil(self) -> None:
+        """An empty string or ``bytes`` is ``NIL`` on its key's row and in a list whatever a subclass's
+        ``check_newline`` says, as an empty ``list`` or ``dict`` is, and Tree never asks it of one (#515)."""
+        def placed(value: object) -> dict:
+            return {'k': value, '': value, 'n': {'k': value}, 'items': [value, [value]]}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for answer in (True, False):
+            for value in ('', b''):
+                asked: list[object] = []
+                with self.subTest(answer=answer, value=value):
+                    self.answering(answer, asked=asked)(path)(placed(value), name='x')
+                    self.assertEqual(read_text(path), self.dump(placed(value)))
+                    self.assertEqual(asked, [])
+
+    def test_check_newline_override_lays_out_a_buffer_as_its_bytes(self) -> None:
+        """A ``bytearray`` or ``memoryview`` a subclass registers to the bytes writer, and a ``bytes`` subclass, are
+        laid out by its ``check_newline`` as an exact ``bytes`` of their contents is, empty, short or past 32 hex
+        digits, in a dict and in a list (#481, #515)."""
+        class Blob(bytes):
+            pass
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for (answer, data), rows in self.ANSWERED_ROWS.items():
+            tree = self.answering(answer, {bytearray: '_append_bytes', memoryview: '_append_bytes'})
+            for value in (bytearray(data), memoryview(data), Blob(data)):
+                with self.subTest(answer=answer, type=type(value).__name__, size=len(data)):
+                    tree(path)({'b': value, 'l': [value]}, name='x')
+                    self.assertEqual(read_text(path), rows)
+
+    def test_check_newline_override_keeps_32_for_another_type(self) -> None:
+        """A value of another type a subclass registers to the bytes writer goes on rows of its own past 32 hex digits
+        whatever its ``check_newline`` says, as Tree lays out a ``bytes`` of those digits (#482, #515)."""
+        class Digest:
+            def __init__(self, digits: str) -> None:
+                self.digits = digits
+
+            def hex(self) -> str:
+                return self.digits
+
+        def placed(value: object) -> dict:
+            return {'k': value, 'n': {'k': value}, 'items': [value, [value]]}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for answer in (True, False):
+            for digits in ('', 'de' * 16, 'de' * 17):
+                with self.subTest(answer=answer, digits=len(digits)):
+                    self.answering(answer, {Digest: '_append_bytes'})(path)(placed(Digest(digits)), name='x')
+                    self.assertEqual(read_text(path), self.dump(placed(bytes.fromhex(digits))))
+
+    def test_bytes_writer_lays_out_another_type_by_the_digits_it_writes(self) -> None:
+        """A value of another type a subclass registers to the bytes writer is laid out by the digits the writer
+        writes, never by a ``hex()`` read again, so one whose ``hex()`` answers otherwise after its second read, the
+        first for its key's row and the second for its rows, is laid out as those two say, in a dict and in a list
+        (#515)."""
+        class Fickle:
+            reads = 0
+
+            def hex(self) -> str:
+                self.reads += 1
+                return 'de' * 17 if self.reads <= 2 else 'de'
+
+        class Fickles(dictdumper.Tree):
+            __type__ = {Fickle: '_append_bytes'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Fickles(path)({'k': Fickle(), 'items': [Fickle()]}, name='x')
+        long = bytes.fromhex('de' * 17)
+        self.assertEqual(read_text(path), self.dump({'k': long, 'items': [long]}))
+
+    def test_check_newline_override_reads_emptiness_by_contents(self) -> None:
+        """A ``str`` or ``bytes`` subclass is ``NIL`` on its key's row whatever a subclass's ``check_newline`` says if
+        it holds no characters or bytes, as Tree writes it, and is otherwise laid out by the override as a ``str`` of
+        its characters or a ``bytes`` of its bytes is, whatever its own ``len()`` and truth say (#474, #478, #515)."""
+        class Hollow(str):
+            def __len__(self) -> int:
+                return 0
+
+            def __bool__(self) -> bool:
+                return False
+
+        class Phantom(str):
+            def __len__(self) -> int:
+                return 3
+
+            def __bool__(self) -> bool:
+                return True
+
+        class HollowBytes(bytes):
+            def __len__(self) -> int:
+                return 0
+
+            def __bool__(self) -> bool:
+                return False
+
+        class PhantomBytes(bytes):
+            def __len__(self) -> int:
+                return 3
+
+            def __bool__(self) -> bool:
+                return True
+
+        def placed(value: object) -> dict:
+            return {'k': value, 'n': {'k': value}, 'items': [value]}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for answer in (True, False):
+            tree = self.answering(answer)
+            for value in (Phantom(''), PhantomBytes(b'')):
+                with self.subTest(answer=answer, type=type(value).__name__):
+                    tree(path)(placed(value), name='x')
+                    self.assertEqual(read_text(path), self.dump(placed(value)))
+            for value, contents in ((Hollow('ab'), 'ab'), (HollowBytes(b'ab'), b'ab')):
+                with self.subTest(answer=answer, type=type(value).__name__):
+                    tree(path)(placed(contents), name='x')
+                    expected = read_text(path)
+                    tree(path)(placed(value), name='x')
+                    self.assertEqual(read_text(path), expected)
+
+    def test_check_newline_override_lays_out_a_date_by_its_isoformat(self) -> None:
+        """A date whose ``isoformat()`` holds a line feed goes on rows of its own, one whose ``isoformat()`` holds none
+        stays whole on its key's row and an empty one is ``NIL``, whatever a subclass's ``check_newline`` says, as Tree
+        lays out each (#444, #501, #515)."""
+        def placed(value: object) -> dict:
+            return {'k': value, 'n': {'k': value}, 'items': [value]}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        for answer in (True, False):
+            for text in ('2020-01-02\nT', '2020-01-02', ''):
+                for value in dated(text):
+                    with self.subTest(answer=answer, text=text, type=type(value).__mro__[1].__name__):
+                        self.answering(answer)(path)(placed(value), name='x')
+                        self.assertEqual(read_text(path), self.dump(placed(value)))
+
+    def test_check_newline_override_asked_of_the_str_it_is_given(self) -> None:
+        """Tree asks a subclass's ``check_newline`` of the ``str`` an entry gives, a ``str`` subclass included, for its
+        key's row and for its rows alike, so an override telling the subclass apart lays it out one way (#515)."""
+        class Marked(str):
+            pass
+
+        class Telling(dictdumper.Tree):
+            @staticmethod
+            def check_newline(value: object, **options: int) -> bool:  # pylint: disable=unused-argument
+                return isinstance(value, Marked)
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Telling(path)({'m': Marked('ab'), 's': 'ab', 'items': [Marked('ab'), 'ab']}, name='x')
+        self.assertEqual(read_text(path), (
+            'x\n'
+            '  |-- m\n'
+            '  |     |--> ab\n'
+            '  |-- s -> ab\n'
+            '  |-- items\n'
+            '        |--> --\n'
+            '        |     |--> ab\n'
+            '        |--> ab\n'
+        ))
+
     def test_nested_dicts(self) -> None:
         self.assertEqual(self.dump({'a': {'b': {'c': 1}, 'd': [2, 3]}, 'e': 4}), (
             'x\n'
