@@ -774,6 +774,17 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual({type_ for type_, _ in asked}, {str, bytes, Own})
         self.assertEqual([options for _, options in asked], [{'width': 10}] * len(asked))
 
+    def test_check_newline_override_without_width_raises(self) -> None:
+        """A subclass overriding ``check_newline`` with 0.8.5's signature, ``check_newline(value)``, raises
+        :exc:`TypeError` on the first value Tree asks it of, as Tree passes ``width=`` (#510)."""
+        class Old(dictdumper.Tree):
+            @staticmethod
+            def check_newline(value: object) -> bool:  # pylint: disable=arguments-differ,unused-argument
+                return False
+
+        with self.assertRaisesRegex(TypeError, 'width'):
+            Old(os.path.join(self.tmpdir, 'out.txt'))({'s': 'x'}, name='x')
+
     @staticmethod
     def answering(answer: bool, entries: 'dict[type, str] | None' = None,
                   asked: 'list[object] | None' = None) -> type[dictdumper.Tree]:
@@ -2309,12 +2320,23 @@ class TestTreeValues(unittest.TestCase):
                 texts.append(read_raw(path))
             return texts
 
+        class TruthyList(list):
+            def __bool__(self) -> bool:
+                return True
+
+        class TruthyDict(dict):
+            def __bool__(self) -> bool:
+                return True
+
         record = uuid.UUID('12345678-1234-5678-1234-567812345678')
         lined = 'abcdefgh\nx'
         hex16, hex17 = (' '.join(f'{byte:02x}' for byte in range(count)) for count in (16, 17))
         self.assertEqual(self.dump({'a -> b': 'c'}), 'x\n  |-- a -> b -> c\n')
         for case, width, blocks in (
                 ('NIL', 40, [{'v': None}, {'v': ''}, {'v': b''}, {'v': []}, {'v': {}}]),
+                ('a true empty container', 40, [{'v': TruthyList()}, {'v': TruthyDict()}]),
+                *((f'a true empty container in a list at {width}', width,
+                   [{'v': [TruthyList()]}, {'v': [TruthyDict()]}, {'v': ['--']}]) for width in (2, 40)),
                 ('a number', 40, [{'v': 1.5}, {'v': '1.5'}]),
                 ('a bool', 40, [{'v': True}, {'v': 'True'}]),
                 ('a date', 40, [{'v': datetime.date(2020, 1, 31)}, {'v': '2020-01-31'}]),
@@ -2352,6 +2374,7 @@ class TestTreeValues(unittest.TestCase):
             self.assertEqual(files(1, [{12345: 'v', 'abcde': 'w'}], names=('block',)),
                              ['block\n  |-- 12345 -> v\n  |-- abcde -> w\n'])
         for case, width, blocks in (
+                ("the string '--' in a list past the width", 1, [{'v': [TruthyList()]}, {'v': ['--']}]),
                 ('a number past the width', 4, [{'v': 12345}, {'v': '12345'}]),
                 ('a float past the width', 2, [{'v': 1.5}, {'v': '1.5'}]),
                 ('a complex past the width', 5, [{'v': 1 + 2j}, {'v': '(1+2j)'}]),

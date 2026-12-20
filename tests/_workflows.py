@@ -101,6 +101,7 @@ FORMS = (
     ('step', '${{ toJSON(true && github) }}', 'github'),
     ('step', '${{ toJSON(github || false) }}', 'github'),
     ('step', "${{ github || '' }}", 'github'),
+    ('step', "${{ '' || github }}", 'github'),
 )
 
 

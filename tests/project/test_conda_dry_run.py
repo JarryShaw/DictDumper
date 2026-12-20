@@ -312,11 +312,13 @@ class TestItPublishesNothing(unittest.TestCase):
         by its passing over a string, ``github.event_name`` by the ``.`` it may not precede, ``steps.github.outputs.x``
         by either ``.`` guard, ``inputs.github`` by the ``.`` it may not follow, ``inputs.my-github`` and
         ``inputs.my_github`` by the hyphen and the word character it may not follow, and ``github-x`` by the hyphen and
-        ``githubx`` and ``github_x`` by the word character it may not precede."""
+        ``githubx`` and ``github_x`` by the word character it may not precede; ``github`` after ``}}`` by the end of the
+        expression, past which the bare form does not look, and ``github .sha`` and ``github ['sha']`` by the ``.`` and
+        the ``[`` it may not precede across spaces."""
         step = 'Build the conda package'
         for value in ("${{ github.event_name == 'github' }}", '${{ steps.github.outputs.x }}', '${{ inputs.github }}',
                       '${{ inputs.my-github }}', '${{ inputs.my_github }}', '${{ github-x }}', '${{ githubx }}',
-                      '${{ github_x }}'):
+                      '${{ github_x }}', '${{ inputs.x }} github', '${{ github .sha }}', "${{ github ['sha'] }}"):
             with self.subTest(value=value):
                 spec = workflow(NAME)
                 job = spec['jobs']['conda-build']

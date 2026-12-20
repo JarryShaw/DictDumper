@@ -416,7 +416,9 @@ class TestReleaseConda(Scratch):
     def test_fetch_reads_a_reply_and_survives_a_failure(self) -> None:
         reply = self.root / 'reply.json'
         reply.write_text(json.dumps(REPLY), encoding='utf-8')
-        self.assertEqual(release_conda.fetch(reply.as_uri())[1], REPLY)
+        # A file reply has no HTTP status, which fetch() retries as unread, so its waits are mocked here too.
+        with mock.patch.object(release_conda.time, 'sleep'):
+            self.assertEqual(release_conda.fetch(reply.as_uri())[1], REPLY)
         with mock.patch.object(release_conda.time, 'sleep') as sleep:
             self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
         self.assertEqual(sleep.call_count, len(release_conda.WAITS))
