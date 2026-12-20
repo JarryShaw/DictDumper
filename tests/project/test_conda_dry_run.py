@@ -311,11 +311,12 @@ class TestItPublishesNothing(unittest.TestCase):
         or within a longer name refers to no context. Each value is excluded by a guard of the bare form: ``'github'``
         by its passing over a string, ``github.event_name`` by the ``.`` it may not precede, ``steps.github.outputs.x``
         by either ``.`` guard, ``inputs.github`` by the ``.`` it may not follow, ``inputs.my-github`` and
-        ``inputs.my_github`` by the hyphen and the word character it may not follow, and ``github-x`` by the hyphen it
-        may not precede."""
+        ``inputs.my_github`` by the hyphen and the word character it may not follow, and ``github-x`` by the hyphen and
+        ``githubx`` and ``github_x`` by the word character it may not precede."""
         step = 'Build the conda package'
         for value in ("${{ github.event_name == 'github' }}", '${{ steps.github.outputs.x }}', '${{ inputs.github }}',
-                      '${{ inputs.my-github }}', '${{ inputs.my_github }}', '${{ github-x }}'):
+                      '${{ inputs.my-github }}', '${{ inputs.my_github }}', '${{ github-x }}', '${{ githubx }}',
+                      '${{ github_x }}'):
             with self.subTest(value=value):
                 spec = workflow(NAME)
                 job = spec['jobs']['conda-build']
