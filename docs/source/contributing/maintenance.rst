@@ -282,8 +282,10 @@ commit per logical change, never a stack of worker or fix commits, its squashed 
 checked against the verified tree. All of ``tests/project/`` runs first, not only the
 docs tests, and the Docs build (:doc:`testing`) where Sphinx renders the change.
 Where it touches :file:`dictdumper/`, ``make pycodestyle`` runs too, with ``RUN=``
-outside pipenv: it is Lint's blocking step for the code, and no push runs Lint, so a
-line it refuses would turn the next pull request's ``Lint`` red. Lint lints nothing
+outside pipenv, and where it touches a workflow, ``actionlint``, as Lint runs it,
+since a comment in a ``run:`` script can hold a shellcheck directive: each is a
+blocking step of Lint, and no push runs Lint, so a finding of either would turn the
+next pull request's ``Lint`` red. Lint lints nothing
 under :file:`util/`, so before the push a script there is checked by its tests in
 ``tests/project/`` alone. For a direct change that adds a test, the proof that it
 fails without its fix, or catches a named mutation (:ref:`test-coverage`), goes in its

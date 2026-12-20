@@ -145,6 +145,9 @@ Tree also writes some values alike:
 *  :obj:`None`, an empty :class:`str` or :class:`bytes`, whatever its truth, and a
    false :class:`list` or :class:`dict`, such as an empty one or a non-empty one
    whose ``__bool__`` returns ``False``, as ``NIL``;
+*  an empty :class:`list` and an empty :class:`dict` that are true, such as one
+   whose ``__bool__`` returns ``True``, as its key's row alone, and in a list as a
+   ``|--> --`` row alone, as the string ``'--'`` is at a ``width`` of 2 or more;
 *  an :class:`int`, a :class:`float` or a :class:`complex`, or any other value Tree
    writes on one row, such as ``True``, :class:`bytes` of up to 16 or a date whose
    ``isoformat()`` holds no line feed, and a string of its text, while the text

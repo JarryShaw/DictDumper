@@ -400,6 +400,10 @@ class Tree(Dumper):
     * :obj:`None`, an empty :obj:`str` or :obj:`bytes`, whatever its truth,
       and a false :obj:`list` or :obj:`dict`, such as an empty one or a
       non-empty one whose ``__bool__`` returns ``False``, as ``NIL``;
+    * an empty :obj:`list` and an empty :obj:`dict` that are true, such as one
+      whose ``__bool__`` returns ``True``, as its key's row alone, and in a
+      list as a ``|--> --`` row alone, as the string ``'--'`` is at a
+      ``width`` of 2 or more;
     * an :obj:`int`, a :obj:`float` or a :obj:`complex`, or any other value
       Tree writes on one row, such as ``True``, :obj:`bytes` of up to 16 or a
       date whose ``isoformat()`` holds no line feed, and a string of its
@@ -669,12 +673,13 @@ class Tree(Dumper):
        ``|-- b  -> NIL``, and such a key was followed by a space, making an
        empty key's row ``|--`` and two spaces (:issue:`163`, :issue:`369`).
 
-       Writes an empty :obj:`dict`, :obj:`list`, :obj:`str` or :obj:`bytes`,
-       and a false value of a type a subclass registers to the array or branch
-       writer, in a list as ``|--> NIL``, as ``None``, and opens a non-empty
-       list in a list with ``|--> --``, as a branch. The :obj:`dict` was
-       written ``|--> -- -> NIL``, the others ``|- -> NIL``, and the list
-       opened with ``|-`` (:issue:`164`, :issue:`507`).
+       Writes an empty :obj:`str` or :obj:`bytes`, a false :obj:`dict` or
+       :obj:`list`, as an empty one is, and a false value of a type a subclass
+       registers to the array or branch writer, in a list as ``|--> NIL``, as
+       ``None``, and opens a true list in a list with ``|--> --``, as a
+       branch. The :obj:`dict` was written ``|--> -- -> NIL``, the others
+       ``|- -> NIL``, and the list opened with ``|-`` (:issue:`164`,
+       :issue:`507`).
 
        Indents a value written on lines of its own, such as a branch, under a
        list's last item, as under any other item; it was drawn level with the
@@ -745,7 +750,9 @@ class Tree(Dumper):
        overrides, as a value and as the text a date's ``isoformat()``
        returns. A value was measured by its own ``len()``, so the subclass's
        ``__len__`` could make it ``NIL`` or put it on rows of its own, and a
-       long one was cut into rows through its own methods (:issue:`474`,
+       long one was cut into rows through its own methods; the text of an
+       ``isoformat()`` was written as ``format(value, '')`` gives it, its own
+       ``str()`` unless its ``__format__`` gives other text (:issue:`474`,
        :issue:`477`).
 
        Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
