@@ -307,11 +307,15 @@ class TestItPublishesNothing(unittest.TestCase):
                 self.assertEqual(_workflows.job_reads(spec, 'conda-build'), {'github'} if flagged else set())
 
     def test_github_in_a_string_or_in_another_name_is_no_read(self) -> None:
-        """Negative controls for :data:`tests._workflows.READ` (#488): ``github`` in a string, as another context's
-        key, or within a longer name refers to no context."""
+        """Negative controls for :data:`tests._workflows.READ` (#488): ``github`` in a string, as another context's key,
+        or within a longer name refers to no context. Each value is excluded by a guard of the bare form: ``'github'``
+        by its passing over a string, ``github.event_name`` by the ``.`` it may not precede, ``steps.github.outputs.x``
+        by either ``.`` guard, ``inputs.github`` by the ``.`` it may not follow, ``inputs.my-github`` and
+        ``inputs.my_github`` by the hyphen and the word character it may not follow, and ``github-x`` by the hyphen it
+        may not precede."""
         step = 'Build the conda package'
-        for value in ("${{ github.event_name == 'github' }}", '${{ steps.github.outputs.x }}',
-                      '${{ inputs.my-github }}', '${{ github-x }}'):
+        for value in ("${{ github.event_name == 'github' }}", '${{ steps.github.outputs.x }}', '${{ inputs.github }}',
+                      '${{ inputs.my-github }}', '${{ inputs.my_github }}', '${{ github-x }}'):
             with self.subTest(value=value):
                 spec = workflow(NAME)
                 job = spec['jobs']['conda-build']
