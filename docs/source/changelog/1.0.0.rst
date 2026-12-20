@@ -228,10 +228,31 @@ Breaking Changes
   the text raw after ``->``, its line feed putting the next line at column 0
   (:issue:`501`, :pr:`502`).
 
-* Tree writes a value of a type a subclass registers to its bool, number or none
-  writer on one row in a list, as ``|--> True``. 0.8.5 opened it with ``|--> --``
-  for a :class:`dict`, a :class:`str` past 40 characters or a :class:`bytes` past
-  32 hex digits, as ``|--> ---> True`` (:issue:`501`, :pr:`502`).
+* Tree writes a value of a type a subclass registers to its bool, number, none,
+  string, date or bytes writer on one row in a list where that writer writes it on
+  one row, as ``|--> True``. 0.8.5 opened with ``|--> --`` any :class:`dict`,
+  :class:`str` past 40 characters or :class:`bytes` past 32 hex digits, whatever
+  writer took it, so text a writer wrote on one row followed a ``--->``, as
+  ``|--> ---> True`` or ``|--> ---> 2020-01-01`` (:issue:`501`, :pr:`502`,
+  :issue:`509`).
+
+* Tree calls :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>`
+  with ``width=``, and only for a string its string writer writes or a
+  :class:`bytes` its bytes writer writes, either one only if it is not empty, or a
+  value of a writer it does not ship, so a subclass overriding it with 0.8.5's
+  signature raises :exc:`TypeError` on the first such value. An override decides
+  whether such a string or :class:`bytes` goes on rows of its own, below its key and
+  after ``|--> --`` in a list, or whole on one row, but not how a list opens a
+  :class:`dict`, a :class:`list` or a value of the date, bool, number or none
+  writer, nor that an empty string or :class:`bytes` is ``-> NIL`` on its key's row
+  and ``|--> NIL`` in a list, whatever it returns. 0.8.5 called
+  ``check_newline(value)`` only to open each item of a list, with ``|--> --`` where
+  it returned true, and laid a string or :class:`bytes` out by its length whatever
+  it returned, past 40 characters or 32 hex digits on rows of its own: one returning
+  true wrote ``b'x'`` as ``|--> ---> 78`` and an empty one as ``|--> -- -> NIL``,
+  and one returning false wrote a long one after a bare ``|-`` row (:issue:`141`,
+  :pr:`171`, :issue:`355`, :pr:`361`, :issue:`501`, :pr:`502`, :issue:`510`,
+  :issue:`515`, :pr:`516`).
 
 * JSON escapes the ``isoformat()`` of a :class:`~datetime.date` or a
   :class:`~datetime.time` as it does a string value, where 0.8.5 wrote it raw, so a
@@ -329,10 +350,12 @@ Fixed
   as ``Decimal('1.5')``, and :exc:`AttributeError` for one with a ``len()`` over 40
   and no ``expandtabs()`` (:pr:`171`).
 
-* Tree writes a value of a type a subclass registers to its number writer by its
-  text, as ``-> {'a': 1}`` for a :class:`dict` subclass, where 0.8.5 took only a
-  value :func:`math.isnan` takes, such as one with ``__float__``, and raised
-  :exc:`TypeError` on any other (:pr:`171`, :issue:`507`).
+* Tree writes a value of a type a subclass registers to its number writer that
+  :func:`math.isnan` refuses by its text, as ``-> {'a': 1}`` for a :class:`dict`
+  subclass or ``-> sNaN`` for ``Decimal('sNaN')``, where 0.8.5 raised what
+  :func:`math.isnan` raised: :exc:`TypeError` for the :class:`dict` and
+  :exc:`ValueError` for ``Decimal('sNaN')`` (:pr:`171`, :issue:`507`,
+  :issue:`508`, :pr:`511`).
 
 * PLIST and Tree write the bytes of a value of a type a subclass registers to the
   data or bytes writer whose buffer is not contiguous, and in Tree that has no
