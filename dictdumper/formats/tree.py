@@ -683,9 +683,12 @@ class Tree(Dumper):
        :class:`types.SimpleNamespace`, as a branch of its record. Such a value
        raised :exc:`~dictdumper.utilities.exceptions.DumperError`, save a
        :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a branch of its
-       record. A key of one of these types is still spelt by its ``str()``,
-       but an enum member mixing in one with a ``__str__`` of its own, such as
-       :class:`datetime.timedelta`, by that ``__str__`` (:issue:`151`).
+       record. A key of one of these types is spelt by its ``str()``, but an
+       enum member mixing in one with a ``__str__`` of its own, such as
+       :class:`datetime.timedelta`, by that ``__str__``. Such a key was
+       written as ``format(value, '')`` gives it, which is its ``str()``
+       unless its type's ``__format__`` gives other text (:issue:`151`,
+       :issue:`519`).
 
        Writes the space before ``->`` only for a value on its key's row: an
        empty value's row is ``|-- b -> NIL``, and a key whose value is drawn
@@ -768,12 +771,12 @@ class Tree(Dumper):
 
        Writes a :obj:`str` subclass by its characters, whatever methods it
        overrides, as a value and as the text a date's ``isoformat()``
-       returns. A value was measured by its own ``len()``, so the subclass's
-       ``__len__`` could make it ``NIL`` or put it on rows of its own, and a
-       long one was cut into rows through its own methods; the text of an
-       ``isoformat()`` was written as ``format(value, '')`` gives it, its own
-       ``str()`` unless its ``__format__`` gives other text (:issue:`474`,
-       :issue:`477`).
+       returns. A value was measured by its own truth and ``len()``, so the
+       subclass's ``__bool__`` or ``__len__`` could make it ``NIL``, its
+       ``__len__`` could put it on rows of its own, and a long one was cut
+       into rows through its own methods; the text of an ``isoformat()`` was
+       written as ``format(value, '')`` gives it, its own ``str()`` unless its
+       ``__format__`` gives other text (:issue:`474`, :issue:`477`).
 
        Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
        whatever methods it overrides. A :obj:`bytes` one was written through
@@ -787,8 +790,9 @@ class Tree(Dumper):
        writes a :obj:`str` of its text. Such a value was measured by its truth
        and its ``len()``: a false one was ``NIL``, a type with no ``len()``,
        such as :class:`~decimal.Decimal`, raised :exc:`TypeError`, and one with
-       a ``__len__`` went whole on its key's row up to a ``len()`` of 40 and
-       raised :exc:`AttributeError` past it (:issue:`479`).
+       a ``__len__`` went whole on its key's row up to a ``len()`` of 40, as
+       ``format(value, '')`` gives it, and raised :exc:`AttributeError` past
+       it (:issue:`479`, :issue:`523`).
 
        Writes a value of a type a subclass registers to the number writer
        that :func:`math.isnan` refuses by its text, such as ``-> {'a': 1}``
@@ -796,7 +800,9 @@ class Tree(Dumper):
        one :func:`math.isnan` takes, a NaN or infinite one respelt as a
        :obj:`float` is. The number writer raised what :func:`math.isnan`
        raised on such a value, :exc:`TypeError` for the :obj:`dict` and
-       :exc:`ValueError` for ``Decimal('sNaN')`` (:issue:`507`).
+       :exc:`ValueError` for ``Decimal('sNaN')``, and wrote a finite one
+       :func:`math.isnan` takes as ``format(value, '')`` gives it
+       (:issue:`507`, :issue:`523`).
 
        Writes a value of a type a subclass registers to the bytes writer, other
        than a :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview`, as a

@@ -264,7 +264,8 @@ installs it with the ``test`` extra and runs :file:`tests/` from it, once, on
 such as one under :file:`docs/` or :file:`.github/`, fails there unless it skips,
 naming the file, as :file:`MANIFEST.in` says it does. So the job installs no ``docs``
 extra: every test gated on it reads :file:`docs/`. A test that skips does so before
-its first ``subTest``, since pytest counts a skip inside one as a pass.
+its first ``subTest``, since pytest passes a test whose ``subTest`` skips, and the
+job neither counts nor lists the skip.
 
 Installed Package
 -----------------

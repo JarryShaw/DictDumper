@@ -95,9 +95,10 @@ only once that sweep's enumeration has returned.
    sweep it clears, swap the label and dispatch. Strip state and ``review:`` labels
    from closed items.
 #. **A new pull request**: the coordinator gives it its type label (:ref:`process`)
-   once it opens, whoever opened it -- Sync Develop from ``sync/main`` and Python
-   Versions from ``bot/python-versions`` included -- except Dependabot's, which take no
-   type label, only the labels Dependabot puts on them. **A worker's**: check its
+   once it opens, whoever opened it -- Sync Develop from ``sync/main``, Python
+   Versions from ``bot/python-versions`` and Issue and PR Kinds from
+   ``bot/issue-pr-kinds`` included -- except Dependabot's, which take no type label,
+   only the labels Dependabot puts on them. **A worker's**: check its
    base is ``develop``, or ``main`` for a fix to the released line (:ref:`process`),
    its head sha, and that its diff touches only the files its brief gave it; set its
    milestone; link each issue it closes (`Label State Machines`_); set

@@ -231,6 +231,12 @@ class PLIST(XML):
        ``__buffer__`` returns one, each raised :exc:`BufferError`
        (:issue:`490`).
 
+       Writes a value of a type a subclass registers to the integer or real
+       writer, other than an :obj:`int` or :obj:`float`, as
+       :func:`~dictdumper.utilities.spelling.spell` spells it. It was written
+       as ``format(value, '')`` gives it, its ``str()`` unless its type's
+       ``__format__`` gives other text (:issue:`523`).
+
     """
 
     ##########################################################################
