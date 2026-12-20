@@ -443,6 +443,21 @@ class TestJSONValues(unittest.TestCase):
         Decimals(path)({'d': Spelt('1.5')}, name='block')
         self.assertEqual(load_json(path), {'block': {'d': '1.5'}})
 
+    def test_key_str_by_its_characters_not_its_str(self) -> None:
+        """A key at any depth and a block name whose ``str()`` is a ``str`` subclass with a ``str()`` of other text are
+        written by its characters (#477)."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        class Key:
+            def __str__(self) -> str:
+                return Renamed('key')
+
+        path = os.path.join(self.tmpdir, 'out.json')
+        dictdumper.JSON(path)({Key(): 'v', 'items': [{Key(): 'w'}]}, name=Key())
+        self.assertEqual(load_json(path), {'key': {'key': 'v', 'items': [{'key': 'w'}]}})
+
     def test_dates(self) -> None:
         """Dates and times are written as their ISO 8601 text."""
         for value in (datetime.date(2020, 1, 31),

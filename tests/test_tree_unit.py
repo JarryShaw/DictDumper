@@ -533,6 +533,21 @@ class TestTreeValues(unittest.TestCase):
         Decimals(path)({'d': Spelt('1.5')}, name='x')
         self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
 
+    def test_key_str_by_its_characters_not_its_str(self) -> None:
+        """A key and a block name whose ``str()`` is a ``str`` subclass with a ``str()`` of other text are written by
+        its characters (#477)."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        class Key:
+            def __str__(self) -> str:
+                return Renamed('key')
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        dictdumper.Tree(path)({Key(): 'v'}, name=Key())
+        self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
+
     def layouts(self, writer: str, cases: 'list[tuple[object, ...]]') -> None:
         """Each registered value, written by a subclass registering its type to ``writer``, against the value of the
         type that writer is named for, on a key's row, under an empty key, nested and in a list, at either width, and

@@ -342,6 +342,21 @@ class TestPLISTValues(unittest.TestCase):
         Decimals(path)({'d': Spelt('1')}, name='x')
         self.assertEqual(load_plist(path), {'x': {'d': b'a\x00b'}})
 
+    def test_key_str_by_its_characters_not_its_str(self) -> None:
+        """A key and a block name whose ``str()`` is a ``str`` subclass with a ``str()`` of other text are written by
+        its characters (#477)."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        class Key:
+            def __str__(self) -> str:
+                return Renamed('key')
+
+        path = os.path.join(self.tmpdir, 'out.plist')
+        dictdumper.PLIST(path)({Key(): 'v'}, name=Key())
+        self.assertEqual(load_plist(path), {'key': {'key': 'v'}})
+
     def test_empty_values(self) -> None:
         for value in ({}, [], '', b''):
             with self.subTest(value=value):
