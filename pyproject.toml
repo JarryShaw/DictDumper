@@ -109,8 +109,8 @@ python_files = [
     "test_*.py",
 ]
 # pytest-timeout. 300s per test is a hang backstop, not a speed limit: the
-# slowest test takes about 3s, and half the 10-minute cap of the smallest job
-# that runs pytest is left for its setup and the rest of the suite.
+# slowest test takes a few seconds, and half the 10-minute cap of the smallest
+# job that runs pytest is left for its setup and the rest of the suite.
 # ``thread``, not the POSIX default ``signal``: a hang always ends with every
 # thread's stack dumped, which a signal cannot promise while a C call blocks,
 # and ``signal`` errors every test where there is no SIGALRM, as on Windows.

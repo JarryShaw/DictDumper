@@ -409,13 +409,15 @@ class TestTheWorkflow(unittest.TestCase):
 class TestTheReleaseAppSteps(unittest.TestCase):
     """Each job minting the release App's token, in ``release-app``, warns and skips without the key."""
 
+    def setUp(self) -> None:
+        workflow(WORKFLOW)  # skips the test, not each subtest, without .github/
+
     @staticmethod
     def readers() -> 'list[tuple[str, str, dict[str, Any]]]':
         return [(name, job_id, workflow(name)['jobs'][job_id]) for name, job_id in sorted(APP_READERS)]
 
     def test_every_job_minting_in_release_app_is_listed(self) -> None:
         """Found in the files, so a job :data:`APP_READERS` leaves out is not left unchecked."""
-        workflow(WORKFLOW)  # skips without .github/
         found = set()  # type: set[tuple[str, str]]
         for path in sorted(_workflows.WORKFLOWS.glob('*.y*ml')):
             for job_id, job in (_workflows.load(path.name).get('jobs') or {}).items():

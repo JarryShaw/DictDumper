@@ -62,12 +62,18 @@ PYTEST = ('util/cap_file_size.py', 'python', '-m', 'pytest')
 #: The modules :class:`TestTheSkips` runs, whose tests read :file:`.github/` in a ``subTest``.
 READERS = (
     'tests.project.test_codeql_report',
+    'tests.project.test_conda_dry_run',
+    'tests.project.test_coverage_report',
+    'tests.project.test_create_release',
     'tests.project.test_lint_discussion_report',
     'tests.project.test_lint_workflow',
     'tests.project.test_pages_discussion_report',
     'tests.project.test_project_status_on_release',
+    'tests.project.test_python_versions',
     'tests.project.test_sparse_checkout_retry',
     'tests.project.test_stable_branch',
+    'tests.project.test_sync_develop',
+    'tests.project.test_update_python_versions',
     'tests.project.test_workflow_hardening',
 )
 

@@ -232,6 +232,9 @@ class TestTheJobsAreCreateReleases(unittest.TestCase):
 
 class TestItPublishesNothing(unittest.TestCase):
 
+    def setUp(self) -> None:
+        workflow(NAME)  # skips the test, not each subtest, without .github/
+
     def test_no_job_or_step_publishes(self) -> None:
         spec = workflow(NAME)
         self.assertEqual(spec['permissions'], {})
