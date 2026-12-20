@@ -260,12 +260,15 @@ From the cross-review to the merge:
 .. _maintenance-direct-changes:
 
 **What may go straight to** ``main`` **or** ``develop`` (:issue:`386`, :issue:`418`). A
-change that touches only docs -- pages, docstrings and comments, under
-:file:`dictdumper/` as anywhere else, conventions and process pages included -- or
-only tests, or only the scripts under :file:`util/`, or only a mix of these, and none
-of :file:`.github/`, packaging, configuration or the changelog (:file:`CHANGELOG.md`
-and :file:`docs/source/changelog/`), is a *direct change* unless it needs the owner's
-review, as a rule the owner has not ruled on does. A direct change
+change that touches only docs -- pages, docstrings and comments wherever they live,
+under :file:`dictdumper/`, in a workflow under :file:`.github/` and in a packaging or
+configuration file as anywhere else, conventions and process pages included -- or only
+tests, or only the scripts under :file:`util/`, or only a mix of these, and none of the
+changelog (:file:`CHANGELOG.md` and :file:`docs/source/changelog/`), and nothing but
+comments in :file:`.github/`, packaging or configuration, is a *direct change* unless
+it needs the owner's review, as a rule the owner has not ruled on does. A change to
+comments qualifies where only comment lines change and the file parses the same, a
+workflow's ``run:`` script compared without its comment lines. A direct change
 needs no issue and no pull request: the coordinator alone pushes it straight to the
 branch it targets, ``main`` for the released line or ``develop`` for the next release,
 first checking that no open pull request edits the same hunk, and closes any issue it
@@ -306,6 +309,12 @@ worker's report, since no pull request carries it.
    own, linked to the pull request. A separate pull request is for a follow-up on one
    already merged, or a concern genuinely apart from it (:issue:`303`, PyPCAPKit's
    rule).
+*  **A nit is fixed where it is found**, in the same round, rather than filed, since a
+   fix now saves a round trip. The fix is delegated -- to the original worker while it
+   holds the context, or to a fresh agent -- never made by the coordinator itself,
+   whose context is kept for coordinating, except for one in a pull request body or
+   commit message (`Actors and Roles`_). A nit that cannot be fixed on the spot is
+   filed together with the other nits of its area, in one issue, never one issue each.
 *  **Two or three queued issues of one lane may be paired in one pull request** --
    issues editing the same files, which would otherwise be serialised -- in one
    commit whose subject ends ``(#A, #B)``. A pull request is capped at three issues
