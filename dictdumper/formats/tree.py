@@ -179,9 +179,11 @@ def _on_rows(dumper: 'Tree', value: Any, writer: _Writer) -> bool:
         writer, if its ``isoformat()`` holds a line feed; for the bool, number
         and none writers, never; and for the bytes writer, one of another type
         than :obj:`bytes` if the hex digits it writes for it, escaped, pass 32
-        (:issue:`482`, :issue:`489`). The string writer's text, a
-        :obj:`bytes`, and the value of a writer Tree does not ship keep
-        :meth:`Tree.check_newline`.
+        (:issue:`482`, :issue:`489`). The string writer's text and a
+        :obj:`bytes` go on rows of their own where :meth:`Tree.check_newline`
+        says, but never empty, by their characters or bytes, as their writers
+        write ``NIL`` (:issue:`515`), and the value of a writer Tree does not
+        ship where it says.
 
     """
     # pylint: disable=protected-access
@@ -195,6 +197,12 @@ def _on_rows(dumper: 'Tree', value: Any, writer: _Writer) -> bool:
         return False
     if writer == dumper._append_bytes and not isinstance(value, bytes):
         return len(_escaped(_hex_of(value))) > 32
+    # NOTE: an empty str or bytes is NIL on its key's row, as its writer writes it, whatever check_newline says, read
+    # by its characters or bytes, never by a method it overrides, such as __len__ or __bool__ (#474, #478, #515).
+    if writer == dumper._append_string and not spell(value):
+        return False
+    if writer == dumper._append_bytes and not _bytes_of(value):
+        return False
     return dumper.check_newline(value, width=dumper._width)
 
 
@@ -325,6 +333,35 @@ class _Wrapper(textwrap.TextWrapper):
             reversed_chunks[-1] = text[cut:]
         else:
             del reversed_chunks[-1]
+
+
+def _write_rows(dumper: 'Tree', value: str, file: TextIO) -> None:
+    """Write ``value`` on rows of its own, as Tree's string writer writes a string there.
+
+    Args:
+        dumper: dumper writing ``value``
+        value: a non-empty :obj:`str` of the characters to write
+        file: text stream the block goes to
+
+    """
+    # pylint: disable=protected-access
+    # NOTE: a line's leading spaces are dropped only where they would fill a row alone (#343); its rows drop the
+    # spaces they end in, never an escape, and a line of spaces alone is an empty row (#141, #346, #370).
+    rows: list[str] = []
+    wrapper = _Wrapper(dumper._width, expand_tabs=False, replace_whitespace=False)
+    for line in value.split('\n'):
+        texts = (row.rstrip(' ') for row in wrapper.wrap(_escaped(line.rstrip(' '))))
+        rows.extend([text for text in texts if text] or [''])
+
+    # NOTE: rows are cut from the escaped text, as check_newline counts it, never inside an escape, and hold
+    # _MARK for each escape's backslash until written (#251, #354, #370).
+    labs = ''
+    prefix = '  |--> '
+    for text in rows:
+        row = ''.join(dumper._bctx) + prefix
+        labs += '\n' + (row + _written(text) if text else row.rstrip())
+        prefix = '       '
+    file.write(labs)
 
 
 class Tree(Dumper):
@@ -894,10 +931,10 @@ class Tree(Dumper):
 
         Args:
             value: value to check if new line is needed; Tree passes the
-                :obj:`str` its string writer writes, the :obj:`bytes` its bytes
-                writer writes, and the value
-                :meth:`~dictdumper.dumper.Dumper.encode` returns for a writer
-                it does not ship
+                :obj:`str` its string writer writes and the :obj:`bytes` its
+                bytes writer writes, either one only if it is not empty, and
+                the value :meth:`~dictdumper.dumper.Dumper.encode` returns for
+                a writer it does not ship
             width: characters a string's row holds, escapes included, which a
                 dumper passes as its own ``width``
 
@@ -920,10 +957,11 @@ class Tree(Dumper):
 
             Tree lays out any other value by the writer its entry names, and a
             block's own value by its branch writer, as that writer reads it
-            (:issue:`501`, :issue:`504`): one its array or branch writer takes
-            goes on lines of its own if it is true, one its date
+            (:issue:`501`, :issue:`504`, :issue:`515`): one its array or branch
+            writer takes goes on lines of its own if it is true, one its date
             writer takes if its ``isoformat()`` holds a newline, one its bool,
-            number or none writer takes never, and one of another type its
+            number or none writer takes and an empty string or :obj:`bytes`,
+            by its characters or bytes, never, and one of another type its
             bytes writer takes if the hex digits that writer writes for it,
             escaped as it writes them, pass 32.
 
@@ -943,13 +981,16 @@ class Tree(Dumper):
            always 40 characters (:issue:`355`).
 
            Tree calls it with ``width=``, and only for a string its string
-           writer writes, a :obj:`bytes` its bytes writer writes or a value of
-           a writer it does not ship, so an override takes ``width``, decides
-           whether such a string goes on rows of its own, and no longer
-           decides how a list opens a :obj:`dict`, a :obj:`list` or a value of
-           the date, bool, number or none writer: Tree called
-           ``check_newline(value)`` on each item of a list and nowhere else
-           (:issue:`355`, :issue:`501`, :issue:`510`).
+           writer writes or a :obj:`bytes` its bytes writer writes, either one
+           only if it is not empty, or a value of a writer it does not ship, so
+           an override takes ``width`` and decides whether such a string or
+           :obj:`bytes` goes on rows of its own, but not how a list opens a
+           :obj:`dict`, a :obj:`list`, an empty string or :obj:`bytes` or a
+           value of the date, bool, number or none writer: Tree called
+           ``check_newline(value)`` on each item of a list and nowhere else,
+           and wrote a string past 40 characters or a :obj:`bytes` past 32 hex
+           digits on rows of its own whatever it returned (:issue:`355`,
+           :issue:`501`, :issue:`510`, :issue:`515`).
 
            Counts a string's escaped text, where it counted its characters
            (:issue:`370`).
@@ -1146,34 +1187,18 @@ class Tree(Dumper):
         """
         # NOTE: a str subclass is written by its characters, never through a method it overrides, such as __len__ or
         # split() (#474), and a value of another type as a str of its text (#479).
-        value = spell(value)
-        if not value:
+        text = spell(value)
+        if not text:
             self._append_none(None, file)
             return
 
-        if not self.check_newline(value, width=self._width):
-            file.write(f'-> {_text(value)}')
+        # NOTE: laid out by _on_rows on the str it is given, as its key's row is, so that the two agree (#515).
+        if not _on_rows(self, value if isinstance(value, str) else text, self._append_string):
+            file.write(f'-> {_text(text)}')
             return
+        _write_rows(self, text, file)
 
-        # NOTE: a line's leading spaces are dropped only where they would fill a row alone (#343); its rows drop the
-        # spaces they end in, never an escape, and a line of spaces alone is an empty row (#141, #346, #370).
-        rows: list[str] = []
-        wrapper = _Wrapper(self._width, expand_tabs=False, replace_whitespace=False)
-        for line in value.split('\n'):
-            texts = (row.rstrip(' ') for row in wrapper.wrap(_escaped(line.rstrip(' '))))
-            rows.extend([text for text in texts if text] or [''])
-
-        # NOTE: rows are cut from the escaped text, as check_newline counts it, never inside an escape, and hold
-        # _MARK for each escape's backslash until written (#251, #354, #370).
-        labs = ''
-        prefix = '  |--> '
-        for text in rows:
-            row = ''.join(self._bctx) + prefix
-            labs += '\n' + (row + _written(text) if text else row.rstrip())
-            prefix = '       '
-        file.write(labs)
-
-    def _append_bytes(self, value: bytes, file: TextIO) -> None:
+    def _append_bytes(self, value: Any, file: TextIO) -> None:
         """Call this function to write bytes contents.
 
         Args:
@@ -1186,7 +1211,10 @@ class Tree(Dumper):
             overrides, and a value of another type a subclass registers here by
             those of its ``hex()`` where it has one, else of the bytes of a
             :obj:`memoryview` of it, contiguous or not: ``NIL`` where there are
-            none, and on rows of its own past 32.
+            none, and on rows of its own past 32, but a :obj:`bytes` where
+            :meth:`check_newline` says so of it, a :obj:`bytearray` or
+            :obj:`memoryview` a subclass registers here being asked as a
+            :obj:`bytes` of its contents (:issue:`515`).
             A character :meth:`str.isprintable` rejects in a ``hex()`` is
             escaped within its group of two, spelt as in a string, a line feed
             too, as ``\\n``, rather than starting a row: the value goes on rows
@@ -1214,11 +1242,18 @@ class Tree(Dumper):
         # NOTE: a character isprintable() rejects is escaped, spelt as in a string, and counted so, but a line feed is
         # escaped too and keeps its group rather than starting a row (#370, #489).
         rows = [' '.join(groups) for groups in _hex_rows(value_hex)]
-        if len(_escaped(value_hex)) <= 32:
-            labs = f'-> {rows[0]}'
+        # NOTE: a bytes is laid out by _on_rows, as its key's row is, so that check_newline decides its rows (#515); a
+        # value of another type by the digits read above, as _on_rows measures them, never by a hex() read again.
+        if isinstance(value, bytes):
+            on_rows = _on_rows(self, value, self._append_bytes)
         else:
-            # NOTE: a value on its key's row is written whole. On rows of its own each row drops the spaces it ends in,
-            # and the value drops the rows of spaces alone it ends in, keeping one if it holds only spaces (#346, #494).
+            on_rows = len(_escaped(value_hex)) > 32
+        if not on_rows:
+            # NOTE: on its key's row the value is written whole, each of its groups.
+            labs = '-> ' + ' '.join(rows)
+        else:
+            # NOTE: on rows of its own each row drops the spaces it ends in, and the value drops the rows of spaces
+            # alone it ends in, keeping one if it holds only spaces (#346, #494).
             texts = [text.rstrip(' ') for text in rows]
             while len(texts) > 1 and not texts[-1]:
                 texts.pop()
@@ -1240,12 +1275,14 @@ class Tree(Dumper):
         """
         # NOTE: an isoformat() subclass is read by its characters, never through a method it overrides (#477).
         text = str.__str__(value.isoformat())
-        # NOTE: written as a string of its text, but whole on its key's row unless the text holds a line feed, as
-        # _on_rows lays it out (#444, #501).
-        if text and '\n' not in text:
+        # NOTE: written as a string of its text, but on rows of its own only where the text holds a line feed, as
+        # _on_rows lays it out, whatever check_newline says (#444, #501, #515).
+        if not text:
+            self._append_none(None, file)
+        elif '\n' in text:
+            _write_rows(self, text, file)
+        else:
             file.write(f'-> {_text(text)}')
-            return
-        self._append_string(text, file)
 
     def _append_number(self, value: Any, file: TextIO) -> None:
         """Call this function to write number contents.
