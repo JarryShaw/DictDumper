@@ -211,14 +211,20 @@ class JSON(Dumper):
        overrides, as a value, a key at any depth and a block name, and as the
        text a key's or a value's ``str()`` or a date's ``isoformat()``
        returns. All but a date's were escaped by iterating over them, so the
-       subclass's own ``__iter__`` decided the characters written
-       (:issue:`474`, :issue:`477`).
+       subclass's own ``__iter__`` decided the characters written; the text of
+       an ``isoformat()`` was written as ``format(value, '')`` gives it, its
+       own ``str()`` unless its ``__format__`` gives other text (:issue:`474`,
+       :issue:`477`).
 
        Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
        whatever methods it overrides. Its record took its ``hex`` from its own
        ``hex()`` and its text from its own ``decode()``, and on CPython 3.12
        and later a :obj:`bytearray` one's text through its own ``__buffer__``
        (:issue:`478`).
+
+       Writes an ``isoformat()`` that is no :obj:`str` by its ``str()``. It
+       was written as ``format(value, '')`` gives it, which is that ``str()``
+       unless its type's ``__format__`` gives other text (:issue:`444`).
 
     """
 
