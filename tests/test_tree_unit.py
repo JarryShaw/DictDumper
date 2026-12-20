@@ -512,6 +512,42 @@ class TestTreeValues(unittest.TestCase):
                 self.assertEqual(self.dump({'d': kind(2020, 1, 2), 'items': [kind(2020, 1, 2)]}),
                                  'x\n  |-- d -> 2020-01-02\n  |-- items\n        |--> 2020-01-02\n')
 
+    def test_date_isoformat_not_a_str_by_its_str(self) -> None:
+        """A date or a time whose ``isoformat()`` is no ``str``, such as an ``int`` or ``bytes``, is written by its
+        ``str()`` on its key's row and in a list, and ``check_newline`` answers by that text, so one whose ``str()``
+        holds a line feed goes on rows of its own, as a ``str`` of that text does; a ``str`` subclass keeps its
+        characters (#444, #477, #518)."""
+        class Lined:
+            def __str__(self) -> str:
+                return '2020-12-31\nT'
+
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        def made(result: object) -> tuple[datetime.date, datetime.time]:
+            class Day(datetime.date):
+                def isoformat(self) -> object:  # type: ignore[override]
+                    return result
+
+            class Clock(datetime.time):
+                def isoformat(self, timespec: str = 'auto') -> object:  # type: ignore[override]
+                    return result
+
+            return Day(2020, 12, 31), Clock(20, 15)
+
+        for result, text in ((20201231, '20201231'), (b'2020-12-31', "b'2020-12-31'"),
+                             (Renamed('2020-12-31'), '2020-12-31')):
+            for value in made(result):
+                with self.subTest(result=result, type=type(value).__mro__[1].__name__):
+                    self.assertFalse(dictdumper.Tree.check_newline(value))
+                    self.assertEqual(self.dump({'d': value, 'items': [value]}),
+                                     f'x\n  |-- d -> {text}\n  |-- items\n        |--> {text}\n')
+        for value, like in zip(made(Lined()), dated('2020-12-31\nT')[::2]):
+            with self.subTest(result='a str() holding a line feed', type=type(value).__mro__[1].__name__):
+                self.assertTrue(dictdumper.Tree.check_newline(value))
+                self.assertEqual(self.dump({'d': value, 'items': [value]}), self.dump({'d': like, 'items': [like]}))
+
     def test_registered_str_by_its_characters(self) -> None:
         """A value of a type a subclass registers to the string writer, whose ``str()`` is a ``str`` subclass, is
         written by its characters, whatever methods it overrides (#477)."""
@@ -696,6 +732,36 @@ class TestTreeValues(unittest.TestCase):
             return value
 
         self.layouts('_append_date', [(Stamp(text), day(text)) for text in ('2020-01-02\nT', '2020-01-02' * 2)])
+
+    def test_registered_to_the_date_writer_by_the_str_of_its_isoformat(self) -> None:
+        """A type a subclass registers to the date writer whose ``isoformat()`` is no ``str`` is written by its
+        ``str()``, as such a date is, and goes below its key where that text holds a line feed (#501, #518)."""
+        class Lined:
+            def __str__(self) -> str:
+                return '2020-12-31\nT'
+
+        class Stamp:
+            def __init__(self, result: object) -> None:
+                self.result = result
+
+            def isoformat(self) -> object:
+                return self.result
+
+        class Day(datetime.date):
+            result: object
+
+            def isoformat(self) -> object:  # type: ignore[override]
+                return self.result
+
+        def day(result: object) -> Day:
+            value = Day(2020, 12, 31)
+            value.result = result
+            return value
+
+        rows = ('x\n  |-- k -> 20201231\n  |--  -> 20201231\n  |-- n\n  |     |-- k -> 20201231\n'
+                '  |-- items\n        |--> 20201231\n')
+        self.layouts('_append_date', [(Stamp(20201231), day(20201231), rows),
+                                      (Stamp(b'2020-12-31'), day(b'2020-12-31')), (Stamp(Lined()), day(Lined()))])
 
     def test_registered_to_the_bool_writer_on_one_row(self) -> None:
         """A type a subclass registers to the bool writer is written on one row with ``-> ``, as a ``bool`` is, though

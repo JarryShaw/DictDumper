@@ -160,6 +160,24 @@ def _hex_of(value: Any) -> str:
     return _bytes_of(memoryview(value)).hex()
 
 
+def _iso_of(value: Any) -> str:
+    """The text Tree's date writer writes for ``value``, its ``isoformat()``.
+
+    Args:
+        value: object to write, a date, a time or a value of a type a subclass
+            registers to the date writer
+
+    Returns:
+        An ``isoformat()`` that is a :obj:`str` by its characters, whatever
+        methods a subclass of it overrides (:issue:`477`), and any other by the
+        characters of its ``str()``, such as ``20201231`` for an :obj:`int`
+        (:issue:`518`).
+
+    """
+    text = value.isoformat()
+    return str.__str__(text if isinstance(text, str) else str(text))
+
+
 def _on_rows(dumper: 'Tree', value: Any, writer: _Writer) -> bool:
     """Whether Tree writes ``value`` on rows of its own, by the writer that writes it.
 
@@ -176,14 +194,15 @@ def _on_rows(dumper: 'Tree', value: Any, writer: _Writer) -> bool:
         list opens it with ``|--> --``, measured as the writer reads it
         (:issue:`501`, :issue:`504`): for the array and branch writers, if it
         is true, as a non-empty :obj:`list` or :obj:`dict` is; for the date
-        writer, if its ``isoformat()`` holds a line feed; for the bool, number
-        and none writers, never; and for the bytes writer, one of another type
-        than :obj:`bytes` if the hex digits it writes for it, escaped, pass 32
-        (:issue:`482`, :issue:`489`). The string writer's text and a
-        :obj:`bytes` go on rows of their own where :meth:`Tree.check_newline`
-        says, but never empty, by their characters or bytes, as their writers
-        write ``NIL`` (:issue:`515`), and the value of a writer Tree does not
-        ship where it says.
+        writer, if its ``isoformat()``, or the ``str()`` of one that is no
+        :obj:`str`, holds a line feed; for the bool, number and none writers,
+        never; and for the bytes writer, one of another type than :obj:`bytes`
+        if the hex digits it writes for it, escaped, pass 32 (:issue:`482`,
+        :issue:`489`). The string writer's text and a :obj:`bytes` go on rows
+        of their own where :meth:`Tree.check_newline` says, but never empty, by
+        their characters or bytes, as their writers write ``NIL``
+        (:issue:`515`), and the value of a writer Tree does not ship where it
+        says.
 
     """
     # pylint: disable=protected-access
@@ -191,8 +210,8 @@ def _on_rows(dumper: 'Tree', value: Any, writer: _Writer) -> bool:
         # NOTE: as these writers tell NIL from rows, by the value's truth.
         return bool(value)
     if writer == dumper._append_date:
-        # NOTE: an isoformat() is read by its characters, never through a method it overrides (#444, #477).
-        return '\n' in str.__str__(value.isoformat())
+        # NOTE: an isoformat() is read as the date writer reads it (#444, #477, #518).
+        return '\n' in _iso_of(value)
     if writer in (dumper._append_bool, dumper._append_number, dumper._append_none):
         return False
     if writer == dumper._append_bytes and not isinstance(value, bytes):
@@ -406,17 +425,18 @@ class Tree(Dumper):
       ``width`` of 2 or more;
     * an :obj:`int`, a :obj:`float` or a :obj:`complex`, or any other value
       Tree writes on one row, such as ``True``, :obj:`bytes` of up to 16 or a
-      date whose ``isoformat()`` holds no line feed, and a string of its
-      text, while the text fits the ``width``: past it the string wraps and
-      the value stays whole;
+      date whose ``isoformat()``, or the ``str()`` of one that is no
+      :obj:`str`, holds no line feed, and a string of its text, while the text
+      fits the ``width``: past it the string wraps and the value stays whole;
     * two values Tree writes on one row whose text is the same, at any
       ``width``, since each stays whole, as the :obj:`int` ``64`` and the
       :obj:`bytes` ``b'\\x64'``;
     * a value Tree writes by its :func:`repr`, such as a
       :class:`decimal.Decimal`, a :class:`fractions.Fraction`, a
       :class:`datetime.timedelta` or a :class:`uuid.UUID`, or a date or a
-      time whose ``isoformat()`` holds a line feed, and a string of its text,
-      at any ``width``, since Tree writes the value as that string;
+      time whose ``isoformat()``, or the ``str()`` of one that is no
+      :obj:`str`, holds a line feed, and a string of its text, at any
+      ``width``, since Tree writes the value as that string;
     * :obj:`bytes` of more than 16, which keep 16 to a row whatever the
       ``width``, and a string of their text, at a ``width`` of 47 to 49,
       where the string wraps 16 to a row too;
@@ -833,15 +853,20 @@ class Tree(Dumper):
        below its key if it is true, as a non-empty :obj:`list` or :obj:`dict`
        does, its key's row ending at the key, an empty key's at ``|--``, and a
        list opening it with ``|--> --``, as does one the date writer takes
-       whose ``isoformat()`` holds a line feed; one the bool, number or none
-       writer takes stays on one row, as ``|--> True`` in a list. The array or
-       branch writer's value ended its key's row in a space, an empty key's in
-       two, and opened in a list with a bare ``|-`` row; the date writer's was
-       written raw on its key's row; and a list opened with ``|--> --`` any
-       :obj:`dict`, :obj:`str` past 40 characters or :obj:`bytes` past 32 hex
-       digits, whatever writer took it, so text a writer wrote on one row
-       followed a ``--->``, as ``|--> ---> True`` or
-       ``|--> ---> 2020-01-01`` (:issue:`501`, :issue:`509`).
+       whose ``isoformat()``, or the ``str()`` of one that is no :obj:`str`,
+       holds a line feed; one the bool, number or none writer takes stays on
+       one row, as ``|--> True`` in a list. The array or branch writer's value
+       ended its key's row in a space, an empty key's in two, and opened in a
+       list with a bare ``|-`` row; the date writer's was written raw on its
+       key's row; and a list opened with ``|--> --`` any :obj:`dict`,
+       :obj:`str` past 40 characters or :obj:`bytes` past 32 hex digits,
+       whatever writer took it, so text a writer wrote on one row followed a
+       ``--->``, as ``|--> ---> True`` or ``|--> ---> 2020-01-01``
+       (:issue:`501`, :issue:`509`, :issue:`518`).
+
+       Writes an ``isoformat()`` that is no :obj:`str` by its ``str()``. It
+       was written as ``format(value, '')`` gives it, which is that ``str()``
+       unless its type's ``__format__`` gives other text (:issue:`518`).
 
     """
 
@@ -965,17 +990,19 @@ class Tree(Dumper):
                representation is greater than 32 characters, whatever the
                ``width``
             4. ``value`` is a :class:`datetime.date` or a :class:`datetime.time`
-               whose ``isoformat()`` holds a newline, whatever the ``width``
+               whose ``isoformat()``, or the ``str()`` of one that is no
+               :obj:`str`, holds a newline, whatever the ``width``
 
             Tree lays out any other value by the writer its entry names, and a
             block's own value by its branch writer, as that writer reads it
             (:issue:`501`, :issue:`504`, :issue:`515`): one its array or branch
             writer takes goes on lines of its own if it is true, one its date
-            writer takes if its ``isoformat()`` holds a newline, one its bool,
-            number or none writer takes and an empty string or :obj:`bytes`,
-            by its characters or bytes, never, and one of another type its
-            bytes writer takes if the hex digits that writer writes for it,
-            escaped as it writes them, pass 32.
+            writer takes if its ``isoformat()``, or the ``str()`` of one that
+            is no :obj:`str`, holds a newline, one its bool, number or none
+            writer takes and an empty string or :obj:`bytes`, by its characters
+            or bytes, never, and one of another type its bytes writer takes if
+            the hex digits that writer writes for it, escaped as it writes
+            them, pass 32.
 
         .. versionadded:: 0.8.0
 
@@ -1007,8 +1034,9 @@ class Tree(Dumper):
            Counts a string's escaped text, where it counted its characters
            (:issue:`370`).
 
-           A date or a time needs one if its ``isoformat()`` holds a newline
-           (:issue:`444`).
+           A date or a time needs one if its ``isoformat()``, or the ``str()``
+           of one that is no :obj:`str`, holds a newline (:issue:`444`,
+           :issue:`518`).
 
            Measures a :obj:`str` subclass by its characters and a :obj:`bytes`
            subclass by its bytes, where it went through their own ``len()`` and
@@ -1024,8 +1052,8 @@ class Tree(Dumper):
             return len(value) > width or '\n' in value or len(_text(value)) > width
         if isinstance(value, (datetime.date, datetime.time)):
             # NOTE: the width puts only a string on rows of its own, so a date goes there only for a line feed (#444),
-            # its isoformat() read by its characters, never through a method it overrides (#477).
-            return '\n' in str.__str__(value.isoformat())
+            # its isoformat() read as the date writer reads it (#477, #518).
+            return '\n' in _iso_of(value)
         if isinstance(value, bytes):
             # NOTE: a bytes subclass is measured by its bytes, never by a method it overrides, such as hex() (#478).
             return len(_hex_of(value)) > 32
@@ -1285,8 +1313,8 @@ class Tree(Dumper):
             file: text stream the block goes to
 
         """
-        # NOTE: an isoformat() subclass is read by its characters, never through a method it overrides (#477).
-        text = str.__str__(value.isoformat())
+        # NOTE: read by _iso_of, as _on_rows and check_newline read it, so that the three agree (#477, #518).
+        text = _iso_of(value)
         # NOTE: written as a string of its text, but on rows of its own only where the text holds a line feed, as
         # _on_rows lays it out, whatever check_newline says (#444, #501, #515).
         if not text:
