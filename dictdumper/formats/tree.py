@@ -28,7 +28,7 @@ import uuid
 import zoneinfo
 from typing import Any, Literal, Self, TextIO
 
-from dictdumper.dumper import Dumper
+from dictdumper.dumper import Dumper, _Writer
 from dictdumper.toolkit.tree import encode_buffer
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
@@ -155,6 +155,44 @@ def _hex_of(value: Any) -> str:
         return str.__str__(value.hex())
     # NOTE: read as Tree reads a memoryview, so a buffer that is not contiguous is too, which hexlify() refuses (#493).
     return _bytes_of(memoryview(value)).hex()
+
+
+def _on_rows(dumper: 'Tree', value: Any, writer: _Writer) -> bool:
+    """Whether Tree writes ``value`` on rows of its own, by the writer that writes it.
+
+    Args:
+        dumper: dumper writing ``value``
+        value: object to write, as ``writer`` takes it: a :obj:`str` of its
+            text for the string writer, and a :obj:`bytes` for a
+            :obj:`bytearray` or :obj:`memoryview` the bytes writer takes
+        writer: the writer the entry of ``value`` names, or the branch writer
+            for a block's own value
+
+    Returns:
+        Whether its key's row ends at the key, a block's at its name, and a
+        list opens it with ``|--> --``, measured as the writer reads it
+        (:issue:`501`, :issue:`504`): for the array and branch writers, if it
+        is true, as a non-empty :obj:`list` or :obj:`dict` is; for the date
+        writer, if its ``isoformat()`` holds a line feed; for the bool, number
+        and none writers, never; and for the bytes writer, one of another type
+        than :obj:`bytes` if the hex digits it writes for it, escaped, pass 32
+        (:issue:`482`, :issue:`489`). The string writer's text, a
+        :obj:`bytes`, and the value of a writer Tree does not ship keep
+        :meth:`Tree.check_newline`.
+
+    """
+    # pylint: disable=protected-access
+    if writer in (dumper._append_array, dumper._append_branch):
+        # NOTE: as these writers tell NIL from rows, by the value's truth.
+        return bool(value)
+    if writer == dumper._append_date:
+        # NOTE: an isoformat() is read by its characters, never through a method it overrides (#444, #477).
+        return '\n' in str.__str__(value.isoformat())
+    if writer in (dumper._append_bool, dumper._append_number, dumper._append_none):
+        return False
+    if writer == dumper._append_bytes and not isinstance(value, bytes):
+        return len(_escaped(_hex_of(value))) > 32
+    return dumper.check_newline(value, width=dumper._width)
 
 
 def _hex_rows(digits: str) -> list[list[str]]:
@@ -590,11 +628,12 @@ class Tree(Dumper):
        ``|-- b  -> NIL``, and such a key was followed by a space, making an
        empty key's row ``|--`` and two spaces (:issue:`163`, :issue:`369`).
 
-       Writes an empty :obj:`dict`, :obj:`list`, :obj:`str` or :obj:`bytes` in
-       a list as ``|--> NIL``, as ``None``, and opens a non-empty list in a
-       list with ``|--> --``, as a branch. The :obj:`dict` was written
-       ``|--> -- -> NIL``, the others ``|- -> NIL``, and the list opened with
-       ``|-`` (:issue:`164`).
+       Writes an empty :obj:`dict`, :obj:`list`, :obj:`str` or :obj:`bytes`,
+       and a false value of a type a subclass registers to the array or branch
+       writer, in a list as ``|--> NIL``, as ``None``, and opens a non-empty
+       list in a list with ``|--> --``, as a branch. The :obj:`dict` was
+       written ``|--> -- -> NIL``, the others ``|- -> NIL``, and the list
+       opened with ``|-`` (:issue:`164`, :issue:`507`).
 
        Indents a value written on lines of its own, such as a branch, under a
        list's last item, as under any other item; it was drawn level with the
@@ -678,6 +717,11 @@ class Tree(Dumper):
        a ``__len__`` went whole on its key's row up to a ``len()`` of 40 and
        raised :exc:`AttributeError` past it (:issue:`479`).
 
+       Writes a value of a type a subclass registers to the number writer by
+       its text, such as ``-> {'a': 1}`` for a :obj:`dict`. The number writer
+       took only a value :func:`math.isnan` takes, such as one with a
+       ``__float__``, and raised :exc:`TypeError` on any other (:issue:`507`).
+
        Writes a value of a type a subclass registers to the bytes writer, other
        than a :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview`, as a
        :obj:`bytes` of the same hex digits, taken from its ``hex()`` by their
@@ -727,6 +771,20 @@ class Tree(Dumper):
        at a hyphen, so ``'ab-cd'`` was written ``ab - cd``, ``'a--bc'`` as
        ``a -- bc``, and a row could hold a hyphen alone or end early after one
        (:issue:`496`).
+
+       Lays out a value of a type a subclass registers by the writer it names,
+       as that writer reads it. One the array or branch writer takes goes
+       below its key if it is true, as a non-empty :obj:`list` or :obj:`dict`
+       does, its key's row ending at the key, an empty key's at ``|--``, and a
+       list opening it with ``|--> --``, as does one the date writer takes
+       whose ``isoformat()`` holds a line feed; one the bool, number or none
+       writer takes stays on one row, as ``|--> True`` in a list. The array or
+       branch writer's value ended its key's row in a space, an empty key's in
+       two, and opened in a list with a bare ``|-`` row; the date writer's was
+       written raw on its key's row; and the bool, number or none writer's
+       opened in a list with ``|--> --`` for a :obj:`dict`, a :obj:`str` past
+       40 characters or a :obj:`bytes` past 32 hex digits, as
+       ``|--> ---> True`` (:issue:`501`).
 
     """
 
@@ -827,9 +885,11 @@ class Tree(Dumper):
         """Check if newline is needed.
 
         Args:
-            value: value to check if new line is needed, as
-                :meth:`~dictdumper.dumper.Dumper.encode` returns it, which is
-                what Tree passes
+            value: value to check if new line is needed; Tree passes the
+                :obj:`str` its string writer writes, the :obj:`bytes` its bytes
+                writer writes, and the value
+                :meth:`~dictdumper.dumper.Dumper.encode` returns for a writer
+                it does not ship
             width: characters a string's row holds, escapes included, which a
                 dumper passes as its own ``width``
 
@@ -839,7 +899,8 @@ class Tree(Dumper):
         Notes:
             Newline is needed if
 
-            1. ``value`` is a non-empty :obj:`dict` or :obj:`list`
+            1. ``value`` is a :obj:`dict` or :obj:`list` that is true, as a
+               non-empty one is
             2. ``value`` is string (:obj:`str`) and its escaped text, as Tree
                writes it, is longer than ``width`` characters, or it holds a
                newline
@@ -849,10 +910,14 @@ class Tree(Dumper):
             4. ``value`` is a :class:`datetime.date` or a :class:`datetime.time`
                whose ``isoformat()`` holds a newline, whatever the ``width``
 
-            A value of another type Tree's bytes writer takes, which this
-            cannot tell, goes on lines of its own by the same rule: if the hex
-            digits that writer writes for it, escaped as it writes them, pass
-            32.
+            Tree lays out any other value by the writer its entry names, and a
+            block's own value by its branch writer, as that writer reads it
+            (:issue:`501`, :issue:`504`): one its array or branch writer takes
+            goes on lines of its own if it is true, one its date
+            writer takes if its ``isoformat()`` holds a newline, one its bool,
+            number or none writer takes never, and one of another type its
+            bytes writer takes if the hex digits that writer writes for it,
+            escaped as it writes them, pass 32.
 
         .. versionadded:: 0.8.0
 
@@ -862,8 +927,9 @@ class Tree(Dumper):
 
         .. versionchanged:: 1.0.0
 
-           An empty :obj:`dict` needs none, and a non-empty :obj:`list` or a
-           string holding a newline needs one (:issue:`141`, :issue:`164`).
+           A :obj:`dict` or :obj:`list` that is true needs one, where every
+           :obj:`dict` needed one and no :obj:`list` did, and a string holding
+           a newline needs one (:issue:`141`, :issue:`164`, :issue:`507`).
 
            Takes ``width``, past which a string needs a newline, where it was
            always 40 characters (:issue:`355`).
@@ -911,7 +977,9 @@ class Tree(Dumper):
         if self._nctr > 0:
             file.write('\n')
         file.write(_text(name))
-        if not self.check_newline(value, width=self._width):
+        # NOTE: the branch writer writes a block's own value, so its name's row ends as that writer lays the value out,
+        # by its truth (#504).
+        if not _on_rows(self, value, self._append_branch):
             file.write(' ')
 
         self._bctx = []  # blank branch indent context
@@ -1008,22 +1076,15 @@ class Tree(Dumper):
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(text)
-                bytes_writer = writer == self._append_bytes
                 # NOTE: a value of another type the string writer takes goes as a str of its text, and a bytearray or a
-                # memoryview the bytes writer takes as a bytes, so that check_newline and the writer agree (#479, #481).
+                # memoryview the bytes writer takes as a bytes, so that the layout and the writer agree (#479, #481).
                 if writer == self._append_string and not isinstance(enc_text, str):
                     enc_text = spell(enc_text)
-                elif bytes_writer and isinstance(enc_text, (bytearray, memoryview)):
+                elif writer == self._append_bytes and isinstance(enc_text, (bytearray, memoryview)):
                     enc_text = _bytes_of(enc_text)
-                # NOTE: check_newline tells only a bytes the bytes writer takes, so a value of another type it takes
-                # goes on rows of its own by the text it writes, its escapes counted (#482, #484, #489).
-                if bytes_writer and not isinstance(enc_text, bytes):
-                    newline = len(_escaped(_hex_of(enc_text))) > 32
-                else:
-                    newline = self.check_newline(enc_text, width=self._width)
-                # NOTE: a value on rows of its own ends its key's row at the key, so an empty key's row ends at '|--'
-                # rather than in a space neither the key nor the value holds (#163, #369).
-                if newline:
+                # NOTE: a value on rows of its own, as the writer its entry names lays it out (#501), ends its key's row
+                # at the key, so an empty key's row ends at '|--' rather than in a space neither holds (#163, #369).
+                if _on_rows(self, enc_text, writer):
                     file.write(f'  |-- {key}' if key else '  |--')
                 else:
                     file.write(f'  |-- {key} ')
@@ -1048,18 +1109,12 @@ class Tree(Dumper):
 
             with indent(self._bctx, branch=vctr != vlen):
                 enc_text, writer = self.encode(item)
-                bytes_writer = writer == self._append_bytes
-                # NOTE: as in _append_branch (#479, #481, #482, #484, #489).
+                # NOTE: as in _append_branch (#479, #481, #501).
                 if writer == self._append_string and not isinstance(enc_text, str):
                     enc_text = spell(enc_text)
-                elif bytes_writer and isinstance(enc_text, (bytearray, memoryview)):
+                elif writer == self._append_bytes and isinstance(enc_text, (bytearray, memoryview)):
                     enc_text = _bytes_of(enc_text)
-                if bytes_writer and not isinstance(enc_text, bytes):
-                    newline = len(_escaped(_hex_of(enc_text))) > 32
-                else:
-                    newline = self.check_newline(enc_text, width=self._width)
-
-                if newline:
+                if _on_rows(self, enc_text, writer):
                     file.write('-> --')
 
                 writer(enc_text, file)
