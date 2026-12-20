@@ -150,15 +150,16 @@ Tree also writes some values alike:
    ``|--> --`` row alone, as the string ``'--'`` is at a ``width`` of 2 or more;
 *  an :class:`int`, a :class:`float` or a :class:`complex`, or any other value Tree
    writes on one row, such as ``True``, :class:`bytes` of up to 16 or a date whose
-   ``isoformat()`` holds no line feed, and a string of its text, while the text
-   fits the ``width``: past it the string wraps and the value stays whole;
+   ``isoformat()``, or the ``str()`` of one that is no :class:`str`, holds no line
+   feed, and a string of its text, while the text fits the ``width``: past it the
+   string wraps and the value stays whole;
 *  two values Tree writes on one row whose text is the same, at any ``width``, since
    each stays whole, as the :class:`int` ``64`` and the :class:`bytes` ``b'\x64'``;
 *  a value Tree writes by its :func:`repr`, such as a :class:`decimal.Decimal`, a
    :class:`fractions.Fraction`, a :class:`datetime.timedelta` or a
-   :class:`uuid.UUID`, or a date or a time whose ``isoformat()`` holds a line feed,
-   and a string of its text, at any ``width``, since Tree writes the value as that
-   string;
+   :class:`uuid.UUID`, or a date or a time whose ``isoformat()``, or the ``str()`` of
+   one that is no :class:`str`, holds a line feed, and a string of its text, at any
+   ``width``, since Tree writes the value as that string;
 *  :class:`bytes` of more than 16, which keep 16 to a row whatever the ``width``,
    and a string of their text, at a ``width`` of 47 to 49, where the string wraps
    16 to a row too;
