@@ -194,11 +194,13 @@ class PLIST(XML):
        Writes a subclass of :obj:`int` or :obj:`float` other than :obj:`bool`,
        such as a member of an enum mixing one in, as its number: as a value, a
        key at any depth and a block name, and a :obj:`complex` one as a key or
-       a block name. It was written by its own ``str()``: ``N.A`` for a member
-       ``A`` of an enum ``N``, which :mod:`plistlib` cannot read as a value,
-       but the value of an :class:`~enum.IntEnum` or :class:`~enum.IntFlag`
-       member (:issue:`248`). A :obj:`bool` key or block name is spelt
-       ``True`` or ``False``.
+       a block name. It was written by its own ``str()``, but as a value as
+       ``format(value, '')`` gives it, which is that ``str()`` unless its
+       type's ``__format__`` gives other text: ``N.A`` for a member ``A`` of an
+       enum ``N``, which :mod:`plistlib` cannot read as a value, but the value
+       of an :class:`~enum.IntEnum` or :class:`~enum.IntFlag` member
+       (:issue:`248`). A :obj:`bool` key or block name is spelt ``True`` or
+       ``False``.
 
        Writes a key or a block name that is a member of an enum mixing in
        another type with a ``__str__`` of its own, such as :obj:`bytes`, a date

@@ -685,13 +685,17 @@ class Tree(Dumper):
        mixing one in, as its base type, as a value, a key at any depth and a
        block name: a :obj:`str` by its characters, a number by its type's
        :func:`repr`. A key, a :obj:`str` value of up to 40 characters and an
-       :obj:`int` or :obj:`float` value were written by their own ``str()``:
-       ``S.X`` for a member ``X`` of an enum ``S``, but the value of an
-       :class:`~enum.IntEnum`, :class:`~enum.IntFlag` or :class:`~enum.StrEnum`
-       member (:issue:`242`). A longer :obj:`str` value and a :obj:`str` block
-       name were written by their characters, and a :obj:`complex` value and a
-       number block name raised :exc:`TypeError` (:issue:`139`, :issue:`140`).
-       A :obj:`bool` value, key or block name is spelt ``True`` or ``False``.
+       :obj:`int` or :obj:`float` value were written as ``format(value, '')``
+       gives them, which is their own ``str()`` unless their type's
+       ``__format__`` gives other text, and a NaN or infinite :obj:`float`
+       value by its own ``str()``, ``nan`` and ``inf`` spelt ``NaN`` and
+       ``Infinity``: ``S.X`` for a member ``X`` of an enum ``S``, but the
+       value of an :class:`~enum.IntEnum`, :class:`~enum.IntFlag` or
+       :class:`~enum.StrEnum` member (:issue:`242`). A longer :obj:`str` value
+       and a :obj:`str` block name were written by their characters, and a
+       :obj:`complex` value and a number block name raised :exc:`TypeError`
+       (:issue:`139`, :issue:`140`). A :obj:`bool` value, key or block name is
+       spelt ``True`` or ``False``.
 
        Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
        escape in a value, a key at any depth and a block name; it raised
@@ -700,9 +704,10 @@ class Tree(Dumper):
        Writes a key or a block name that is a member of an enum mixing in
        another type with a ``__str__`` of its own, such as :obj:`bytes`, a date
        or a :class:`decimal.Decimal`, as that ``__str__`` gives it: ``0:00:01``
-       for a :class:`datetime.timedelta` one. As a key it was written by its
-       own ``str()``, ``D.X`` for a member ``X`` of an enum ``D``, and as a
-       block name it raised :exc:`TypeError` (:issue:`139`, :issue:`256`).
+       for a :class:`datetime.timedelta` one. As a key it was written as
+       ``format(value, '')`` gives it, ``D.X`` for a member ``X`` of an enum
+       ``D``, and as a block name it raised :exc:`TypeError` (:issue:`139`,
+       :issue:`256`).
 
        Escapes, in a value, a key at any depth and a block name, each character
        :meth:`str.isprintable` rejects but a value's line feed: ``\\b``,
