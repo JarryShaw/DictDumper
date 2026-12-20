@@ -85,16 +85,18 @@ Breaking Changes
 
 * Tree ends no row in a space it adds: ``a  -> NIL`` is ``a -> NIL``, and a key
   whose value goes on rows of its own ends its row at the key, an empty key's at
-  ``|--``. In a list, an empty :class:`dict`, :class:`list`, :class:`str` or
-  :class:`bytes`, or a false value of a type a subclass registers to its array or
-  branch writer, such as an empty :class:`~collections.UserDict`, is ``|--> NIL``,
-  where the :class:`dict` was ``|--> -- -> NIL`` and the rest ``|- -> NIL``, a
-  non-empty list opens with ``|--> --``, where it opened with ``|-``, and what an
+  ``|--``. In a list, an empty :class:`str` or :class:`bytes`, a false
+  :class:`dict` or :class:`list`, as an empty one is, or a false value of a type a
+  subclass registers to its array or branch writer, such as an empty
+  :class:`~collections.UserDict`, is ``|--> NIL``, where the :class:`dict` was
+  ``|--> -- -> NIL`` and the rest ``|- -> NIL``, a true list opens with
+  ``|--> --``, where it opened with ``|-``, and what an
   item holds is indented under it, the last item's included. To match,
   :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is true
   for a :class:`dict` or :class:`list` that is true, where it was true for every
   :class:`dict` and false for every :class:`list` (:issue:`163`, :issue:`164`,
-  :pr:`171`, :issue:`173`, :pr:`175`, :issue:`369`, :pr:`371`, :issue:`507`).
+  :pr:`171`, :issue:`173`, :pr:`175`, :issue:`369`, :pr:`371`, :issue:`507`,
+  :issue:`520`).
 
 * Tree writes a string holding a newline on rows of its own, each line wrapping on
   its own and a line of spaces alone as an empty row, where 0.8.5 wrote a short
@@ -132,18 +134,23 @@ Breaking Changes
 
 * An :class:`~enum.Enum` member mixing in :class:`str`, :class:`int`, :class:`float`
   or :class:`complex`, and a subclass of :class:`str` or of a number that overrides
-  ``__str__``, are written by their value or base type, as a value, a key and a
-  block name, save that JSON's and PLIST's record of a :class:`complex` subclass
-  other than a member keeps its own ``str()`` as its ``value``, beside ``real`` and
-  ``imag``. In JSON and PLIST an :class:`int` or :class:`float` one replaces its own
-  ``str()``, such as ``N.A`` or the override ``OVR``, which as a value left the file
-  unreadable; in Tree, as a key or a value, ``Fl.F``, ``S.X`` and ``OVR`` become
-  ``1.5``, ``hello`` and ``7``. A :class:`complex` one is written ``(1+2j)`` as a
-  key in every format and as a block name in JSON and PLIST, where 0.8.5 wrote its
-  ``str()``, such as ``C.A``; 0.8.5 raised on one as a value. As a key or block
-  name, a member mixing in another type, such as :class:`~datetime.timedelta`, is
-  written by that type's ``__str__``, as ``0:00:03`` (:issue:`242`, :pr:`247`,
-  :issue:`248`, :pr:`254`, :issue:`256`, :pr:`265`).
+  ``__str__`` or ``__format__``, are written by their value or base type, as a
+  value, a key and a block name, save that JSON's and PLIST's record of a
+  :class:`complex` subclass other than a member keeps its own ``str()`` as its
+  ``value``, beside ``real`` and ``imag``. In JSON and PLIST an :class:`int` or
+  :class:`float` one replaces its own ``str()``, such as ``N.A`` or the override
+  ``OVR``, which as a value left the file unreadable; in Tree, as a key or a value,
+  ``Fl.F``, ``S.X`` and ``OVR`` become ``1.5``, ``hello`` and ``7``. A
+  :class:`complex` one is written ``(1+2j)`` as a key in every format and as a block
+  name in JSON and PLIST, where 0.8.5 wrote its ``str()``, such as ``C.A``; 0.8.5
+  raised on one as a value. 0.8.5 wrote a Tree key, a string of up to 40 characters
+  or a finite number as a Tree value, and a number as a PLIST value by
+  ``format(value, '')``, which is its ``str()`` unless its ``__format__`` gives
+  other text, so an :class:`int` subclass whose ``__format__`` returns ``FMT`` was
+  written ``FMT`` there. As a key or block name, a member mixing in another type,
+  such as :class:`~datetime.timedelta`, is written by that type's ``__str__``, as
+  ``0:00:03`` (:issue:`242`, :pr:`247`, :issue:`248`, :pr:`254`, :issue:`256`,
+  :pr:`265`, :issue:`519`).
 
 * JSON, PLIST and Tree write a :class:`str` subclass by its characters, whatever
   methods it overrides, as a value, a key at any depth and a block name. 0.8.5
@@ -161,8 +168,9 @@ Breaking Changes
   string writer returns, where 0.8.5 iterated over it in JSON and escaped it
   through its own ``replace()`` in PLIST. JSON and Tree write a :class:`str`
   subclass that a date's or a time's ``isoformat()`` returns by its characters too,
-  where 0.8.5 wrote what its ``__format__`` returned (:pr:`178`, :issue:`444`,
-  :pr:`446`, :issue:`477`, :pr:`476`).
+  and any other value it returns by its ``str()``, where 0.8.5 wrote what its
+  ``__format__`` returned (:pr:`178`, :issue:`444`, :pr:`446`, :issue:`477`,
+  :pr:`476`, :issue:`518`, :pr:`521`).
 
 * JSON, PLIST and Tree write a :class:`bytes` or :class:`bytearray` subclass value
   by its bytes, whatever methods it overrides. 0.8.5 took the ``hex`` of JSON's
@@ -223,10 +231,11 @@ Breaking Changes
   (:issue:`501`, :pr:`502`).
 
 * Tree writes below its key a value of a type a subclass registers to its date
-  writer whose ``isoformat()`` holds a line feed, its key's row ending at the key,
-  an empty key's at ``|--``, and a list opening it with ``|--> --``. 0.8.5 wrote
-  the text raw after ``->``, its line feed putting the next line at column 0
-  (:issue:`501`, :pr:`502`).
+  writer whose ``isoformat()``, or the ``str()`` of one that is no :class:`str`,
+  holds a line feed, its key's row ending at the key, an empty key's at ``|--``, and
+  a list opening it with ``|--> --``. 0.8.5 wrote the text raw after ``->``, its
+  line feed putting the next line at column 0 (:issue:`501`, :pr:`502`,
+  :issue:`518`, :pr:`521`).
 
 * Tree writes a value of a type a subclass registers to its bool, number, none,
   string, date or bytes writer on one row in a list where that writer writes it on
