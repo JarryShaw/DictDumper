@@ -2,8 +2,11 @@ name: Milestone
 
 # #157: sets the release milestone on each issue and pull request as it opens,
 # reopens and closes, so every item records the release line it targets and
-# ships in without anyone setting it by hand; a manual run backfills the items
-# that have none. The rule is util/milestone.py's action_for and changes_for,
+# ships in without anyone setting it by hand. A manual run is a dry run,
+# reporting what a backfill would change, unless its `dry_run` input is
+# unticked. A backfill takes the items without a milestone above
+# util/milestone.py's backfill_bound, and none where no release precedes.
+# The rule is util/milestone.py's action_for and changes_for,
 # documented in that script's docstring; a pull request into main other than
 # develop's own or one from its merge/develop-* copy (#311), and the issues it
 # closes, take the milestone of the line `dictdumper.__version__` names. A
