@@ -127,9 +127,9 @@ footer (optional)
 the boxes the pull request template offers. A packaging or tooling change, such as to
 `pyproject.toml` or the `Makefile`, is `chore`, not `ci`. `scope` names the part affected — `json`,
 `plist`, `tree`, `dumper`, `workflows`, `coverage` — and is omitted where nothing narrower than the
-whole project applies, as in `docs:`. The subject of a change for one issue is the issue's title,
-its first word lower-cased, and the squash merge appends the pull request's number. Older commits
-carry no type; follow the form above.
+whole project applies, as in `docs:`. The subject says what the change does, for one issue as for
+several, and the squash merge appends the pull request's number. Older commits carry no type;
+follow the form above.
 
 A breaking change, one a caller can observe without changing their code (*The `breaking` Label* in
 `docs/source/contributing/conventions/process.rst`), has the subject `type(scope)!:` and one
