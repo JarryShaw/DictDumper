@@ -357,8 +357,9 @@ class Tree(Dumper):
 
     So Tree writes some values alike (:issue:`356`):
 
-    * :obj:`None` and an empty :obj:`str`, :obj:`bytes`, :obj:`list` or
-      :obj:`dict`, as ``NIL``;
+    * :obj:`None`, an empty :obj:`str` or :obj:`bytes`, whatever its truth,
+      and a false :obj:`list` or :obj:`dict`, such as an empty one or a
+      non-empty one whose ``__bool__`` returns ``False``, as ``NIL``;
     * an :obj:`int`, a :obj:`float` or a :obj:`complex`, or any other value
       Tree writes on one row, such as ``True``, :obj:`bytes` of up to 16 or a
       date whose ``isoformat()`` holds no line feed, and a string of its
