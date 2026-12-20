@@ -491,6 +491,34 @@ class TestJSONValues(unittest.TestCase):
                     dictdumper.JSON(path)({value: {value: 1}}, name=value)
                     self.assertEqual(load_json(path), {text: {text: {text: 1}}})
 
+    def test_date_isoformat_not_a_str_by_its_str(self) -> None:
+        """A date or a time whose ``isoformat()`` is no ``str``, such as an ``int`` or ``bytes``, is written as a string
+        of its ``str()``, whatever its ``__format__`` gives (#444, #518)."""
+        class Formatted:
+            def __str__(self) -> str:
+                return '2020-12-31'
+
+            def __format__(self, spec: str) -> str:
+                return 'FORMATTED'
+
+        def made(result: object) -> tuple[datetime.date, datetime.time]:
+            class Day(datetime.date):
+                def isoformat(self) -> object:  # type: ignore[override]
+                    return result
+
+            class Clock(datetime.time):
+                def isoformat(self, timespec: str = 'auto') -> object:  # type: ignore[override]
+                    return result
+
+            return Day(2020, 12, 31), Clock(20, 15)
+
+        path = os.path.join(self.tmpdir, 'out.json')
+        for result, text in ((20201231, '20201231'), (b'2020-12-31', "b'2020-12-31'"), (Formatted(), '2020-12-31')):
+            for value in made(result):
+                with self.subTest(result=result, type=type(value).__mro__[1].__name__):
+                    dictdumper.JSON(path)({'v': value, 'l': [value]}, name='block')
+                    self.assertEqual(load_json(path), {'block': {'v': text, 'l': [text]}})
+
     def test_records_round_trip(self) -> None:
         """A type JSON has no form for is a record, which rebuilds it (#151)."""
         for case, value in dict(ATOMS, **CONTAINERS).items():

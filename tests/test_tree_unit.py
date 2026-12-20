@@ -514,9 +514,9 @@ class TestTreeValues(unittest.TestCase):
 
     def test_date_isoformat_not_a_str_by_its_str(self) -> None:
         """A date or a time whose ``isoformat()`` is no ``str``, such as an ``int`` or ``bytes``, is written by its
-        ``str()`` on its key's row and in a list, and ``check_newline`` answers by that text, so one whose ``str()``
-        holds a line feed goes on rows of its own, as a ``str`` of that text does; a ``str`` subclass keeps its
-        characters (#444, #477, #518)."""
+        ``str()``, whatever its ``__format__`` gives, on its key's row and in a list, and ``check_newline`` answers by
+        that text, so one whose ``str()`` holds a line feed goes on rows of its own, as a ``str`` of that text does; a
+        ``str`` subclass keeps its characters (#444, #477, #518)."""
         class Lined:
             def __str__(self) -> str:
                 return '2020-12-31\nT'
@@ -524,6 +524,13 @@ class TestTreeValues(unittest.TestCase):
         class Renamed(str):
             def __str__(self) -> str:
                 return 'OTHER'
+
+        class Formatted:
+            def __str__(self) -> str:
+                return '2020-12-31'
+
+            def __format__(self, spec: str) -> str:
+                return 'FORMATTED'
 
         def made(result: object) -> tuple[datetime.date, datetime.time]:
             class Day(datetime.date):
@@ -537,7 +544,7 @@ class TestTreeValues(unittest.TestCase):
             return Day(2020, 12, 31), Clock(20, 15)
 
         for result, text in ((20201231, '20201231'), (b'2020-12-31', "b'2020-12-31'"),
-                             (Renamed('2020-12-31'), '2020-12-31')):
+                             (Renamed('2020-12-31'), '2020-12-31'), (Formatted(), '2020-12-31')):
             for value in made(result):
                 with self.subTest(result=result, type=type(value).__mro__[1].__name__):
                     self.assertFalse(dictdumper.Tree.check_newline(value))

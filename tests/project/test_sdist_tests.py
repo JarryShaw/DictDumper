@@ -10,20 +10,25 @@ skips. ``sdist-tests`` holds every test to that:
 * :class:`TestTheSteps`: its steps, as ``bash -e`` runs them with a stand-in
   ``python``, build the sdist in the checkout, extract it outside the checkout,
   install it with the ``test`` extra and run ``tests`` from the extracted tree.
-* :class:`TestTheSkips`: pytest counts a skip inside a ``subTest`` as a pass, which
-  the job cannot see, so the tests of :data:`READERS` run with
-  :data:`tests._workflows.WORKFLOWS` pointed at a missing directory, and none may
-  skip inside one (#339).
+* :class:`TestTheSkips`: pytest passes a test that skips inside a ``subTest`` and, at
+  the job's verbosity, neither counts nor lists the skip, so the tests of
+  :data:`READERS` run with :data:`tests._workflows.WORKFLOWS`, and each path under it
+  that a module holds, moved to a missing directory, and none may skip inside one (#339).
+  :data:`READERS` lists each module :func:`subtest_readers` finds reading
+  :file:`.github/` inside one (#319).
 
 """
 
 from __future__ import annotations
 
+import ast
+import contextlib
 import json
 import os
 import pathlib
 import shutil
 import subprocess  # nosec: B404
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -59,23 +64,77 @@ FAKE_PYTHON = textwrap.dedent('''\
 ''')
 #: How the step runs pytest: under :file:`util/cap_file_size.py` (#435).
 PYTEST = ('util/cap_file_size.py', 'python', '-m', 'pytest')
-#: The modules :class:`TestTheSkips` runs, whose tests read :file:`.github/` in a ``subTest``.
+#: The modules :class:`TestTheSkips` runs, among them each whose tests read :file:`.github/` in a ``subTest``.
 READERS = (
+    'tests.project.test_actions_helper',
+    'tests.project.test_actions_pinned',
+    'tests.project.test_artifact_attempts',
+    'tests.project.test_check_suite_report',
     'tests.project.test_codeql_report',
     'tests.project.test_conda_dry_run',
     'tests.project.test_coverage_report',
     'tests.project.test_create_release',
+    'tests.project.test_dependency_gates',
+    'tests.project.test_discussion_report',
     'tests.project.test_lint_discussion_report',
     'tests.project.test_lint_workflow',
+    'tests.project.test_milestone',
     'tests.project.test_pages_discussion_report',
+    'tests.project.test_pages_versions',
     'tests.project.test_project_status_on_release',
     'tests.project.test_python_versions',
+    'tests.project.test_secret_environments',
     'tests.project.test_sparse_checkout_retry',
     'tests.project.test_stable_branch',
     'tests.project.test_sync_develop',
     'tests.project.test_update_python_versions',
     'tests.project.test_workflow_hardening',
+    'tests.project.test_workflow_loader_unit',
 )
+#: A module for :func:`subtest_readers` to scan, each field a statement: ``setup`` in
+#: ``setUp``, ``before`` above the ``subTest`` loop and ``inside`` in its body.
+PROBE = textwrap.dedent('''\
+    import json
+    import unittest
+    from tests import _workflows, helper
+    from tests._workflows import WORKFLOWS, load
+    from tests.helper import spec, text
+
+    UNIT = WORKFLOWS / 'unit-tests.yml'
+    DOCS = _workflows.ROOT / 'docs'
+
+    def workflow():
+        return _workflows.load('unit-tests.yml')
+
+    def parsed(name):
+        return json.loads(name)
+
+    class TestIt(unittest.TestCase):
+        def setUp(self):
+            {setup}
+
+        def jobs(self):
+            return workflow()['jobs']
+
+        def test_it(self):
+            {before}
+            for name in ('unit-tests.yml',):
+                with self.subTest(name=name):
+                    {inside}
+''')
+#: ``tests.helper`` for :data:`PROBE`: ``UNIT``, a path under the directory, ``spec``, which reads, and
+#: ``text``, which does not.
+HELPER = textwrap.dedent('''\
+    from tests import _workflows
+
+    UNIT = _workflows.WORKFLOWS / 'unit-tests.yml'
+
+    def spec(name):
+        return _workflows.steps(name, 'test')
+
+    def text(name):
+        return name
+''')
 
 
 def job() -> 'dict[str, Any]':
@@ -181,20 +240,157 @@ class SubtestSkips(unittest.TestResult):
             self.inside.add(self.started)
 
 
+def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
+    """The modules of ``trees``, parsed and keyed by dotted name, that read :file:`.github/` inside a ``subTest``.
+
+    A module does where a statement in the body of a ``with`` holding a ``subTest(...)``
+    call uses :data:`tests._workflows.WORKFLOWS`, a module constant set to
+    ``WORKFLOWS / ...``, as :data:`tests._dependency_gates.WORKFLOW` is, or a function of
+    ``trees`` using either: :mod:`tests._workflows`'s ``load``, ``job``, ``steps`` and
+    ``versions``, a module's own ``workflow()`` or ``job()``, and any other helper calling
+    one. A module uses a function by a name it defines or imports with ``from``, through
+    a module it so imports, or, for a method of one of its classes, through ``self`` or
+    ``cls``; a bare name counts only where it is called, since a variable may share a
+    helper's name. Not seen: a path to :file:`.github/` built without ``WORKFLOWS``, which
+    :class:`TestTheSkips` cannot move; a module or name imported other than by name in an
+    absolute, top-level ``from``, such as by a plain ``import`` or ``*``; a name bound to
+    ``WORKFLOWS`` or a path under it other than by ``/`` in a top-level assignment, such
+    as ``W = WORKFLOWS``; paths carried into the ``with`` in a container, a local or an
+    attribute, such as a list from ``glob``; a function held in a variable or defined
+    inside another; and a method called other than through ``self`` or ``cls``, or
+    inherited from another module.
+
+    """
+    home = (_workflows.__name__, 'WORKFLOWS')
+    modules = {}  # type: dict[str, dict[str, str]]
+    names = {}  # type: dict[str, dict[str, tuple[str, str]]]
+    methods = {}  # type: dict[str, dict[str, set[tuple[str, str]]]]
+    bodies = {}  # type: dict[tuple[str, str], ast.AST]
+
+    def resolved(key: 'tuple[str, str]') -> 'tuple[str, str]':
+        """``key``, a module and a name in it, or ``home`` where that name holds a path under it."""
+        return home if names.get(key[0], {}).get(key[1]) == home else key
+
+    def uses(module: 'str', node: 'ast.AST') -> 'set[tuple[str, str]]':
+        """What ``node``, in ``module``, uses: ``home``, and each function by its module and qualified name."""
+        called = {id(call.func) for call in ast.walk(node) if isinstance(call, ast.Call)}
+        found = set()  # type: set[tuple[str, str]]
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and sub.id in names[module]:
+                key = resolved(names[module][sub.id])
+                if id(sub) in called or key == home:
+                    found.add(key)
+            elif isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name):
+                if sub.value.id in modules[module]:
+                    found.add(resolved((modules[module][sub.value.id], sub.attr)))
+                elif sub.value.id in ('self', 'cls'):
+                    found |= methods[module].get(sub.attr, set())
+        return found
+
+    for module, tree in trees.items():
+        modules[module], methods[module] = {}, {}
+        # Its own name for the directory, which the other modules import.
+        names[module] = {'WORKFLOWS': home} if module == home[0] else {}
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                for alias in node.names:
+                    local, full = alias.asname or alias.name, f'{node.module}.{alias.name}'
+                    if full in trees:
+                        modules[module][local] = full
+                    else:
+                        names[module][local] = (node.module, alias.name)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                names[module][node.name] = (module, node.name)
+                bodies[module, node.name] = node
+            elif isinstance(node, ast.ClassDef):
+                for item in node.body:
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        bodies[module, f'{node.name}.{item.name}'] = item
+                        methods[module].setdefault(item.name, set()).add((module, f'{node.name}.{item.name}'))
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.BinOp) \
+                    and isinstance(node.value.op, ast.Div) and home in uses(module, node.value.left):
+                for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                    if isinstance(target, ast.Name):
+                        names[module][target.id] = home
+
+    reach = {key: uses(key[0], body) for key, body in bodies.items()}
+    read = set()  # type: set[tuple[str, str]]
+    more = {home}
+    while more:
+        read |= more
+        more = {key for key, used in reach.items() if key not in read and not used.isdisjoint(read)}
+    subtests = [(module, node) for module, tree in trees.items() for node in ast.walk(tree)
+                if isinstance(node, (ast.With, ast.AsyncWith)) and any(
+                    isinstance(item.context_expr, ast.Call) and isinstance(item.context_expr.func, ast.Attribute)
+                    and item.context_expr.func.attr == 'subTest' for item in node.items)]
+    return {module for module, node in subtests
+            if any(not uses(module, statement).isdisjoint(read) for statement in node.body)}
+
+
 class TestTheSkips(unittest.TestCase):
-    """Each test of :data:`READERS` skips before its first ``subTest``."""
+    """Each test of :data:`READERS`, which holds every module reading :file:`.github/` inside a ``subTest``,
+    skips before its first one."""
 
     maxDiff = None
 
     def test_none_skips_inside_a_subtest(self) -> None:
         suite = unittest.defaultTestLoader.loadTestsFromNames(READERS)
         result = SubtestSkips()
-        # Under the root: a reader names the file it missed relative to it.
-        with mock.patch.object(_workflows, 'WORKFLOWS', _workflows.ROOT / '.github' / 'missing'):
+        # Under the root: a reader names the file it missed relative to it. Each path under it
+        # that a module holds moves too, as ``from tests._workflows import WORKFLOWS`` binds one.
+        missing = _workflows.ROOT / '.github' / 'missing'
+        held = [(module, name, missing / value.relative_to(_workflows.WORKFLOWS))
+                for key, module in sorted(sys.modules.items()) if key.startswith('tests.')
+                for name, value in vars(module).items()
+                if isinstance(value, pathlib.PurePath) and value.is_relative_to(_workflows.WORKFLOWS)]
+        with contextlib.ExitStack() as stack:
+            for module, name, moved in held:
+                stack.enter_context(mock.patch.object(module, name, moved))
             suite.run(result)
         self.assertLessEqual(set(READERS), {type(test).__module__ for test, _ in result.skipped},
                              'a module skipped no test, so it still read .github/')
         self.assertEqual(sorted(result.inside), [], 'read .github/ before the first subTest')
+
+    def test_every_module_reading_inside_one_is_listed(self) -> None:
+        """Found in the files, so a module :data:`READERS` leaves out is not left unchecked.
+
+        Each module under :file:`tests` that :func:`subtest_readers` finds is listed. One
+        that reads only before its first ``subTest``, in ``setUp`` or above the loop,
+        skips the whole test there and need not be; one already listed stays allowed.
+
+        """
+        trees = {}  # type: dict[str, ast.Module]
+        for path in sorted((_workflows.ROOT / 'tests').rglob('*.py')):
+            name = path.relative_to(_workflows.ROOT).with_suffix('')
+            trees['.'.join(name.parts)] = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+        self.assertEqual(sorted(subtest_readers(trees) - set(READERS)), [], 'reads .github/ inside a subTest')
+
+    def test_the_scan_sees_each_form(self) -> None:
+        """Each read :func:`subtest_readers` counts inside a ``subTest``, and what it passes over."""
+        helpers = ast.parse(pathlib.Path(_workflows.__file__).read_text(encoding='utf-8'))
+        for setup, before, inside, reads in (('pass', 'pass', 'load(name)', True),
+                                             ('pass', 'pass', "_workflows.job(name, 'test')", True),
+                                             ('pass', 'pass', "_workflows.versions(name, 'actions/checkout')", True),
+                                             ('pass', 'pass', 'WORKFLOWS.is_dir()', True),
+                                             ('pass', 'pass', '_workflows.WORKFLOWS / name', True),
+                                             ('pass', 'pass', 'UNIT.read_text()', True),
+                                             ('pass', 'pass', 'helper.UNIT.is_file()', True),
+                                             ('pass', 'pass', 'workflow()', True),
+                                             ('pass', 'pass', 'self.jobs()', True),
+                                             ('pass', 'pass', 'spec(name)', True),
+                                             ('workflow()', 'pass', 'pass', False),
+                                             ('pass', 'workflow()', 'pass', False),
+                                             ('pass', 'pass', 'parsed(name)', False),
+                                             ('pass', 'pass', 'text(name)', False),
+                                             ('pass', 'pass', 'json.load(name)', False),
+                                             ('pass', 'pass', 'DOCS.is_dir()', False),
+                                             ('pass', 'pass', '_workflows.loads(name)', False),
+                                             ('pass', 'pass', "for workflow in ('a',): workflow.upper()", False)):
+            with self.subTest(setup=setup, before=before, inside=inside):
+                probe = ast.parse(PROBE.format(setup=setup, before=before, inside=inside))
+                found = subtest_readers({_workflows.__name__: helpers, 'tests.helper': ast.parse(HELPER),
+                                         'tests.probe': probe})
+                self.assertEqual(found, {'tests.probe'} if reads else set())
 
 
 if __name__ == '__main__':
