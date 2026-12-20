@@ -733,6 +733,32 @@ class TestTreeValues(unittest.TestCase):
                 self.assertEqual(written, self.dump({'k': 'A' * 45, '': '5', 'n': {'k': '5'},
                                                      'items': ['A' * 45, '5']}, **options))
 
+    def test_check_newline_override_asked_with_the_width(self) -> None:
+        """Tree asks a subclass's ``check_newline`` with ``width=`` and only of a string its string writer writes, a
+        ``bytes`` its bytes writer writes or a value of a writer it does not ship, under a key and in a list, never of
+        a ``dict``, a ``list`` or a value of the date, bool, number or none writer (#355, #501, #510)."""
+        asked: list[tuple[type, dict[str, int]]] = []
+
+        class Own:
+            pass
+
+        class Asking(dictdumper.Tree):
+            __type__ = {Own: '_append_own'}
+
+            @staticmethod
+            def check_newline(value: object, **options: int) -> bool:
+                asked.append((type(value), options))
+                return dictdumper.Tree.check_newline(value, **options)
+
+            def _append_own(self, value: Own, file: TextIO) -> None:  # pylint: disable=unused-argument
+                file.write('-> own')
+
+        values = {'s': 'x', 'b': b'x', 'o': Own(), 'd': {'a': 1}, 'l': [1], 'i': 1, 'f': 1.5, 't': True, 'n': None,
+                  'day': datetime.date(2020, 1, 2)}
+        Asking(os.path.join(self.tmpdir, 'out.txt'), width=10)({**values, 'items': list(values.values())}, name='x')
+        self.assertEqual({type_ for type_, _ in asked}, {str, bytes, Own})
+        self.assertEqual([options for _, options in asked], [{'width': 10}] * len(asked))
+
     def test_nested_dicts(self) -> None:
         self.assertEqual(self.dump({'a': {'b': {'c': 1}, 'd': [2, 3]}, 'e': 4}), (
             'x\n'
@@ -2345,6 +2371,68 @@ class TestTreeValues(unittest.TestCase):
             '  |-- z -> (NaN-Infinityj)\n'
             f'  |-- i -> {10 ** 400}\n'
         ))
+
+    def test_registered_nan_and_infinity_respelt(self) -> None:
+        """A value of a type a subclass registers to the number writer that ``math.isnan`` finds NaN or ``math.isinf``
+        infinite is spelt ``NaN``, ``Infinity`` or ``-Infinity``, as a ``float`` is, and then escaped, as
+        ``'nan\\x1b'`` is written ``NaN\\u001b``, on a key's row and in a list (#508)."""
+        class Number:
+            def __init__(self, value: float, text: str = '') -> None:
+                self.value, self.text = value, text
+
+            def __float__(self) -> float:
+                return self.value
+
+            def __str__(self) -> str:
+                return self.text or repr(self.value)
+
+        class Numbers(dictdumper.Tree):
+            __type__ = {Number: '_append_number'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        nan, inf = float('nan'), float('inf')
+        for value, text in ((Number(nan), 'NaN'), (Number(inf), 'Infinity'), (Number(-inf), '-Infinity'),
+                            (Number(nan, 'nan\x1b'), 'NaN\\u001b')):
+            with self.subTest(text=text):
+                Numbers(path)({'k': value, 'items': [value]}, name='x')
+                self.assertEqual(read_text(path), f'x\n  |-- k -> {text}\n  |-- items\n        |--> {text}\n')
+
+    def test_registered_number_keeps_its_text(self) -> None:
+        """A value of a type a subclass registers to the number writer keeps its text where ``math.isnan`` and
+        ``math.isinf`` refuse it, as a ``dict``, ``Decimal('sNaN')`` and a ``Fraction`` too large for a float make them
+        raise ``TypeError``, ``ValueError`` and ``OverflowError``, or find it finite, though its text holds ``nan``; a
+        NaN keeps an escape its written text holds, as the ``\\n`` of ``'\\nan'``, since its text is respelt before it
+        is escaped; an ``int`` keeps its digits, and a ``float`` and a ``complex`` their spelling, on a key's row and in
+        a list (#140, #507, #508)."""
+        class Mapping(dict):
+            pass
+
+        class Nano:
+            def __float__(self) -> float:
+                return 1.0
+
+            def __str__(self) -> str:
+                return 'nano'
+
+        class LineFed:
+            def __float__(self) -> float:
+                return float('nan')
+
+            def __str__(self) -> str:
+                return '\nan'
+
+        class Numbers(dictdumper.Tree):
+            __type__ = {Mapping: '_append_number', decimal.Decimal: '_append_number', Nano: '_append_number',
+                        fractions.Fraction: '_append_number', LineFed: '_append_number'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        nan = float('nan')
+        for value, text in ((Mapping(banana=1), "{'banana': 1}"), (decimal.Decimal('sNaN'), 'sNaN'), (Nano(), 'nano'),
+                            (fractions.Fraction(10 ** 400), str(10 ** 400)), (LineFed(), '\\nan'),
+                            (10 ** 400, str(10 ** 400)), (nan, 'NaN'), (complex(nan, nan), '(NaN+NaNj)')):
+            with self.subTest(type=type(value).__name__):
+                Numbers(path)({'k': value, 'items': [value]}, name='x')
+                self.assertEqual(read_text(path), f'x\n  |-- k -> {text}\n  |-- items\n        |--> {text}\n')
 
     def test_dates(self) -> None:
         """Dates and times are written as their ISO 8601 text."""
