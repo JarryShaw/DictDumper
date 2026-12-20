@@ -13,11 +13,13 @@ sample is described as below.
     ............
 
 """
+import contextlib
 import datetime
 import decimal
 import enum
 import fractions
 import ipaddress
+import math
 import os
 import pathlib
 import re
@@ -97,7 +99,8 @@ def _written(text: str) -> str:
 def _text(value: object) -> str:
     """The text Tree writes for ``value`` as a string, a key or a block name.
 
-    A number's text starts from it, and Tree then respells NaN and infinity.
+    The number writer passes it a number's text with NaN and infinity
+    respelt, so that no escape is respelt.
 
     Args:
         value: object to write
@@ -718,10 +721,13 @@ class Tree(Dumper):
        a ``__len__`` went whole on its key's row up to a ``len()`` of 40 and
        raised :exc:`AttributeError` past it (:issue:`479`).
 
-       Writes a value of a type a subclass registers to the number writer by
-       its text, such as ``-> {'a': 1}`` for a :obj:`dict`. The number writer
-       took only a value :func:`math.isnan` takes, such as one with a
-       ``__float__``, and raised :exc:`TypeError` on any other (:issue:`507`).
+       Writes a value of a type a subclass registers to the number writer
+       that :func:`math.isnan` refuses by its text, such as ``-> {'a': 1}``
+       for a :obj:`dict` or ``-> sNaN`` for ``Decimal('sNaN')``, as it writes
+       one :func:`math.isnan` takes, a NaN or infinite one respelt as a
+       :obj:`float` is. The number writer raised what :func:`math.isnan`
+       raised on such a value, :exc:`TypeError` for the :obj:`dict` and
+       :exc:`ValueError` for ``Decimal('sNaN')`` (:issue:`507`).
 
        Writes a value of a type a subclass registers to the bytes writer, other
        than a :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview`, as a
@@ -935,6 +941,15 @@ class Tree(Dumper):
 
            Takes ``width``, past which a string needs a newline, where it was
            always 40 characters (:issue:`355`).
+
+           Tree calls it with ``width=``, and only for a string its string
+           writer writes, a :obj:`bytes` its bytes writer writes or a value of
+           a writer it does not ship, so an override takes ``width``, decides
+           whether such a string goes on rows of its own, and no longer
+           decides how a list opens a :obj:`dict`, a :obj:`list` or a value of
+           the date, bool, number or none writer: Tree called
+           ``check_newline(value)`` on each item of a list and nowhere else
+           (:issue:`355`, :issue:`501`, :issue:`510`).
 
            Counts a string's escaped text, where it counted its characters
            (:issue:`370`).
@@ -1226,13 +1241,13 @@ class Tree(Dumper):
         # NOTE: an isoformat() subclass is read by its characters, never through a method it overrides (#477).
         text = str.__str__(value.isoformat())
         # NOTE: written as a string of its text, but whole on its key's row unless the text holds a line feed, as
-        # check_newline tells (#444).
+        # _on_rows lays it out (#444, #501).
         if text and '\n' not in text:
             file.write(f'-> {_text(text)}')
             return
         self._append_string(text, file)
 
-    def _append_number(self, value: int | float | complex, file: TextIO) -> None:
+    def _append_number(self, value: Any, file: TextIO) -> None:
         """Call this function to write number contents.
 
         Args:
@@ -1240,12 +1255,20 @@ class Tree(Dumper):
             file: text stream the block goes to
 
         """
-        text = _text(value)
+        text = spell(value)
         # NOTE: an int is never NaN or infinite, so it is not converted; a complex
         # can be both, one per part (#140).
         if isinstance(value, (float, complex)):
             text = text.replace('nan', 'NaN').replace('inf', 'Infinity')
-        labs = f'-> {text}'
+        elif not isinstance(value, int):
+            # NOTE: respelt as a float is where math.isnan() finds it NaN or math.isinf() infinite (#508); a value they
+            # refuse with TypeError (a dict), ValueError (Decimal('sNaN')) or OverflowError keeps its text (#507).
+            with contextlib.suppress(TypeError, ValueError, OverflowError):
+                if math.isnan(value):
+                    text = text.replace('nan', 'NaN')
+                elif math.isinf(value):
+                    text = text.replace('inf', 'Infinity')
+        labs = f'-> {_text(text)}'
         file.write(labs)
 
     def _append_bool(self, value: bool, file: TextIO) -> None:
