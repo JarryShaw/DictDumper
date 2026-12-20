@@ -781,10 +781,11 @@ class Tree(Dumper):
        writer takes stays on one row, as ``|--> True`` in a list. The array or
        branch writer's value ended its key's row in a space, an empty key's in
        two, and opened in a list with a bare ``|-`` row; the date writer's was
-       written raw on its key's row; and the bool, number or none writer's
-       opened in a list with ``|--> --`` for a :obj:`dict`, a :obj:`str` past
-       40 characters or a :obj:`bytes` past 32 hex digits, as
-       ``|--> ---> True`` (:issue:`501`).
+       written raw on its key's row; and a list opened with ``|--> --`` any
+       :obj:`dict`, :obj:`str` past 40 characters or :obj:`bytes` past 32 hex
+       digits, whatever writer took it, so text a writer wrote on one row
+       followed a ``--->``, as ``|--> ---> True`` or
+       ``|--> ---> 2020-01-01`` (:issue:`501`, :issue:`509`).
 
     """
 
