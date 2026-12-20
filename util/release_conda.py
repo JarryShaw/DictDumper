@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""The conda jobs' steps in Create Release (#160, #384).
+"""The conda jobs' steps in Create Release and Conda Dry Run (#160, #384, #389).
 
 :file:`.github/workflows/create-release.yml`'s ``conda-build`` builds
 :file:`conda/dictdumper/` once, as the one ``noarch: python`` package, which
 ``conda-test`` installs on every platform and Python and ``conda`` publishes
-(#384). They run this script from the checkout's root in these forms, with
+(#384). :file:`.github/workflows/conda-dry-run.yml`'s ``conda-build`` and
+``conda-test`` do the same before a release, publishing nothing (#389). They
+run this script from the checkout's root in these forms, with
 ``DICTDUMPER_CONDA_OS``, the job's ``runs-on``, where it reads it:
 
 ``python3 util/release_conda.py leg``
@@ -16,21 +18,22 @@
     than a ``200`` that parses reads ``false``, so the upload runs, and fails
     loudly where Anaconda has the file, since it is never forced.
 ``python util/release_conda.py build``
-    "Build the conda package", in ``conda-build`` under ``bash -el``, so on
-    conda's base ``python``. It runs ``conda build`` on the recipe into a fresh
-    directory, and appends ``packages``, each package built, one a line, to
-    ``$GITHUB_OUTPUT``. ``DICTDUMPER_PYTHON_VERSION``, the recipe's host Python,
-    is read before ``conda build`` runs, so that an unset one fails here rather
-    than in it. A build that leaves no package, or one for a platform other than
-    the job's, gets an ``::error`` and exits 1.
+    "Build the conda package", in the ``conda-build`` of Create Release and
+    Conda Dry Run, under ``bash -el``, so on conda's base ``python``. It runs
+    ``conda build`` on the recipe into a fresh directory, and appends
+    ``packages``, each package built, one a line, to ``$GITHUB_OUTPUT``.
+    ``DICTDUMPER_PYTHON_VERSION``, the recipe's host Python, is read before
+    ``conda build`` runs, so that an unset one fails here rather than in it. A
+    build that leaves no package, or one for a platform other than the job's,
+    gets an ``::error`` and exits 1.
 ``python3 util/release_conda.py downloaded``
     "Find the conda package", in ``conda``, which publishes the package
     ``conda-build`` built and ``conda-test`` installed. It appends ``packages``,
     each package under ``DICTDUMPER_PACKAGE_DIR``, one a line, to
     ``$GITHUB_OUTPUT``; with none, it gets an ``::error`` and exits 1.
 
-:data:`PLATFORMS` maps the job's runner to the platform it publishes. Standard
-library only.
+:data:`PLATFORMS` maps the job's runner to the platform it builds and Create
+Release publishes. Standard library only.
 
 """
 
@@ -62,7 +65,7 @@ if TYPE_CHECKING:
 __all__ = ['PLATFORMS', 'BUILD', 'ANACONDA_URL', 'RECIPE', 'PATTERNS', 'WAITS', 'RETRIED', 'DEADLINE', 'request',
            'read', 'fetch', 'published', 'packages', 'leg', 'build', 'downloaded', 'main']
 
-#: The conda platform each job's runner label builds and publishes: one ``noarch`` package (#384).
+#: The conda platform each job's runner label builds and Create Release publishes: one ``noarch`` package (#384).
 PLATFORMS = {
     'ubuntu-latest': 'noarch',
 }
