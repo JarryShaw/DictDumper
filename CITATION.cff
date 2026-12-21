@@ -4,7 +4,7 @@ message: If you use this software, please cite it as below.
 title: DictDumper
 abstract: >-
   DictDumper is a stream formatted output dumper for Python: each call appends
-  one dict, as a named record, to a JSON, PLIST or tree-view text file.
+  one dict, as a named block, to a JSON, PLIST or tree-view text file.
 type: software
 authors:
   - given-names: Jarry
