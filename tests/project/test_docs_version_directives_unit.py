@@ -44,37 +44,37 @@ overline its title fits. Whitespace other than a space, opening a page's line, a
 docstring's line past the margin Sphinx cuts or a line at the edge the line before
 sets, opens a paragraph, and at a paragraph's edge goes on with it.
 
-A module holds reST in its strings and ``#:`` doc-comments, a docstring's or an
-attribute's from right after its opening quotes, and a Google section as napoleon
-writes it, a ``Warns`` entry's text after its name, and a ``Returns`` block at its
-text's edge literal to the section's end. A ``Warns`` entry's text is read where
-napoleon starts it on a line of its own, and a ``Raise`` or ``Raises`` entry's on its
-first line only, as napoleon joins its lines into one. An entry's text, or a
-``Returns`` section's after its type, starting on a line of its own and ending in
-``::`` holds the rest as one on the entry's line does. napoleon reads the first line
-of an attribute's, a data's or a property's doc as a type, a colon and its text, once
-in each of its two passes, and indents the rest of that doc under the text when it
-ends in ``::``, literal, or explicit markup's block, unless that is a line block's
-or a doctest's ``::``, one alone after an admonition such as ``note``, ``seealso``,
-``todo`` or another directive running its content as reST with no argument, or one ending the argument
-of a version directive, ``admonition``, ``topic``, ``only``, ``container``,
-``sidebar`` or ``csv-table``, or being all of it but for ``container``'s, which runs
-that rest as its content; a line block's
-text, a doctest or an argument ending there goes on into the rest up to a blank
-line, as does the argument ``container``, ``sidebar`` or ``csv-table`` alone takes from
-the rest with no blank line after it. A property is a function decorated by ``property``, ``cached_property`` or
-``abstractproperty``, by a name imported for one
-or by a class the module derives from one, at any depth. A docstring's first line sits at the
-margin of the lines after it, as Sphinx's ``prepare_docstring`` sets it, not at its
-quotes, and goes on past a backslash after its text. One indented in another
-directive, a docstring or a ``#:`` doc-comment is read, and so is a ``#:``
-doc-comment after an assignment, on its last line, as Sphinx's ``AfterCommentParser``
-takes it. Every ``#:`` line and every assignment's doc is read, though Sphinx takes a
-``#:`` line only in a run right above an assignment or after one on its last line,
-and records only a module's and a class's variables and an ``__init__``'s ``self``
-attributes; so is a directive past an enumerator opening the text of an entry napoleon
-does not join, as in ``x: 1.``, though it writes the entry's next line at the
-enumerator's column, where ``is_enumerated_list_item`` starts a paragraph as above.
+A module holds reST in its strings, each up to its closing quotes, and ``#:``
+doc-comments, a docstring's or an attribute's from right after its opening quotes, and
+a Google section as napoleon writes it, a ``Warns`` entry's text after its name, and a
+``Returns`` block at its text's edge literal to the section's end. A ``Warns`` entry's
+text is read where napoleon starts it on a line of its own, and a ``Raise`` or
+``Raises`` entry's on its first line only, as napoleon joins its lines into one. An
+entry's text, or a ``Returns`` section's after its type, starting on a line of its own
+and ending in ``::`` holds the rest as one on the entry's line does. napoleon reads
+the first line of an attribute's, a data's or a property's doc as a type, a colon and
+its text, once in each of its two passes, and indents the rest of that doc under the
+text when it ends in ``::``, literal, or explicit markup's block, unless that is a
+line block's or a doctest's ``::``, one alone after an admonition such as ``note``,
+``seealso``, ``todo`` or another directive running its content as reST with no
+argument, or one ending the argument of a version directive, ``admonition``,
+``topic``, ``only``, ``container``, ``sidebar`` or ``csv-table``, or being all of it
+but for ``container``'s, which runs that rest as its content; a line block's text, a
+doctest or an argument ending there goes on into the rest up to a blank line, as does
+the argument ``container``, ``sidebar`` or ``csv-table`` alone takes from the rest
+with no blank line after it. A property is a function decorated by ``property``,
+``cached_property`` or ``abstractproperty``, by a name imported for one or by a class
+the module derives from one, at any depth. A docstring's first line sits at the margin
+of the lines after it, as Sphinx's ``prepare_docstring`` sets it, not at its quotes,
+and goes on past a backslash after its text. One indented in another directive, a
+docstring or a ``#:`` doc-comment is read, and so is a ``#:`` doc-comment after an
+assignment, on its last line, as Sphinx's ``AfterCommentParser`` takes it. Every
+``#:`` line and every assignment's doc is read, though Sphinx takes a ``#:`` line only
+in a run right above an assignment or after one on its last line, and records only a
+module's and a class's variables and an ``__init__``'s ``self`` attributes; so is a
+directive past an enumerator opening the text of an entry napoleon does not join, as
+in ``x: 1.``, though it writes the entry's next line at the enumerator's column, where
+``is_enumerated_list_item`` starts a paragraph as above.
 
 A directive's name matches in any case, as reST matches it (PyPCAPKit#3901). Spaces
 follow its ``..``, and its ``::`` may follow one space and is followed by a space or
@@ -452,17 +452,21 @@ def after(text: 'str') -> 'dict[int, tuple[int, str]]':
     return found
 
 
-def prose(text: 'str') -> 'tuple[dict[int, int], dict[int, int]]':
+def prose(text: 'str') -> 'tuple[dict[int, int], dict[int, int], dict[int, int]]':
     """Each line of the module ``text`` holding reST, by the first line of the text it is in: a string spanning
-    lines, or a run of ``#:`` doc-comments alone on their lines at one column; and by that first line, the least
+    lines, or a run of ``#:`` doc-comments alone on their lines at one column; by that first line, the least
     indent of the lines after it that are not blank, which Sphinx's ``prepare_docstring`` and
-    ``inspect.cleandoc`` give its first line. A bytes or formatted string is no docstring and gives none."""
+    ``inspect.cleandoc`` give its first line, though a bytes or formatted string is no docstring and gives none;
+    and by such a string's last line, the column its closing quotes open at, where its text ends."""
     found, margins, columns = {}, {}, {}  # type: dict[int, int], dict[int, int], dict[int, int]
+    ends = {}  # type: dict[int, int]
     for token in tokenize.generate_tokens(io.StringIO(text).readline):
         row = token.start[0]
         if token.type == tokenize.STRING and token.end[0] > row:
             found.update(dict.fromkeys(range(row, token.end[0] + 1), row))
             quote = QUOTED.match(token.string)
+            if quote is not None:
+                ends[token.end[0]] = token.end[1] - len(quote.group()) + len(quote['prefix'])
             if quote is not None and not set(quote['prefix'].lower()) & {'b', 'f'}:
                 indents = [len(line) - len(line.lstrip())
                            for line in ast.literal_eval(token.string).expandtabs(TAB_WIDTH).splitlines()[1:]
@@ -477,7 +481,7 @@ def prose(text: 'str') -> 'tuple[dict[int, int], dict[int, int]]':
             indent = len(token.line[:token.start[1]].expandtabs(TAB_WIDTH)) + len(rest) - len(rest.lstrip())
             if found[row] != row and rest.strip():
                 margins[found[row]] = min(margins.get(found[row], indent), indent)
-    return found, margins
+    return found, margins, ends
 
 
 def openers(text: 'str') -> 'tuple[dict[int, str], set[int], set[int]]':
@@ -562,7 +566,8 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     no literal block. An underline ends a paragraph on its second line only, and not when shorter than four
     characters and than the line above's :func:`columns`. In a ``.py`` file both lines are in one string or one run
     of ``#:`` lines (:func:`prose`), whose first line's edge Sphinx takes from the lines after. Only those hold reST
-    there, so a code line or a plain comment opens no literal block. A docstring's or an attribute's first line is
+    there, so a code line or a plain comment opens no literal block. A string's text ends where its closing quotes
+    open (:func:`prose`), so a line of them alone is blank. A docstring's or an attribute's first line is
     read as Sphinx takes it (:func:`openers`), a docstring's at the margin of the lines after it rather than at its
     quotes, with any line it goes on to past a backslash, a ``#:`` doc-comment without its marker, and one after
     an assignment (:func:`after`) apart from the code before it; an attribute's, a
@@ -580,7 +585,7 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     text = path.read_text(encoding='utf-8')
     module = path.suffix == '.py'
     inline = after(text) if module else {}
-    units, margins = prose(text) if module else ({}, {})
+    units, margins, ends = prose(text) if module else ({}, {}, {})
     heads, joined, attributes = openers(text) if module else ({}, set(), set())
     extra = {number: doc for number, (_, doc) in inline.items()} | heads
     cuts = {}  # type: dict[int, list[int]]  # where napoleon splits an attribute's first line in extra (split())
@@ -589,6 +594,8 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     for number, line in enumerate(text.split('\n'), start=1):
         if number in inline:
             line = line[:inline[number][0]]
+        if number in ends:  # a string's last line, which its closing quotes end
+            line = line[:ends[number]]
         comment = COMMENT.match(line) if module else None
         if not module:
             parts = [part.expandtabs(TAB_WIDTH) for part in line.splitlines()]
@@ -608,7 +615,7 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
     info = range(0) if module else docinfo(lines)  # a page's docinfo, which Sphinx does not render
     # NOTE: the line after each in its text, blank past the text's end, where docutils' state machine ends.
     nexts = [lines[index + 1] if index + 1 < len(rows) and units.get(rows[index + 1][0]) == units.get(number)
-             and lines[index + 1].strip() not in ('"""', "'''") else '' for index, (number, _) in enumerate(rows)]
+             else '' for index, (number, _) in enumerate(rows)]
     last = {units[number]: index for index, (number, _) in enumerate(rows) if number in units}  # each text's end
     # NOTE: napoleon reads an attribute's, a data's or a property's doc, a doc-comment's too, from its first line
     # that is not blank; an empty docstring's opening line leaves that to the lines after.
@@ -763,8 +770,6 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
                 verse = (start, unit)  # docutils' line_block_line takes the lines indented past it, to a blank one
             if unit is not None and index >= cells and TOP.match(line, start):  # not a table's own border
                 limit = last[unit] if module else len(rows) - 1
-                if module and lines[limit].strip() in ('"""', "'''"):
-                    limit -= 1  # Sphinx drops a docstring's closing quotes, leaving a blank line
                 end, refused = table(lines, index, start, limit)
                 hold, cells = (end + 1, 0) if refused else (0, end + 1)
             if index < cells:  # a table's row, not a paragraph
@@ -803,8 +808,7 @@ def directives(path: 'pathlib.Path') -> 'list[tuple[str, str]]':
         empty = None if top is None else EMPTY.match(top)
         shown = top is not None and (top.startswith(('| ', '>>> ')) or empty is not None or ARGUED.match(top))
         if top is not None and top.rstrip().endswith('::') and not LISTED.match(top):
-            rest = [len(row) - len(row.lstrip()) for row in lines[index + 1:last[unit] + 1]
-                    if row.strip() and row.strip() not in ('"""', "'''")]
+            rest = [len(row) - len(row.lstrip()) for row in lines[index + 1:last[unit] + 1] if row.strip()]
             if rest and rest[0] == min(rest) and not shown:
                 # NOTE: napoleon's _fix_field_desc indents the rest of the doc under it, as a literal block after
                 # a blank line, or else as a definition list's definition, but as explicit markup's block.
@@ -2240,6 +2244,41 @@ class ReadingTests(unittest.TestCase):
             '    #: =====', '    x = 1',                                                              # 17
             '#: ==', '#: Ti', '#: ==', '#:', '#: .. versionadded:: 1.0.0rc1', 'W = 4',               # 19
         ), [('module.py:23: versionadded', '1.0.0rc1')])
+
+    def test_a_string_closing_on_a_directive_s_line_ends_before_its_quotes(self) -> 'None':
+        """A string's text ends where its closing quotes open, as Sphinx reads a docstring's, so a directive on the
+        line they close names the version before them, in a module's, a class's, a function's or an attribute's
+        docstring, a raw one or another string, whichever quotes close it; quotes on a line of their own and a
+        one-line docstring's leave the version as it is."""
+        for quote in ('"""', "'''"):
+            with self.subTest(quote=quote):
+                self.assertEqual(self.read(
+                    'module.py',
+                    f'{quote}Module.', '', f'.. versionadded:: 1.0.0rc1{quote}', '',                           # 1
+                    'class A:', f'    {quote}Class.', '', f'    .. versionchanged:: 1.0.0rc2{quote}', '',      # 5
+                    '    def f(self):', f'        {quote}Function.', '',                                       # 10
+                    f'        .. deprecated:: 1.0.0rc3{quote}', '',                                          # 13
+                    '    x = 1', f'    {quote}Attribute.', '', f'    .. versionremoved:: 1.0.0rc4{quote}', '',  # 15
+                    'def g():', f'    r{quote}Raw.', '', f'    .. versionadded:: 1.0.0rc5{quote}', '',             # 20
+                    'g(', f'    {quote}Text.', '', f'    .. versionchanged:: 1.0.0rc6{quote})', '',            # 25
+                    'def h():', f'    {quote}Own line.', '', '    .. deprecated:: 1.0.0rc7', f'    {quote}', '',  # 30
+                    'def k():', f'    {quote}.. versionremoved:: 1.0.0rc8{quote}',                            # 36
+                ), [('module.py:3: versionadded', '1.0.0rc1'), ('module.py:8: versionchanged', '1.0.0rc2'),
+                    ('module.py:13: deprecated', '1.0.0rc3'), ('module.py:18: versionremoved', '1.0.0rc4'),
+                    ('module.py:23: versionadded', '1.0.0rc5'), ('module.py:28: versionchanged', '1.0.0rc6'),
+                    ('module.py:33: deprecated', '1.0.0rc7'), ('module.py:37: versionremoved', '1.0.0rc8')])
+
+    def test_a_line_of_quotes_closing_no_string_is_text(self) -> 'None':
+        """Only a string's own closing quotes end its text, so a line of quotes on a page or inside a string other
+        quotes close is a paragraph's text, and an enumerator above it at its column opens no item, as docutils'
+        ``is_enumerated_list_item`` takes one; above a string's closing quotes alone, one does."""
+        self.assertEqual(self.read('page.rst', '#. .. versionadded:: 9.9.1', '"""', '', '#. .. versionadded:: 9.9.2',
+                                   "'''"), [])
+        self.assertEqual(self.read(
+            'module.py',
+            "'''Doc.", '', '#. .. versionadded:: 9.9.3', '"""', "'''", '',    # 1
+            '"""Doc.', '', '#. .. versionadded:: 1.0.0rc1', '"""',               # 7
+        ), [('module.py:9: versionadded', '1.0.0rc1')])
 
 
 class DirectiveTests(unittest.TestCase):
