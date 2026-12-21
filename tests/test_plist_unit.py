@@ -71,6 +71,20 @@ class NoOffset(datetime.tzinfo):
         return None
 
 
+class ClaimsOffset(datetime.datetime):
+    """A ``datetime`` whose own ``utcoffset()`` gives an offset, whatever its ``tzinfo`` gives."""
+
+    def utcoffset(self) -> datetime.timedelta:
+        return datetime.timedelta(hours=5)
+
+
+class DeniesOffset(datetime.datetime):
+    """A ``datetime`` whose own ``utcoffset()`` gives none, whatever its ``tzinfo`` gives."""
+
+    def utcoffset(self) -> None:
+        return None
+
+
 def is_xml_char(code: int) -> bool:
     """Whether the ``Char`` production of XML 1.0, section 2.2, admits code point ``code``."""
     return code in (0x9, 0xA, 0xD) or 0x20 <= code <= 0xD7FF or 0xE000 <= code <= 0xFFFD or 0x10000 <= code <= 0x10FFFF
@@ -647,23 +661,29 @@ class TestPLISTValues(unittest.TestCase):
         return text, read
 
     def test_aware_dates_are_written_in_utc(self) -> None:
-        """An aware ``datetime`` is converted to UTC before it is written (#206)."""
+        """An aware ``datetime`` is converted to UTC before it is written, by the offset its ``tzinfo`` gives, whatever
+        a subclass's own ``utcoffset()`` returns (#206, #534)."""
         for text, value in (
             ('2026-12-14T22:13:20Z', datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=zone(8))),
             ('2027-01-01T02:15:00Z', datetime.datetime(2026, 12, 31, 22, 45, tzinfo=zone(-3, -30))),
             ('2026-12-15T06:13:20Z', datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=datetime.UTC)),
+            ('2026-12-15T01:13:20Z', DeniesOffset(2026, 12, 15, 6, 13, 20, tzinfo=zone(5))),
         ):
             with self.subTest(value=value):
-                self.assertEqual(self.dump_date(value), (text, value))
+                # a plain copy, since the pure-Python datetime PyPy runs compares a subclass by its own utcoffset()
+                instant = datetime.datetime.combine(value.date(), value.timetz())
+                self.assertEqual(self.dump_date(value), (text, instant))
 
     def test_naive_dates_are_written_as_they_are(self) -> None:
-        """A naive ``datetime`` is written as it is, whatever the local zone, as ``plistlib`` reads it as UTC (#206)."""
+        """A naive ``datetime`` is written as it is, whatever the local zone or a subclass's own ``utcoffset()``, as
+        ``plistlib`` reads it as UTC (#206, #534)."""
         if hasattr(time, 'tzset'):  # Unix only: a local zone of UTC+8
             self.addCleanup(time.tzset)
             self.enterContext(unittest.mock.patch.dict(os.environ, TZ='XYZ-8'))
             time.tzset()
         for value in (datetime.datetime(2026, 12, 15, 6, 13, 20),
-                      datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=NoOffset())):
+                      datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=NoOffset()),
+                      ClaimsOffset(2026, 12, 15, 6, 13, 20)):
             with self.subTest(value=value):
                 self.assertEqual(self.dump_date(value), ('2026-12-15T06:13:20Z', value.replace(tzinfo=datetime.UTC)))
 

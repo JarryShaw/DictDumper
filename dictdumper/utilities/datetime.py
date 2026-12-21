@@ -28,7 +28,9 @@ def format_date(value: datetime.date) -> str:
         :func:`plistlib.dump` does with ``aware_datetime=True``, which it takes
         from Python 3.13. A naive one is rendered as it is, since
         :func:`plistlib.load` reads a ``<date>`` as UTC; converting it would
-        take it as local time instead.
+        take it as local time instead. Awareness is read from the offset of
+        the ``tzinfo`` itself, as :mod:`datetime` defines it, so a subclass's
+        own :meth:`~datetime.datetime.utcoffset` changes nothing.
 
         The format carries whole seconds only, so microseconds on ``value`` are
         discarded; this is the same rendering :func:`plistlib.dump` produces.
@@ -40,8 +42,9 @@ def format_date(value: datetime.date) -> str:
 
     """
     if isinstance(value, datetime.datetime):
-        # aware as datetime defines it: a tzinfo giving no offset leaves it naive
-        if value.utcoffset() is not None:
+        # aware as datetime defines it, by the offset of the tzinfo itself: a tzinfo giving none leaves it naive,
+        # and a subclass's own utcoffset() changes nothing
+        if datetime.datetime.utcoffset(value) is not None:
             value = value.astimezone(datetime.UTC)
         clock = (value.hour, value.minute, value.second)
     else:
