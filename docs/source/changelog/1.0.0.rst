@@ -149,8 +149,10 @@ Breaking Changes
   other text, so an :class:`int` subclass whose ``__format__`` returns ``FMT`` was
   written ``FMT`` there. As a key or block name, a member mixing in another type,
   such as :class:`~datetime.timedelta`, is written by that type's ``__str__``, as
-  ``0:00:03`` (:issue:`242`, :pr:`247`, :issue:`248`, :pr:`254`, :issue:`256`,
-  :pr:`265`, :issue:`519`).
+  ``0:00:03``. Tree writes a key of any other type, such as a date, a
+  :class:`bytes` or a class of its own, by its ``str()``, where 0.8.5 wrote it by
+  ``format(value, '')`` (:issue:`242`, :pr:`247`, :issue:`248`, :pr:`254`,
+  :issue:`256`, :pr:`265`, :issue:`519`, :issue:`525`).
 
 * JSON, PLIST and Tree write a :class:`str` subclass by its characters, whatever
   methods it overrides, as a value, a key at any depth and a block name. 0.8.5
@@ -191,12 +193,18 @@ Breaking Changes
   empty text and a line feed included (:issue:`479`, :pr:`486`).
 
 * Tree writes a value of a type a subclass registers to its number or string writer,
-  and PLIST one registered to its integer or real writer, by its ``str()``, as JSON
-  does. 0.8.5 wrote it by ``format(value, '')``, which is its ``str()`` unless its
-  ``__format__`` gives other text, so a type whose ``__format__`` returns ``FMT``
-  was written ``FMT``. Tree's number writer wrote it by ``format()`` only for a
-  finite one :func:`math.isnan` takes, and its string writer only for a true one
-  with a ``len()`` of up to 40 (:pr:`171`, :pr:`247`, :pr:`254`, :issue:`523`).
+  and PLIST one registered to its integer or real writer, as
+  :func:`~dictdumper.utilities.spelling.spell` spells it: by its ``str()``, but a
+  member of an enum mixing in a type with a ``__str__`` of its own, such as
+  :class:`~decimal.Decimal`, by that ``__str__``. 0.8.5 wrote it by
+  ``format(value, '')``, which is its ``str()`` unless its ``__format__`` gives
+  other text, so a type whose ``__format__`` returns ``FMT`` was written as
+  ``FMT``, and a member ``X = '1.5'`` of such an enum ``D`` as ``D.X``, now
+  ``1.5``. Tree's number writer wrote it by ``format()`` only for a finite one
+  :func:`math.isnan` takes, and its string writer only for a true one with a
+  ``len()`` of up to 40. JSON's number writer writes such a member ``1.5`` too,
+  where 0.8.5 wrote its own ``str()``, ``D.X``, which no JSON reader takes
+  (:pr:`171`, :pr:`247`, :pr:`254`, :pr:`265`, :issue:`523`, :issue:`526`).
 
 * Tree writes a value of a type a subclass registers to its bytes writer as
   ``NIL`` only where it has no hex digits, whatever its truth, and on rows of its
@@ -364,8 +372,9 @@ Fixed
 
 * Tree writes a value of a type a subclass registers to its string writer by its
   text, where 0.8.5 raised :exc:`TypeError` for a true one with no ``len()``, such
-  as ``Decimal('1.5')``, and :exc:`AttributeError` for one with a ``len()`` over 40
-  and no ``expandtabs()`` (:pr:`171`).
+  as ``Decimal('1.5')``, and, for one with a ``len()`` over 40,
+  :exc:`AttributeError` where it had no ``expandtabs()`` and :exc:`IndexError`
+  where its ``expandtabs()`` returned empty text or whitespace alone (:pr:`171`).
 
 * Tree writes a value of a type a subclass registers to its number writer that
   :func:`math.isnan` refuses by its text, as ``-> {'a': 1}`` for a :class:`dict`
