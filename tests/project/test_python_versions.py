@@ -401,11 +401,13 @@ class TestEveryVersionComesFromTheFile(unittest.TestCase):
         self.assertEqual([leg['python-version'] for leg in legs(matrix('create-release.yml', 'pypi'))],
                          self.cpython + self.pypy)
         # #384: the one noarch package, installed on linux-64, linux-aarch64, osx-64,
-        # osx-arm64 and win-64 for each CPython.
+        # osx-arm64 and win-64 for each CPython, read off its legs, as an exclude leaves the axes.
         conda = matrix('create-release.yml', 'conda-test')
         self.assertEqual(conda['python-version'], self.cpython)
         self.assertEqual(conda['os'], ['ubuntu-latest', 'ubuntu-24.04-arm', 'macos-26-intel', 'macos-latest',
                                        'windows-latest'])
+        self.assertEqual(sorted((leg['os'], leg['python-version']) for leg in legs(conda)),
+                         sorted((runner, version) for runner in conda['os'] for version in self.cpython))
 
     def test_every_setup_python_reads_the_matrix_or_latest(self) -> None:
         for name in SERVED:
