@@ -109,12 +109,13 @@ What a ❌ cell's words mean:
    character above U+FFFF they encode in UTF-16, so :func:`json.load` reads back that
    character. Two keys of one spelling, such as ``'\ud83d\ude00'`` and
    ``'\U0001f600'``, are both written, and :func:`json.load` keeps the last.
-*  **escaped** -- in Tree, each character :meth:`str.isprintable` rejects but a
-   value's line feed, which starts a row, written as its escape: a control, a format
-   character, a separator but U+0020, a private-use or unassigned code point or a
-   lone surrogate, by the running Python's Unicode database. A backspace, tab, line
-   feed, form feed or carriage return is ``\b``, ``\t``, ``\n``, ``\f`` or ``\r``,
-   as :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells it, another character
+*  **escaped** -- in Tree, each character :meth:`str.isprintable` rejects but a line
+   feed in a value Tree writes as a string or a date, which starts a row, written as
+   its escape: a control, a format character, a separator but U+0020, a private-use
+   or unassigned code point or a lone surrogate, by the running Python's Unicode
+   database. A backspace, tab, line feed, form feed or carriage return is ``\b``,
+   ``\t``, ``\n``, ``\f`` or ``\r``, as
+   :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells it, another character
    ``\uXXXX`` in the BMP and ``\UXXXXXXXX`` past it. A backslash is not escaped.
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
@@ -142,7 +143,8 @@ dumper is given, on rows of that width:
 
 Tree also writes some values alike:
 
-*  :obj:`None`, an empty :class:`str` or :class:`bytes`, whatever its truth, and a
+*  :obj:`None`, a value of a type a subclass registers to ``_append_number`` if its
+   text is empty, an empty :class:`str` or :class:`bytes`, whatever its truth, and a
    false :class:`list` or :class:`dict`, such as an empty one or a non-empty one
    whose ``__bool__`` returns ``False``, as ``NIL``;
 *  an empty :class:`list` and an empty :class:`dict` that are true, such as one

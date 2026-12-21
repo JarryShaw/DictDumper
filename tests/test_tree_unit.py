@@ -1116,10 +1116,19 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(self.dump({}), 'x -> NIL\n')
 
     def test_no_trailing_spaces(self) -> None:
-        """No line ends in a space when no key or value does, an empty key included (#163, #369)."""
-        text = self.dump({'': {'n': 1}, 'a': {'b': {'c': 1}, 'd': [{'e': 'f'}, [3], 2]}, 'g': {}, 'h': ['y' * 45, 'z'],
-                          'i': {'': [1]}, 'l': [{'': {'m': 2}}], 's': {'': 'y' * 45}})
-        self.assertNotRegex(text, re.compile(r' $', re.M))
+        """No line ends in a space when no key or value does, an empty key included (#163, #369, #537)."""
+        class Blank:
+            def __str__(self) -> str:
+                return ''
+
+        class Blanks(dictdumper.Tree):
+            __type__ = {Blank: '_append_number'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        Blanks(path)({'': {'n': 1}, 'a': {'b': {'c': 1}, 'd': [{'e': 'f'}, [3], 2]}, 'g': {}, 'h': ['y' * 45, 'z'],
+                      'i': {'': [1]}, 'l': [{'': {'m': 2}}], 's': {'': 'y' * 45}, 'o': Blank(), 'p': {'': Blank()},
+                      'q': [Blank()]}, name='x')
+        self.assertNotRegex(read_text(path), re.compile(r' $', re.M))
 
     def test_empty_key_rows(self) -> None:
         """An empty key whose value goes on rows of its own ends its row at ``|--``, at any depth and in a list's dict,
@@ -2769,6 +2778,45 @@ class TestTreeValues(unittest.TestCase):
             with self.subTest(type=type(value).__name__):
                 Numbers(path)({'k': value, 'items': [value]}, name='x')
                 self.assertEqual(read_text(path), f'x\n  |-- k -> {text}\n  |-- items\n        |--> {text}\n')
+
+    def test_registered_empty_number_text_is_nil(self) -> None:
+        """A value of a type a subclass registers to the number writer whose text is empty is written ``NIL``, as an
+        empty ``str`` is, on its key's row, under an empty key, nested and in a list: one ``math.isnan`` takes, finite,
+        NaN or infinite, one it refuses, as a ``str`` subclass, and one whose ``__float__`` raises
+        ``ZeroDivisionError``, which ``math.isnan`` passes on, since an empty text is not respelt (#537)."""
+        class Digits(str):
+            pass
+
+        class Blank:
+            def __init__(self, value: float | ZeroDivisionError) -> None:
+                self.value = value
+
+            def __float__(self) -> float:
+                if isinstance(self.value, ZeroDivisionError):
+                    raise self.value
+                return self.value
+
+            def __str__(self) -> str:
+                return ''
+
+        class Numbers(dictdumper.Tree):
+            __type__ = {Digits: '_append_number', Blank: '_append_number'}
+
+        path = os.path.join(self.tmpdir, 'out.txt')
+        nan, inf = float('nan'), float('inf')
+        for case, value in (('finite', Blank(1.0)), ('NaN', Blank(nan)), ('infinite', Blank(-inf)),
+                            ('str subclass', Digits('')), ('__float__ raises', Blank(ZeroDivisionError()))):
+            with self.subTest(case=case):
+                Numbers(path)({'k': value, '': value, 'n': {'k': value}, 'items': [value]}, name='x')
+                self.assertEqual(read_text(path), (
+                    'x\n'
+                    '  |-- k -> NIL\n'
+                    '  |--  -> NIL\n'
+                    '  |-- n\n'
+                    '  |     |-- k -> NIL\n'
+                    '  |-- items\n'
+                    '        |--> NIL\n'
+                ))
 
     def test_dates(self) -> None:
         """Dates and times are written as their ISO 8601 text."""
