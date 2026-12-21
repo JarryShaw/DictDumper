@@ -71,7 +71,9 @@ What a ❌ cell's words mean:
    value's type name as ``type``, then its ``value``, then the fields that rebuild
    it, from the type's encoder in :mod:`dictdumper.toolkit`. JSON's record of bytes,
    for one, keeps their ``hex`` beside their text, which has U+FFFD for what does
-   not decode as UTF-8. JSON writes a NaN or infinite float's record itself, its
+   not decode as UTF-8. Tree's record of a :class:`bytearray` or :class:`memoryview`
+   holds that text too, as ``text`` after the bytes in its ``value``, a field that
+   rebuilds nothing. JSON writes a NaN or infinite float's record itself, its
    ``value`` null and its number in ``number``, as ``NaN``, ``Infinity`` or
    ``-Infinity``. Each dumper writes a record as it writes a :class:`dict` of the
    same fields, Tree as a branch, so the two are written alike, as ``(1, 2)`` and

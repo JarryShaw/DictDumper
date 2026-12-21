@@ -312,6 +312,9 @@ with content of its own stays, such as a move, a rename or a takeover.
 ``versionchanged`` **on that object**, a changelog *Fixed* entry as much as a
 *Changed* one, as the owner ruled on :issue:`377`: the release that brought a
 regression and the one that fixed it get one each.
+A change to which exception a call raises is recorded too, where both releases refuse
+the call, though it is not breaking (:ref:`process`): a ``versionchanged`` on the object
+and a clause on the release's changelog page, as the owner ruled on :issue:`533`.
 
 **A directive names a final or post release**, not a pre-release, which is a test
 release pip skips unless asked for it: a release with a page under
