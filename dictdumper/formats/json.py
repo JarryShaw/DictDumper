@@ -226,6 +226,14 @@ class JSON(Dumper):
        was written as ``format(value, '')`` gives it, which is that ``str()``
        unless its type's ``__format__`` gives other text (:issue:`444`).
 
+       Writes a value of a type a subclass registers to the number writer
+       that is a member of an enum mixing in another type with a ``__str__``
+       of its own, such as :class:`decimal.Decimal`, as
+       :func:`~dictdumper.utilities.spelling.spell` spells it, by that
+       ``__str__``: ``1.5`` for a member ``X = '1.5'`` of an enum ``D``. It
+       was written by its own ``str()``, ``D.X``, which no JSON reader takes
+       (:issue:`526`).
+
     """
 
     ##########################################################################

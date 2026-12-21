@@ -737,6 +737,11 @@ class Tree(Dumper):
        ``D``, and as a block name it raised :exc:`TypeError` (:issue:`139`,
        :issue:`256`).
 
+       Writes a key of any other type, such as a date, a :obj:`bytes` or a
+       class of its own, by its ``str()``. It was written as
+       ``format(value, '')`` gives it, which is that ``str()`` unless its
+       type's ``__format__`` gives other text (:issue:`519`, :issue:`525`).
+
        Escapes, in a value, a key at any depth and a block name, each character
        :meth:`str.isprintable` rejects but a value's line feed: ``\\b``,
        ``\\t``, ``\\n``, ``\\f`` and ``\\r`` as
@@ -791,8 +796,12 @@ class Tree(Dumper):
        and its ``len()``: a false one was ``NIL``, a type with no ``len()``,
        such as :class:`~decimal.Decimal`, raised :exc:`TypeError`, and one with
        a ``__len__`` went whole on its key's row up to a ``len()`` of 40, as
-       ``format(value, '')`` gives it, and raised :exc:`AttributeError` past
-       it (:issue:`479`, :issue:`523`).
+       ``format(value, '')`` gives it, and past it was cut into rows from what
+       its ``expandtabs()`` returned, raising :exc:`AttributeError` where it
+       had none, :exc:`IndexError` where that text was empty or whitespace
+       alone, and :exc:`TypeError` for a :class:`collections.UserString`, whose
+       ``expandtabs()`` returns no :obj:`str` (:issue:`479`, :issue:`523`,
+       :issue:`528`).
 
        Writes a value of a type a subclass registers to the number writer
        that :func:`math.isnan` refuses by its text, such as ``-> {'a': 1}``

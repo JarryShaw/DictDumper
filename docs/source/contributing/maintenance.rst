@@ -63,7 +63,8 @@ Actors and Roles
        worktree, ending in one commit pushed to its own branch, its pull request
        opened, and a report; a direct change stops at its local commits.
      - Pushes anywhere but its own branch, labels, links, comments, edits the
-       changelog, or spawns agents of its own.
+       changelog outside the release's central changelog pull request, or spawns
+       agents of its own.
    * - Reviewer
      - A cross-review of one head on a model other than the author's, read-only,
        returning a verdict.
@@ -477,8 +478,9 @@ a fix round's included, going on top until whoever pushes squashes them into it 
 before the push, so a delta review reads a fix round's alone, the queue
 threshold before the push and the pull request from the template into ``develop``,
 or ``main`` for a fix to the released line
-(a direct change stops at its local commits), and no label, link, comment, changelog
-edit or sub-agent; the files each parallel worker owns, which are off limits; and
+(a direct change stops at its local commits), and no label, link, comment or
+sub-agent, and no changelog edit outside the release's central changelog pull
+request; the files each parallel worker owns, which are off limits; and
 what to report: each commit's sha as soon as it exists, so the cross-review starts on
 it while the worker finishes verifying, then the report, once the work is checked
 against the reviewer's checklist the brief carries.
