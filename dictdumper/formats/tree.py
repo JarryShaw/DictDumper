@@ -801,7 +801,9 @@ class Tree(Dumper):
        had none, :exc:`IndexError` where that text was empty or whitespace
        alone, and :exc:`TypeError` for a :class:`collections.UserString`, whose
        ``expandtabs()`` returns no :obj:`str` (:issue:`479`, :issue:`523`,
-       :issue:`528`).
+       :issue:`528`). A list opens such a value that goes on rows of its own
+       with ``|--> --``, where it went whole after ``|-->`` up to a ``len()``
+       of 40 and after a bare ``|-`` row past it (:issue:`532`).
 
        Writes a value of a type a subclass registers to the number writer
        that :func:`math.isnan` refuses by its text, such as ``-> {'a': 1}``
@@ -817,13 +819,19 @@ class Tree(Dumper):
        than a :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview`, as a
        :obj:`bytes` of the same hex digits, taken from its ``hex()`` by their
        characters, else from its buffer: ``NIL`` where there are none, whatever
-       the value's truth, and opened with ``|--> --`` in a list past 32. A
-       false one was ``NIL``; a true one with an empty ``hex()``, or with no
-       ``hex()`` and an empty buffer, such as ``pickle.PickleBuffer(b'')``,
-       was written as ``->`` and a space on its key's row and as ``|-->`` and a
-       space in a list; a ``hex()`` returning a :obj:`str` subclass was
-       measured by that subclass's own ``len()``; and one past 32 digits was
-       opened in a list with a bare ``|-`` row (:issue:`482`, :issue:`484`).
+       the value's truth, and opened with ``|--> --`` in a list past 32. One
+       with neither a ``hex()`` nor a buffer, or whose ``hex()`` returns no
+       :obj:`str`, raises :exc:`TypeError`, whatever its truth. A false one
+       was ``NIL``; a true one with an empty ``hex()``, or with no ``hex()``
+       and an empty buffer, such as ``pickle.PickleBuffer(b'')``, was written
+       as ``->`` and a space on its key's row and as ``|-->`` and a space in a
+       list; a ``hex()`` returning a :obj:`str` subclass or an object that is
+       no :obj:`str` was measured by its own ``len()`` and cut from what its
+       own ``expandtabs()`` returned; and one past 32 digits was opened in a
+       list with a bare ``|-`` row (:issue:`482`, :issue:`484`,
+       :issue:`532`). Where ``hex()`` returned a :obj:`list`, or another
+       object with a ``len()`` and no ``expandtabs()``, it raised
+       :exc:`AttributeError` (:issue:`533`).
 
        Escapes each character :meth:`str.isprintable` rejects in the
        ``hex()`` of a value of a type a subclass registers to the bytes
@@ -873,15 +881,20 @@ class Tree(Dumper):
        one row, as ``|--> True`` in a list. The array or branch writer's value
        ended its key's row in a space, an empty key's in two, and opened in a
        list with a bare ``|-`` row; the date writer's was written raw on its
-       key's row; and a list opened with ``|--> --`` any :obj:`dict`,
-       :obj:`str` past 40 characters or :obj:`bytes` past 32 hex digits,
-       whatever writer took it, so text a writer wrote on one row followed a
-       ``--->``, as ``|--> ---> True`` or ``|--> ---> 2020-01-01``
-       (:issue:`501`, :issue:`509`, :issue:`518`).
+       key's row and after ``|-->`` in a list; and a list opened with
+       ``|--> --`` any :obj:`dict`, :obj:`str` past 40 characters or
+       :obj:`bytes` past 32 hex digits, whatever writer took it, so text a
+       writer wrote on one row followed a ``--->``, as ``|--> ---> True`` or
+       ``|--> ---> 2020-01-01`` (:issue:`501`, :issue:`509`, :issue:`518`,
+       :issue:`532`).
 
        Writes an ``isoformat()`` that is no :obj:`str` by its ``str()``. It
        was written as ``format(value, '')`` gives it, which is that ``str()``
        unless its type's ``__format__`` gives other text (:issue:`518`).
+
+       Raises :exc:`AttributeError` where a value of a type a subclass
+       registers to the date writer has no ``isoformat()``; it raised
+       :exc:`NotImplementedError` (:issue:`533`).
 
     """
 
@@ -1269,7 +1282,9 @@ class Tree(Dumper):
             none, and on rows of its own past 32, but a :obj:`bytes` where
             :meth:`check_newline` says so of it, a :obj:`bytearray` or
             :obj:`memoryview` a subclass registers here being asked as a
-            :obj:`bytes` of its contents (:issue:`515`).
+            :obj:`bytes` of its contents (:issue:`515`). A value with neither a
+            ``hex()`` nor a buffer, or whose ``hex()`` returns no :obj:`str`,
+            raises :exc:`TypeError`, whatever its truth (:issue:`532`).
             A character :meth:`str.isprintable` rejects in a ``hex()`` is
             escaped within its group of two, spelt as in a string, a line feed
             too, as ``\\n``, rather than starting a row: the value goes on rows

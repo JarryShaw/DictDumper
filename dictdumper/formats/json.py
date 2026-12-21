@@ -234,6 +234,10 @@ class JSON(Dumper):
        was written by its own ``str()``, ``D.X``, which no JSON reader takes
        (:issue:`526`).
 
+       Raises :exc:`AttributeError` where a value of a type a subclass
+       registers to the date writer has no ``isoformat()``; it raised
+       :exc:`NotImplementedError` (:issue:`533`).
+
     """
 
     ##########################################################################
