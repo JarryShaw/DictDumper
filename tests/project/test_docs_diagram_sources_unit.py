@@ -49,6 +49,8 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess  # nosec: B404
+import sys
 from collections import Counter
 import tempfile
 import unittest
@@ -85,15 +87,26 @@ MAIN = 'https://github.com/JarryShaw/DictDumper/blob/main/'
 #: A link to a file of this repository on any branch, capturing the branch and the path.
 BRANCH = re.compile(r'https://github\.com/JarryShaw/DictDumper/blob/(?P<ref>[^/?#]+)/(?P<path>[^?#]*)')
 
-#: A Markdown image, capturing its alt text and its URL.
-IMAGE = re.compile(r'!\[(?P<alt>[^\]]*)\]\((?P<url>[^)\s]+)\)')
-#: An HTML ``<picture>``, an ``<img>`` or ``<source>`` tag, and a tag's quoted attribute.
-PICTURE = re.compile(r'<picture>(?P<body>.*?)</picture>', re.S)
-TAG = re.compile(r'<(?P<tag>img|source)\b(?P<attributes>[^>]*)>')
-ATTRIBUTE = re.compile(r'(?P<name>[\w-]+)="(?P<value>[^"]*)"')
-#: A Markdown link, capturing its URL ahead of any title, and an HTML ``<a>`` tag.
-LINK = re.compile(r'\[[^\]]*\]\((?P<url>[^)\s]+)(?:\s[^)]*)?\)')
-ANCHOR = re.compile(r'<a\b(?P<attributes>[^>]*)>')
+#: A Markdown image, capturing its alt text and its URL ahead of any title, or the label of a reference to a
+#: definition (:data:`DEFINITION`): full, ``![alt][label]``, collapsed, ``![alt][]``, or shortcut, ``![alt]``.
+IMAGE = re.compile(r'!\[(?P<alt>[^\]]*)\](?:\((?P<url>[^)\s]+)(?:\s[^)]*)?\)|\[(?P<label>[^\]]*)\]|(?![(\[]))')
+#: A tag's attributes, up to the ``>`` ending it, which a quoted value may hold. Each character has one way to
+#: match: a quoted value after its ``=``, an ``=`` opening none, or any other character but ``>``. So a tag has
+#: one parse, and a search for one with no ``>`` fails in linear time rather than trying every split.
+HELD = r'''(?:=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*"[^"]*"|\s*'[^']*')|[^>=])*'''
+#: An HTML ``<picture>``, an ``<img>`` or ``<source>`` tag, in any case as HTML reads them, and a tag's attribute,
+#: its value in double quotes, single quotes or none.
+PICTURE = re.compile(r'<picture\b' + HELD + r'>(?P<body>.*?)</picture\s*>', re.S | re.I)
+TAG = re.compile(r'<(?P<tag>img|source)\b(?P<attributes>' + HELD + ')>', re.I)
+ATTRIBUTE = re.compile(r'''(?P<name>[^\s"'>/=]+)\s*=\s*'''
+                       r'''(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'=<>`]+))''')
+#: A Markdown link, capturing its URL ahead of any title, or the label of a reference to a definition: full,
+#: ``[text][label]``, collapsed, ``[text][]``, or shortcut, ``[text]``; and an HTML ``<a>`` tag, in any case.
+LINK = re.compile(r'\[(?P<text>[^\]]*)\](?:\((?P<url>[^)\s]+)(?:\s[^)]*)?\)|\[(?P<label>[^\]]*)\]|(?![(\[]))')
+ANCHOR = re.compile(r'<a\b(?P<attributes>' + HELD + ')>', re.I)
+#: A Markdown link reference definition, capturing its label and its URL, which may be in angle brackets; a
+#: footnote's, ``[^label]:``, is none.
+DEFINITION = re.compile(r'^ {0,3}\[(?!\^)(?P<label>[^\]]+)\]:[ \t]*\n?[ \t]*(?P<url><[^>\n]*>|\S+)[^\n]*', re.M)
 #: The media a ``<picture>`` shows a diagram's dark twin under.
 DARK = '(prefers-color-scheme: dark)'
 #: A reST ``figure`` or ``image`` directive, capturing its indent, its kind and its target.
@@ -304,22 +317,62 @@ def _page_embeds() -> 'list[tuple[pathlib.Path, pathlib.Path, str, tuple[str, ..
             for target, alt, classes in _embeds(page.read_text(encoding='utf-8'))]
 
 
+def _definitions(text: 'str') -> 'dict[str, list[str]]':
+    """The URLs of the link reference definitions in ``text``, in order, by their label as CommonMark matches
+    one: case folded, its whitespace collapsed. CommonMark takes a label's first, but each is kept, so one read
+    where none is (:func:`_readme_links`) cannot hide the one that counts."""
+    found: 'dict[str, list[str]]' = {}
+    for match in DEFINITION.finditer(text):
+        url = match['url'][1:-1] if match['url'].startswith('<') else match['url']
+        found.setdefault(_label(match['label']), []).append(url)
+    return found
+
+
+def _label(label: 'str') -> 'str':
+    """The reference ``label``, as CommonMark matches one to its definition."""
+    return ' '.join(label.split()).casefold()
+
+
+def _marked(pattern: 're.Pattern[str]', text: 'str', definitions: 'dict[str, list[str]]',
+            group: 'str') -> 'Iterator[tuple[re.Match[str], str]]':
+    """Each image or link the :data:`IMAGE` or :data:`LINK` ``pattern`` finds in ``text``, with its URL: its own,
+    or each one ``definitions`` give the label of its reference, its ``group`` but in a full one. A reference to
+    no definition is text, so the search goes on past its first brackets."""
+    position = 0
+    while (match := pattern.search(text, position)) is not None:
+        urls = ([match['url']] if match['url'] is not None
+                else definitions.get(_label(match['label'] or match[group]), []))
+        position = match.end() if urls else match.end(group) + 1
+        yield from ((match, url) for url in urls)
+
+
+def _attributes(text: 'str') -> 'dict[str, str]':
+    """The attributes of a tag holding ``text``, by their names, lowercased as HTML reads them; the first of a
+    name's counts."""
+    found: 'dict[str, str]' = {}
+    for match in ATTRIBUTE.finditer(text):
+        value = next(value for value in (match['double'], match['single'], match['bare']) if value is not None)
+        found.setdefault(match['name'].lower(), value)
+    return found
+
+
 def _readme_images(text: 'str') -> 'list[tuple[str, str, list[tuple[str, str]]]]':
     """Each image in ``text``: its alt text, its URL, and the media and URL of each ``<source>``.
 
-    An image is a Markdown one or an ``<img>``; a ``<source>`` counts only in the
-    ``<picture>`` holding the ``<img>``.
+    An image is a Markdown one, inline or a reference to its definition, or an
+    ``<img>``; a ``<source>`` counts only in the ``<picture>`` holding the ``<img>``.
 
     """
+    definitions = _definitions(text)
     pictures = [(match.start(), match.end(), match['body']) for match in PICTURE.finditer(text)]
     found: 'list[tuple[int, str, str, list[tuple[str, str]]]]' = [
-        (match.start(), match['alt'].strip(), match['url'], []) for match in IMAGE.finditer(text)]
+        (match.start(), match['alt'].strip(), url, []) for match, url in _marked(IMAGE, text, definitions, 'alt')]
     for match in TAG.finditer(text):
-        if match['tag'] != 'img':
+        if match['tag'].lower() != 'img':
             continue
-        attributes = dict(ATTRIBUTE.findall(match['attributes']))
+        attributes = _attributes(match['attributes'])
         body = next((body for start, end, body in pictures if start <= match.start() < end), '')
-        sources = [dict(ATTRIBUTE.findall(tag['attributes'])) for tag in TAG.finditer(body) if tag['tag'] == 'source']
+        sources = [_attributes(tag['attributes']) for tag in TAG.finditer(body) if tag['tag'].lower() == 'source']
         found.append((match.start(), attributes.get('alt', '').strip(), attributes.get('src', ''),
                       [(source.get('media', ''), source.get('srcset', '')) for source in sources]))
     return [(alt, url, sources) for _, alt, url, sources in sorted(found, key=lambda image: image[0])]
@@ -356,16 +409,28 @@ def _readme_untwinned(text: 'str') -> 'list[str]':
 
 
 def _readme_links(text: 'str') -> 'list[str]':
-    """The URL of each link in ``text``, a Markdown one or an ``<a>``, in order.
+    """The URL of each link in ``text``, a Markdown one, inline or a reference to its definition, or an
+    ``<a>``, in order.
 
-    Each image is blanked first, as :data:`LINK` would read it as a link: a linked image
-    then gives its link alone, and the image is left to :func:`_readme_faults`.
+    Each image and each definition is blanked first, as :data:`LINK` would read either as
+    a link: a linked image then gives its link alone, and the image is left to
+    :func:`_readme_faults`.
+
+    Links and images are read in code spans, code blocks and HTML comments too, and so is
+    a definition opening a line in a fenced block, an HTML comment or a paragraph's
+    continuation line, all of which CommonMark reads as text. Each such read can only add
+    a URL to check, and a reference checks every definition of its label
+    (:func:`_definitions`), so these over-reads fail safe: a fault may be named where
+    nothing renders, and none is hidden.
 
     """
-    text = IMAGE.sub(lambda match: ' ' * len(match[0]), text)
-    found = [(match.start(), match['url']) for match in LINK.finditer(text)]
+    definitions = _definitions(text)
+    spans = [match.span() for match, _ in _marked(IMAGE, text, definitions, 'alt')]
+    for start, end in spans + [match.span() for match in DEFINITION.finditer(text)]:
+        text = text[:start] + re.sub(r'[^\n]', ' ', text[start:end]) + text[end:]
+    found = [(match.start(), url) for match, url in _marked(LINK, text, definitions, 'text')]
     for match in ANCHOR.finditer(text):
-        attributes = dict(ATTRIBUTE.findall(match['attributes']))
+        attributes = _attributes(match['attributes'])
         if 'href' in attributes:
             found.append((match.start(), attributes['href']))
     return [url for _, url in sorted(found)]
@@ -1366,19 +1431,35 @@ class ReadmeImageTests(unittest.TestCase):
         self.assertEqual(_readme_untwinned(README.read_text(encoding='utf-8')), [])
 
     def test_the_check_reports_each_fault(self) -> 'None':
-        """A missing alt, a ``develop`` URL, a relative path and a missing file are each named."""
+        """A missing alt, a ``develop`` URL, a relative path and a missing file are each named, and a relative path
+        in each form an image takes: with a title, by a full, collapsed or shortcut reference to a definition, its
+        label matched in any case and its URL in angle brackets or not, and in an ``<img>`` or a ``<picture>``'s
+        ``<source>`` whose attributes are single-quoted, unquoted or in upper case, as its tags are, or a quoted
+        value holds a ``>``, or whose ``<picture>`` holds an attribute; a reference to no definition is text."""
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch)
             (root / 'docs').mkdir()
             (root / 'docs' / 'here.svg').write_text('', encoding='utf-8')
-            develop = RAW.replace('/main/', '/develop/')
+            develop, here = RAW.replace('/main/', '/develop/'), f'<img src="{RAW}docs/here.svg" alt="Here">'
             text = (f'![Here]({RAW}docs/here.svg) ![]({RAW}docs/here.svg) '
-                    f'![Develop]({develop}docs/here.svg) ![Relative](docs/here.svg) ![Gone]({RAW}docs/gone.svg)')
+                    f'![Develop]({develop}docs/here.svg) ![Relative](docs/here.svg) ![Gone]({RAW}docs/gone.svg) '
+                    '![Titled](docs/titled.svg "Title") ![Full][full] ![Collapsed][] ![Shortcut] ![Undefined] '
+                    "<img src='docs/single.svg' alt='Single'> <img src=docs/bare.svg alt=Bare> "
+                    '<IMG SRC="docs/upper.svg" ALT="Upper"> '
+                    f'<PICTURE><SOURCE MEDIA="{DARK}" SRCSET="docs/upper-source.svg">{here}</PICTURE> '
+                    f'<picture id="p"><source media="{DARK}" srcset="docs/held-source.svg">{here}</picture> '
+                    '<img alt="a>b" src="docs/quoted.svg"> '
+                    f'<picture title="a>b"><source title="a>b" media="{DARK}" srcset="docs/quoted-source.svg">'
+                    f'{here}</picture>\n\n'
+                    '[full]: docs/full.svg\n[collapsed]: docs/collapsed.svg\n[SHORTCUT]: <docs/shortcut.svg> "Title"\n')
             self.assertEqual(_readme_faults(text, root), [
                 f'{RAW}docs/here.svg: no alt text',
                 f'{develop}docs/here.svg: not an absolute raw URL on main ({RAW})',
                 f'docs/here.svg: not an absolute raw URL on main ({RAW})',
                 f'{RAW}docs/gone.svg: names no file in the tree',
+                *[f'docs/{name}.svg: not an absolute raw URL on main ({RAW})'
+                  for name in ('titled', 'full', 'collapsed', 'shortcut', 'single', 'bare', 'upper', 'upper-source',
+                               'held-source', 'quoted', 'quoted-source')],
             ])
 
     def test_the_check_reads_a_picture(self) -> 'None':
@@ -1431,19 +1512,70 @@ class ReadmeLinkTests(unittest.TestCase):
 
     def test_the_check_reports_each_fault(self) -> 'None':
         """A relative path, a ``develop`` link and a missing file are each named, in Markdown and in an ``<a>``;
-        a fragment, another site and an image pass, and without the tree only the file goes unchecked."""
+        a fragment, another site and an image pass, and without the tree only the file goes unchecked. A relative
+        path is named in each form a link takes: by a full, collapsed or shortcut reference to a definition, its
+        label matched in any case and its URL in angle brackets or not, and in an ``<a>`` whose ``href`` is
+        single-quoted, unquoted or in upper case, as its tag is, or whose quoted value holds a ``>``; a reference
+        to no definition, or one to an image's, is no link, and an inline link after a reference to no definition
+        is still read."""
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch)
             (root / 'HERE.md').write_text('', encoding='utf-8')
             develop = MAIN.replace('/main/', '/develop/')
             text = (f'[Here]({MAIN}HERE.md#a) [Relative](HERE.md "Title") [Develop]({develop}HERE.md) '
                     f'[Gone]({MAIN}GONE.md) [Page](#usage) [Site](https://example.com/a.md) ![Image](a.svg) '
-                    f'[![Badge]({RAW}a.svg)](badge.md) <a name="top"></a> <a href="docs/">Docs</a>')
+                    f'[![Badge]({RAW}a.svg)](badge.md) <a name="top"></a> <a href="docs/">Docs</a> '
+                    '[Full][full] [Collapsed][] [Shortcut] [Undefined] ![Picture][picture] [Text][undefined](after/) '
+                    "<a href='single/'>Single</a> <a href=bare/>Bare</a> <A HREF=\"upper/\">Upper</A> "
+                    '<a title="a>b" href="quoted/">Quoted</a>\n\n'
+                    '[full]: full/\n[collapsed]: collapsed/\n[SHORTCUT]: <shortcut/> "Title"\n[picture]: a.svg\n')
             faults = ['HERE.md: not an absolute URL', f'{develop}HERE.md: not on main ({MAIN})',
                       f'{MAIN}GONE.md: names no file in the tree', 'badge.md: not an absolute URL',
-                      'docs/: not an absolute URL']
+                      'docs/: not an absolute URL',
+                      *[f'{name}/: not an absolute URL'
+                        for name in ('full', 'collapsed', 'shortcut', 'after', 'single', 'bare', 'upper', 'quoted')]]
             self.assertEqual(_readme_link_faults(text, root), faults)
             self.assertEqual(_readme_link_faults(text, root, tree=False), faults[:2] + faults[3:])
+
+    def test_a_link_read_where_none_renders_fails_safe(self) -> 'None':
+        """A code span, a fenced block, an HTML comment and a definition on a paragraph's continuation line are read
+        as Markdown too, which only adds faults, since a reference checks every definition of its label: one read
+        in a fenced block hides none after it."""
+        text = ('`[code]` and\n```\n[Fenced](fenced/)\n[shadow]: https://example.com/\n```\n\n'
+                '[Shadow][shadow] [Code]\n\n- Item\n  [continued]: continued/\n\n[Continued]\n\n'
+                '<!-- [Commented](commented/) -->\n\n[shadow]: shadow/\n[code]: code/\n')
+        with tempfile.TemporaryDirectory() as scratch:
+            self.assertEqual(_readme_link_faults(text, pathlib.Path(scratch)), [
+                f'{name}/: not an absolute URL'
+                for name in ('code', 'fenced', 'shadow', 'code', 'continued', 'commented')])
+
+    def test_a_quote_opens_a_value_only_after_its_equals_sign(self) -> 'None':
+        """As HTML reads a tag, a quote inside an unquoted value is text, though a later quote follows, and a quote
+        never closed opens no value: that tag ends at its first ``>`` and names no ``href``, as CommonMark writes
+        it as text."""
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            self.assertEqual(_readme_link_faults("<a href=x/ title=it's>X</a>", root), ['x/: not an absolute URL'])
+            self.assertEqual(_readme_link_faults("<a title=it's href=\"rel/\">Rel</a> and 'q'", root),
+                             ['rel/: not an absolute URL'])
+        unclosed = '<a href="rel/>Rel</a> and more'
+        self.assertEqual(ANCHOR.search(unclosed)['attributes'], ' href="rel/')
+        self.assertEqual(_readme_links(unclosed), [])
+
+    def test_a_tag_with_no_end_fails_fast(self) -> 'None':
+        """A tag has one parse (:data:`HELD`), so a search for an ``<a>``, an ``<img>`` or a ``<picture>`` with no
+        ``>``, or a ``<picture>`` with no ``</picture>``, fails in linear time, not trying every split of its
+        quoted values; each runs in a subprocess, which a timeout stops."""
+        held = ' b="c"' * 40
+        code = 'import re, sys; re.compile(sys.argv[1], int(sys.argv[2])).search(sys.argv[3])'
+        for name, pattern, tag in (('a', ANCHOR, f'<a{held}'), ('img', TAG, f'<img{held}'),
+                                   ('picture', PICTURE, f'<picture{held}'), ('body', PICTURE, f'<picture{held}>')):
+            with self.subTest(tag=name):
+                try:
+                    argv = [sys.executable, '-c', code, pattern.pattern, str(pattern.flags), tag]
+                    subprocess.run(argv, check=True, timeout=30)  # nosec: B603
+                except subprocess.TimeoutExpired:
+                    self.fail(f'a search for {name} with no end ran past 30 seconds')
 
 
 class DiagramThemeTests(unittest.TestCase):
