@@ -1517,23 +1517,28 @@ class ReadmeLinkTests(unittest.TestCase):
         label matched in any case and its URL in angle brackets or not, and in an ``<a>`` whose ``href`` is
         single-quoted, unquoted or in upper case, as its tag is, or whose quoted value holds a ``>``; a reference
         to no definition, or one to an image's, is no link, and an inline link after a reference to no definition
-        is still read."""
+        is still read. A link to a release tag is named as a ``develop`` one is, and so is an ``href`` spaced
+        around its ``=``."""
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch)
             (root / 'HERE.md').write_text('', encoding='utf-8')
             develop = MAIN.replace('/main/', '/develop/')
+            tag = MAIN.replace('/main/', '/v1.0.0/')
             text = (f'[Here]({MAIN}HERE.md#a) [Relative](HERE.md "Title") [Develop]({develop}HERE.md) '
-                    f'[Gone]({MAIN}GONE.md) [Page](#usage) [Site](https://example.com/a.md) ![Image](a.svg) '
+                    f'[Gone]({MAIN}GONE.md) [Tag]({tag}HERE.md) [Page](#usage) [Site](https://example.com/a.md) '
+                    '![Image](a.svg) '
                     f'[![Badge]({RAW}a.svg)](badge.md) <a name="top"></a> <a href="docs/">Docs</a> '
                     '[Full][full] [Collapsed][] [Shortcut] [Undefined] ![Picture][picture] [Text][undefined](after/) '
                     "<a href='single/'>Single</a> <a href=bare/>Bare</a> <A HREF=\"upper/\">Upper</A> "
-                    '<a title="a>b" href="quoted/">Quoted</a>\n\n'
+                    '<a title="a>b" href="quoted/">Quoted</a> <a href = "spaced/">Spaced</a>\n\n'
                     '[full]: full/\n[collapsed]: collapsed/\n[SHORTCUT]: <shortcut/> "Title"\n[picture]: a.svg\n')
             faults = ['HERE.md: not an absolute URL', f'{develop}HERE.md: not on main ({MAIN})',
-                      f'{MAIN}GONE.md: names no file in the tree', 'badge.md: not an absolute URL',
+                      f'{MAIN}GONE.md: names no file in the tree', f'{tag}HERE.md: not on main ({MAIN})',
+                      'badge.md: not an absolute URL',
                       'docs/: not an absolute URL',
                       *[f'{name}/: not an absolute URL'
-                        for name in ('full', 'collapsed', 'shortcut', 'after', 'single', 'bare', 'upper', 'quoted')]]
+                        for name in ('full', 'collapsed', 'shortcut', 'after', 'single', 'bare', 'upper', 'quoted',
+                                     'spaced')]]
             self.assertEqual(_readme_link_faults(text, root), faults)
             self.assertEqual(_readme_link_faults(text, root, tree=False), faults[:2] + faults[3:])
 

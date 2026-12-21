@@ -241,6 +241,23 @@ class TestTheFileAndTheScript(unittest.TestCase):
     def test_a_malformed_file_is_refused_with_its_reason(self) -> None:
         cpython = FIXTURE['versions']['cpython']
         versions = FIXTURE['versions']
+        # Each case's reason: the first problem, which load() names.
+        reasons = {
+            'an end-of-life tier': "cpython 3.11: tier 'ktlo' is not one of",
+            'an unknown tier': "cpython 3.14: tier 'blocking' is not one of",
+            'a misspelt version': 'cpython 3.14.0: not spelt as',
+            'a free-threaded build': 'cpython 3.14t: not spelt as',
+            'an unknown key': 'cpython 3.13: an entry is {"tier": ...}, and nothing else',
+            'out of order': 'cpython: list the versions oldest first',
+            'latest is not supported': "latest '3.11' is not a supported CPython version",
+            'latest is not the newest': "latest '3.12' is not the newest supported CPython version",
+            'latest is PyPy': "latest 'pypy3.11' is not a supported CPython version",
+            'an unknown top-level key': 'the top level holds "latest" and "versions", and nothing else',
+            'no latest': 'the top level holds "latest" and "versions", and nothing else',
+            'no PyPy': '"versions" maps each of',
+            'PyPy lists nothing': 'pypy lists no versions',
+            'GraalPy': '"versions" maps each of',
+        }
         cases = {
             'an end-of-life tier': {'3.11': {'tier': 'ktlo'}, **cpython},
             'an unknown tier': dict(cpython, **{'3.14': {'tier': 'blocking'}}),
@@ -250,7 +267,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'out of order': dict(reversed(list(cpython.items()))),
         }
         for label, entries in cases.items():
-            with self.subTest(case=label), self.assertRaises(ValueError):
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, re.escape(reasons[label])):
                 python_versions.load(self.write(dict(FIXTURE, versions=dict(versions, cpython=entries))))
         for label, data in (('latest is not supported', dict(FIXTURE, latest='3.11')),
                             ('latest is not the newest', dict(FIXTURE, latest='3.12')),
@@ -261,7 +278,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
                             ('PyPy lists nothing', dict(FIXTURE, versions=dict(versions, pypy={}))),
                             ('GraalPy', dict(FIXTURE, versions=dict(versions, graalpy={
                                 'graalpy-25.0': {'tier': 'supported'}})))):
-            with self.subTest(case=label), self.assertRaises(ValueError):
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, re.escape(reasons[label])):
                 python_versions.load(self.write(data))
         invalid = self.tmp / 'invalid.toml'
         invalid.write_text('latest = 3.15\nlatest = "3.15"\n', encoding='utf-8')

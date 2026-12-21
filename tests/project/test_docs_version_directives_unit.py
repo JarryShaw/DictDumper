@@ -2293,6 +2293,13 @@ class DirectiveTests(unittest.TestCase):
         self.assertTrue([path for path in sources() if path.suffix == '.py' and directives(path)])
         self.assertTrue([path for path in sources() if path.suffix == '.rst' and directives(path)])
 
+    def test_a_directive_is_named_by_its_path_from_the_root(self) -> 'None':
+        """Pages and modules share names, as each ``index.rst`` and ``__init__.py`` does, so a directive is named by
+        its file's path from the repository's root."""
+        named = {where.split(':')[0] for path in sources() for where, _ in directives(path)}
+        self.assertTrue(named)
+        self.assertLessEqual(named, {path.relative_to(ROOT).as_posix() for path in sources()})
+
     def test_the_sources_are_every_module_and_page_at_any_depth(self) -> 'None':
         """Every module of the package and every page, as :func:`os.walk` finds them, some in a subpackage or under
         a directory of the pages."""

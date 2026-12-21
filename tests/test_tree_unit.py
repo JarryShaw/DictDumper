@@ -34,10 +34,11 @@ from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
 from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
                             read_text)
 
-#: Characters ``str.isprintable()`` rejects, which Tree escapes but a value's line feed (#354, #362, #370), of each
-#: class: the C0 controls, DEL and the C1 controls, format characters, the bidi controls among them, the space
-#: separators but U+0020, the line and paragraph separators, and private-use and unassigned code points, each of one
-#: category in Unicode 14.0 and 17.0. ``test_every_non_printable_character_escaped`` tries every code point.
+#: Characters ``str.isprintable()`` rejects, which Tree escapes but a line feed in a value the string or date writer
+#: writes (#354, #362, #370), of each class: the C0 controls, DEL and the C1 controls, format characters, the bidi
+#: controls among them, the space separators but U+0020, the line and paragraph separators, and private-use and
+#: unassigned code points, each of one category in Unicode 14.0 and 17.0. ``test_every_non_printable_character_escaped``
+#: tries every code point.
 ESCAPED = [chr(code) for code in (
     *range(0x20), *range(0x7F, 0xA0), 0x00AD, 0x0600, 0x180E, 0x200B, 0x200D, 0x2060, 0xFEFF, 0xFFF9, 0x110BD, 0x1D173,
     0xE0001, 0xE0041, 0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x00A0, 0x1680, 0x2000,

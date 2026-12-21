@@ -86,7 +86,7 @@ class TextAlternativeTests(unittest.TestCase):
 
     def test_the_check_names_a_missing_or_empty_one(self) -> 'None':
         """A one-line and a block ``accDescr`` both count, open on one line or several; a missing or an empty one, a
-        title written as a block, which Mermaid takes for no title, and one in a ``%%`` comment are named."""
+        title written as a block, which Mermaid cannot parse, and one in a ``%%`` comment are named."""
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch)
             page = root / 'page.rst'

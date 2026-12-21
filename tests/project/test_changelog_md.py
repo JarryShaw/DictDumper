@@ -587,6 +587,8 @@ class ComplaintLocationTests(ChangelogTreeMixin):
 
         self.assertEqual(len(unmapped), 1)
         self.assertTrue(unmapped[0].startswith('converted line '), unmapped[0])
+        number = int(re.match(r'converted line (\d+):', unmapped[0])[1])
+        self.assertIn(':ref:`changelog`', changelog_md.convert(text).split('\n')[number - 1])
         self.assertEqual(len(mapped), 1)
         self.assertTrue(mapped[0].startswith('line '), mapped[0])
 

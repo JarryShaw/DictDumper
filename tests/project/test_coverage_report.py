@@ -104,8 +104,8 @@ class TestTheReport(unittest.TestCase):
         self.assertEqual((summary['tests'], summary['python']), ('failure', '3.15'))
         self.assertEqual([row[0] for row in summary['modules']],
                          ['dictdumper/__init__.py', 'dictdumper/mod.py', 'dictdumper/sub'])
-        # mod.py: 4 statements, 1 missed, 2 branches, 1 partial.
-        self.assertEqual(summary['modules'][1][1:5], [4, 1, 2, 1])
+        # mod.py: 4 statements, 1 missed, 2 branches, 1 partial, so 4 of its 6 lines and branches covered.
+        self.assertEqual(summary['modules'][1][1:], [4, 1, 2, 1, 66.67])
         self.assertTrue(0 < summary['total'] < 100)
         self.assertTrue((self.work / 'coverage-html' / 'index.html').is_file())
 

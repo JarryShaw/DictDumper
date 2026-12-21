@@ -173,6 +173,13 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(outputs, {'code': 'true', 'test-only': 'false'})
         self.assertIn('::warning title=Could not list the changed files::git diff exited 128', printed)
 
+    def test_an_empty_diff_is_code(self) -> None:
+        """A ``HEAD`` that adds nothing to its parent lists no file, which is code too."""
+        self.git('commit', '-q', '--allow-empty', '-m', 'nothing')
+        outputs, printed = self.classify()
+        self.assertEqual(outputs, {'code': 'true', 'test-only': 'false'})
+        self.assertIn('::warning title=Could not list the changed files::git diff exited 0 with 0 files', printed)
+
 
 if __name__ == '__main__':
     unittest.main()

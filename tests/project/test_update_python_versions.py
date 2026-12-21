@@ -797,6 +797,22 @@ class TestTheCommands(_Tree):
         self.assertEqual(self.git(self.origin, 'rev-parse', f'{upv.BRANCH}~1'),
                          self.git(self.origin, 'rev-parse', 'main'))
 
+    def test_publish_fails_on_any_other_refused_push(self) -> None:
+        """A push refused for anything but the workflows permission fails the run, and no pull request is
+        listed, edited or opened."""
+        self.update()
+        proposal = str(self.tmp / 'proposal')
+        self.main('body', proposal)
+        hook = self.origin / 'hooks' / 'pre-receive'
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\necho 'rejected: stale info' >&2\nexit 1\n", encoding='utf-8')
+        hook.chmod(0o755)
+        self.gh_calls()
+        status, printed = self.main('publish', proposal)
+        self.assertEqual(status, 1, printed)
+        self.assertIn('RuntimeError: git push exited 1', printed)
+        self.assertEqual(self.gh_calls(), [])
+
     def test_publish_refuses_a_hand_commit_and_a_file_it_does_not_write(self) -> None:
         self.update()
         proposal = self.tmp / 'proposal'

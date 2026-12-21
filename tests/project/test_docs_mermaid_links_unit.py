@@ -191,7 +191,9 @@ class ClickTargetTests(unittest.TestCase):
         """A callback, an absolute target, a missing document or one above the root, a missing entry, an unindexed
         one, a member clicked by its bare name and one only ``:members:`` writes are each named, as is a name under a
         module, a class or an exception clicked by any ``id`` but the one the build writes, and an entry the check
-        derives none for; a ``mermaid`` directive in another case is read too, and an autodoc one is not."""
+        derives none for; a ``mermaid`` directive in another case is read too, and an autodoc one is not. A click
+        on a node whose id is no bare word, or spaced wider, is read too, and one Mermaid takes for a callback, its
+        ``href`` unspaced or in another case, is named."""
         # Each other kind DOMAIN names, hand-written on 'odd' with an autodoc directive in it, whose entry the build
         # writes under the class the hand-written one names or is: the id it would take at the top level is dead.
         hands = ('exception', 'function', 'decorator', 'data', 'method', 'classmethod', 'attribute', 'property')
@@ -272,6 +274,10 @@ class ClickTargetTests(unittest.TestCase):
                                                    '       click L href "../api.html#meth"\n'
                                                    '       click M href "../api.html#pkg.mod.Cls.meth"\n'
                                                    '       click N href "../api.html#pkg.mod.Cls.other"\n'
+                                                   '       click P-1 href "../api.html#pkg.mod.Gone"\n'
+                                                   '       click  Q href "../api.html#pkg.mod.Gone"\n'
+                                                   '       click R href"../api.html#pkg.mod.Cls"\n'
+                                                   '       click S HREF "../api.html#pkg.mod.Cls"\n'
                                                    + ''.join(f'       click {kind}{index} href "../{target}"\n'
                                                              for kind, targets in (('L', live), ('D', dead))
                                                              for index, target in enumerate(targets)) +
@@ -294,6 +300,10 @@ class ClickTargetTests(unittest.TestCase):
                 'sub/page: click J: ../api.html#pkg.mod.Hidden names no indexed entry a directive on api.rst names',
                 'sub/page: click L: ../api.html#meth names no indexed entry a directive on api.rst names',
                 'sub/page: click N: ../api.html#pkg.mod.Cls.other names no indexed entry a directive on api.rst names',
+                'sub/page: click P-1: ../api.html#pkg.mod.Gone names no indexed entry a directive on api.rst names',
+                'sub/page: click Q: ../api.html#pkg.mod.Gone names no indexed entry a directive on api.rst names',
+                "sub/page: click R: not a link, and securityLevel 'strict' drops a callback",
+                "sub/page: click S: not a link, and securityLevel 'strict' drops a callback",
                 *(f'sub/page: click D{index}: ../{target} names no indexed entry a directive on '
                   f'{target.split(".")[0]}.rst names'
                   for index, target in enumerate(dead)),

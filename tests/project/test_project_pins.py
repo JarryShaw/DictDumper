@@ -70,6 +70,10 @@ class TestTheRule(unittest.TestCase):
             'a module that imports it on import': 'from tests._support import ROUND_TRIP\n',
             'a test directory a child collects': 'import subprocess, sys\n'
                                                  'subprocess.run([sys.executable, "-m", "pytest", "tests/project"])\n',
+            'a module a child runs by name': 'import subprocess, sys\n'
+                                             'subprocess.run([sys.executable, "-m", "unittest", "tests._support"])\n',
+            'a file a child runs by a ./ path': 'import subprocess, sys\n'
+                                                'subprocess.run([sys.executable, "./tests/_support.py"])\n',
             'unparsable': 'def broken(:\n',
         }
         for label, source in cases.items():
@@ -91,6 +95,16 @@ class TestTheRule(unittest.TestCase):
         for label, source in cases.items():
             with self.subTest(case=label):
                 self.assertIs(self.varies(source), False)
+
+    def test_a_relative_import_resolves_against_its_package(self) -> None:
+        """``from .. import _helper`` in :file:`tests/project` runs :file:`tests/_helper.py`."""
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        (root / 'tests' / '_helper.py').write_text('import dictdumper\n', encoding='utf-8')
+        probe = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_probe.py'
+        probe.write_text('from .. import _helper\n', encoding='utf-8')
+        with mock.patch.object(_pins, 'ROOT', root):
+            self.assertIs(_pins.varies_by_interpreter(probe), True)
 
     def test_a_pin_is_a_test_module_under_tests_project(self) -> None:
         for module in ('tests/test_json_unit.py', 'tests/project/__init__.py', 'tests/_pins.py',

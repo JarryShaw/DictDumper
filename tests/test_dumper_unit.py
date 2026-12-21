@@ -18,6 +18,7 @@ import os
 import signal
 import subprocess  # nosec: B404
 import sys
+import threading
 import types
 import unittest
 import warnings
@@ -332,6 +333,32 @@ class TestFailedBlock(unittest.TestCase):
                 super().write_block(value, file, name=name)
 
         self.check(Tally, 'lines', {'ok': 1, 'bad': 2.5}, DumperError)
+
+    def test_any_other_attribute_comes_back_as_it_was(self) -> None:
+        """An attribute that is no dict, list or set comes back as the same object, never copied, so one no copy can
+        take, as a lock, is kept, and a change inside it, or inside a list a dict attribute holds, stays (#144)."""
+        class Kept(Lines):
+            def __init__(self, fname: str) -> None:
+                self.lock = threading.Lock()
+                self.box = types.SimpleNamespace(seen=[])
+                self.index: dict[str, list[str]] = {'names': []}
+                super().__init__(fname)
+
+            def write_block(self, value: dict, file, *, name: str) -> None:
+                self.box.seen.append(name)
+                self.index['names'].append(name)
+                self.index['last'] = [name]
+                super().write_block(value, file, name=name)
+
+        dumper = Kept(os.path.join(self.tmpdir, 'kept.lines'))
+        lock, box, names = dumper.lock, dumper.box, dumper.index['names']
+        with self.assertRaises(DumperError):
+            dumper({'ok': 1, 'bad': 2.5}, name='bad')
+        self.assertIs(dumper.lock, lock)
+        self.assertIs(dumper.box, box)
+        self.assertEqual(box.seen, ['bad'])
+        self.assertEqual(dumper.index, {'names': ['bad']})
+        self.assertIs(dumper.index['names'], names)
 
     def test_record_positions_count_from_the_append_point(self) -> None:
         """The in-memory record a block is encoded to takes and gives positions offset to start at the append point."""

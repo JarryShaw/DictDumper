@@ -140,6 +140,9 @@ class TestTheAssessment(unittest.TestCase):
         found = csr.assess([job('Python 3.11', 'FAILURE')], 'success', 'scheduled')
         self.assertIn('**Failed without failing the run:**', csr.render('Unit Tests', 'scheduled', 'success', SHA,
                                                                         RUN_URL, found, [], False))
+        found = csr.assess([job('Python 3.11', 'SUCCESS', ('WARNING', 'deprecated'))], 'success', 'scheduled')
+        self.assertTrue(csr.render('Unit Tests', 'scheduled', 'success', SHA, RUN_URL, found, [], False).endswith(
+            '\n\n**Warned, in jobs that passed:**\n\n- `Python 3.11`: `deprecated`'))
         clean = csr.assess([], 'success', 'scheduled')
         cases = (
             (('not a url', 'not a sha', clean, [], False), 'The Unit Tests run concluded `success`.\n\n'
