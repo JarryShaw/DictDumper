@@ -91,16 +91,18 @@ READERS = (
     'tests.project.test_workflow_hardening',
     'tests.project.test_workflow_loader_unit',
 )
-#: A module for :func:`subtest_readers` to scan, each field a statement: ``setup`` in
+#: A module for :func:`subtest_readers` to scan, each field a line of statements: ``setup`` in
 #: ``setUp``, ``before`` above the ``subTest`` loop and ``inside`` in its body.
 PROBE = textwrap.dedent('''\
     import json
     import unittest
     from tests import _workflows, helper
+    from tests import _workflows as flows
     from tests._workflows import WORKFLOWS, load
-    from tests.helper import spec, text
+    from tests.helper import UNIT as HELD, spec, text
 
     UNIT = WORKFLOWS / 'unit-tests.yml'
+    LINT: object = WORKFLOWS / 'lint.yml'
     DOCS = _workflows.ROOT / 'docs'
 
     def workflow():
@@ -378,6 +380,11 @@ class TestTheSkips(unittest.TestCase):
                                              ('pass', 'pass', 'workflow()', True),
                                              ('pass', 'pass', 'self.jobs()', True),
                                              ('pass', 'pass', 'spec(name)', True),
+                                             ('pass', 'pass', 'flows.load(name)', True),
+                                             ('pass', 'pass', 'HELD.is_file()', True),
+                                             ('pass', 'pass', 'LINT.read_text()', True),
+                                             ('pass', 'pass', 'cls.jobs()', True),
+                                             ('pass', 'pass', 'pass; workflow()', True),
                                              ('workflow()', 'pass', 'pass', False),
                                              ('pass', 'workflow()', 'pass', False),
                                              ('pass', 'pass', 'parsed(name)', False),

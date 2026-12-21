@@ -402,13 +402,18 @@ class TestJSONValues(unittest.TestCase):
         self.assertEqual(self.dump(OddPair(1, 2)), {'type': 'OddPair', 'value': 'other', 'real': 1.0, 'imag': 2.0})
 
     def test_number_writer_takes_other_types(self) -> None:
-        """A type a subclass registers to the number writer is written by its ``str()``."""
+        """A type a subclass registers to the number writer is written by its ``str()``, whatever its ``__format__``
+        gives."""
+        class Formatted(decimal.Decimal):
+            def __format__(self, spec: str) -> str:
+                return '0'
+
         class Decimals(dictdumper.JSON):
             __type__ = {decimal.Decimal: '_append_number'}
 
         path = os.path.join(self.tmpdir, 'out.json')
-        Decimals(path)({'d': decimal.Decimal('1.5')}, name='block')
-        self.assertEqual(load_json(path), {'block': {'d': 1.5}})
+        Decimals(path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5')}, name='block')
+        self.assertEqual(load_json(path), {'block': {'d': 1.5, 'f': 2.5}})
 
     def test_key_str_by_its_characters(self) -> None:
         """A key at any depth and a block name whose ``str()`` is a ``str`` subclass are written by its characters,

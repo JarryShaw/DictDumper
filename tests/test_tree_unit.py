@@ -345,34 +345,46 @@ class TestTreeValues(unittest.TestCase):
         self.assertTrue(dictdumper.Tree.check_newline(Long.TEXT))
 
     def test_number_writer_takes_other_types(self) -> None:
-        """A type a subclass registers to the number writer is written by its ``str()``."""
+        """A type a subclass registers to the number writer is written by its ``str()``, whatever its ``__format__``
+        gives (#523)."""
+        class Formatted(decimal.Decimal):
+            def __format__(self, spec: str) -> str:
+                return 'formatted'
+
         class Decimals(dictdumper.Tree):
             __type__ = {decimal.Decimal: '_append_number'}
 
         path = os.path.join(self.tmpdir, 'out.txt')
-        Decimals(path)({'d': decimal.Decimal('1.5')}, name='x')
-        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
+        Decimals(path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5')}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n')
 
     def test_string_writer_takes_other_types(self) -> None:
-        """A type a subclass registers to the string writer is written by its ``str()``: only a ``str`` is read by its
-        characters (#474)."""
+        """A type a subclass registers to the string writer is written by its ``str()``, whatever its ``__format__``
+        gives, on its key's row and in a list: only a ``str`` is read by its characters (#474, #523)."""
+        class Formatted(decimal.Decimal):
+            def __format__(self, spec: str) -> str:
+                return 'formatted'
+
         class Decimals(dictdumper.Tree):
             __type__ = {decimal.Decimal: '_append_string'}
 
         path = os.path.join(self.tmpdir, 'out.txt')
-        Decimals(path)({'d': decimal.Decimal('1.5')}, name='x')
-        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n')
+        Decimals(path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5'), 'l': [Formatted('3.5')]}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n  |-- l\n        |--> 3.5\n')
 
     def test_string_writer_takes_other_types_as_a_str(self) -> None:
         """A value of a type a subclass registers to the string writer is written as a ``str`` of its text, on a key's
         row and in a list: a line feed starts a row, the width cuts it and an empty one is ``NIL``, whatever its own
-        ``len()`` and truth (#479)."""
+        ``len()``, truth and ``__format__`` (#479, #523)."""
         class Note:
             def __init__(self, text: str) -> None:
                 self.text = text
 
             def __str__(self) -> str:
                 return self.text
+
+            def __format__(self, spec: str) -> str:
+                return 'FORMATTED'
 
         class Empty(Note):
             def __len__(self) -> int:
@@ -2720,7 +2732,8 @@ class TestTreeValues(unittest.TestCase):
     def test_registered_number_keeps_its_text(self) -> None:
         """A value of a type a subclass registers to the number writer keeps its text where ``math.isnan`` and
         ``math.isinf`` refuse it, as a ``dict``, ``Decimal('sNaN')`` and a ``Fraction`` too large for a float make them
-        raise ``TypeError``, ``ValueError`` and ``OverflowError``, or find it finite, though its text holds ``nan``; a
+        raise ``TypeError``, ``ValueError`` and ``OverflowError``, or find it finite, though its text holds ``nan``,
+        whatever its ``__format__`` gives (#523); a
         NaN keeps an escape its written text holds, as the ``\\n`` of ``'\\nan'``, since its text is respelt before it
         is escaped; an ``int`` keeps its digits, and a ``float`` and a ``complex`` their spelling, on a key's row and in
         a list (#140, #507, #508)."""
@@ -2733,6 +2746,9 @@ class TestTreeValues(unittest.TestCase):
 
             def __str__(self) -> str:
                 return 'nano'
+
+            def __format__(self, spec: str) -> str:
+                return 'FORMATTED'
 
         class LineFed:
             def __float__(self) -> float:

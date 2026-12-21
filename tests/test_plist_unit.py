@@ -596,13 +596,23 @@ class TestPLISTValues(unittest.TestCase):
         self.assertEqual(self.dump(OddPair(1, 2)), {'type': 'OddPair', 'value': 'other', 'real': 1.0, 'imag': 2.0})
 
     def test_number_writers_take_other_types(self) -> None:
-        """A type a subclass registers to a number writer is written by its ``str()``."""
+        """A type a subclass registers to a number writer is written by its ``str()``, whatever its ``__format__``
+        gives (#523)."""
+        class Formatted(decimal.Decimal):
+            def __format__(self, spec: str) -> str:
+                return '0'
+
+        class Whole(Formatted):
+            pass
+
         class Numbers(dictdumper.PLIST):
-            __type__ = {fractions.Fraction: '_append_integer', decimal.Decimal: '_append_real'}
+            __type__ = {fractions.Fraction: '_append_integer', decimal.Decimal: '_append_real',
+                        Whole: '_append_integer'}
 
         path = os.path.join(self.tmpdir, 'out.plist')
-        Numbers(path)({'i': fractions.Fraction(7), 'r': decimal.Decimal('1.5')}, name='block')
-        self.assertEqual(load_plist(path), {'block': {'i': 7, 'r': 1.5}})
+        Numbers(path)({'i': fractions.Fraction(7), 'r': decimal.Decimal('1.5'), 'w': Whole(8), 'f': Formatted('2.5')},
+                      name='block')
+        self.assertEqual(load_plist(path), {'block': {'i': 7, 'r': 1.5, 'w': 8, 'f': 2.5}})
 
     def test_dates(self) -> None:
         """A ``<date>`` holds whole seconds and a year padded to four digits, without which ``plistlib`` cannot read it,
