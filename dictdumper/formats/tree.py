@@ -388,8 +388,10 @@ class Tree(Dumper):
 
     Tree writes for reading, where JSON and PLIST keep the data. Each character
     :meth:`str.isprintable` rejects is escaped, in a key, a block name and a
-    value, but a value's line feed starts a row (:issue:`354`, :issue:`362`,
-    :issue:`370`). A string whose escaped text passes the dumper's ``width``
+    value, but a line feed starts a row in a value the string or date writer
+    writes; the number writer escapes it as ``\\n``, as the bytes writer does,
+    and keeps the value on one row (:issue:`354`, :issue:`362`, :issue:`370`,
+    :issue:`538`). A string whose escaped text passes the dumper's ``width``
     goes on rows of that width (:issue:`343`, :issue:`346`, :issue:`354`,
     :issue:`355`, :issue:`370`):
 
@@ -416,8 +418,9 @@ class Tree(Dumper):
 
     So Tree writes some values alike (:issue:`356`):
 
-    * :obj:`None`, an empty :obj:`str` or :obj:`bytes`, whatever its truth,
-      and a false :obj:`list` or :obj:`dict`, such as an empty one or a
+    * :obj:`None`, a value of a type a subclass registers to the number writer
+      if its text is empty, an empty :obj:`str` or :obj:`bytes`, whatever its
+      truth, and a false :obj:`list` or :obj:`dict`, such as an empty one or a
       non-empty one whose ``__bool__`` returns ``False``, as ``NIL``;
     * an empty :obj:`list` and an empty :obj:`dict` that are true, such as one
       whose ``__bool__`` returns ``True``, as its key's row alone, and in a
@@ -743,21 +746,24 @@ class Tree(Dumper):
        type's ``__format__`` gives other text (:issue:`519`, :issue:`525`).
 
        Escapes, in a value, a key at any depth and a block name, each character
-       :meth:`str.isprintable` rejects but a value's line feed: ``\\b``,
-       ``\\t``, ``\\n``, ``\\f`` and ``\\r`` as
-       :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells them, another in
-       the BMP as ``\\uXXXX``, such as ``\\u001b`` or ``\\u202e``, and one past
-       it as ``\\UXXXXXXXX``, though a backslash is not escaped. A string goes
-       on rows of its own once its escaped text passes the width, and its rows
-       are cut from that text, never inside an escape; a row can end after the
-       escape of a tab, vertical tab, form feed or carriage return, and keeps
-       an escape it ends in. It wrote them raw, so a line break in a key or a
-       block name broke the tree, an escape sequence acted on the terminal
+       :meth:`str.isprintable` rejects but a line feed in a value the string
+       or date writer writes: ``\\b``, ``\\t``, ``\\n``, ``\\f`` and ``\\r``
+       as :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells them, another
+       in the BMP as ``\\uXXXX``, such as ``\\u001b`` or ``\\u202e``, and one
+       past it as ``\\UXXXXXXXX``, though a backslash is not escaped. The
+       number writer escapes a line feed as ``\\n``, as the bytes writer does,
+       and keeps the value on one row. A string goes on rows of its own once
+       its escaped text passes the width, and its rows are cut from that text,
+       never inside an escape; a row can end after the escape of a tab,
+       vertical tab, form feed or carriage return, and keeps an escape it ends
+       in. It wrote them raw, so a line break in a key or a block name broke
+       the tree, a line feed in a value the number writer wrote put the rest
+       of its text at column 0, an escape sequence acted on the terminal
        showing the file, a bidi control could reorder the rest of its row in a
        viewer applying the Unicode bidirectional algorithm, and a character
        such as U+200B or U+00A0 could pass for nothing or a space; a carriage
        return, vertical tab or form feed in a string past 40 characters became
-       a space (:issue:`354`, :issue:`362`, :issue:`370`).
+       a space (:issue:`354`, :issue:`362`, :issue:`370`, :issue:`538`).
 
        Cuts a word longer than a row where it keeps together a character with
        the combining marks and emoji modifiers after it and a
@@ -813,7 +819,11 @@ class Tree(Dumper):
        raised on such a value, :exc:`TypeError` for the :obj:`dict` and
        :exc:`ValueError` for ``Decimal('sNaN')``, and wrote a finite one
        :func:`math.isnan` takes as ``format(value, '')`` gives it
-       (:issue:`507`, :issue:`523`).
+       (:issue:`507`, :issue:`523`). Writes one whose text is empty as
+       ``NIL``, as it writes an empty :obj:`str`, whether :func:`math.isnan`
+       takes it or not; one :func:`math.isnan` takes whose ``str()`` and
+       ``format(value, '')`` were empty was written as ``->`` and a space,
+       and as ``|-->`` and a space in a list (:issue:`537`).
 
        Writes a value of a type a subclass registers to the bytes writer, other
        than a :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview`, as a
@@ -1363,6 +1373,12 @@ class Tree(Dumper):
 
         """
         text = spell(value)
+        # NOTE: an empty text is NIL, as in the string writer, checked before math.isnan() is asked about a value with
+        # no text to respell, so its __float__ is not called (#537).
+        if not text:
+            self._append_none(None, file)
+            return
+
         # NOTE: an int is never NaN or infinite, so it is not converted; a complex
         # can be both, one per part (#140).
         if isinstance(value, (float, complex)):
