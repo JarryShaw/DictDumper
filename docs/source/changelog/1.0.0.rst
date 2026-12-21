@@ -190,6 +190,14 @@ Breaking Changes
   ``__len__``, putting one with a ``__len__`` of up to 40 whole on its key's row, an
   empty text and a line feed included (:issue:`479`, :pr:`486`).
 
+* Tree writes a value of a type a subclass registers to its number or string writer,
+  and PLIST one registered to its integer or real writer, by its ``str()``, as JSON
+  does. 0.8.5 wrote it by ``format(value, '')``, which is its ``str()`` unless its
+  ``__format__`` gives other text, so a type whose ``__format__`` returns ``FMT``
+  was written ``FMT``. Tree's number writer wrote it by ``format()`` only for a
+  finite one :func:`math.isnan` takes, and its string writer only for a true one
+  with a ``len()`` of up to 40 (:pr:`171`, :pr:`247`, :pr:`254`, :issue:`523`).
+
 * Tree writes a value of a type a subclass registers to its bytes writer as
   ``NIL`` only where it has no hex digits, whatever its truth, and on rows of its
   own past 32 of them, counting a ``hex()`` by its characters, opening with
