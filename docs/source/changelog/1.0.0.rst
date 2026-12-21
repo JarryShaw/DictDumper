@@ -96,7 +96,10 @@ Breaking Changes
   for a :class:`dict` or :class:`list` that is true, where it was true for every
   :class:`dict` and false for every :class:`list` (:issue:`163`, :issue:`164`,
   :pr:`171`, :issue:`173`, :pr:`175`, :issue:`369`, :pr:`371`, :issue:`507`,
-  :issue:`520`).
+  :issue:`520`). A value of a type a subclass registers to Tree's number writer
+  whose text is empty is ``-> NIL`` on its key's row and ``|--> NIL`` in a list,
+  where 0.8.5 wrote one :func:`math.isnan` takes as ``->`` and a space on its
+  key's row and ``|-->`` and a space in a list (:issue:`537`, :pr:`539`).
 
 * Tree writes a string holding a newline on rows of its own, each line wrapping on
   its own and a line of spaces alone as an empty row, where 0.8.5 wrote a short
@@ -108,20 +111,23 @@ Breaking Changes
   row on Python 3.11 and 3.12 (:issue:`141`, :pr:`171`, :issue:`346`, :pr:`351`).
 
 * Tree escapes each character :meth:`str.isprintable` rejects, in a key, a block
-  name and a value, but a value's line feed, which starts a row: a line break, a
-  control character, a tab, a format character such as a bidi control or U+200B, a
-  space other than U+0020, and a private-use or unassigned code point. A
-  backspace, tab, line feed, form feed or carriage return is written ``\b``,
-  ``\t``, ``\n``, ``\f`` or ``\r``, another character in the BMP as
-  ``\uXXXX`` and one past it as ``\UXXXXXXXX``; a backslash is not escaped.
-  0.8.5 wrote them raw, so a line break in a key or a block name broke the tree, an
-  escape sequence acted on the terminal showing the file and a bidi control could
-  reorder its row, but turned a tab, carriage return, vertical tab or form feed in
-  a string past 40 characters into spaces. A row's width counts escapes, so a
-  string holding them can go on rows of its own, or be cut, where it was not. A row
-  can end after the escape of a tab, vertical tab, form feed or carriage return,
-  and no escape is dropped where a row or a line ends (:issue:`354`, :pr:`361`,
-  :issue:`362`, :pr:`368`, :issue:`370`, :pr:`371`).
+  name and a value, but a line feed in a value its string or date writer writes,
+  which starts a row: a line break, a control character, a tab, a format character
+  such as a bidi control or U+200B, a space other than U+0020, and a private-use or
+  unassigned code point. A backspace, tab, line feed, form feed or carriage return
+  is written ``\b``, ``\t``, ``\n``, ``\f`` or ``\r``, another character in the
+  BMP as ``\uXXXX`` and one past it as ``\UXXXXXXXX``; a backslash is not escaped.
+  Tree's number writer escapes a line feed as ``\n``, as its bytes writer does, and
+  keeps the value on one row. 0.8.5 wrote them raw, so a line break in a key or a
+  block name broke the tree, a line feed in a value the number writer wrote put
+  the rest of its text at column 0, an escape sequence acted on the terminal
+  showing the file and a bidi control could reorder its row, but turned a tab,
+  carriage return, vertical tab or form feed in a string past 40 characters into
+  spaces. A row's width counts escapes, so a string holding them can go on rows of
+  its own, or be cut, where it was not. A row can end after the escape of a tab,
+  vertical tab, form feed or carriage return, and no escape is dropped where a row
+  or a line ends (:issue:`354`, :pr:`361`, :issue:`362`, :pr:`368`, :issue:`370`,
+  :pr:`371`, :issue:`538`).
 
 * Tree cuts a word longer than a row where it keeps together a character with the
   combining marks, variation selectors among them, and emoji modifiers after it,
@@ -400,7 +406,12 @@ Fixed
   subclass or ``-> sNaN`` for ``Decimal('sNaN')``, where 0.8.5 raised what
   :func:`math.isnan` raised: :exc:`TypeError` for the :class:`dict` and
   :exc:`ValueError` for ``Decimal('sNaN')`` (:pr:`171`, :issue:`507`,
-  :issue:`508`, :pr:`511`).
+  :issue:`508`, :pr:`511`). It writes one whose text is empty as ``NIL``, even
+  where :func:`math.isnan` refuses it or its ``__float__`` raises, where 0.8.5
+  raised what :func:`math.isnan` raised: :exc:`TypeError`, :exc:`ValueError` or
+  :exc:`OverflowError` where it refuses the value, else what the value's
+  ``__float__`` raised, such as :exc:`ZeroDivisionError` (:issue:`537`,
+  :pr:`539`).
 
 * PLIST and Tree write the bytes of a value of a type a subclass registers to the
   data or bytes writer whose buffer is not contiguous, and in Tree that has no
