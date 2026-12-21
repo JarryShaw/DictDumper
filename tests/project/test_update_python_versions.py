@@ -491,6 +491,8 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
             'an expression': {'runs-on': '${{ inputs.runner }}', 'steps': setup},
             'an os axis from an input': {'runs-on': '${{ matrix.os }}', 'steps': setup,
                                          'strategy': {'matrix': {'os': '${{ fromJSON(inputs.os) }}'}}},
+            'an os axis holding an expression': {'runs-on': '${{ matrix.os }}', 'steps': setup, 'strategy': {
+                'matrix': {'os': ['ubuntu-latest', '${{ inputs.os }}']}}},
             'no job installs from the file': {'runs-on': 'ubuntu-latest', 'steps': [
                 {'uses': 'actions/setup-python@x', 'with': {'python-version': '3.13'}}]},
         }
@@ -507,6 +509,13 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
                 'advisory': job('macos-latest', '${{ matrix.python-version }}', **{'continue-on-error': True})}
         self.assertEqual(upv.workflow_labels({'w.yml': {'jobs': jobs}}),
                          {'supported': ['ubuntu-latest'], 'latest': ['windows-latest']})
+
+    def test_latest_beside_a_matrix_leg_counts_as_supported(self) -> None:
+        """A job installing ``latest`` and a matrix leg holds the leg's versions too, so it is not ``latest`` alone."""
+        versions = ('${{ steps.v.outputs.latest }}', '${{ matrix.python-version }}')
+        setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': version}} for version in versions]
+        jobs = {'both': {'runs-on': 'ubuntu-latest', 'steps': [{'id': 'v', 'run': upv.SCRIPT_STEP}, *setup]}}
+        self.assertEqual(upv.workflow_labels({'w.yml': {'jobs': jobs}}), {'supported': ['ubuntu-latest'], 'latest': []})
 
     def test_only_the_version_becoming_latest_waits_for_a_latest_labels_build(self) -> None:
         """3.16 waits for its Windows build, as ``latest`` would be it; 3.14 lacks one and stays, unwarned."""

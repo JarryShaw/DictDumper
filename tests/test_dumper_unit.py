@@ -383,6 +383,17 @@ class TestFailedWrite(unittest.TestCase):
     BIG = {'big': 'Z' * 10000}
 
     def setUp(self) -> None:
+        # Each skip file_size_limit() would take inside a subTest, whose skip pytest passes, is taken here: Windows
+        # has no resource module, and each limit set below is a small file and 1000 bytes, under 64 KiB.
+        try:
+            import resource  # pylint: disable=import-outside-toplevel
+        except ImportError:
+            self.skipTest('no resource module to limit the file size with')
+        if not hasattr(signal, 'SIGXFSZ'):
+            self.skipTest('no SIGXFSZ to ignore')
+        hard = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+        if hard != resource.RLIM_INFINITY and hard < 64 * 1024:
+            self.skipTest('the hard file size limit is below 64 KiB')
         self.tmpdir = make_tempdir(self)
 
     @staticmethod

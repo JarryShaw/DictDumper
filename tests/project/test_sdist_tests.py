@@ -353,6 +353,31 @@ class TestTheSkips(unittest.TestCase):
                              'a module skipped no test, so it still read .github/')
         self.assertEqual(sorted(result.inside), [], 'read .github/ before the first subTest')
 
+    def test_the_result_sees_a_skip_inside_a_subtest(self) -> None:
+        """The contrast that shows :class:`SubtestSkips` can fail: it keeps a test skipping inside a ``subTest``, not
+        one skipping before its first, nor a class's skip, which has no case."""
+        class Probe(unittest.TestCase):
+            def test_inside(self) -> None:
+                for case in ('a',):
+                    with self.subTest(case=case):
+                        self.skipTest('inside')
+
+            def test_before(self) -> None:
+                self.skipTest('before')
+
+        class Skipped(unittest.TestCase):
+            @classmethod
+            def setUpClass(cls) -> None:
+                raise unittest.SkipTest('class')
+
+            def test_it(self) -> None:
+                pass
+
+        result = SubtestSkips()
+        unittest.TestSuite([Probe('test_inside'), Probe('test_before'), Skipped('test_it')]).run(result)
+        self.assertEqual(len(result.skipped), 3)
+        self.assertEqual(sorted(result.inside), [Probe('test_inside').id()])
+
     def test_every_module_reading_inside_one_is_listed(self) -> None:
         """Found in the files, so a module :data:`READERS` leaves out is not left unchecked.
 

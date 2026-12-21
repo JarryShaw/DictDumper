@@ -124,6 +124,22 @@ class RequiresPythonFloorTests(unittest.TestCase):
                     if constant_from_floor(operator, (int(major), int(minor)))]
         self.assertEqual(constant, [])
 
+    def test_a_marker_constant_from_the_floor_is_caught(self) -> None:
+        """The fault case: a ``python_version`` marker below the floor, or ``<`` or ``>=`` the floor itself, reads
+        the same on every version from it; one at the floor otherwise, or above it, does not."""
+        cases = (
+            ("tomli; python_version < '3.11'", True), ("tomli; python_version >= '3.11'", True),
+            ("tomli; python_version <= '3.10'", True), ("tomli; python_version > '3.10'", True),
+            ("tomli; python_version == '3.10'", True), ("tomli; python_version != '3.10'", True),
+            ("tomli; python_version < '3.12'", False), ("tomli; python_version>='3.12'", False),
+            ("tomli; python_version <= '3.11'", False), ('tomli; python_version > "3.11"', False),
+            ("tomli; python_version == '3.11'", False), ("tomli; python_version != '3.11'", False),
+        )
+        for text, constant in cases:
+            with self.subTest(text=text):
+                found = [constant_from_floor(op, (int(major), int(minor))) for op, major, minor in MARKER.findall(text)]
+                self.assertEqual(found, [constant])
+
     def test_conda_recipe_runs_on_the_floor(self) -> None:
         recipe = ROOT / 'conda' / 'dictdumper' / 'meta.yaml'
         if not recipe.is_file():

@@ -1040,7 +1040,8 @@ class ReadingTests(unittest.TestCase):
 
     def test_a_marker_alone_above_the_next_item_opens_no_paragraph(self) -> 'None':
         """A bullet or an enumerator ending its line opens an empty list item, so the next item's marker right below
-        it opens one too and a directive after that marker runs, in a docstring or a doc-comment too."""
+        it opens one too and a directive after that marker runs, in a docstring or a doc-comment too: a docstring's
+        closing quotes, of either kind, and the assignment below a doc-comment are past the text's end."""
         self.assertEqual(self.read(
             'page.rst',
             '-', '- .. versionadded:: 1.0.0rc1', '',            # 1
@@ -1052,7 +1053,10 @@ class ReadingTests(unittest.TestCase):
             'module.py',
             'def f():', '    """Summary.', '', '    #.', '    #. .. versionremoved:: 1.0.0rc4', '    """', '',  # 1
             '#: -', '#: - .. versionadded:: 1.0.0rc5', 'y = 1',                                            # 8
-        ), [('module.py:5: versionremoved', '1.0.0rc4'), ('module.py:9: versionadded', '1.0.0rc5')])
+            '', 'def g():', "    '''Summary.", '', '    1.', '    2. .. versionchanged:: 1.0.0rc6', "    '''",  # 11
+            '', '#: 1.', '#: 2. .. deprecated:: 1.0.0rc7', 'z = 1',  # 18
+        ), [('module.py:5: versionremoved', '1.0.0rc4'), ('module.py:9: versionadded', '1.0.0rc5'),
+            ('module.py:16: versionchanged', '1.0.0rc6'), ('module.py:20: deprecated', '1.0.0rc7')])
 
     def test_a_field_or_an_option_with_no_body_holds_no_literal_block(self) -> 'None':
         """A field's or an option's text ending in ``::`` with no line after indented past its marker holds no
