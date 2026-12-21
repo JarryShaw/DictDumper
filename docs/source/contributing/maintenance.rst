@@ -390,8 +390,9 @@ After a Merge
    runs for the other Pythons (:doc:`releasing`).
    **This step never cancels**: Project Status, Project Status on Release, Milestone,
    CI Reports, Coverage Comment, Create Release, Sync Develop, any scheduled run and
-   the head's own runs. A cancelled Project Status run is repaired by one dispatch of
-   Project Status, which reconciles every open item and the recently closed ones.
+   the head's own runs. One dispatch of Project Status repairs what a cancelled run of
+   it left unsynced, reconciling every open item and the recently closed ones, though
+   a cancelled run on a pull request stays on its head as a failed Sync Status check.
 #. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
    under the fix-round queue threshold. A rebase or a branch update keeps the verdict
    when the patch's ``git patch-id --stable`` is unchanged, and, when it is not,
