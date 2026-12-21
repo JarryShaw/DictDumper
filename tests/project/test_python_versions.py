@@ -8,6 +8,8 @@ outputs. Pinned here:
 * **The file and the script.** :func:`python_versions.load` rejects a malformed
   file, ``latest`` is the newest supported CPython, each output has its documented
   shape, and the script runs on the runner's ``python3`` before any setup-python.
+* **The matrix expansion.** :func:`legs` expands a matrix as GitHub documents its
+  ``include`` and ``exclude``.
 * **Every version comes from the file.** Each matrix, and each setup-python of
   the workflows the file serves, reads it; the ``Compat`` legs are the supported
   CPython versions, and so are the classifiers.
@@ -154,28 +156,31 @@ def matrix(name: 'str', job_id: 'str', light: 'bool' = False) -> 'dict[str, Any]
 def legs(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
     """The matrix combinations GitHub expands ``spec`` to, in its order.
 
-    The base axes' product, then each ``include`` entry: merged into every
-    combination whose original values it matches, or added as one of its own,
-    GitHub's documented ``include`` rule.
+    The original combinations are the base axes' product, less each one an
+    ``exclude`` entry matches, in part or whole; a matrix with no axis has none.
+    Then each ``include`` entry, by GitHub's documented rule, is merged into every
+    original combination whose axes' values it matches, overwriting a value an
+    earlier entry added, or, matching none, added as a combination of its own after
+    the originals, into which no later entry merges.
 
     """
     spec = dict(spec)
-    include = spec.pop('include', [])
-    combos = [{}]  # type: list[dict[str, Any]]
+    include, exclude = spec.pop('include', []), spec.pop('exclude', [])
+    originals = [{}] if spec else []  # type: list[dict[str, Any]]
     for key, values in spec.items():
-        combos = [dict(combo, **{key: str(value)}) for combo in combos for value in values]
+        originals = [dict(combo, **{key: str(value)}) for combo in originals for value in values]
+    originals = [combo for combo in originals
+                 if not any(all(combo.get(key) == str(value) for key, value in entry.items()) for entry in exclude)]
+    added = []  # type: list[dict[str, Any]]
     for entry in include:
         entry = {key: str(value) if key in spec else value for key, value in entry.items()}
-        matched = [combo for combo in combos
-                   if all(combo.get(key) == value for key, value in entry.items() if key in spec)]
-        added = False
+        matched = [combo for combo in originals
+                   if all(combo[key] == value for key, value in entry.items() if key in spec)]
         for combo in matched:
-            if all(key in spec or key not in combo for key in entry):
-                combo.update(entry)
-                added = True
-        if not added:
-            combos.append(dict(entry))
-    return combos
+            combo.update(entry)
+        if not matched:
+            added.append(dict(entry))
+    return originals + added
 
 
 def setups(job: 'dict[str, Any]') -> 'list[dict[str, Any]]':
@@ -322,6 +327,49 @@ class TestTheFileAndTheScript(unittest.TestCase):
                         self.assertEqual(job.get('runs-on'), RUNNER)
         self.assertIn(('create-release.yml', 'python-versions'), found)
         self.assertIn(('unit-tests.yml', 'coverage'), found)
+
+
+class TestTheMatrixExpansion(unittest.TestCase):
+    """:func:`legs` expands a matrix as GitHub's *Running variations of jobs in a workflow* documents it."""
+
+    def test_include_merges_into_the_original_combinations_only(self) -> None:
+        """GitHub's example: ``pink`` overwrites the ``green`` an earlier entry added on both ``cat`` combinations,
+        and each ``banana`` entry, matching no original combination, is one of its own."""
+        self.assertEqual(legs({'fruit': ['apple', 'pear'], 'animal': ['cat', 'dog'], 'include': [
+            {'color': 'green'}, {'color': 'pink', 'animal': 'cat'}, {'fruit': 'apple', 'shape': 'circle'},
+            {'fruit': 'banana'}, {'fruit': 'banana', 'animal': 'cat'},
+        ]}), [
+            {'fruit': 'apple', 'animal': 'cat', 'color': 'pink', 'shape': 'circle'},
+            {'fruit': 'apple', 'animal': 'dog', 'color': 'green', 'shape': 'circle'},
+            {'fruit': 'pear', 'animal': 'cat', 'color': 'pink'},
+            {'fruit': 'pear', 'animal': 'dog', 'color': 'green'},
+            {'fruit': 'banana'},
+            {'fruit': 'banana', 'animal': 'cat'},
+        ])
+
+    def test_include_never_merges_into_an_added_combination(self) -> None:
+        """An entry matching only a combination an earlier entry added is one of its own, though the added one
+        lacks its key."""
+        found = legs({'fruit': ['apple'], 'include': [{'fruit': 'banana'}, {'fruit': 'banana', 'animal': 'cat'}]})
+        self.assertEqual(found, [{'fruit': 'apple'}, {'fruit': 'banana'}, {'fruit': 'banana', 'animal': 'cat'}])
+
+    def test_exclude_drops_each_combination_it_matches_in_part(self) -> None:
+        """GitHub's example: twelve combinations, less the one matching the whole first entry and the two matching
+        the second in part, run nine jobs."""
+        found = legs({'os': ['macos-latest', 'windows-latest'], 'version': [12, 14, 16],
+                      'environment': ['staging', 'production'], 'exclude': [
+                          {'os': 'macos-latest', 'version': 12, 'environment': 'production'},
+                          {'os': 'windows-latest', 'version': 16}]})
+        self.assertEqual(len(found), 9)
+        for gone in ({'os': 'macos-latest', 'version': '12', 'environment': 'production'},
+                     *({'os': 'windows-latest', 'version': '16', 'environment': where}
+                       for where in ('staging', 'production'))):
+            self.assertNotIn(gone, found)
+
+    def test_a_matrix_of_include_alone_runs_each_entry(self) -> None:
+        """With no axis there is no original combination, so no entry merges into another."""
+        self.assertEqual(legs({'include': [{'site': 'production'}, {'datacenter': 'site-b'}]}),
+                         [{'site': 'production'}, {'datacenter': 'site-b'}])
 
 
 class TestEveryVersionComesFromTheFile(unittest.TestCase):
