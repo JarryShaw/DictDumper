@@ -227,8 +227,9 @@ stripped when an item closes, so they say only what is live. The `DictDumper pro
 <https://github.com/users/JarryShaw/projects/3>`__ keeps a *Status* per item that
 outlives the close. **The labels stay authoritative**: where Status and a label
 disagree, the label wins and Status is corrected. Project Status derives it on every
-label change, open, reopen and close, and nightly, first match winning
-(:issue:`157`):
+label change, open, reopen and close, on a draft pull request marked ready for review,
+on an issue's milestone being set or removed or its status changing, and nightly,
+first match winning (:issue:`157`):
 
 ======================  ======================================================================
 Status                  When

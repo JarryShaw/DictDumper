@@ -391,7 +391,7 @@ After a Merge
    **This step never cancels**: Project Status, Project Status on Release, Milestone,
    CI Reports, Coverage Comment, Create Release, Sync Develop, any scheduled run and
    the head's own runs. A cancelled Project Status run is repaired by one dispatch of
-   Project Status, which reconciles the whole board.
+   Project Status, which reconciles every open item and the recently closed ones.
 #. **Rebases**: a pull request the merge made conflicting is rebased by its worker,
    under the fix-round queue threshold. A rebase or a branch update keeps the verdict
    when the patch's ``git patch-id --stable`` is unchanged, and, when it is not,
