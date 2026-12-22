@@ -2,9 +2,9 @@
 """#252: the project pins, by :mod:`tests._pins`, PyPCAPKit's rule.
 
 A :file:`tests/project` module that imports :mod:`dictdumper`, or compares
-``sys.version_info`` or ``sys.implementation``, may answer differently on another
-interpreter, so it is no pin and ``test`` runs it on every leg; ``project-tests`` runs
-the pins once. A test reading :file:`.github/` skips in the sdist, which does not ship it.
+``sys.version_info``, ``sys.implementation`` or the like, may answer differently on
+another interpreter, so it is no pin and ``test`` runs it on every leg; ``project-tests``
+runs the pins once. A test reading :file:`.github/` skips in the sdist, which does not ship it.
 
 """
 

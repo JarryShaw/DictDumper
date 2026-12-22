@@ -43,7 +43,9 @@ A final release runs these steps in order (:issue:`126`):
    :file:`docs/source/changelog/<version>.rst`, with :file:`CHANGELOG.md` regenerated
    from the newest by ``python util/changelog_md.py``: feature pull requests carry
    none (``CONTRIBUTING.md``), and each one's entry, or each issue's for a pair, is
-   folded into it once it merges (:doc:`maintenance`).
+   folded into it once it merges (:doc:`maintenance`);
+   :ref:`a direct change <maintenance-direct-changes>` may fix a nit in an entry the
+   changelog already has, its wording or a claim the entry gets wrong (:issue:`319`).
 #. **A docs sweep** runs once they have closed and before the bump: the documentation
    re-checked against the code and the rules on :ref:`documentation`.
 #. **At a minor or major release, a test-suite audit** runs beside the docs sweep

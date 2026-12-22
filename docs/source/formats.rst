@@ -99,7 +99,7 @@ What a ❌ cell's words mean:
 *  **at midnight**, **whole seconds**, **in UTC** -- a ``<date>`` holds a UTC time
    to the second (:func:`~dictdumper.utilities.datetime.format_date`), so a date
    reads back as a :class:`~datetime.datetime` at midnight, microseconds are dropped,
-   and an aware time reads back naive, in UTC; one whose UTC year falls outside
+   and an aware datetime reads back naive, in UTC; one whose UTC year falls outside
    1 to 9999 raises :exc:`OverflowError`.
 *  **data, UTF-8** -- a string XML 1.0 cannot carry is written as a ``<data>`` of
    its UTF-8 encoding.
@@ -176,9 +176,10 @@ Tree also writes some values alike:
    ``_append_array`` and a :class:`list` of its items;
 *  a value Tree writes by its :func:`repr`, such as a :class:`decimal.Decimal`, a
    :class:`fractions.Fraction`, a :class:`datetime.timedelta` or a
-   :class:`uuid.UUID`, or a date or a time whose ``isoformat()``, or the ``str()`` of
-   one that is no :class:`str`, holds a line feed, and a string of its text, at any
-   ``width``, since Tree writes the value as that string;
+   :class:`uuid.UUID`, or a date, a time or a value of a type a subclass registers
+   to ``_append_date`` whose ``isoformat()``, or the ``str()`` of one that is no
+   :class:`str`, holds a line feed, and a string of its text, at any ``width``,
+   since Tree writes the value as that string;
 *  :class:`bytes` of more than 16, which keep 16 to a row whatever the ``width``,
    and a string of their text, at a ``width`` of 47 to 49, where the string wraps
    16 to a row too;

@@ -2500,12 +2500,16 @@ class TestTreeValues(unittest.TestCase):
                 def hex(self) -> str:
                     return self.data.hex()
 
+            class Lined:
+                def isoformat(self) -> str:
+                    return lined
+
             registered = type('Registered', (dictdumper.Tree,), {'__type__': {
                 collections.UserList: '_append_array', collections.UserDict: '_append_branch',
-                collections.UserString: '_append_string', Digits: '_append_bytes'}})
+                collections.UserString: '_append_string', Digits: '_append_bytes', Lined: '_append_date'}})
             for value, plain in ((collections.UserList([1, 'ab cd', b'\x64', [2, 3]]), [1, 'ab cd', b'\x64', [2, 3]]),
                                  (collections.UserDict({'a': 'b c', 1: [2]}), {'a': 'b c', 1: [2]}),
-                                 (collections.UserString('ab cd'), 'ab cd'),
+                                 (collections.UserString('ab cd'), 'ab cd'), (Lined(), lined),
                                  *((Digits(bytes(range(count))), bytes(range(count))) for count in (1, 17))):
                 for width in (1, 2, 3, 10, 40, 200):
                     texts = []

@@ -451,10 +451,11 @@ class Tree(Dumper):
       writer and a :obj:`list` of its items;
     * a value Tree writes by its :func:`repr`, such as a
       :class:`decimal.Decimal`, a :class:`fractions.Fraction`, a
-      :class:`datetime.timedelta` or a :class:`uuid.UUID`, or a date or a
-      time whose ``isoformat()``, or the ``str()`` of one that is no
-      :obj:`str`, holds a line feed, and a string of its text, at any
-      ``width``, since Tree writes the value as that string;
+      :class:`datetime.timedelta` or a :class:`uuid.UUID`, or a date, a time
+      or a value of a type a subclass registers to the date writer whose
+      ``isoformat()``, or the ``str()`` of one that is no :obj:`str`, holds a
+      line feed, and a string of its text, at any ``width``, since Tree writes
+      the value as that string;
     * :obj:`bytes` of more than 16, which keep 16 to a row whatever the
       ``width``, and a string of their text, at a ``width`` of 47 to 49,
       where the string wraps 16 to a row too;
