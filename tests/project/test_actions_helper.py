@@ -260,8 +260,8 @@ class TestFiles(unittest.TestCase):
         """A ``required`` write raises :exc:`KeyError`, as ``os.environ[...]`` does; any other writes nothing."""
         for env in ({}, {'GITHUB_OUTPUT': '', 'GITHUB_STEP_SUMMARY': ''}):
             with self.subTest(env=env):
-                self.assertFalse(_actions.set_output('code', 'true', required=False, environ=env))
-                self.assertFalse(_actions.summary('line', required=False, environ=env))
+                self.assertIs(_actions.set_output('code', 'true', required=False, environ=env), False)
+                self.assertIs(_actions.summary('line', required=False, environ=env), False)
         with self.assertRaises(KeyError):
             _actions.set_output('code', 'true', environ={})
         with self.assertRaises(KeyError):
@@ -316,6 +316,19 @@ class TestTheSummaryCopy(unittest.TestCase):
             teed.flush()
         self.assertEqual(self.page.read_text(encoding='utf-8'), 'one\ntwo\n')
         copy.write.assert_called_once_with('one\n')
+        copy.close.assert_called_once_with()
+
+    def test_a_copy_whose_flush_fails_is_dropped_and_the_summary_flushed(self) -> None:
+        """As a failed write drops the copy, a failed flush does; a write gives the characters the summary took."""
+        copy = mock.Mock(flush=mock.Mock(side_effect=OSError('disk full')))
+        with self.page.open('a', encoding='utf-8') as file:
+            teed = _actions._Teed(file, copy)  # pylint: disable=protected-access
+            self.assertEqual(teed.write('one\n'), 4)
+            teed.flush()
+            self.assertEqual(self.page.read_text(encoding='utf-8'), 'one\n')
+            teed.write('two\n')
+        copy.write.assert_called_once_with('one\n')
+        copy.flush.assert_called_once_with()
         copy.close.assert_called_once_with()
 
     def test_a_copy_that_cannot_open_is_left_out(self) -> None:

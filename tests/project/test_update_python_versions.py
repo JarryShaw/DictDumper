@@ -36,6 +36,7 @@ import subprocess  # nosec: B404
 import sys
 import tempfile
 import textwrap
+import tomllib
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -427,22 +428,51 @@ class TestTheRules(_Tree):
 
     def test_what_the_rules_cannot_read_raises(self) -> None:
         cases = {
-            'an unknown status': lambda: self.status('3.16', 'retired'),
-            'a listed version python.org does not know': lambda: self.sources['release-cycle'].pop('3.11'),
-            'no stable PyPy': lambda: self.sources.update(pypy=[]),
-            'no supported CPython': lambda: [self.status(f'3.{minor}', 'end-of-life') for minor in range(11, 16)],
+            'an unknown status': (lambda: self.status('3.16', 'retired'), "CPython 3.16: unknown status 'retired'"),
+            'a listed version python.org does not know': (lambda: self.sources['release-cycle'].pop('3.11'),
+                                                          "CPython 3.11 is not in python.org's release cycle"),
+            'no stable PyPy': (lambda: self.sources.update(pypy=[]), 'PyPy lists no stable Linux x64 release'),
+            'no supported CPython': (lambda: [self.status(f'3.{minor}', 'end-of-life') for minor in range(11, 16)],
+                                     'cpython: no version would be supported'),
         }
-        for label, change in cases.items():
+        for label, (change, reason) in cases.items():
             with self.subTest(case=label):
                 self.setUp()
                 change()
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, f'^{re.escape(reason)}$'):
                     self.plan()
 
     def test_the_fingerprint_is_the_versions_alone(self) -> None:
         versions = {'cpython': {'3.15': {'tier': 'supported'}}, 'pypy': {'pypy3.12': {'tier': 'supported'}}}
         self.assertEqual(upv.fingerprint('3.15', versions), upv.fingerprint('3.15', copy.deepcopy(versions)))
         self.assertNotEqual(upv.fingerprint('3.15', versions), upv.fingerprint('3.15', dict(versions, pypy={})))
+
+    def test_no_stable_linux_pypy_release_is_refused_by_name(self) -> None:
+        """A stable PyPy built for macOS alone, beside a Linux pre-release, leaves none to follow."""
+        self.sources['pypy'] = [{'pypy_version': '8.1.1', 'python_version': '3.12.12', 'stable': True,
+                                 'files': [{'platform': 'darwin', 'arch': 'arm64'}]},
+                                {'pypy_version': '8.2.0rc1', 'python_version': '3.13.0', 'stable': False,
+                                 'files': [{'platform': 'linux', 'arch': 'x64'}]}]
+        with self.assertRaisesRegex(ValueError, '^PyPy lists no stable Linux x64 release$'):
+            self.plan()
+
+    def test_legs_named_from_no_matrix_the_file_writes_are_refused_by_name(self) -> None:
+        """The required contexts are the compatibility legs' names, so a job name with no leg in it, or a matrix
+        the file does not write, is refused rather than read as some other list of contexts."""
+        path = self.root / upv.WORKFLOW_DIR / upv.REQUIRED_JOB[0]
+        text = path.read_text(encoding='utf-8')
+        cases = {
+            'a name with no leg': ('name: Compat Python ${{ matrix.python-version }}', 'name: Compat Python'),
+            'a literal matrix': ('matrix: ${{ fromJSON(needs.python-versions.outputs.compatibility) }}',
+                                 "matrix: {python-version: ['3.15']}"),
+        }
+        for label, (old, new) in cases.items():
+            with self.subTest(case=label):
+                self.assertEqual(text.count(old), 1)
+                path.write_text(text.replace(old, new), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, f'^{re.escape(" ".join(upv.REQUIRED_JOB))} names its legs '
+                                                        'from no matrix the file writes$'):
+                    self.plan()
 
 
 class TestTheImageTableAndTheLabels(unittest.TestCase):
@@ -487,17 +517,20 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
 
     def test_a_runner_it_cannot_read_raises(self) -> None:
         setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}]
+        axis = 'w.yml j runs on matrix.os, which is not a literal list'
         cases = {
-            'an expression': {'runs-on': '${{ inputs.runner }}', 'steps': setup},
-            'an os axis from an input': {'runs-on': '${{ matrix.os }}', 'steps': setup,
-                                         'strategy': {'matrix': {'os': '${{ fromJSON(inputs.os) }}'}}},
-            'an os axis holding an expression': {'runs-on': '${{ matrix.os }}', 'steps': setup, 'strategy': {
-                'matrix': {'os': ['ubuntu-latest', '${{ inputs.os }}']}}},
-            'no job installs from the file': {'runs-on': 'ubuntu-latest', 'steps': [
+            'an expression': ({'runs-on': '${{ inputs.runner }}', 'steps': setup},
+                              "w.yml j runs on '${{ inputs.runner }}', which this cannot read"),
+            'an os axis from an input': ({'runs-on': '${{ matrix.os }}', 'steps': setup,
+                                          'strategy': {'matrix': {'os': '${{ fromJSON(inputs.os) }}'}}}, axis),
+            'an os axis holding an expression': ({'runs-on': '${{ matrix.os }}', 'steps': setup, 'strategy': {
+                'matrix': {'os': ['ubuntu-latest', '${{ inputs.os }}']}}}, axis),
+            'no job installs from the file': ({'runs-on': 'ubuntu-latest', 'steps': [
                 {'uses': 'actions/setup-python@x', 'with': {'python-version': '3.13'}}]},
+                'found no job installing a version from the file'),
         }
-        for label, job in cases.items():
-            with self.subTest(case=label), self.assertRaises(ValueError):
+        for label, (job, reason) in cases.items():
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, f'^{re.escape(reason)}$'):
                 upv.workflow_labels({'w.yml': {'jobs': {'j': job}}})
 
     def test_latest_alone_counts_where_it_alone_is_installed_and_a_job_failing_no_run_nowhere(self) -> None:
@@ -516,6 +549,15 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': version}} for version in versions]
         jobs = {'both': {'runs-on': 'ubuntu-latest', 'steps': [{'id': 'v', 'run': upv.SCRIPT_STEP}, *setup]}}
         self.assertEqual(upv.workflow_labels({'w.yml': {'jobs': jobs}}), {'supported': ['ubuntu-latest'], 'latest': []})
+
+    def test_a_runs_on_expression_is_refused_by_name(self) -> None:
+        """Beside a job it can read, too: left out, its runner's builds would go unchecked."""
+        setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}]
+        jobs = {'tests': {'runs-on': 'ubuntu-latest', 'steps': setup},
+                'other': {'runs-on': '${{ inputs.runner }}', 'steps': setup}}
+        with self.assertRaisesRegex(ValueError, '^' + re.escape("w.yml other runs on '${{ inputs.runner }}', "
+                                                                'which this cannot read') + '$'):
+            upv.workflow_labels({'w.yml': {'jobs': jobs}})
 
     def test_only_the_version_becoming_latest_waits_for_a_latest_labels_build(self) -> None:
         """3.16 waits for its Windows build, as ``latest`` would be it, and so does each version below it that
@@ -545,6 +587,34 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         manifest[1]['files'].append(windows)
         manifest[0]['files'].append(windows)
         self.assertEqual(sorted(upv.compute_cpython(current, context).entries), ['3.14', '3.15', '3.16'])
+
+    def test_no_version_left_supported_is_refused(self) -> None:
+        """3.16 and 3.15 each wait for their Windows build, as ``latest`` would be each, and 3.14 leaves at its end
+        of life: with no CPython version left, the plan is refused by name, not left to fail on an empty list."""
+        linux = {'platform': 'linux', 'platform_version': '26.04', 'arch': 'x64'}
+        manifest = [{'version': '3.16.0', 'stable': True, 'files': [linux]},
+                    {'version': '3.15.0', 'stable': True, 'files': [linux]}]
+        cycle = dict(dict.fromkeys(('3.16', '3.15'), {'status': 'bugfix'}), **{'3.14': {'status': 'end-of-life'}})
+        images = [upv.Image('ubuntu', '26.04', 'x64', ('ubuntu-latest',)),
+                  upv.Image('windows', '2025', 'x64', ('windows-latest',))]
+        labels = {'supported': ['ubuntu-latest'], 'latest': ['windows-latest']}
+        sources = {'release-cycle': cycle, 'manifest': manifest, 'runner-images': '', 'pypy': [{
+            'pypy_version': '8.1.1', 'python_version': '3.12.12', 'stable': True,
+            'files': [{'platform': 'linux', 'arch': 'x64'}]}]}
+        result = upv.compute_cpython({'3.14': {'tier': 'supported'}}, upv.Context(sources, images, labels))
+        self.assertEqual((result.entries, [note.text.split(' (')[0] for note in result.notes]), ({}, ['3.16', '3.15']))
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
+        self.addCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        (root / upv.TIER_FILE).parent.mkdir(parents=True)
+        (root / upv.TIER_FILE).write_text('latest = "3.14"\n\n[versions.cpython]\n"3.14" = { tier = "supported" }\n\n'
+                                          '[versions.pypy]\n"pypy3.12" = { tier = "supported" }\n', encoding='utf-8')
+        # The images and the labels compute_plan reads from the tree, as the context above holds them.
+        with mock.patch.object(upv, 'parse_images', return_value=images), \
+                mock.patch.object(upv, 'load_workflows', return_value={}), \
+                mock.patch.object(upv, 'workflow_labels', return_value=labels), \
+                self.assertRaisesRegex(ValueError, 'no version would be supported'):
+            upv.compute_plan(root, sources)
 
 
 class TestTheDescription(unittest.TestCase):
@@ -639,11 +709,25 @@ class TestTheVersionFile(unittest.TestCase):
         self.assertEqual(rendered, TIER_TEXT.replace('"3.11" = { tier = "supported" }\n', '').replace(
             '"3.12" = { tier = "supported" } # kept', '"3.12" = { tier = "gone" } # kept'))
 
-    def test_an_entry_outside_its_block_is_refused(self) -> None:
+    def test_a_kept_stray_entry_is_a_duplicate_key_and_a_missing_table_is_refused(self) -> None:
         stray = TIER_TEXT.replace('[versions.pypy]\n', '[versions.pypy]\n# a comment in the block\n')
-        for text, versions in ((stray, self.VERSIONS), (TIER_TEXT, dict(self.VERSIONS, graalpy={}))):
-            with self.subTest(text=text[-60:]), self.assertRaises(ValueError):
+        # An entry outside its block that the rewrite keeps is written twice, which tomllib refuses before the
+        # line-block check; one the rewrite drops reaches that check, as the next test shows.
+        tables = f"{upv.TIER_FILE} has tables for ['cpython', 'pypy'], not ['cpython', 'graalpy', 'pypy']"
+        for text, versions, error, reason in (
+                (stray, self.VERSIONS, tomllib.TOMLDecodeError, '^Cannot overwrite a value '),
+                (TIER_TEXT, dict(self.VERSIONS, graalpy={}), ValueError, f'^{re.escape(tables)}$')):
+            with self.subTest(text=text[-60:]), self.assertRaisesRegex(error, reason):
                 upv.render_tier_file(text, '3.15', versions)
+
+    def test_an_entry_left_outside_its_block_is_refused_by_name(self) -> None:
+        """pypy3.13 replaces pypy3.12, whose line below a comment is outside the block rewritten: the file
+        written would list both."""
+        stray = TIER_TEXT.replace('[versions.pypy]\n', '[versions.pypy]\n# a comment in the block\n')
+        versions = dict(self.VERSIONS, pypy={'pypy3.13': {'tier': 'supported'}})
+        with self.assertRaisesRegex(ValueError, f'^{re.escape(upv.TIER_FILE)}: a version entry sits outside the line '
+                                                'block below its table$'):
+            upv.render_tier_file(stray, '3.15', versions)
 
 
 class TestTheCommands(_Tree):

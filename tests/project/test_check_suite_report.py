@@ -108,6 +108,12 @@ class TestTheAssessment(unittest.TestCase):
         self.assertTrue(csr.ignored({'title': '', 'message': RETRY}))
         self.assertFalse(csr.ignored({'title': 'Retrying', 'message': None}))
 
+    def test_an_annotation_with_no_title_is_listed_by_its_message(self) -> None:
+        node = job('Python 3.14')
+        node['annotations']['nodes'].append({'annotationLevel': 'WARNING', 'title': None, 'message': 'deprecated'})
+        found = csr.assess([node], 'success', 'scheduled')
+        self.assertEqual((found.status, found.warned), ('warning', ['`Python 3.14`: `deprecated`']))
+
     def test_at_most_five_notes_a_job(self) -> None:
         nodes = [job('Python 3.13', 'SUCCESS', *(('WARNING', str(index)) for index in range(8)))]
         [line] = csr.assess(nodes, 'success', 'scheduled').warned
@@ -178,6 +184,11 @@ class TestTheSummaries(unittest.TestCase):
         self.assertEqual(text.count('```'), 2)
         self.assertTrue(text.endswith('line\n```'), text)
         self.assertEqual(csr.cut('short', 60), 'short')
+        # A fence closed before the cut is not closed again, and one closed at the cut stays within the room.
+        closed = csr.cut('```\ncode\n```\n' + 'line\n' * 100, 60)
+        self.assertEqual(closed.count('```'), 2, closed)
+        unbroken = csr.cut('```' + 'x' * 100, 60)
+        self.assertEqual((len(unbroken), unbroken.count('```')), (60, 2), unbroken)
 
     def test_a_name_is_escaped_and_no_summary_mentions(self) -> None:
         [block] = csr.fit([('<b>Coverage</b>', 'cc @owner')], 1000, 'not a run page')
@@ -201,7 +212,10 @@ class TestTheSummaries(unittest.TestCase):
         blocks = [(f'Job {index}', 'x' * 4000) for index in range(400)]
         report = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, found, nodes, False, blocks, '')
         self.assertLessEqual(len(report), csr.LIMIT - csr.FOOTER)
-        self.assertRegex(report, r'\n\n\*\d+ job summaries did not fit; the run holds them\.\*$')
+        shown = report.count('<details>')
+        self.assertTrue(0 < shown < len(blocks), shown)
+        self.assertTrue(report.endswith(f'\n\n*{len(blocks) - shown} job summaries did not fit; the run holds them.*'),
+                        report[-200:])
 
     def test_the_limit_is_the_posts(self) -> None:
         spec = importlib.util.spec_from_file_location('discussion_report', ROOT / 'util' / 'discussion_report.py')
@@ -242,6 +256,20 @@ class TestTheDownload(unittest.TestCase):
         found = self.download({'job-summary-coverage-0-1': {'job-summary.md': 'x' * (csr.MAX_SUMMARY + 1),
                                                             'job-summary.name': 'Coverage\nnot the name'}}, {})
         self.assertEqual(found, [('Coverage', 'x' * csr.MAX_SUMMARY)])
+
+    def test_gh_that_cannot_run_is_the_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(csr.subprocess, 'run', side_effect=OSError('no gh on PATH')):
+            self.assertEqual(csr.download('JarryShaw/DictDumper', '99', '1', pathlib.Path(directory)),
+                             ([], 'gh could not run: no gh on PATH'))
+
+    def test_a_failed_download_gives_ghs_last_line_as_the_reason(self) -> None:
+        """gh ends a failure with its reason; one that writes nothing is ``gh failed``."""
+        for stderr, why in (('downloading job-summary-coverage-0-1\nHTTP 403: Forbidden\n', 'HTTP 403: Forbidden'),
+                            ('', 'gh failed')):
+            with self.subTest(why=why), tempfile.TemporaryDirectory() as directory, mock.patch.object(
+                    csr.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', stderr)):
+                self.assertEqual(csr.download('JarryShaw/DictDumper', '99', '1', pathlib.Path(directory)), ([], why))
 
 
 #: The stand-in ``gh``: ``gh api graphql -f query=... -f id=...`` and ``gh run

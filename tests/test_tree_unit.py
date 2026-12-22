@@ -730,6 +730,12 @@ class TestTreeValues(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIs(dictdumper.Tree.check_newline(value), needed)
 
+    def test_check_newline_answers_false_for_any_other_value(self) -> None:
+        """A value of no type its notes name stays on its key's row, as ``False`` rather than another false."""
+        for value in (None, 0, 1.5, True, (1, 2), {1}):
+            with self.subTest(value=value):
+                self.assertIs(dictdumper.Tree.check_newline(value, width=0), False)
+
     def test_registered_to_the_date_writer_laid_out_by_its_isoformat(self) -> None:
         """A type a subclass registers to the date writer goes below its key where its ``isoformat()`` holds a line
         feed, as a date does, and stays whole on its key's row where it does not, whatever the width (#501)."""

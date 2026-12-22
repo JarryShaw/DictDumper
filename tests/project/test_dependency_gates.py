@@ -302,13 +302,23 @@ class DependencyGateScanTests(unittest.TestCase):
         })
 
     def test_a_negated_probe_is_not_a_requirement(self) -> None:
-        """``find_spec('a') and not find_spec('b')`` needs ``a``, and ``b`` absent."""
+        """``find_spec('a') and not find_spec('b')`` needs ``a``, and ``b`` absent, as does ``b`` compared ``is None``
+        or ``== None`` on either side; a ``not`` over a comparison negates it again (#319)."""
         module = write_module(self.tmp_path, 'test_negated.py', """
             import importlib.util
 
             HAS_PURE = importlib.util.find_spec('yaml') is not None and not importlib.util.find_spec('_yaml')
+            HAS_IS = importlib.util.find_spec('yaml') is not None and importlib.util.find_spec('_yaml') is None
+            HAS_EQ = importlib.util.find_spec('yaml') != None and importlib.util.find_spec('_yaml') == None
+            HAS_LEFT = None is not importlib.util.find_spec('yaml') and None is importlib.util.find_spec('_yaml')
+            HAS_NOT_IS = not (importlib.util.find_spec('yaml') is None) and not (
+                importlib.util.find_spec('_yaml') is not None)
+            HAS_NOT_EQ = not (importlib.util.find_spec('yaml') == None) and not (
+                importlib.util.find_spec('_yaml') != None)
             """)
-        self.assertEqual(_dependency_gates.module_flag_requirements(module), {'HAS_PURE': frozenset({'yaml'})})
+        self.assertEqual(_dependency_gates.module_flag_requirements(module),
+                         dict.fromkeys(('HAS_PURE', 'HAS_IS', 'HAS_EQ', 'HAS_LEFT', 'HAS_NOT_IS', 'HAS_NOT_EQ'),
+                                       frozenset({'yaml'})))
 
     def test_a_flag_that_asks_about_something_pip_cannot_install_requires_nothing(self) -> None:
         """Which :data:`~tests._dependency_gates.NON_DISTRIBUTION_FLAGS` must then name."""
@@ -343,6 +353,16 @@ class DependencyGateScanTests(unittest.TestCase):
     def test_a_flag_read_through_its_module_resolves_through_the_import(self) -> None:
         """``_helpers.HAS_YAML`` is a gate on ``HAS_YAML``, read from the module ``_helpers`` names."""
         suite(self, SHAPES)
+        (attribute,) = [gate for gate in _dependency_gates.gated_scopes() if gate.flag == 'HAS_YAML']
+        self.assertEqual((attribute.module, attribute.via), ('tests/test_shapes.py', '_helpers'))
+        self.assertEqual(_dependency_gates.flag_requirements()[('tests/test_shapes.py', 'HAS_YAML')],
+                         frozenset({'yaml'}))
+
+    def test_a_module_bound_by_import_as_resolves_too(self) -> None:
+        """``import tests._helpers as _helpers`` binds the module as ``from tests import _helpers`` does."""
+        shapes = {**SHAPES, 'test_shapes.py': SHAPES['test_shapes.py'].replace(
+            'from tests import _helpers', 'import tests._helpers as _helpers')}
+        suite(self, shapes)
         (attribute,) = [gate for gate in _dependency_gates.gated_scopes() if gate.flag == 'HAS_YAML']
         self.assertEqual((attribute.module, attribute.via), ('tests/test_shapes.py', '_helpers'))
         self.assertEqual(_dependency_gates.flag_requirements()[('tests/test_shapes.py', 'HAS_YAML')],
@@ -460,6 +480,38 @@ class DependencyGateScanTests(unittest.TestCase):
                                  {'HAS_FURO': ('furo',), 'HAS_BOTH': ('furo',)})
                 self.assertRegex(_dependency_gates.describe_gap(gaps['HAS_FURO']),
                                  r'\n    tests/test_spelling\.py:\d+ Bare\n    tests/test_spelling\.py:\d+ test_bare$')
+
+    def test_a_gap_is_found_through_a_probe_compared_with_none(self) -> None:
+        """A side compared ``is None`` needs its module absent, so the gap names only the other side and no provider
+        is looked up for it; a ``not`` over ``== None`` needs its module, so it is a gap (#319)."""
+        suite(self, {
+            '_helpers.py': """
+                from importlib.util import find_spec
+
+                HAS_PURE = find_spec('furo') is not None and find_spec('_yaml') is None
+                HAS_PRESENT = not (find_spec('furo') == None)
+                """,
+            'test_inverted.py': """
+                import unittest
+
+                from tests import _helpers
+
+
+                @unittest.skipUnless(_helpers.HAS_PURE, 'no furo, or libyaml is installed')
+                class Pure(unittest.TestCase):
+                    pass
+
+
+                @unittest.skipUnless(_helpers.HAS_PRESENT, 'no furo')
+                class Present(unittest.TestCase):
+                    pass
+                """,
+        })
+        gaps = {gap.flag: gap for gap in _dependency_gates.dependency_gate_gaps(one_job(self, 'test'))}
+        self.assertEqual({flag: gap.missing for flag, gap in gaps.items()},
+                         {'HAS_PURE': ('furo',), 'HAS_PRESENT': ('furo',)})
+        self.assertRegex(_dependency_gates.describe_gap(gaps['HAS_PRESENT']),
+                         r'\n    tests/test_inverted\.py:\d+ Present$')
 
     def test_the_suite_gates_its_optional_dependencies_visibly(self) -> None:
         """#238: each a ``skipUnless``, since a ``skipIf`` or a skip in a test's body is invisible to the scan."""

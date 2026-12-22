@@ -13,8 +13,11 @@ fails instead, from a chain derived link by link:
    ``find_spec('furo') is not None``, a gate named by its source text. An ``or`` of
    probes needs one side (:func:`flag_alternatives`).
 2. **What a flag requires**, from :func:`flag_requirements`: the modules its
-   definition probes with ``find_spec`` or ``import_module``. A flag defined in
-   another module resolves through the import.
+   definition probes with ``find_spec`` or ``import_module``. A probe under a
+   ``not``, or compared ``is None`` or ``== None``, asks for the module's absence
+   and requires nothing; ``is not None`` and ``!= None`` are the plain probe, and a
+   ``not`` over a comparison negates it again. A flag defined in another module
+   resolves through the import.
 3. **Which jobs reach it and what they install**, from :func:`pytest_jobs`: each
    job of :data:`WORKFLOW` that runs pytest, with the extras of its install line and
    the paths it selects, the project pins :mod:`tests._pins` prints among them.
@@ -325,19 +328,53 @@ def _string_sequence(node: 'ast.expr', names: 'dict[str, tuple[str, ...]]') -> '
     return ()
 
 
+def _compared_with_none(node: 'ast.AST') -> 'Optional[tuple[ast.expr, bool]]':
+    """The operand ``node`` compares with :data:`None`, and whether the comparison negates it.
+
+    ``x is None`` and ``x == None`` negate ``x``, as ``not x`` does; ``x is not None``
+    and ``x != None`` do not. The :data:`None` may stand on either side. Any other
+    comparison, or a chain of them, is :data:`None`.
+
+    """
+    if not (isinstance(node, ast.Compare) and len(node.ops) == 1):
+        return None
+    left, right = node.left, node.comparators[0]
+    if isinstance(right, ast.Constant) and right.value is None:
+        operand = left
+    elif isinstance(left, ast.Constant) and left.value is None:
+        operand = right
+    else:
+        return None
+    if isinstance(node.ops[0], (ast.Is, ast.Eq)):
+        return operand, True
+    if isinstance(node.ops[0], (ast.IsNot, ast.NotEq)):
+        return operand, False
+    return None
+
+
 def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]',
                     helpers: 'dict[str, ast.FunctionDef]', negated: 'bool' = False,
                     seen: 'frozenset[str]' = frozenset()) -> 'Iterator[str]':
     """Module names ``node`` requires importable.
 
     Walked by hand for polarity: ``find_spec('a') and not find_spec('b')`` needs
-    ``a`` and the absence of ``b``, which a flat walk reads as needing both. A call
-    to a module-level helper contributes its string arguments and what its body
-    probes; ``seen`` stops a recursive helper.
+    ``a`` and the absence of ``b``, which a flat walk reads as needing both. A
+    ``not``, and a comparison ``is None`` or ``== None``, negates what it holds;
+    ``is not None`` and ``!= None`` leave it as it is, so ``not (find_spec('b') is
+    None)`` needs ``b``. A comparison with anything else is walked as any other
+    node, its probes read as needed. A call to a module-level helper contributes
+    its string arguments and what its body probes; ``seen`` stops a recursive
+    helper.
 
     """
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         yield from _probed_modules(node.operand, names, helpers, not negated, seen)
+        return
+
+    compared = _compared_with_none(node)
+    if compared is not None:
+        operand, negates = compared
+        yield from _probed_modules(operand, names, helpers, negated != negates, seen)
         return
 
     if isinstance(node, ast.Call):

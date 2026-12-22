@@ -285,6 +285,15 @@ class TestTheFileAndTheScript(unittest.TestCase):
         with self.subTest(case='not TOML'), self.assertRaises(ValueError):
             python_versions.load(invalid)
 
+    def test_a_version_that_is_not_a_python_version_is_refused_a_key(self) -> None:
+        """:func:`python_versions.load` checks each spelling before it orders the versions; a direct call
+        with any other is refused."""
+        self.assertEqual((python_versions.key('3.9'), python_versions.key('pypy3.12')), ((3, 9), (3, 12)))
+        for version in ('2.7', '3.14t', 'pypy-3.12', 'graalpy3.12', '3.x'):
+            with self.subTest(version=version), self.assertRaisesRegex(
+                    ValueError, f'^{re.escape(f"not a Python version: {version!r}")}$'):
+                python_versions.key(version)
+
     def test_each_output_has_its_documented_shape(self) -> None:
         self.assertEqual(python_versions.outputs(python_versions.load(self.write(FIXTURE))), {
             'latest': '3.13',

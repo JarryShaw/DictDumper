@@ -15,6 +15,7 @@ import datetime
 import decimal
 import errno
 import os
+import shutil
 import signal
 import subprocess  # nosec: B404
 import sys
@@ -990,6 +991,30 @@ class TestGoldenFiles(unittest.TestCase):
                     with open(os.path.join(fixtures, fmt, name), 'rb') as file:
                         written = file.read()
                     # As check_golden reads a golden file, so a checkout that writes it with CRLF still matches.
+                    self.assertEqual(written, read_text(os.path.join(_support.FIXTURES, fmt, name)).encode('utf-8'))
+
+    def test_run_as_a_module_it_rewrites_each_stale_golden_file(self) -> None:
+        """Over a copy of the helpers whose golden files are stale, each comes back as the dumpers write it."""
+        tests = os.path.join(make_tempdir(self), 'tests')
+        here = os.path.dirname(os.path.abspath(_support.__file__))
+        shutil.copytree(_support.FIXTURES, os.path.join(tests, 'fixtures'))
+        for name in ('__init__.py', '_bash.py', '_support.py'):
+            shutil.copyfile(os.path.join(here, name), os.path.join(tests, name))
+        for fmt in _support.GOLDEN_FORMATS:
+            for name in os.listdir(os.path.join(tests, 'fixtures', fmt)):
+                with open(os.path.join(tests, 'fixtures', fmt, name), 'wb') as file:
+                    file.write(b'stale\n')
+        # The copy's directory comes first on the path of `-m`, ahead of the package's.
+        env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(dictdumper.__file__))))
+        env.pop('PYTHONSAFEPATH', None)
+        result = subprocess.run([sys.executable, '-m', 'tests._support'], cwd=os.path.dirname(tests),  # nosec
+                                capture_output=True, text=True, env=env, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for fmt in _support.GOLDEN_FORMATS:
+            for name in sorted(os.listdir(os.path.join(_support.FIXTURES, fmt))):
+                with self.subTest(fmt=fmt, name=name):
+                    with open(os.path.join(tests, 'fixtures', fmt, name), 'rb') as file:
+                        written = file.read()
                     self.assertEqual(written, read_text(os.path.join(_support.FIXTURES, fmt, name)).encode('utf-8'))
 
 

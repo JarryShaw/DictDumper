@@ -74,6 +74,10 @@ class TestTheRule(unittest.TestCase):
             '-m in a child': 'import subprocess, sys\nsubprocess.run([sys.executable, "-m", "dictdumper"])\n',
             '-c in a child': 'import subprocess, sys\nSCRIPT = "import dictdumper"\n'
                              'subprocess.run([sys.executable, "-c", SCRIPT])\n',
+            '-c in an f-string of names': 'import subprocess, sys\nSCRIPT = "import dictdumper"\n'
+                                          'subprocess.run(f"{sys.executable} -c \'{SCRIPT}\'", shell=True)\n',
+            '-c beside an f-string of literals': 'import subprocess, sys\n'
+                                                 'subprocess.run([sys.executable, "-c", "import dictdumper", f"x"])\n',
             'version branch': 'import sys, unittest\n@unittest.skipIf(sys.version_info < (3, 13), "")\n'
                               'def test():\n    pass\n',
             'version branch, imported bare': 'from sys import version_info\nNEW = version_info >= (3, 13)\n',
@@ -142,19 +146,78 @@ class TestTheRule(unittest.TestCase):
                 self.assertIs(self.varies(source), False)
 
     def test_a_relative_import_resolves_against_its_package(self) -> None:
-        """``from .. import _helper`` in :file:`tests/project` runs :file:`tests/_helper.py`."""
+        """In :file:`tests/project`, ``from .. import _parent_helper`` and ``from .._from_helper import VALUE`` run
+        a helper in :file:`tests/`, and ``from . import _sibling_helper`` one in :file:`tests/project`."""
+        cases = {
+            '_parent_helper': ('tests', 'from .. import _parent_helper\n'),
+            '_sibling_helper': (f'tests/{_pins.PROJECT_PINS_DIR}', 'from . import _sibling_helper\n'),
+            '_from_helper': ('tests', 'from .._from_helper import VALUE\n'),
+        }
         root = scratch(self)
         (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
-        (root / 'tests' / '_helper.py').write_text('import dictdumper\n', encoding='utf-8')
-        probe = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_probe.py'
-        probe.write_text('from .. import _helper\n', encoding='utf-8')
-        with mock.patch.object(_pins, 'ROOT', root):
-            self.assertIs(_pins.varies_by_interpreter(probe), True)
+        probes = {}  # type: dict[str, pathlib.Path]
+        for name, (directory, source) in cases.items():
+            (root / directory / f'{name}.py').write_text('VALUE = 1\nimport dictdumper\n', encoding='utf-8')
+            probes[name] = root / 'tests' / _pins.PROJECT_PINS_DIR / f'test_probe{name}.py'
+            probes[name].write_text(source, encoding='utf-8')
+        with classifying(root):
+            for name, probe in probes.items():
+                with self.subTest(case=name):
+                    self.assertIs(_pins.varies_by_interpreter(probe), True)
+
+    def test_a_relative_path_is_read_from_the_root(self) -> None:
+        """A path relative to :data:`~tests._pins.ROOT` names the file there, not under the working directory,
+        here an empty one."""
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        probe = f'tests/{_pins.PROJECT_PINS_DIR}/test_probe.py'
+        (root / probe).write_text('VALUE = 1\n', encoding='utf-8')
+        with (classifying(root), mock.patch.object(_pins, 'TESTS_ROOT', root / 'tests'),
+              contextlib.chdir(scratch(self))):
+            with self.subTest(call='varies_by_interpreter'):
+                self.assertIs(_pins.varies_by_interpreter(probe), False)
+            with self.subTest(call='is_project_pin'):
+                self.assertIs(_pins.is_project_pin(probe), True)
+
+    def test_helpers_that_import_each_other_are_each_read_once(self) -> None:
+        """The walk reads each region once, so two helpers importing each other end it, and it passes over one it has
+        read rather than stopping there: two helpers that each import such a pair are both read, whichever the walk
+        takes first. Each read is checked as it happens, so a walk that loops fails at its first repeat rather than
+        hanging."""
+        pair = {'_ping_helper': '_pong_helper', '_pong_helper': '_ping_helper'}
+        cases = {
+            'a pair': ('_ping_helper', pair),
+            'two importers of a pair': ('_left_helper, _right_helper',
+                                        {**pair, '_left_helper': '_ping_helper, _pong_helper',
+                                         '_right_helper': '_ping_helper, _pong_helper'}),
+        }
+        reach = _pins._region_reach  # pylint: disable=protected-access
+        read = []  # type: list[tuple[pathlib.Path, Optional[frozenset[str]]]]
+
+        def read_once(path: 'pathlib.Path', names: 'Optional[frozenset[str]]'
+                      ) -> 'tuple[bool, frozenset[tuple[pathlib.Path, Optional[frozenset[str]]]]]':
+            self.assertNotIn((path, names), read)
+            read.append((path, names))
+            return reach(path, names)
+
+        for label, (imported, helpers) in cases.items():
+            with self.subTest(case=label):
+                root = scratch(self)
+                (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+                for name, imports in helpers.items():
+                    (root / 'tests' / f'{name}.py').write_text(f'from tests import {imports}\n', encoding='utf-8')
+                probe = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_probe.py'
+                probe.write_text(f'from tests import {imported}\n', encoding='utf-8')
+                read.clear()
+                with classifying(root), mock.patch.object(_pins, '_region_reach', side_effect=read_once):
+                    self.assertIs(_pins.varies_by_interpreter(probe), False)
+                self.assertEqual(sorted(path.stem for path, _ in read), sorted([*helpers, probe.stem]))
 
     def test_what_another_file_holds_is_followed_as_far_as_it_runs(self) -> None:
-        """A script string a helper binds, a helper bound to a name of its own and a definition calling another reach
-        what the helper runs; a comparison that merely runs on import does not. Each helper is named for its case
-        alone, as the classifier caches what a module name resolves to."""
+        """A script string a helper binds, a helper bound to a name of its own, a definition calling another and a
+        comparison in the block that binds a name reach what the helper runs; a comparison that merely runs on import
+        does not, nor does what a helper bound to a name holds beyond the attributes read off it. Each helper is named
+        for its case alone, as the classifier caches what a module name resolves to."""
         cases = {
             '_script_helper': ('SCRIPT = "import dictdumper"\n', 'import subprocess, sys\n'
                                'from tests._script_helper import SCRIPT\n'
@@ -166,6 +229,20 @@ class TestTheRule(unittest.TestCase):
             '_skip_helper': ('import sys, unittest\n@unittest.skipIf(sys.version_info < (3, 13), "")\n'
                              'class Old(unittest.TestCase):\n    pass\nVALUE = 1\n',
                              'from tests._skip_helper import VALUE\n', False),
+            '_block_helper': ('import sys\nif sys.version_info >= (3, 13):\n    import json as VALUE\n'
+                              'else:\n    import pickle as VALUE\n', 'from tests._block_helper import VALUE\n', True),
+            '_attribute_helper': ('VALUE = 1\ndef check():\n    import dictdumper\n',
+                                  'from tests import _attribute_helper as helper\nVALUE = helper.VALUE\n', False),
+            # A statement that binds no name is passed over, not the end of the definitions read.
+            '_docstring_helper': ('"""A docstring binds no name."""\nimport sys\nVALUE = sys.version_info >= (3, 13)\n',
+                                  'from tests._docstring_helper import VALUE\n', True),
+            # A name read twice is passed over, not the end of the names a definition reads.
+            '_reread_helper': ('import sys\nWIDTH = 40\nNEW = sys.version_info >= (3, 13)\n'
+                               'VALUE = {"new": NEW, "width": WIDTH, "height": WIDTH}\n',
+                               'from tests._reread_helper import VALUE\n', True),
+            # CPython's names share one context node: one already read is passed over, not the end of the walk.
+            '_shared_context_helper': ('import sys\nNEW = bool(sys.version_info >= (3, 13))\nVALUE = NEW\n',
+                                       'from tests._shared_context_helper import VALUE\n', True),
         }
         for name, (helper, source, varies) in cases.items():
             with self.subTest(case=name):
@@ -178,9 +255,10 @@ class TestTheRule(unittest.TestCase):
                     self.assertIs(_pins.varies_by_interpreter(probe), varies)
 
     def test_a_function_a_module_calls_on_import_runs_with_the_literals_the_call_passes(self) -> None:
-        """A function a helper calls by name on import runs, onwards from call to call and with each string literal
-        the call passes; one it only defines, or a parameter it assigns, does not. The helpers and the
-        :file:`util/` scripts they load live in a tree of their own, which :func:`classifying` keeps apart."""
+        """A function a helper calls by name on import runs, onwards from call to call and as a bare decorator,
+        each string literal the call passes bound to its parameter; one it only defines does not run, and a
+        parameter it assigns is not bound. The helpers and the :file:`util/` scripts they load live in a tree
+        of their own, which :func:`classifying` keeps apart."""
         load = ('import importlib.util, pathlib\nROOT = pathlib.Path(__file__).resolve().parents[1]\n'
                 'def load(name):\n'
                 '    return importlib.util.spec_from_file_location(name, ROOT / "util" / f"{name}.py")\nVALUE = 1\n')
@@ -203,12 +281,40 @@ class TestTheRule(unittest.TestCase):
             '_assigned_helper': (launch + '    script = "import dictdumper"\n'
                                  '    subprocess.run([sys.executable, "-c", script])\n'
                                  'VALUE = 1\nlaunch("pass")\n', True),
+            # Bound to what this call passes, not to every argument the module passes it.
+            '_rebound_helper': (launch + '    subprocess.run([sys.executable, "-c", script])\n'
+                                'def later():\n    launch("import dictdumper")\nVALUE = 1\nlaunch("pass")\n', False),
+            '_fstring_helper': ('import importlib.util\ndef load(name):\n'
+                                '    importlib.util.spec_from_file_location(name, f"util/{name}.py")\n'
+                                'VALUE = 1\nload("plain")\n', False),
+            '_varying_fstring_helper': ('import importlib.util\ndef load(name):\n'
+                                        '    importlib.util.spec_from_file_location(name, f"util/{name}.py")\n'
+                                        'VALUE = 1\nload("varying")\n', True),
+            '_directory_helper': (launch.replace('script', 'name') + '    from tests._pins import ROOT\n'
+                                  '    subprocess.run([sys.executable, "-m", "pytest", ROOT / "util" / name])\n'
+                                  'VALUE = 1\nlaunch("deep")\n', True),
+            '_guarded_helper': ('try:\n    def check():\n        import dictdumper\nexcept ImportError:\n    pass\n'
+                                'VALUE = 1\ncheck()\n', True),
+            '_keyword_helper': (launch + '    subprocess.run([sys.executable, "-m", script])\n'
+                                'VALUE = 1\nlaunch(script="dictdumper")\n', True),
+            # Each call is followed into every definition of its name, past one it already followed.
+            '_redefined_helper': ('import subprocess, sys\nif sys.platform == "win32":\n    def launch(script):\n'
+                                  '        subprocess.run([sys.executable, "-m", script])\nelse:\n'
+                                  '    def launch():\n        pass\nVALUE = 1\nlaunch("dictdumper")\n'
+                                  'launch("pytest")\n', True),
+            # No position is known past ``*args``, and ``!r`` quotes the text.
+            '_starred_helper': (load.replace('load(name)', 'load(first, name)') + 'load(*["a"], "plain")\n', True),
+            '_repr_helper': ('import importlib.util\ndef load(name):\n'
+                             '    importlib.util.spec_from_file_location(name, f"util/{name!r}.py")\n'
+                             'VALUE = 1\nload("plain")\n', True),
         }
         root = scratch(self)
         (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
         (root / 'util').mkdir()
         (root / 'util' / 'plain.py').write_text('VALUE = 1\n', encoding='utf-8')
         (root / 'util' / 'varying.py').write_text('import dictdumper\n', encoding='utf-8')
+        (root / 'util' / 'deep').mkdir()
+        (root / 'util' / 'deep' / 'varying.py').write_text('import dictdumper\n', encoding='utf-8')
         probes = {}  # type: dict[str, pathlib.Path]
         for name, (helper, _) in cases.items():
             (root / 'tests' / f'{name}.py').write_text(helper, encoding='utf-8')

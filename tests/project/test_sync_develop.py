@@ -243,9 +243,17 @@ class TestTheEvaluator(unittest.TestCase):
                 self.assertIs(evaluate_condition(condition, context), expected)
 
     def test_it_refuses_what_it_cannot_read(self) -> None:
-        for condition in ("${{ success() && github.ref == 'x' }}", "${{ github.ref == }}", "${{ (github.ref }}",
-                          "${{ github.ref == 'x' 'y' }}", '${{ github.ref ~ 1 }}'):
-            with self.subTest(condition=condition), self.assertRaises(ValueError):
+        """Each by its own refusal: with one gone, its condition would still fail, on another."""
+        cases = {
+            "${{ success() && github.ref == 'x' }}": 'success() is not supported',
+            "${{ github.ref == }}": "'${{ github.ref == }}' ends early",
+            "${{ (github.ref }}": 'unbalanced parentheses',
+            "${{ github.ref == 'x' 'y' }}": 'trailing tokens in "${{ github.ref == \'x\' \'y\' }}"',
+            '${{ github.ref ~ 1 }}': "cannot read ' ~ 1 '",
+            "${{ github.ref == && 'x' }}": "unexpected '&&'",
+        }
+        for condition, reason in cases.items():
+            with self.subTest(condition=condition), self.assertRaisesRegex(ValueError, f'^{re.escape(reason)}$'):
                 evaluate_condition(condition, {})
 
 
@@ -711,6 +719,18 @@ class TestTheMerge(unittest.TestCase):
                 self.assertEqual((code, output, self.pushes), (1, '', 0))
                 self.assertIn(f'::error title=develop not pushed::git {command} failed (128)', stdout)
                 self.assertEqual(self.head('develop'), self.develop)
+
+    def test_a_merge_git_refuses_to_start_fails_the_job_with_its_own_reason(self) -> None:
+        """An untracked file the merge would overwrite: git starts no merge, so there is none to abort, and the
+        reason given is the merge's."""
+        (self.work / 'fix.txt').write_text('untracked\n', encoding='utf-8')
+        code, output, _, stdout = self.run_merge()
+        self.assertEqual((code, output, self.pushes), (1, '', 0))
+        # The script passes git's status on, so any is accepted; the reason is what is pinned.
+        self.assertRegex(stdout, r'::error title=develop not pushed::git merge failed \(\d+\): error: The following '
+                                 r'untracked working tree files would be overwritten by merge:%0A\tfix\.txt%0A')
+        self.assertNotIn('no merge to abort', stdout)
+        self.assertEqual(self.head('develop'), self.develop)
 
     def test_a_failed_fetch_fails_the_job(self) -> None:
         self.git('remote', 'set-url', 'origin', str(self.root / 'missing.git'), cwd=self.work)

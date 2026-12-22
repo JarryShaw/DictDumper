@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 import dictdumper
 import dictdumper.dumper
+import dictdumper.utilities.registry
 
 
 class TestVueJSRemoved(unittest.TestCase):
@@ -243,6 +244,14 @@ class TestSignatures(unittest.TestCase):
             ('value', inspect.Parameter.POSITIONAL_OR_KEYWORD),
             ('fields', inspect.Parameter.VAR_KEYWORD),
         ])
+
+    def test_check_newline_and_hold_take_their_options_keyword_only(self) -> None:
+        """``check_newline`` takes its ``width`` (#355), and ``hold`` its ``stacklevel``, after a ``*``."""
+        positional, keyword = inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY
+        self.assertEqual(self.params(dictdumper.Tree.check_newline, skip=0),
+                         [('value', positional), ('width', keyword)])
+        self.assertEqual(self.params(dictdumper.utilities.registry.hold, skip=0),
+                         [('format', positional), ('dumper', positional), ('stacklevel', keyword)])
 
 
 class TestTyped(unittest.TestCase):
