@@ -778,15 +778,18 @@ class Tree(Dumper):
        combining mark could start a row and a flag be split across two
        (:issue:`355`).
 
-       Writes the ``isoformat()`` of a date or a time as it writes a string of
-       that text, escaped and with a line feed starting a row, though no
-       ``width`` puts it on rows of its own. It was written raw, so a
-       subclass's ``isoformat()`` holding a line break or an escape sequence
-       broke the tree or acted on the terminal showing the file
-       (:issue:`444`).
+       Writes the ``isoformat()`` of a date or a time, or of a value of a type
+       a subclass registers to the date writer, as it writes a string of that
+       text, escaped, with a line feed starting a row and an empty text as
+       ``NIL``, though no ``width`` puts it on rows of its own. It was written
+       raw, so an ``isoformat()`` holding a line break or an escape sequence
+       broke the tree or acted on the terminal showing the file, and an empty
+       one was written as ``->`` and a space, and as ``|-->`` and a space in a
+       list (:issue:`444`).
 
        Writes a :obj:`str` subclass by its characters, whatever methods it
-       overrides, as a value and as the text a date's ``isoformat()``
+       overrides, as a value and as the text the ``isoformat()`` of a date, a
+       time or a value of a type a subclass registers to the date writer
        returns. A value was measured by its own truth and ``len()``, so the
        subclass's ``__bool__`` or ``__len__`` could make it ``NIL``, its
        ``__len__`` could put it on rows of its own, and a long one was cut
@@ -826,9 +829,10 @@ class Tree(Dumper):
        :func:`math.isnan` takes as ``format(value, '')`` gives it
        (:issue:`507`, :issue:`523`). Writes one whose text is empty as
        ``NIL``, as it writes an empty :obj:`str`, whether :func:`math.isnan`
-       takes it or not; one :func:`math.isnan` takes whose ``str()`` and
-       ``format(value, '')`` were empty was written as ``->`` and a space,
-       and as ``|-->`` and a space in a list (:issue:`537`).
+       takes it or not; one :func:`math.isnan` takes whose ``str()`` was
+       empty was written as ``->`` and a space, and as ``|-->`` and a space
+       in a list, if it was NaN or infinite or its ``format(value, '')`` was
+       empty too (:issue:`537`).
 
        Writes a value of a type a subclass registers to the bytes writer, other
        than a :obj:`bytes`, :obj:`bytearray` or :obj:`memoryview`, as a

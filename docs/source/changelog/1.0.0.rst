@@ -99,7 +99,10 @@ Breaking Changes
   :issue:`520`). A value of a type a subclass registers to Tree's number writer
   whose text is empty is ``-> NIL`` on its key's row and ``|--> NIL`` in a list,
   where 0.8.5 wrote one :func:`math.isnan` takes as ``->`` and a space on its
-  key's row and ``|-->`` and a space in a list (:issue:`537`, :pr:`539`).
+  key's row and ``|-->`` and a space in a list only if it was NaN or infinite or
+  its ``format(value, '')`` was empty too, else as ``format(value, '')`` gives
+  it, ``-> x`` for one whose ``__format__`` returns ``x`` (:issue:`537`,
+  :pr:`539`).
 
 * Tree writes a string holding a newline on rows of its own, each line wrapping on
   its own and a line of spaces alone as an empty row, where 0.8.5 wrote a short
@@ -174,13 +177,14 @@ Breaking Changes
 * JSON and PLIST write by its characters the :class:`str` subclass that the
   ``str()`` of a key, a block name or a value of a type a subclass registers to the
   string writer returns, where 0.8.5 iterated over it in JSON and escaped it
-  through its own ``replace()`` in PLIST. JSON and Tree write a :class:`str`
-  subclass that a date's or a time's ``isoformat()`` returns by its characters too,
-  and any other value it returns by its ``str()``, where 0.8.5 wrote what its
-  ``__format__`` returned (:pr:`178`, :issue:`444`, :pr:`446`, :issue:`477`,
-  :pr:`476`, :issue:`518`, :pr:`521`). Their date writers raise
-  :exc:`AttributeError` on a value with no ``isoformat()`` of a type a subclass
-  registers to them; 0.8.5 raised :exc:`NotImplementedError` (:issue:`533`).
+  through its own ``replace()`` in PLIST. JSON and Tree also write by its characters
+  a :class:`str` subclass that the ``isoformat()`` of a date, a time or a value of a
+  type a subclass registers to the date writer returns, and by its ``str()`` any
+  other value it returns, where 0.8.5 wrote what its ``__format__`` returned
+  (:pr:`178`, :issue:`444`, :pr:`446`, :issue:`477`, :pr:`476`, :issue:`518`,
+  :pr:`521`). Their date writers raise :exc:`AttributeError` on a value with no
+  ``isoformat()`` of a type a subclass registers to them; 0.8.5 raised
+  :exc:`NotImplementedError` (:issue:`533`).
 
 * JSON, PLIST and Tree write a :class:`bytes` or :class:`bytearray` subclass value
   by its bytes, whatever methods it overrides. 0.8.5 took the ``hex`` of JSON's
@@ -303,13 +307,15 @@ Breaking Changes
   :issue:`515`, :pr:`516`).
 
 * JSON escapes the ``isoformat()`` of a :class:`~datetime.date` or a
-  :class:`~datetime.time` as it does a string value, where 0.8.5 wrote it raw, so a
-  ``"`` or a character below U+0020 in a subclass's ``isoformat()`` broke the
-  document, and a backslash began an escape sequence. Tree writes it as it writes a
-  string of that text: escaped, a line feed starting a row and an empty text as
-  ``NIL``, though no ``width`` puts it on rows of its own. 0.8.5 wrote it raw, so a
-  line break or an escape sequence in a subclass's ``isoformat()`` broke the tree or
-  acted on the terminal showing the file (:issue:`444`, :pr:`446`).
+  :class:`~datetime.time`, and of a value of a type a subclass registers to the date
+  writer, as it does a string value, where 0.8.5 wrote it raw, so a ``"`` or a
+  character below U+0020 in an ``isoformat()`` broke the document, and a backslash
+  began an escape sequence. Tree writes it as it writes a string of that text:
+  escaped, a line feed starting a row and an empty text as ``NIL``, though no
+  ``width`` puts it on rows of its own. 0.8.5 wrote it raw, so a line break or an
+  escape sequence in an ``isoformat()`` broke the tree or acted on the terminal
+  showing the file, and an empty one as ``->`` and a space on its key's row and
+  ``|-->`` and a space in a list (:issue:`444`, :pr:`446`).
 
 * Every dumper writes UTF-8, as the PLIST and XML headers declare, whatever the
   locale: under Latin-1, PLIST and Tree write ``é`` as the bytes ``\xc3\xa9``, where,
