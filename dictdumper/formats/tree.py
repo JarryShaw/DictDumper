@@ -418,10 +418,15 @@ class Tree(Dumper):
 
     So Tree writes some values alike (:issue:`356`):
 
-    * :obj:`None`, a value of a type a subclass registers to the number writer
-      if its text is empty, an empty :obj:`str` or :obj:`bytes`, whatever its
-      truth, and a false :obj:`list` or :obj:`dict`, such as an empty one or a
-      non-empty one whose ``__bool__`` returns ``False``, as ``NIL``;
+    * :obj:`None`, an empty :obj:`str` or :obj:`bytes`, whatever its truth, a
+      false :obj:`list` or :obj:`dict`, such as an empty one or a non-empty one
+      whose ``__bool__`` returns ``False``, a date or a time whose
+      ``isoformat()``, or the ``str()`` of one that is no :obj:`str`, is
+      empty, and a value of a type a subclass registers to the none writer, to
+      the string or number writer if its text is empty, to the date writer if
+      its ``isoformat()``, or the ``str()`` of one that is no :obj:`str`, is,
+      to the bytes writer if it has no hex digits, or to the array or branch
+      writer if it is false, as ``NIL``;
     * an empty :obj:`list` and an empty :obj:`dict` that are true, such as one
       whose ``__bool__`` returns ``True``, as its key's row alone, and in a
       list as a ``|--> --`` row alone, as the string ``'--'`` is at a
@@ -490,7 +495,7 @@ class Tree(Dumper):
 
         .. code::
 
-            value   ::=  branch | array | string | number | bool | NIL
+            value   ::=  branch | array | string | bytes | number | bool | NIL
             string
               |-- string
               |     |-- string -> value

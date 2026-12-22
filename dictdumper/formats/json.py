@@ -202,19 +202,21 @@ class JSON(Dumper):
        for a :class:`datetime.timedelta` one. It was written by its own
        ``str()``, ``D.X`` for a member ``X`` of an enum ``D`` (:issue:`256`).
 
-       Escapes the ``isoformat()`` of a date or a time as it does a string
-       value. It was written raw, so a ``"`` or a character below U+0020 in a
-       subclass's ``isoformat()`` broke the document, and a backslash began an
-       escape sequence (:issue:`444`).
+       Escapes the ``isoformat()`` of a date or a time, or of a value of a type
+       a subclass registers to the date writer, as it does a string value. It
+       was written raw, so a ``"`` or a character below U+0020 in an
+       ``isoformat()`` broke the document, and a backslash began an escape
+       sequence (:issue:`444`).
 
        Writes a subclass of :obj:`str` by its characters, whatever methods it
        overrides, as a value, a key at any depth and a block name, and as the
-       text a key's or a value's ``str()`` or a date's ``isoformat()``
-       returns. All but a date's were escaped by iterating over them, so the
-       subclass's own ``__iter__`` decided the characters written; the text of
-       an ``isoformat()`` was written as ``format(value, '')`` gives it, its
-       own ``str()`` unless its ``__format__`` gives other text (:issue:`474`,
-       :issue:`477`).
+       text a key's or a value's ``str()`` or the ``isoformat()`` of a date, a
+       time or a value of a type a subclass registers to the date writer
+       returns. All but an ``isoformat()``'s were escaped by iterating over
+       them, so the subclass's own ``__iter__`` decided the characters written;
+       the text of an ``isoformat()`` was written as ``format(value, '')``
+       gives it, its own ``str()`` unless its ``__format__`` gives other text
+       (:issue:`474`, :issue:`477`).
 
        Writes a :obj:`bytes` or :obj:`bytearray` subclass value by its bytes,
        whatever methods it overrides. Its record took its ``hex`` from its own

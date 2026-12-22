@@ -63,8 +63,9 @@ Actors and Roles
        worktree, ending in one commit pushed to its own branch, its pull request
        opened, and a report; a direct change stops at its local commits.
      - Pushes anywhere but its own branch, labels, links, comments, edits the
-       changelog outside the release's central changelog pull request, or spawns
-       agents of its own.
+       changelog outside the release's central changelog pull request or
+       :ref:`a direct change <maintenance-direct-changes>` fixing a nit in it, or
+       spawns agents of its own.
    * - Reviewer
      - A cross-review of one head on a model other than the author's, read-only,
        returning a verdict.
@@ -261,14 +262,18 @@ From the cross-review to the merge:
 
 .. _maintenance-direct-changes:
 
-**What may go straight to** ``main`` **or** ``develop`` (:issue:`386`, :issue:`418`). A
-change that touches only docs -- pages, docstrings and comments wherever they live,
-under :file:`dictdumper/`, in a workflow under :file:`.github/` and in a packaging or
-configuration file as anywhere else, conventions and process pages included -- or only
-tests, or only the scripts under :file:`util/`, or only a mix of these, and none of the
-changelog (:file:`CHANGELOG.md` and :file:`docs/source/changelog/`), and nothing but
-comments in :file:`.github/`, packaging or configuration, is a *direct change* unless
-it needs the owner's review, as a rule the owner has not ruled on does. A change to
+**What may go straight to** ``main`` **or** ``develop`` (:issue:`319`, :issue:`386`,
+:issue:`418`). A change that touches only docs -- pages, docstrings and comments
+wherever they live, under :file:`dictdumper/`, in a workflow under :file:`.github/` and
+in a packaging or configuration file as anywhere else, conventions and process pages
+included -- or only tests, or only the scripts under :file:`util/`, or only a mix of
+these, and nothing of the changelog (:file:`CHANGELOG.md` and
+:file:`docs/source/changelog/`) but a nit in an entry it already has, its wording or a
+claim the entry gets wrong, with :file:`CHANGELOG.md` regenerated from the page, and
+nothing but comments in :file:`.github/`, packaging or configuration, is a *direct
+change* unless it needs the owner's review, as a rule the owner has not ruled on does.
+An entry added to the changelog, or moved between kinds or sections, goes through the
+release's central changelog pull request (:ref:`release-lines`). A change to
 comments qualifies where only comment lines change and the file parses the same, a
 workflow's ``run:`` script compared without its comment lines. A direct change
 needs no issue and no pull request: the coordinator alone pushes it straight to the
@@ -481,7 +486,8 @@ threshold before the push and the pull request from the template into ``develop`
 or ``main`` for a fix to the released line
 (a direct change stops at its local commits), and no label, link, comment or
 sub-agent, and no changelog edit outside the release's central changelog pull
-request; the files each parallel worker owns, which are off limits; and
+request or a direct change fixing a nit in it; the files each parallel worker owns,
+which are off limits; and
 what to report: each commit's sha as soon as it exists, so the cross-review starts on
 it while the worker finishes verifying, then the report, once the work is checked
 against the reviewer's checklist the brief carries.

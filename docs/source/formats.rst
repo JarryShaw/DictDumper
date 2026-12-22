@@ -145,10 +145,15 @@ dumper is given, on rows of that width:
 
 Tree also writes some values alike:
 
-*  :obj:`None`, a value of a type a subclass registers to ``_append_number`` if its
-   text is empty, an empty :class:`str` or :class:`bytes`, whatever its truth, and a
-   false :class:`list` or :class:`dict`, such as an empty one or a non-empty one
-   whose ``__bool__`` returns ``False``, as ``NIL``;
+*  :obj:`None`, an empty :class:`str` or :class:`bytes`, whatever its truth, a false
+   :class:`list` or :class:`dict`, such as an empty one or a non-empty one whose
+   ``__bool__`` returns ``False``, a date or a time whose ``isoformat()``, or the
+   ``str()`` of one that is no :class:`str`, is empty, and a value of a type a
+   subclass registers to ``_append_none``, to ``_append_string`` or
+   ``_append_number`` if its text is empty, to ``_append_date`` if its
+   ``isoformat()``, or the ``str()`` of one that is no :class:`str`, is, to
+   ``_append_bytes`` if it has no hex digits, or to ``_append_array`` or
+   ``_append_branch`` if it is false, as ``NIL``;
 *  an empty :class:`list` and an empty :class:`dict` that are true, such as one
    whose ``__bool__`` returns ``True``, as its key's row alone, and in a list as a
    ``|--> --`` row alone, as the string ``'--'`` is at a ``width`` of 2 or more;
