@@ -20,10 +20,10 @@ on:
   # the package is built and tested at, both workflows, the versions file, and
   # the scripts the jobs run with the module they import. Left out: the rest of
   # the package's code, which Unit Tests builds and imports on every pull request
-  # into `main` or `develop`; README.md, which the build reads but builds
-  # without, and which Unit Tests' installs read on each of those, docs-only
-  # ones included; and util/release_tags.py, which only the tag checks left out
-  # above run.
+  # into `main` or `develop`; README.md and MANIFEST.in, which the build reads
+  # but builds without, and which Unit Tests' installs read on each of those,
+  # docs-only ones included; and util/release_tags.py, which only the tag checks
+  # left out above run.
   pull_request:
     paths:
       - .github/python-versions.toml

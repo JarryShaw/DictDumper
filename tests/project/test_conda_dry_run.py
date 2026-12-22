@@ -25,9 +25,9 @@ and on a pull request changing what they read.
   :file:`pyproject.toml`, which the recipe's ``pip install .`` builds, the module
   it takes ``__version__`` from, both workflows, and each file a checkout or a
   script of the jobs reads. The filter passes over the rest of the package's code,
-  :file:`README.md`, which the build reads but builds without, the docs and tests,
-  and :file:`util/release_tags.py`, which only the tag checks run. A pull request's
-  runs supersede each other, and a dispatch's never.
+  :file:`README.md` and :file:`MANIFEST.in`, which the build reads but builds
+  without, the docs and tests, and :file:`util/release_tags.py`, which only the tag
+  checks run. A pull request's runs supersede each other, and a dispatch's never.
 
 The source distribution ships neither :file:`.github/` nor :file:`conda/`, so each
 skips there.
@@ -87,9 +87,10 @@ BUILT_FROM = ('pyproject.toml',)
 #: :func:`versioned`'s module, which Unit Tests builds and imports on every pull
 #: request into ``main`` or ``develop``; :file:`README.md`, which the build reads
 #: but builds without, and which Unit Tests' installs read on each of those,
-#: docs-only ones included, so one the build cannot decode fails there first; the
-#: docs; the tests; and the script only the tag checks run.
-PASSED_OVER = ('README.md', 'dictdumper/dumper.py', 'docs/source/index.rst', 'tests/__init__.py',
+#: docs-only ones included, so one the build cannot decode fails there first;
+#: :file:`MANIFEST.in`, which the build reads but builds without, and which those
+#: installs read too; the docs; the tests; and the script only the tag checks run.
+PASSED_OVER = ('MANIFEST.in', 'README.md', 'dictdumper/dumper.py', 'docs/source/index.rst', 'tests/__init__.py',
                'util/release_tags.py')
 #: A filter entry :func:`matched` reads: a path, or a directory with ``/**``.
 ENTRY = re.compile(r'[\w.-]+(?:/[\w.-]+)*(?:/\*\*)?')

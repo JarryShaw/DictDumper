@@ -707,10 +707,10 @@ the recipe's ``pip install .`` builds, :file:`dictdumper/__init__.py`, whose
 :file:`.github/python-versions.toml`, and the :file:`util/` scripts the jobs run with
 :file:`util/_actions.py`, which they import. Left out are the rest of the package's
 code, which Unit Tests builds and imports on every pull request into ``main`` or
-``develop``; :file:`README.md`, which the build reads but builds without, and which
-Unit Tests' installs read on each of those, docs-only ones included; and
-:file:`util/release_tags.py`, which only the tag checks run. No ruleset requires its
-checks: a pull request it does not run on would wait on them.
+``develop``; :file:`README.md` and :file:`MANIFEST.in`, which the build reads but
+builds without, and which Unit Tests' installs read on each of those, docs-only ones
+included; and :file:`util/release_tags.py`, which only the tag checks run. No ruleset
+requires its checks: a pull request it does not run on would wait on them.
 
 A dispatch runs the workflow as the branch it names holds it, so the one on ``main``
 needs :file:`conda-dry-run.yml` there, which ``develop``'s merge into ``main`` brings.
