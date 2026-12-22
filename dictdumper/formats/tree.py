@@ -428,9 +428,13 @@ class Tree(Dumper):
       to the bytes writer if it has no hex digits, or to the array or branch
       writer if it is false, as ``NIL``;
     * an empty :obj:`list` and an empty :obj:`dict` that are true, such as one
-      whose ``__bool__`` returns ``True``, as its key's row alone, and in a
-      list as a ``|--> --`` row alone, as the string ``'--'`` is at a
-      ``width`` of 2 or more;
+      whose ``__bool__`` returns ``True``, and a true value of a type a
+      subclass registers to the array or branch writer that holds no item, as
+      its key's row alone, such a :obj:`dict` as a block as its name's row
+      alone, and in a list as a ``|--> --`` row alone, as the string ``'--'``
+      is at a ``width`` of 2 or more, so the key ``'a -> 1'`` over one is
+      written as ``{'a': 1}`` is, and a block named ``'x -> NIL'`` holding one
+      as an empty block named ``'x'`` is;
     * an :obj:`int`, a :obj:`float` or a :obj:`complex`, or any other value
       Tree writes on one row, such as ``True``, :obj:`bytes` of up to 16 or a
       date whose ``isoformat()``, or the ``str()`` of one that is no
@@ -439,6 +443,12 @@ class Tree(Dumper):
     * two values Tree writes on one row whose text is the same, at any
       ``width``, since each stays whole, as the :obj:`int` ``64`` and the
       :obj:`bytes` ``b'\\x64'``;
+    * a true value of a type a subclass registers to the array or branch
+      writer that holds items, and a :obj:`list` or :obj:`dict` of them, or a
+      value of a type it registers to the bytes or string writer, and
+      :obj:`bytes` of the same hex digits or a :obj:`str` of its text, at any
+      ``width``, as a :class:`collections.UserList` registered to the array
+      writer and a :obj:`list` of its items;
     * a value Tree writes by its :func:`repr`, such as a
       :class:`decimal.Decimal`, a :class:`fractions.Fraction`, a
       :class:`datetime.timedelta` or a :class:`uuid.UUID`, or a date or a
@@ -459,6 +469,14 @@ class Tree(Dumper):
     * a string on rows of its own whose lines spell another value's rows,
       and that value, as ``{'k': '--\\n |-- b -> c'}`` and
       ``{'k': [{'b': 'c'}]}``;
+    * a string on rows of its own holding an empty line or a line of spaces,
+      which Tree writes as a blank row where no branch runs on past it, as it
+      does between blocks, and the same string ending before that line
+      followed by an empty block whose row, its name led by the spaces the
+      string's rows are indented by, spells the line after it, while that
+      line fits the ``width``, as a block ``{'k': 'a\\nb\\n\\nc -> NIL'}``,
+      and a block ``{'k': 'a\\nb'}`` followed by an empty one named
+      ``' ' * 13 + 'c'``;
     * an escape and its text, as the keys ``'a\\nb'`` and ``'a\\\\nb'``, since
       Tree does not escape a backslash;
     * a string and the same with a default-ignorable character

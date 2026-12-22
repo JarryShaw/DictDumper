@@ -351,7 +351,7 @@ repository's own text -- the workflows, the configuration, the documentation -- 
 drive a :file:`util/` script. ``is_project_pin()`` in :file:`tests/_pins.py` decides,
 by the AST of each module and of the repository code it runs: a module is a pin
 unless it, a module it takes names from, or a file it runs by path imports
-:mod:`dictdumper`, or compares ``sys.version_info`` or ``sys.implementation``. A
+:mod:`dictdumper`, or compares ``sys.version_info``, ``sys.implementation`` or the like. A
 computed import, or a ``.py`` name computed for a loader or a child process, counts
 as importing it, and so does a file that does not parse. A test whose answer can vary
 by interpreter runs on every interpreter, so the rest of :file:`tests/project/` runs

@@ -2432,6 +2432,7 @@ class TestTreeValues(unittest.TestCase):
         for case, width, blocks in (
                 ('NIL', 40, [{'v': None}, {'v': ''}, {'v': b''}, {'v': []}, {'v': {}}]),
                 ('a true empty container', 40, [{'v': TruthyList()}, {'v': TruthyDict()}]),
+                ("a key holding ' -> ' over a true empty container", 40, [{'a -> 1': TruthyDict()}, {'a': 1}]),
                 *((f'a true empty container in a list at {width}', width,
                    [{'v': [TruthyList()]}, {'v': [TruthyDict()]}, {'v': ['--']}]) for width in (2, 40)),
                 ('a number', 40, [{'v': 1.5}, {'v': '1.5'}]),
@@ -2467,6 +2468,52 @@ class TestTreeValues(unittest.TestCase):
                 self.assertEqual(texts, texts[:1] * len(blocks))
         with self.subTest(case='a block name'):
             self.assertEqual(*files(1, [{'k': 'v'}] * 2, names=(12345, '12345')))
+        with self.subTest(case="a block name holding ' -> ' over a true empty dict"):
+            self.assertEqual(*files(40, [TruthyDict(), {}], names=('x -> NIL', 'x')))
+        with self.subTest(case='a true empty value of a registered type'):
+            class TruthyUserList(collections.UserList):
+                def __bool__(self) -> bool:
+                    return True
+
+            class TruthyUserDict(collections.UserDict):
+                def __bool__(self) -> bool:
+                    return True
+
+            registered = type('Registered', (dictdumper.Tree,),
+                              {'__type__': {TruthyUserList: '_append_array', TruthyUserDict: '_append_branch'}})
+            texts = []
+            for value in (TruthyUserList(), TruthyUserDict(), TruthyDict()):
+                registered(path)({'v': value, 'l': [value]}, name='x')
+                texts.append(read_raw(path))
+            self.assertEqual(texts, texts[:1] * 3)
+        with self.subTest(case='a value of a registered type and the type its writer writes it as'):
+            class Digits:
+                def __init__(self, data: bytes) -> None:
+                    self.data = data
+
+                def hex(self) -> str:
+                    return self.data.hex()
+
+            registered = type('Registered', (dictdumper.Tree,), {'__type__': {
+                collections.UserList: '_append_array', collections.UserDict: '_append_branch',
+                collections.UserString: '_append_string', Digits: '_append_bytes'}})
+            for value, plain in ((collections.UserList([1, 'ab cd', b'\x64', [2, 3]]), [1, 'ab cd', b'\x64', [2, 3]]),
+                                 (collections.UserDict({'a': 'b c', 1: [2]}), {'a': 'b c', 1: [2]}),
+                                 (collections.UserString('ab cd'), 'ab cd'),
+                                 *((Digits(bytes(range(count))), bytes(range(count))) for count in (1, 17))):
+                for width in (1, 2, 3, 10, 40, 200):
+                    texts = []
+                    for item in (value, plain):
+                        registered(path, width=width)({'v': item, 'l': [item]}, name='x')
+                        texts.append(read_raw(path))
+                    self.assertEqual(*texts)
+        with self.subTest(case='a string spelling an empty block after it'):
+            dictdumper.Tree(path)({'k': 'a\nb\n\nc -> NIL'}, name='x')
+            spelt = read_raw(path)
+            dumper = dictdumper.Tree(path)
+            dumper({'k': 'a\nb'}, name='x')
+            dumper({}, name=' ' * 13 + 'c')
+            self.assertEqual(read_raw(path), spelt)
         with self.subTest(case='a key and a block name past the width'):
             self.assertEqual(files(1, [{12345: 'v', 'abcde': 'w'}], names=('block',)),
                              ['block\n  |-- 12345 -> v\n  |-- abcde -> w\n'])
