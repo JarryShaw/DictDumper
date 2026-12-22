@@ -128,6 +128,43 @@ class TestTheRule(unittest.TestCase):
             with self.subTest(case=label):
                 self.assertIs(self.varies(source), True)
 
+    def test_a_call_through_another_name_is_read_as_the_call(self) -> None:
+        """A call that imports or runs, made by a name bound only to one, by an import under another name, an
+        assignment or ``:=``, or through ``getattr``, reaches the package as the call itself does; a name rebound to
+        anything else is no such call (#319)."""
+        child = '[sys.executable, "-c", "import dictdumper"]'
+        cases = {
+            'import_module as im': 'from importlib import import_module as im\nim("dictdumper")\n',
+            'import_module as im, computed': 'from importlib import import_module as im\ndef f(name):\n    im(name)\n',
+            'im = importlib.import_module': 'import importlib\nim = importlib.import_module\nim("dictdumper")\n',
+            '__import__ assigned': 'load = __import__\nload("dictdumper")\n',
+            'find_spec as fs, dotted': 'from importlib.util import find_spec as fs\nfs("dictdumper.formats")\n',
+            'patch as p': 'from unittest.mock import patch as p\n@p("dictdumper.dumper.Dumper")\n'
+                          'def test(_):\n    pass\n',
+            'p = mock.patch, in a with': 'from unittest import mock\np = mock.patch\ndef test():\n'
+                                         '    with p("dictdumper.dumper.Dumper"):\n        pass\n',
+            'run as r': f'import sys\nfrom subprocess import run as r\nr({child})\n',
+            'x = subprocess.run': f'import subprocess, sys\nx = subprocess.run\nx({child})\n',
+            'getattr(subprocess, "run")': f'import subprocess, sys\ngetattr(subprocess, "run")({child})\n',
+            'run with :=': f'import subprocess, sys\n(r := subprocess.run)({child})\n',
+            'run as r, a file by path': 'import sys\nfrom subprocess import run as r\n'
+                                        'r([sys.executable, "tests/_support.py"])\n',
+            'spec_from_file_location as locate': 'from importlib.util import spec_from_file_location as locate\n'
+                                                 'from tests._pins import ROOT\n'
+                                                 'locate("s", ROOT / "tests" / "_support.py")\n',
+        }
+        for label, source in cases.items():
+            with self.subTest(case=label):
+                self.assertIs(self.varies(source), True)
+
+        independent = {
+            'run as r, naming nothing': 'from subprocess import run as r\nr(["make", "docs"])\n',
+            'r rebound to print': f'import subprocess, sys\nr = subprocess.run\nr = print\nr({child})\n',
+        }
+        for label, source in independent.items():
+            with self.subTest(case=label):
+                self.assertIs(self.varies(source), False)
+
     def test_text_and_scripts_that_import_nothing_are_independent(self) -> None:
         cases = {
             'reads text': 'from tests._pins import ROOT\nTEXT = (ROOT / "dictdumper" / "__init__.py").read_text()\n',

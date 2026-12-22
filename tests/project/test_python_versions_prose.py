@@ -51,7 +51,12 @@ class TestTheProseStatesTheFile(unittest.TestCase):
                 self.assertEqual(self.script.regenerate(path, text, self.facts), (text, []))
 
     def test_every_claim_and_list_is_found(self) -> None:
-        """A sentence reworded out of its pattern is a problem, not a silent skip."""
+        """Each claim and list is found in its live file, so none is left to edit by hand.
+
+        :class:`tests.project.test_update_python_versions.TestTheProse` holds that
+        one reworded out of its pattern is a problem, not a silent skip.
+
+        """
         for path, claims in self.script.CLAIMS.items():
             text = (ROOT / path).read_text(encoding='utf-8')
             for claim in claims:

@@ -7,9 +7,14 @@
 * :class:`TestTheImageTableAndTheLabels` reads the runner-images table and the
   labels the workflows install the versions on.
 * :class:`TestTheVersionFile` rewrites the file line by line.
+* :class:`TestTheProse` feeds the prose rewriters text they cannot rewrite, each
+  problem said by its exact text.
 * :class:`TestTheCommands` runs ``update``, ``body``, ``report`` and
   ``publish`` in a scratch repository whose ``origin`` is a local bare one,
   with a stand-in ``gh`` on ``PATH``.
+* :class:`TestTheGitAndGhChecks` refuses git and ``gh`` exiting non-zero, as
+  stand-ins on ``PATH``, and a ``$GITHUB_REPOSITORY`` naming no repository, each
+  by name.
 * :class:`TestFetching` retries a source, with :mod:`requests` stood in for.
 * :class:`TestTheWorkflow` pins :file:`.github/workflows/cron-python-versions.yml`.
 * :class:`TestTheGuard` walks a run on ``main`` with a change to propose, without the
@@ -76,7 +81,8 @@ TIER_TEXT = textwrap.dedent('''\
 TARGETS = (('linux', '26.04', 'x64'), ('darwin', None, 'arm64'))
 
 #: The stand-in ``gh``: ``pr list``, ``pr create`` and ``pr edit``, answered from
-#: ``$FAKE_GH_STATE`` and logged, one JSON line a call, to ``$FAKE_GH_LOG``.
+#: ``$FAKE_GH_STATE`` and logged, one JSON line a call, to ``$FAKE_GH_LOG``. A
+#: command the state lists as ``refused`` exits 1.
 FAKE_GH = textwrap.dedent('''\
     import json, os, sys
 
@@ -86,6 +92,8 @@ FAKE_GH = textwrap.dedent('''\
     argv = sys.argv[1:]
     with open(log_path, 'a', encoding='utf-8') as file:
         file.write(json.dumps(argv) + '\\n')
+    if argv[:2] in state.get('refused', []):
+        sys.exit('stand-in gh refuses %s' % ' '.join(argv[:2]))
     if argv[:2] == ['pr', 'list']:
         print('\\n'.join(str(number) for number in state['open']))
     elif argv[:2] == ['pr', 'create']:
@@ -114,6 +122,21 @@ REFUSING_HOOK = textwrap.dedent('''\
             with open(state_path, 'w', encoding='utf-8') as file:
                 json.dump(dict(state, open=[]), file)
 ''')
+#: A ``pre-receive`` hook for the scratch ``origin`` refusing every push, for a reason other than the workflows
+#: permission.
+STALE_HOOK = "#!/bin/sh\necho 'rejected: stale info' >&2\nexit 1\n"
+#: The stand-in ``git``: the command ``$FAKE_GIT_FAIL`` names, as ``<command>:<status>``, exits with that status,
+#: and any other succeeds, printing nothing.
+FAKE_GIT = textwrap.dedent('''\
+    import os, sys
+
+    command, status = os.environ['FAKE_GIT_FAIL'].split(':')
+    if sys.argv[1:2] == [command]:
+        sys.stderr.write('stand-in git refuses %s\\n' % command)
+        sys.exit(int(status))
+''')
+#: What the prose states, for :class:`TestTheProse`: CPython 3.11 to 3.15, and PyPy 3.11 and 3.12.
+FACTS = {'latest': '3.15', 'supported': ['3.11', '3.12', '3.13', '3.14', '3.15'], 'pypy': ['pypy3.11', 'pypy3.12']}
 
 #: A client id and a key of the release App.
 CLIENT, KEY = 'Iv23example', 'a private key'
@@ -331,6 +354,7 @@ class _Tree(unittest.TestCase):
         return [note['text'] for note in plan['notes'] if note['kind'] == kind]
 
 
+@unittest.skipUnless(_workflows.HAS_YAML, _workflows.NO_YAML)
 class TestTheRules(_Tree):
     """Each source change moves the versions, the prose and the required contexts as the docstring says."""
 
@@ -503,11 +527,20 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
             upv.label_targets('ubuntu-20.04', images)
 
     def test_a_table_it_cannot_read_raises(self) -> None:
-        for text in ('no table here\n', '| Image | YAML Label |\n| --- | --- |\n| Ubuntu 26.04 | `x` |\n',
-                     '| Image | Architecture | YAML Label |\n| --- | --- | --- |\n| macOS 26 | arm64 | `m` |\n'):
-            with self.subTest(text=text), self.assertRaises(ValueError):
+        for text, reason in (('no table here\n', 'has no table with a "YAML Label" column'),
+                             ('| Image | YAML Label |\n| --- | --- |\n| Ubuntu 26.04 | `x` |\n',
+                              "has columns ['Image', 'YAML Label']"),
+                             ('| Image | Architecture | YAML Label |\n| --- | --- | --- |\n'
+                              '| macOS 26 | arm64 | `m` |\n', 'lists no Ubuntu image')):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, re.escape(reason)):
                 upv.parse_images(text)
 
+    def test_a_version_with_no_number_is_refused_by_name(self) -> None:
+        self.assertEqual((upv.numeric('24.04'), upv.numeric('7.3.12rc1')), ((24, 4), (7, 3, 12)))
+        with self.assertRaisesRegex(ValueError, '^' + re.escape("not a version: 'abc'") + '$'):
+            upv.numeric('abc')
+
+    @unittest.skipUnless(_workflows.HAS_YAML, _workflows.NO_YAML)
     def test_the_live_workflows_install_on_ubuntu(self) -> None:
         """Create Release's ``conda-test`` legs install conda-forge's Python, not setup-python's (#384), and
         Unit Tests' ``platforms`` fails no run (#434)."""
@@ -709,16 +742,19 @@ class TestTheVersionFile(unittest.TestCase):
         self.assertEqual(rendered, TIER_TEXT.replace('"3.11" = { tier = "supported" }\n', '').replace(
             '"3.12" = { tier = "supported" } # kept', '"3.12" = { tier = "gone" } # kept'))
 
-    def test_a_kept_stray_entry_is_a_duplicate_key_and_a_missing_table_is_refused(self) -> None:
+    def test_a_kept_stray_entry_and_a_missing_table_are_refused_by_name(self) -> None:
+        """pypy3.12, below a comment, is outside the block rewritten and kept, so the file written would list it
+        twice: that is refused as the entry outside its block, naming the file."""
         stray = TIER_TEXT.replace('[versions.pypy]\n', '[versions.pypy]\n# a comment in the block\n')
-        # An entry outside its block that the rewrite keeps is written twice, which tomllib refuses before the
-        # line-block check; one the rewrite drops reaches that check, as the next test shows.
+        outside = f'{upv.TIER_FILE}: a version entry sits outside the line block below its table'
         tables = f"{upv.TIER_FILE} has tables for ['cpython', 'pypy'], not ['cpython', 'graalpy', 'pypy']"
-        for text, versions, error, reason in (
-                (stray, self.VERSIONS, tomllib.TOMLDecodeError, '^Cannot overwrite a value '),
-                (TIER_TEXT, dict(self.VERSIONS, graalpy={}), ValueError, f'^{re.escape(tables)}$')):
-            with self.subTest(text=text[-60:]), self.assertRaisesRegex(error, reason):
-                upv.render_tier_file(text, '3.15', versions)
+        for text, versions, reason in ((stray, self.VERSIONS, outside),
+                                       (TIER_TEXT, dict(self.VERSIONS, graalpy={}), tables)):
+            with self.subTest(text=text[-60:]):
+                with self.assertRaisesRegex(ValueError, f'^{re.escape(reason)}$') as caught:
+                    upv.render_tier_file(text, '3.15', versions)
+                if text is stray:
+                    self.assertIsInstance(caught.exception.__cause__, tomllib.TOMLDecodeError)
 
     def test_an_entry_left_outside_its_block_is_refused_by_name(self) -> None:
         """pypy3.13 replaces pypy3.12, whose line below a comment is outside the block rewritten: the file
@@ -730,6 +766,52 @@ class TestTheVersionFile(unittest.TestCase):
             upv.render_tier_file(stray, '3.15', versions)
 
 
+class TestTheProse(unittest.TestCase):
+    """A sentence or list the rewriters cannot rewrite is a problem, said by its exact text, and the text is
+    left as it was: never a silent skip."""
+
+    CLAIM = upv.CLAIMS['README.md'][0]
+    SENTENCE = f'CI tests CPython 3.11{chr(0x2013)}3.15 and PyPy 3.11 and 3.12.'
+    CLASSIFIERS = '    "Programming Language :: Python :: 3.11",\n    "Programming Language :: Python :: 3.12",\n'
+    BUG_LINE = 'Python Version: [e.g. 3.15, 3.13, 3.11]\n'
+
+    def test_a_sentence_it_cannot_rewrite_is_a_problem(self) -> None:
+        self.assertEqual(upv.apply_claims(self.SENTENCE, [self.CLAIM], FACTS), (self.SENTENCE, []))
+        pattern = f'`{self.CLAIM.pattern}`'
+        gap = dict(FACTS, supported=['3.11', '3.13'])
+        cases = {
+            'reworded': (self.SENTENCE.replace('CI tests', 'CI runs'), FACTS, f'{pattern} matches 0 times'),
+            'doubled': (f'{self.SENTENCE}\n{self.SENTENCE}\n', FACTS, f'{pattern} matches 2 times'),
+            'the PyPy list wrapped': (self.SENTENCE.replace('3.11 and 3.12.', '3.11 and\n3.12.'), FACTS,
+                                      f'{pattern} group 3 spans a line break'),
+            'a span with a gap': (self.SENTENCE, gap, f'{pattern} cannot state a list that is empty or has a gap'),
+        }
+        for label, (text, facts, problem) in cases.items():
+            with self.subTest(case=label):
+                self.assertEqual(upv.apply_claims(text, [self.CLAIM], facts), (text, [problem]))
+
+    def test_a_list_it_cannot_rewrite_is_a_problem(self) -> None:
+        self.assertEqual(upv.rewrite_classifiers(self.CLASSIFIERS, FACTS)[1], [])
+        self.assertEqual(upv.rewrite_bug_template(self.BUG_LINE, FACTS), (self.BUG_LINE, []))
+        split = self.CLASSIFIERS.replace(',\n', ',\n    "Typing :: Typed",\n', 1)
+        classifiers, bug_line = 'the version classifiers are not one run of lines', 'the Python Version line matches'
+        for rewrite, text, problem in ((upv.rewrite_classifiers, 'x\n', classifiers),
+                                       (upv.rewrite_classifiers, split, classifiers),
+                                       (upv.rewrite_bug_template, 'x\n', f'{bug_line} 0 times'),
+                                       (upv.rewrite_bug_template, self.BUG_LINE * 2, f'{bug_line} 2 times')):
+            with self.subTest(rewrite=rewrite.__name__, text=text):
+                self.assertEqual(rewrite(text, FACTS), (text, [problem]))
+
+    def test_each_files_problems_are_reported(self) -> None:
+        """:func:`regenerate` returns its claims' problems and each rewriter's."""
+        for path, problem in (('README.md', f'`{self.CLAIM.pattern}` matches 0 times'),
+                              ('pyproject.toml', 'the version classifiers are not one run of lines'),
+                              ('.github/ISSUE_TEMPLATE/bug_report.md', 'the Python Version line matches 0 times')):
+            with self.subTest(path=path):
+                self.assertEqual(upv.regenerate(path, 'x\n', FACTS), ('x\n', [problem]))
+
+
+@unittest.skipUnless(_workflows.HAS_YAML, _workflows.NO_YAML)
 class TestTheCommands(_Tree):
     """The command line, in a scratch repository with a local ``origin`` and a stand-in ``gh``."""
 
@@ -808,6 +890,13 @@ class TestTheCommands(_Tree):
         self.git(self.root, 'commit', '--quiet', '-m', message)
         self.git(self.root, 'push', '--quiet', '--force', 'origin', f'side:{upv.BRANCH}')
         self.git(self.root, 'checkout', '--quiet', 'main')
+
+    def pre_receive(self, text: 'str') -> None:
+        """``text`` as the scratch ``origin``'s ``pre-receive`` hook."""
+        hook = self.origin / 'hooks' / 'pre-receive'
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(text, encoding='utf-8')
+        hook.chmod(0o755)
 
     def test_update_writes_the_proposal_and_its_outputs(self) -> None:
         status, printed = self.update()
@@ -968,11 +1057,7 @@ class TestTheCommands(_Tree):
         self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
         script = self.tmp / 'pre-receive.py'
         script.write_text(REFUSING_HOOK, encoding='utf-8')
-        hook = self.origin / 'hooks' / 'pre-receive'
-        hook.parent.mkdir(exist_ok=True)
-        hook.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{script}' '{upv.BRANCH}' '{self.state_path}'\n",
-                        encoding='utf-8')
-        hook.chmod(0o755)
+        self.pre_receive(f"#!/bin/sh\nexec '{sys.executable}' '{script}' '{upv.BRANCH}' '{self.state_path}'\n")
         self.gh_calls()
         with mock.patch.object(upv, 'git', wraps=upv.git) as git:
             # Another date, so this run's commit is not the branch's and the push would move it.
@@ -995,15 +1080,51 @@ class TestTheCommands(_Tree):
         self.update()
         proposal = str(self.tmp / 'proposal')
         self.main('body', proposal)
-        hook = self.origin / 'hooks' / 'pre-receive'
-        hook.parent.mkdir(exist_ok=True)
-        hook.write_text("#!/bin/sh\necho 'rejected: stale info' >&2\nexit 1\n", encoding='utf-8')
-        hook.chmod(0o755)
+        self.pre_receive(STALE_HOOK)
         self.gh_calls()
         status, printed = self.main('publish', proposal)
         self.assertEqual(status, 1, printed)
         self.assertIn('RuntimeError: git push exited 1', printed)
         self.assertEqual(self.gh_calls(), [])
+
+    def test_publish_fails_on_any_other_refused_push_to_the_open_branch(self) -> None:
+        """The branch there with its pull request open, a push refused for anything but the workflows permission
+        fails the run too: the branch is not deleted and pushed afresh, which would close that pull request."""
+        self.update()
+        proposal = str(self.tmp / 'proposal')
+        self.main('body', proposal)
+        self.assertEqual(self.main('publish', proposal)[0], 0)
+        tip = self.git(self.origin, 'rev-parse', upv.BRANCH)
+        self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
+        self.pre_receive(STALE_HOOK)
+        self.gh_calls()
+        # Another date, so this run's commit is not the branch's and the push would move it.
+        status, printed = self.main('publish', proposal, GIT_COMMITTER_DATE='2001-01-01T00:00:00Z')
+        self.assertEqual(status, 1, printed)
+        self.assertIn('RuntimeError: git push exited 1', printed)
+        self.assertNotIn('Recreating', printed)
+        self.assertEqual([call[:2] for call in self.gh_calls()], [['pr', 'list']])
+        self.assertEqual(self.git(self.origin, 'rev-parse', upv.BRANCH), tip)
+        self.assertEqual(json.loads(self.state_path.read_text(encoding='utf-8'))['open'], [7])
+
+    def test_publish_fails_where_gh_fails(self) -> None:
+        """A ``gh pr create`` or ``gh pr edit`` that exits non-zero fails the run, rather than reading as a pull
+        request opened at an empty URL, or one updated."""
+        self.update()
+        proposal = str(self.tmp / 'proposal')
+        self.main('body', proposal)
+        for command, state, notice in (('pr create', {'open': []}, 'Opened the proposal'),
+                                       ('pr edit', {'open': [7]}, 'Updated the proposal')):
+            with self.subTest(command=command):
+                self.state_path.write_text(json.dumps(dict(state, repo=REPO, refused=[command.split()])),
+                                           encoding='utf-8')
+                status, printed = self.main('publish', proposal)
+                self.assertEqual(status, 1, printed)
+                self.assertIn(f'::error title=Cannot publish the Python versions::RuntimeError: gh {command} exited 1: '
+                              f'stand-in gh refuses {command}', printed)
+                self.assertNotIn(notice, printed)
+                self.assertEqual(self.gh_calls()[-1][:2], command.split())
+                self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
 
     def test_publish_refuses_a_hand_commit_and_a_file_it_does_not_write(self) -> None:
         self.update()
@@ -1086,6 +1207,61 @@ class TestTheCommands(_Tree):
         status, printed = self.main('update', '--sources', str(self.saved), '--github-output', GITHUB_OUTPUT='')
         self.assertEqual(status, 1)
         self.assertIn('--github-output needs $GITHUB_OUTPUT', printed)
+
+
+class TestTheGitAndGhChecks(unittest.TestCase):
+    """git, ``git ls-remote`` and ``gh`` exiting non-zero, and a ``$GITHUB_REPOSITORY`` naming no repository, are
+    each refused by name, with stand-ins for git and ``gh`` on ``PATH``. Unchecked, a failed git command would
+    pass for done, and a failed ``gh pr create`` for a pull request opened at an empty URL."""
+
+    def setUp(self) -> None:
+        if os.name == 'nt':  # pragma: no cover
+            self.skipTest('the stand-ins are POSIX scripts')
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
+        self.addCleanup(tmp.cleanup)
+        self.tmp = pathlib.Path(tmp.name)
+        bin_dir = self.tmp / 'bin'
+        bin_dir.mkdir()
+        (bin_dir / 'git.py').write_text(FAKE_GIT, encoding='utf-8')
+        for name, text in (('git', f'#!/bin/sh\nexec \'{sys.executable}\' "$(dirname "$0")/git.py" "$@"\n'),
+                           ('gh', '#!/bin/sh\necho "stand-in gh refuses $1 $2" >&2\nexit 3\n')):
+            (bin_dir / name).write_text(text, encoding='utf-8')
+            (bin_dir / name).chmod(0o755)
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'GH_', 'GIT_'))}
+        self.env['PATH'] = f'{bin_dir}{os.pathsep}{self.env.get("PATH", "")}'
+
+    def environ(self, **env: 'str') -> 'Any':
+        return mock.patch.dict(os.environ, dict(self.env, **env), clear=True)
+
+    def test_a_failed_git_command_is_refused_by_name(self) -> None:
+        """Where it is checked, as by default; unchecked, its exit status is the caller's to read."""
+        with self.environ(FAKE_GIT_FAIL='rev-parse:3'):
+            with self.assertRaisesRegex(RuntimeError, '^git rev-parse HEAD exited 3: stand-in git refuses rev-parse$'):
+                upv.git(self.tmp, 'rev-parse', 'HEAD')
+            self.assertEqual(upv.git(self.tmp, 'rev-parse', 'HEAD', check=False).returncode, 3)
+
+    def test_a_failed_ls_remote_is_refused_by_name(self) -> None:
+        """Exit status 2 is no such branch; any other, as 128 where ``origin`` cannot be read, fails the run."""
+        with self.environ(FAKE_GIT_FAIL='ls-remote:128'):
+            with self.assertRaisesRegex(RuntimeError, '^git ls-remote exited 128: stand-in git refuses ls-remote$'):
+                upv.ahead(self.tmp, upv.BRANCH)
+        with self.environ(FAKE_GIT_FAIL='ls-remote:2'):
+            self.assertIsNone(upv.ahead(self.tmp, upv.BRANCH))
+
+    def test_a_failed_gh_command_is_refused_by_name(self) -> None:
+        with self.environ(), self.assertRaisesRegex(RuntimeError, '^gh pr create exited 3: stand-in gh refuses pr '
+                                                                  'create$'):
+            upv.gh('pr', 'create', '--repo', REPO)
+
+    def test_a_repository_that_names_none_is_refused_by_name(self) -> None:
+        for env in ({}, {'GITHUB_REPOSITORY': 'x'}, {'GITHUB_REPOSITORY': 'a/b/c'}):
+            repo = env.get('GITHUB_REPOSITORY', '')
+            with self.subTest(repo=repo), self.environ(**env), \
+                    self.assertRaisesRegex(RuntimeError, '^' + re.escape(f'$GITHUB_REPOSITORY {repo!r} names no '
+                                                                         'repository') + '$'):
+                upv.repository()
+        with self.environ(GITHUB_REPOSITORY=REPO):
+            self.assertEqual(upv.repository(), REPO)
 
 
 class TestFetching(unittest.TestCase):

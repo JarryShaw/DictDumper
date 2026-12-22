@@ -157,11 +157,16 @@ class TestTheRecipeReader(unittest.TestCase):
 
     def test_a_line_it_cannot_expand_fails(self) -> None:
         """The fault case: each of these would run something other than what make runs."""
-        for line in ('$(RUN) isort $(SOURCES)', '$(RUN) isort a; isort b', "$(RUN) isort 'a",
-                     '@$(RUN) isort a', '$(RUN) isort nosuchdir/*.py', '$(RUN) isort "$$HOME"',
-                     "$(RUN) isort 'util'/*.py", '$(RUN) isort {dictdumper,util}', '$(RUN) isort ~/a.py'):
+        expand = 'needs expanding that this test does not do'
+        for line, reason in (('$(RUN) isort $(SOURCES)', expand), ('$(RUN) isort a; isort b', expand),
+                             ("$(RUN) isort 'a", 'does not split into shell words'),
+                             ('@$(RUN) isort a', "does not start with '$(RUN) isort '"),
+                             ('$(RUN) isort nosuchdir/*.py', 'matches nothing under'),
+                             ('$(RUN) isort "$$HOME"', expand),
+                             ("$(RUN) isort 'util'/*.py", 'quotes part of a glob'),
+                             ('$(RUN) isort {dictdumper,util}', expand), ('$(RUN) isort ~/a.py', expand)):
             with self.subTest(line=line):
-                with self.assertRaises(AssertionError):
+                with self.assertRaisesRegex(AssertionError, re.escape(reason)):
                     arguments(line)
 
 

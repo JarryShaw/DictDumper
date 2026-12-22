@@ -331,8 +331,9 @@ class TestRun(unittest.TestCase):
 
     def test_a_failure_raises_unless_check_is_false(self) -> None:
         fail = (sys.executable, '-c', 'import sys; print("why", file=sys.stderr); sys.exit(3)')
-        with self.assertRaisesRegex(RuntimeError, r' failed \(3\): why$'):
+        with self.assertRaises(RuntimeError) as caught:
             issue_pr_kinds.run(*fail)
+        self.assertEqual(str(caught.exception), f'{sys.executable} -c failed (3): why')
         self.assertEqual(issue_pr_kinds.run(*fail, check=False).returncode, 3)
         self.assertEqual(issue_pr_kinds.run(sys.executable, '-c', 'print("out")').stdout, 'out\n')
 

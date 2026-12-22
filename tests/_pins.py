@@ -4,6 +4,8 @@
 See :func:`is_project_pin`. The workflow asks at run time, through
 :data:`PROJECT_PINS_SELECTOR`, so no workflow lists the pins. Ported from PyPCAPKit's
 :file:`tests/_tiers.py` (its #1954), less its test tiers; standard library only.
+:func:`call_aliases`, which names a call is made by, serves
+:mod:`tests._dependency_gates` too.
 
 """
 
@@ -17,11 +19,11 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Iterable, Optional, TypeAlias
+    from typing import Iterable, Iterator, Optional, TypeAlias
 
 __all__ = [
     'ROOT', 'TESTS_ROOT', 'PROJECT_PINS_DIR', 'PROJECT_PINS_SELECTOR', 'PROJECT_PIN_PACKAGE', 'LOADABLE_DIRS',
-    'varies_by_interpreter', 'is_project_pin', 'project_pin_paths',
+    'name_bindings', 'referenced', 'call_aliases', 'varies_by_interpreter', 'is_project_pin', 'project_pin_paths',
 ]
 
 #: The repository root.
@@ -58,6 +60,8 @@ _RUNNING_CALLS = frozenset({
     'call', 'check_call', 'check_output', 'system', 'create_subprocess_exec', 'create_subprocess_shell',
     'exec', 'eval',
 })
+#: Both, which :func:`_calls` reads a call through.
+_CALLS = _IMPORTING_CALLS | _RUNNING_CALLS
 #: Source text that imports :data:`PROJECT_PIN_PACKAGE` in a child interpreter: a
 #: ``python -c`` script, or ``-m dictdumper``. Not ``from dictdumper/__init__.py``, a path.
 _IMPORT_TEXT = re.compile(rf'(?:\b(?:import|from)|-m)\s+{PROJECT_PIN_PACKAGE}(?:\.\w+)*(?![\w/.])')
@@ -67,7 +71,7 @@ _PATH_TEXT = re.compile(r'[\w.-]+(?:/[\w.-]+)*/?\Z')
 _DOTTED_NAME = re.compile(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\Z')
 
 #: What a module asks of the running interpreter when it branches on it:
-#: ``sys.version_info``, ``sys.implementation``, ``platform.python_version()``.
+#: ``sys.version_info``, ``sys.implementation``, ``platform.python_version()`` or the like.
 _INTERPRETER_FACTS = frozenset({'version_info', 'hexversion', 'implementation', 'python_implementation',
                                 'python_version', 'python_version_tuple'})
 #: The same, imported bare: ``from sys import version_info``.
@@ -154,6 +158,113 @@ def _called(call: 'ast.Call') -> 'Optional[str]':
     """The bare name a call is made through, e.g. ``run`` for ``subprocess.run(...)``."""
     func = call.func
     return func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+
+
+#: The type parameters of a generic ``def``, ``class`` or ``type``, from Python 3.12.
+_TYPE_PARAMS = tuple(getattr(ast, kind) for kind in ('TypeVar', 'ParamSpec', 'TypeVarTuple') if hasattr(ast, kind))
+
+
+def _rebinds(node: 'ast.AST') -> 'Iterator[str]':
+    """The names ``node`` binds other than by an assignment or an import: a parameter, a ``def`` or ``class``, an
+    ``except`` or ``case`` capture, or a type parameter."""
+    if isinstance(node, ast.arg):
+        yield node.arg
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler,
+                           ast.MatchAs, ast.MatchStar, *_TYPE_PARAMS)):
+        if node.name is not None:
+            yield node.name
+    elif isinstance(node, ast.MatchMapping) and node.rest is not None:
+        yield node.rest
+
+
+def name_bindings(tree: 'ast.Module') -> 'dict[str, tuple[Optional[ast.expr], ...]]':
+    """Every binding of each name of ``tree``, in any scope, as what it binds the name to.
+
+    An assignment binds its value, plain, annotated or with ``:=``, element by element
+    where a tuple or list is unpacked from one as long, and ``from m import n as a``
+    binds ``a`` as ``a = m.n`` would. Any other binding, as a parameter, a loop target,
+    a ``del``, a starred unpack, an ``import m``, a ``def`` or ``class``, or an
+    ``except`` or ``case`` capture, binds :data:`None`.
+
+    """
+    values = {}  # type: dict[int, ast.expr]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            pairs = [(target, node.value) for target in node.targets]
+        elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+            pairs = [(node.target, node.value)]
+        else:
+            continue
+        while pairs:
+            target, value = pairs.pop()
+            if isinstance(target, ast.Name):
+                values[id(target)] = value
+            elif (isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List))
+                  and len(target.elts) == len(value.elts)
+                  and not any(isinstance(element, ast.Starred) for element in (*target.elts, *value.elts))):
+                pairs.extend(zip(target.elts, value.elts))
+
+    bindings = {}  # type: dict[str, list[Optional[ast.expr]]]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            bindings.setdefault(node.id, []).append(values.get(id(node)))
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                imported = None if isinstance(node, ast.Import) else ast.Attribute(
+                    value=ast.Name(id=node.module or '', ctx=ast.Load()), attr=alias.name, ctx=ast.Load())
+                bindings.setdefault(alias.asname or alias.name.partition('.')[0], []).append(imported)
+        else:
+            for name in _rebinds(node):
+                bindings.setdefault(name, []).append(None)
+    return {name: tuple(bound) for name, bound in bindings.items()}
+
+
+def referenced(node: 'ast.AST', functions: 'frozenset[str]',
+               aliases: 'dict[str, frozenset[str]]') -> 'frozenset[str]':
+    """Which of ``functions`` ``node`` evaluates to: the one an attribute or a ``getattr``
+    names, or those a name in ``aliases`` may hold, through a ``:=`` too. Empty for
+    anything else."""
+    if isinstance(node, ast.NamedExpr):
+        node = node.value
+    if isinstance(node, ast.Name):
+        return aliases.get(node.id, frozenset())
+    if isinstance(node, ast.Attribute):
+        name = node.attr
+    elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'getattr'
+          and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant)):
+        name = node.args[1].value
+    else:
+        return frozenset()
+    return frozenset({name}) if name in functions else frozenset()
+
+
+def call_aliases(tree: 'ast.Module', functions: 'frozenset[str]') -> 'dict[str, frozenset[str]]':
+    """The names ``tree`` calls ``functions`` by, each with those it may hold.
+
+    Each of ``functions`` holds itself, and each other name every one of whose
+    :func:`name_bindings` is :func:`referenced` to some of them holds those, as
+    ``from subprocess import run as r`` and ``r = subprocess.run`` bind ``r`` to
+    ``run``, through a chain of such names too. A name bound any other way anywhere in
+    the module holds none, since which binding a call sees is not read.
+
+    """
+    bindings = name_bindings(tree)
+    aliases = {name: frozenset({name}) for name in functions}
+    while True:
+        found = {}  # type: dict[str, frozenset[str]]
+        for name, bound in bindings.items():
+            held = [referenced(value, functions, aliases) if value is not None else frozenset() for value in bound]
+            if name not in functions and all(held):
+                found[name] = frozenset().union(*held)
+        if all(aliases.get(name) == held for name, held in found.items()):
+            return aliases
+        aliases.update(found)
+
+
+@functools.lru_cache(maxsize=None)
+def _calls(tree: 'ast.Module') -> 'dict[str, frozenset[str]]':
+    """The :func:`call_aliases` of ``tree`` for :data:`_CALLS`."""
+    return call_aliases(tree, _CALLS)
 
 
 def _defined_names(node: 'ast.stmt') -> 'set[str]':
@@ -643,22 +754,25 @@ def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 't
             todo.extend(ast.iter_child_nodes(node))
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 modules.extend(_imports(node, path, tree))
-            elif isinstance(node, ast.Call) and _called(node) in _IMPORTING_CALLS:
-                target = _literal(tree, node.args[0], binding) if node.args else None
-                if target is not None:
-                    modules.append((target, None))
-                elif _called(node) in _COMPUTED_IMPORTS:
-                    return True, frozenset()
-            elif isinstance(node, ast.Call) and _called(node) in _RUNNING_CALLS:
-                strings, computed = _flowing_strings(list(node.args) + [keyword.value for keyword in node.keywords],
-                                                     path, binding)
-                if computed or any(_IMPORT_TEXT.search(text) for text in strings):
-                    return True, frozenset()
-                for text in strings:
-                    if _DOTTED_NAME.match(text) and _module_file(text) is not None:
-                        modules.append((text, None))
-                    elif _PATH_TEXT.match(text):
-                        files.update(_paths_named(text))
+            elif isinstance(node, ast.Call):
+                # Both kinds where a name may hold either: ``x = mock.patch`` and ``x = subprocess.run``.
+                through = referenced(node.func, _CALLS, _calls(tree))
+                if through & _IMPORTING_CALLS:
+                    target = _literal(tree, node.args[0], binding) if node.args else None
+                    if target is not None:
+                        modules.append((target, None))
+                    elif through & _COMPUTED_IMPORTS:
+                        return True, frozenset()
+                if through & _RUNNING_CALLS:
+                    strings, computed = _flowing_strings(
+                        list(node.args) + [keyword.value for keyword in node.keywords], path, binding)
+                    if computed or any(_IMPORT_TEXT.search(text) for text in strings):
+                        return True, frozenset()
+                    for text in strings:
+                        if _DOTTED_NAME.match(text) and _module_file(text) is not None:
+                            modules.append((text, None))
+                        elif _PATH_TEXT.match(text):
+                            files.update(_paths_named(text))
             elif _compares_interpreter(node) and defined:
                 return True, frozenset()
             elif isinstance(node, (ast.List, ast.Tuple)):
@@ -687,7 +801,8 @@ def varies_by_interpreter(path: 'pathlib.Path | str') -> 'bool':
     By the AST of the module and of the repository code it runs: whether any of it
     imports :data:`PROJECT_PIN_PACKAGE` -- an ``import`` at any depth, an
     ``import_module``, ``__import__``, ``mock.patch`` or ``find_spec`` naming it, a
-    child's ``import dictdumper`` or ``-m dictdumper`` -- or compares
+    child's ``import dictdumper`` or ``-m dictdumper``, each call made by any name
+    :func:`call_aliases` finds for it -- or compares
     ``sys.version_info``, ``sys.implementation`` or the like. A module taken names
     from runs as far as they need, and on import into each function of its own it
     calls by name, a parameter the call passes a string literal holding that string;
