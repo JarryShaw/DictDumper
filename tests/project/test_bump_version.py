@@ -334,6 +334,12 @@ class VersionReadTests(ScratchMixin, unittest.TestCase):
     def test_a_plain_assignment_is_read(self) -> None:
         self.assertEqual(self.read(INIT_TAIL), '0.8.5')
 
+    def test_the_last_assignment_counts(self) -> None:
+        """As on import, so a later one is read, and refused if it is no string literal."""
+        self.assertEqual(self.read("__version__ = '0.8.4'\n__version__ = '0.8.5'\n"), '0.8.5')
+        with self.assertRaisesRegex(RuntimeError, 'assigns __version__ VERSION, not a string literal'):
+            self.read("__version__ = '0.8.5'\n__version__ = VERSION\n")
+
     def test_a_trailing_comment_is_not_read_as_the_version(self) -> None:
         self.assertEqual(self.read("__version__ = '0.8.5.post2'# a comment\n"), '0.8.5.post2')
 

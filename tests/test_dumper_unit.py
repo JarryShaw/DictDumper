@@ -30,6 +30,7 @@ from dictdumper.dumper import Dumper
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.io import Record
 from dictdumper.utilities.warnings import RegistryWarning
+from tests import _support
 from tests._support import ATOMS, CONTAINERS, load_json, load_plist, make_tempdir, read_text
 
 
@@ -972,6 +973,24 @@ class TestHooks(unittest.TestCase):
             local(os.path.join(self.tmpdir, 'fresh.lines'))({'v': Amount('1')}, name='a')
         chain = str(context.exception).split(': ', 1)[1].split(' -> ')
         self.assertEqual(chain, ['Amount', *(f'T{n}' for n in range(99))])
+
+
+class TestGoldenFiles(unittest.TestCase):
+    """``python -m tests._support`` rewrites each golden file from the current dumpers, which already write them."""
+
+    def test_regenerating_writes_each_golden_file_as_it_is(self) -> None:
+        fixtures = os.path.join(make_tempdir(self), 'fixtures')
+        with mock.patch.object(_support, 'FIXTURES', fixtures):
+            _support.regenerate()
+        for fmt in _support.GOLDEN_FORMATS:
+            with self.subTest(fmt=fmt):
+                names = sorted(os.listdir(os.path.join(_support.FIXTURES, fmt)))
+                self.assertEqual(sorted(os.listdir(os.path.join(fixtures, fmt))), names)
+                for name in names:
+                    with open(os.path.join(fixtures, fmt, name), 'rb') as file:
+                        written = file.read()
+                    # As check_golden reads a golden file, so a checkout that writes it with CRLF still matches.
+                    self.assertEqual(written, read_text(os.path.join(_support.FIXTURES, fmt, name)).encode('utf-8'))
 
 
 class TestBooleans(unittest.TestCase):

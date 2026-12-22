@@ -254,6 +254,8 @@ class TestStartedMilestones(unittest.TestCase):
 
     def test_a_closed_untagged_line_with_nothing_open_above_is_quiet(self) -> None:
         self.assertEqual(self.started([line('0.9', 'CLOSED'), line('1.0', 'CLOSED')], set()), (set(), ''))
+        # A line open below it is not above it.
+        self.assertEqual(self.started([line('0.9'), line('1.0', 'CLOSED')], set()), ({'DictDumper v0.9'}, ''))
 
     def test_versions_compare_as_numbers(self) -> None:
         # A string sort puts v1.10 below v1.9, and v2.0 below v1.19.
@@ -1217,7 +1219,9 @@ class TestIssueStatusSync(unittest.TestCase):
         self.assertEqual((fake.issue_writes, fake.reads), ([], []))
 
     def test_nothing_is_written_where_the_token_may_not(self) -> None:
-        fake = FakeGraphQL([item(1, 'wip', on_board='WIP'), item(2, on_board='Pending')], can_set=False)
+        """Said once, at the first item, however many it would write."""
+        fake = FakeGraphQL([item(1, 'wip', on_board='WIP'), item(2, on_board='Pending'), item(3, on_board='Pending')],
+                           can_set=False)
         code, out = self.run_main(['--reconcile'], fake)
         self.assertEqual((code, fake.issue_writes), (0, []))
         self.assertEqual([row for row in out.splitlines() if row.startswith('::')],

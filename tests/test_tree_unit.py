@@ -836,12 +836,14 @@ class TestTreeValues(unittest.TestCase):
 
     def test_check_newline_override_asked_with_the_width(self) -> None:
         """Tree asks a subclass's ``check_newline`` with ``width=`` and only of a string its string writer writes, a
-        ``bytes`` its bytes writer writes or a value of a writer it does not ship, under a key and in a list, never of
-        a ``dict``, a ``list`` or a value of the date, bool, number or none writer (#355, #501, #510)."""
+        ``bytes`` its bytes writer writes or a value of a writer it does not ship, its text empty here, under a key
+        and in a list, never of a ``dict``, a ``list`` or a value of the date, bool, number or none writer (#355, #501,
+        #510)."""
         asked: list[tuple[type, dict[str, int]]] = []
 
         class Own:
-            pass
+            def __str__(self) -> str:
+                return ''
 
         class Asking(dictdumper.Tree):
             __type__ = {Own: '_append_own'}
@@ -2745,8 +2747,9 @@ class TestTreeValues(unittest.TestCase):
         raise ``TypeError``, ``ValueError`` and ``OverflowError``, or find it finite, though its text holds ``nan``,
         whatever its ``__format__`` gives (#523); a
         NaN keeps an escape its written text holds, as the ``\\n`` of ``'\\nan'``, since its text is respelt before it
-        is escaped; an ``int`` keeps its digits, and a ``float`` and a ``complex`` their spelling, on a key's row and in
-        a list (#140, #507, #508)."""
+        is escaped; an ``int`` keeps its digits, a ``float`` and a ``complex`` their spelling, and a ``bytearray`` its
+        own text, as only the bytes writer takes one as a ``bytes``, on a key's row and in a list (#140, #481, #507,
+        #508)."""
         class Mapping(dict):
             pass
 
@@ -2769,13 +2772,14 @@ class TestTreeValues(unittest.TestCase):
 
         class Numbers(dictdumper.Tree):
             __type__ = {Mapping: '_append_number', decimal.Decimal: '_append_number', Nano: '_append_number',
-                        fractions.Fraction: '_append_number', LineFed: '_append_number'}
+                        fractions.Fraction: '_append_number', LineFed: '_append_number', bytearray: '_append_number'}
 
         path = os.path.join(self.tmpdir, 'out.txt')
         nan = float('nan')
         for value, text in ((Mapping(banana=1), "{'banana': 1}"), (decimal.Decimal('sNaN'), 'sNaN'), (Nano(), 'nano'),
                             (fractions.Fraction(10 ** 400), str(10 ** 400)), (LineFed(), '\\nan'),
-                            (10 ** 400, str(10 ** 400)), (nan, 'NaN'), (complex(nan, nan), '(NaN+NaNj)')):
+                            (10 ** 400, str(10 ** 400)), (nan, 'NaN'), (complex(nan, nan), '(NaN+NaNj)'),
+                            (bytearray(b'ab'), "bytearray(b'ab')")):
             with self.subTest(type=type(value).__name__):
                 Numbers(path)({'k': value, 'items': [value]}, name='x')
                 self.assertEqual(read_text(path), f'x\n  |-- k -> {text}\n  |-- items\n        |--> {text}\n')

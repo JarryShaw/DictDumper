@@ -190,6 +190,8 @@ class TestTheBaseGate(_Scratch):
         self.assertEqual(status, 1, output)
         self.assertIn(f'::error::Coverage not compared with the base: nothing of the base, {SHA[::-1][:9]}, '
                       'was measured.', output)
+        self.assertIn(f'**Coverage not compared with the base:** nothing of the base, {SHA[::-1][:9]}, was measured.',
+                      self.page.read_text(encoding='utf-8'))
         # coverage cannot read the base's configuration, so writes no data.
         self.write({'pyproject.toml': 'not [toml\n'}, self.base)
         status, output = self.compare('100.00')

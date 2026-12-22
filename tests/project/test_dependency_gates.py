@@ -203,6 +203,12 @@ class DependencyRequirementTests(unittest.TestCase):
         self.assertIsNotNone(array)
         self.assertEqual([requirement.text for requirement in array or ()], ['requests[socks]', 'furo'])
 
+    def test_a_hash_inside_a_requirement_is_no_comment(self) -> None:
+        text = 'extra = [\n    "pkg @ https://example.com/pkg.zip#sha256=0",  # a comment\n]\n'
+        array = _dependency_gates._toml_array(text, 'extra')  # pylint: disable=protected-access
+        self.assertEqual([requirement.text for requirement in array or ()],
+                         ['pkg @ https://example.com/pkg.zip#sha256=0'])
+
     def test_the_core_dependencies_are_read_from_project_not_build_system(self) -> None:
         """``[build-system] requires`` holds ``setuptools``; ``[project] dependencies`` is empty."""
         self.assertEqual(_dependency_gates.declared_requirements()[_dependency_gates.CORE], ())
@@ -400,6 +406,60 @@ class DependencyGateScanTests(unittest.TestCase):
         doctored_pyproject(self, '\n    "PyYAML",\n', '\n')
         missing = {gap.flag: gap.missing for gap in _dependency_gates.dependency_gate_gaps(one_job(self, 'test'))}
         self.assertEqual(missing, {'HAS_YAML': ('yaml',), INLINE: ('furo',), EITHER: ('furo', 'yaml')})
+
+    def test_a_gap_is_found_in_each_spelling_and_behind_any_gate_passed_over(self) -> None:
+        """A bare ``find_spec``, a module imported under an alias, an ``and`` needing both sides, a job selecting one
+        file or no path, and gates before them the job does not reach or no distribution satisfies; each gate is
+        located by its class or its function alone."""
+        suite(self, {
+            'other/test_unreached.py': """
+                import importlib.util
+                import unittest
+
+                HAS_SKIPPED = importlib.util.find_spec('yaml') is not None
+
+
+                @unittest.skipUnless(HAS_SKIPPED, 'no PyYAML')
+                class Unreached(unittest.TestCase):
+                    pass
+                """,
+            '_helpers.py': """
+                from importlib.util import find_spec
+
+                HAS_FURO = find_spec('furo') is not None
+                HAS_BOTH = find_spec('furo') is not None and find_spec('yaml') is not None
+                """,
+            'test_spelling.py': """
+                import unittest
+
+                from tests import _helpers as helpers
+
+
+                @unittest.skipUnless(helpers.HAS_FURO, 'no furo')
+                class Bare(unittest.TestCase):
+                    pass
+
+
+                @unittest.skipUnless(helpers.HAS_BOTH, 'not both')
+                class Both(unittest.TestCase):
+                    pass
+
+
+                @unittest.skipUnless(helpers.HAS_FURO, 'no furo')
+                def test_bare():
+                    pass
+                """,
+        })
+        for selected, standing in (('tests/test_spelling.py', {}), ('', {'HAS_SKIPPED': 'stood in for this test'})):
+            with self.subTest(selected=selected), mock.patch.dict(_dependency_gates.NON_DISTRIBUTION_FLAGS, standing):
+                path = one_job(self, 'test')
+                path.write_text(path.read_text(encoding='utf-8').replace('pytest tests ', f'pytest {selected} '),
+                                encoding='utf-8')
+                gaps = {gap.flag: gap for gap in _dependency_gates.dependency_gate_gaps(path)}
+                self.assertEqual({flag: gap.missing for flag, gap in gaps.items()},
+                                 {'HAS_FURO': ('furo',), 'HAS_BOTH': ('furo',)})
+                self.assertRegex(_dependency_gates.describe_gap(gaps['HAS_FURO']),
+                                 r'\n    tests/test_spelling\.py:\d+ Bare\n    tests/test_spelling\.py:\d+ test_bare$')
 
     def test_the_suite_gates_its_optional_dependencies_visibly(self) -> None:
         """#238: each a ``skipUnless``, since a ``skipIf`` or a skip in a test's body is invisible to the scan."""

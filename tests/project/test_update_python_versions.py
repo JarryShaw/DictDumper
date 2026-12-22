@@ -518,7 +518,8 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         self.assertEqual(upv.workflow_labels({'w.yml': {'jobs': jobs}}), {'supported': ['ubuntu-latest'], 'latest': []})
 
     def test_only_the_version_becoming_latest_waits_for_a_latest_labels_build(self) -> None:
-        """3.16 waits for its Windows build, as ``latest`` would be it; 3.14 lacks one and stays, unwarned."""
+        """3.16 waits for its Windows build, as ``latest`` would be it, and so does each version below it that
+        ``latest`` would then be; one already listed stays, warned, and 3.14 lacks one and stays, unwarned."""
         linux, windows = {'platform': 'linux', 'platform_version': '26.04', 'arch': 'x64'}, {
             'platform': 'win32', 'arch': 'x64'}
         manifest = [{'version': '3.16.0', 'stable': True, 'files': [linux]},
@@ -534,8 +535,86 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         self.assertEqual((sorted(result.entries), result.notes), (['3.14', '3.15'], [upv.Note(
             'held', '3.16 (python.org status `bugfix`) is not added until setup-python has a stable build of it '
                     'for win32 x64')]))
+        result = upv.compute_cpython(dict(current, **{'3.16': {'tier': 'supported'}}), context)
+        self.assertEqual((sorted(result.entries), result.notes), (['3.14', '3.15', '3.16'], [upv.Note(
+            'warning', 'setup-python has no stable build of `latest` 3.16 for win32 x64')]))
+        manifest[1]['files'].remove(windows)
+        result = upv.compute_cpython({'3.14': {'tier': 'supported'}}, context)
+        self.assertEqual((sorted(result.entries), [note.text.split(' (')[0] for note in result.notes]), (['3.14'], [
+            '3.16', '3.15', 'setup-python has no stable build of `latest` 3.14 for win32 x64']))
+        manifest[1]['files'].append(windows)
         manifest[0]['files'].append(windows)
         self.assertEqual(sorted(upv.compute_cpython(current, context).entries), ['3.14', '3.15', '3.16'])
+
+
+class TestTheDescription(unittest.TestCase):
+    """The pull request body, the commit message and the run report say each part of a plan."""
+
+    INTRO = ('The weekly [Python Versions run](https://example.com/run) recomputed `.github/python-versions.toml` '
+             "from python.org's release cycle, PyPy's releases, setup-python's builds and the hosted runner images "
+             '(#162), and regenerated the prose that restates it.')
+    AUDIT = 'Audit (`test_python_versions`, `test_requires_python_floor`, `test_python_versions_prose`)'
+    LEAVES = {'version': '3.11', 'before': {'tier': 'supported'}, 'after': None,
+              'reason': 'python.org status `end-of-life`'}
+    JOINS = {'version': '3.16', 'before': None, 'after': {'tier': 'supported'}, 'reason': 'python.org status `bugfix`'}
+
+    @staticmethod
+    def plan(changes: 'list[dict[str, Any]]', latest: 'list[str]', **parts: 'Any') -> 'dict[str, Any]':
+        return dict({'title': 'a title', 'changes': changes, 'latest': latest, 'required': {'remove': [], 'add': []},
+                     'notes': [], 'changed_files': ['README.md'], 'fingerprint': 'abc'}, **parts)
+
+    def test_each_part_of_a_plan_is_said(self) -> None:
+        plan = self.plan([self.LEAVES, self.JOINS], ['3.15', '3.16'], changed_files=['README.md', 'SECURITY.md'],
+                         required={'remove': ['Compat Python 3.11'], 'add': ['Compat Python 3.16']},
+                         notes=[{'kind': 'held', 'text': '3.17 waits for a stable build'}])
+        self.assertEqual(upv.describe_plan(plan, ('success', []), 'https://example.com/run'), '\n'.join([
+            self.INTRO, '', '| Version | Before | After | Why |', '|---|---|---|---|',
+            '| `3.11` | supported | -- | python.org status `end-of-life` |',
+            '| `3.16` | -- | supported | python.org status `bugfix` |',
+            '| `latest` | 3.15 | 3.16 | the newest supported CPython |', '',
+            '**Before merging, edit rulesets 26179617 (`main`) and 29530731 (`develop`)** -- the workflow never edits '
+            'them:', '- remove `Compat Python 3.11`', '- add `Compat Python 3.16`', '',
+            'Not done here:', '- 3.17 waits for a stable build', '', f'{self.AUDIT}: passed on this tree.', '',
+            'Regenerated: `README.md`, `SECURITY.md`.']))
+        self.assertEqual(upv.commit_message(plan), '\n'.join([
+            'a title', '', '- 3.11 leaves CI (python.org status `end-of-life`)',
+            '- 3.16 joins CI (python.org status `bugfix`)', '- latest: 3.15 -> 3.16', '',
+            'Recomputed by .github/workflows/cron-python-versions.yml.', '', f'{upv.TRAILER}: abc', '']))
+        self.assertEqual(upv.render_report(plan, {'UPDATE': 'success', 'CHANGED': 'false'}), ('\n'.join([
+            '### Python Versions', '', '- Versions moved:',
+            '  - `3.11`: supported -> -- (python.org status `end-of-life`)',
+            '  - `3.16`: -- -> supported (python.org status `bugfix`)', '  - `latest`: 3.15 -> 3.16',
+            '- Regenerated: `README.md`, `SECURITY.md`',
+            '- Rulesets 26179617 (`main`) and 29530731 (`develop`), by hand: remove `Compat Python 3.11`',
+            '- Rulesets 26179617 (`main`) and 29530731 (`develop`), by hand: add `Compat Python 3.16`',
+            '- held: 3.17 waits for a stable build', '- Audit: not run',
+            '- Pull request: none needed, as nothing changed', '']), False))
+
+    def test_only_what_moved_is_said_and_the_audit_names_15_failures(self) -> None:
+        for changes, latest, row in (
+                ([], ['3.15', '3.16'], '| `latest` | 3.15 | 3.16 | the newest supported CPython |'),
+                ([self.JOINS], ['3.15', '3.15'], '| `3.16` | -- | supported | python.org status `bugfix` |')):
+            with self.subTest(row=row):
+                body = upv.describe_plan(self.plan(changes, latest), ('success', []), 'https://example.com/run')
+                self.assertIn(f'\n\n| Version | Before | After | Why |\n|---|---|---|---|\n{row}\n\nRulesets ', body)
+        self.assertNotIn('latest', upv.commit_message(self.plan([self.JOINS], ['3.15', '3.15'])))
+        removed = self.plan([], ['3.15', '3.15'], required={'remove': ['Compat Python 3.11'], 'add': []})
+        self.assertIn('the workflow never edits them:\n- remove `Compat Python 3.11`\n\nAudit ',
+                      upv.describe_plan(removed, ('success', []), 'https://example.com/run'))
+        failures = [f'tests.t{number}' for number in range(16)]
+        for count, rest in ((15, []), (16, ["- and 1 more; see the run's log"])):
+            with self.subTest(count=count):
+                body = upv.describe_plan(self.plan([], ['3.15', '3.15']), ('failure', failures[:count]),
+                                         'https://example.com/run')
+                self.assertEqual(body, '\n'.join([
+                    self.INTRO, '', 'Rulesets 26179617 (`main`) and 29530731 (`develop`) need no edit: their required '
+                    'contexts are unchanged.', '', f'{self.AUDIT}: **failure** on this tree; finish the hand edits on '
+                    'this branch -- the next run keeps commits that are not its own.',
+                    *(f'- `tests.t{number}`' for number in range(15)), *rest, '', 'Regenerated: `README.md`.']))
+
+    def test_a_template_without_the_placeholder_ends_with_the_description(self) -> None:
+        self.assertEqual(upv.fill_template('- [ ] `ci`\n\n', 'A description.', 'success'),
+                         '- [x] `ci`\n\nA description.\n')
 
 
 class TestTheVersionFile(unittest.TestCase):
@@ -697,6 +776,35 @@ class TestTheCommands(_Tree):
         self.assertFalse(upv.foreign(held))
         self.assertTrue(upv.foreign(['abc', 'def']))
         self.assertTrue(upv.foreign([None]))
+
+    def commit(self, name: 'str') -> None:
+        (self.root / f'{name}.txt').write_text(name, encoding='utf-8')
+        self.git(self.root, 'add', f'{name}.txt')
+        self.git(self.root, 'commit', '--quiet', '-m', name)
+
+    def test_a_merge_of_base_into_the_branch_is_left_out(self) -> None:
+        """GitHub's "Update branch", or ``git merge main``, is neither a proposal nor a hand edit, and the proposal
+        under it is kept; a merge of the branch's own commits is a hand edit, and counts."""
+        self.branch(f'one\n\n{upv.TRAILER}: abc')
+        self.commit('later')
+        self.git(self.root, 'push', '--quiet', 'origin', 'main')
+        self.git(self.root, 'checkout', '--quiet', 'side')
+        self.git(self.root, 'merge', '--quiet', '--no-ff', '--no-edit', 'main')
+        self.git(self.root, 'push', '--quiet', 'origin', f'side:{upv.BRANCH}')
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            _, held = upv.ahead(self.root, upv.BRANCH)
+        self.assertEqual(held, ['abc'])
+        self.assertFalse(upv.foreign(held))
+        self.git(self.root, 'checkout', '--quiet', '-b', 'topic')
+        self.commit('topic')
+        self.git(self.root, 'checkout', '--quiet', 'side')
+        self.commit('own')
+        self.git(self.root, 'merge', '--quiet', '--no-ff', '--no-edit', 'topic')
+        self.git(self.root, 'push', '--quiet', 'origin', f'side:{upv.BRANCH}')
+        self.git(self.root, 'checkout', '--quiet', 'main')
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            _, held = upv.ahead(self.root, upv.BRANCH)
+        self.assertCountEqual(held, ['abc', None, None, None])
 
     def test_the_open_pull_requests_are_this_repositorys_into_base(self) -> None:
         """Listed by the repository, the bot's branch, the base and the state, a fork's branch of that name left

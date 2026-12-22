@@ -10,6 +10,7 @@ the pins once. A test reading :file:`.github/` skips in the sdist, which does no
 
 from __future__ import annotations
 
+import contextlib
 import os
 import pathlib
 import shlex
@@ -24,7 +25,7 @@ from tests import _pins, _workflows
 from tests._bash import bash_argv
 
 if TYPE_CHECKING:
-    from typing import Optional
+    from typing import Iterator, Optional
 
 #: The arguments the ``test`` step gives pytest before it leaves out each pin.
 TESTS = ['tests', '-p', 'no:cacheprovider']
@@ -36,6 +37,22 @@ def scratch(case: 'unittest.TestCase') -> 'pathlib.Path':
     tmp = tempfile.TemporaryDirectory(prefix='dictdumper-252-')  # pylint: disable=consider-using-with
     case.addCleanup(tmp.cleanup)
     return pathlib.Path(tmp.name).resolve()
+
+
+@contextlib.contextmanager
+def classifying(root: 'pathlib.Path') -> 'Iterator[None]':
+    """:mod:`tests._pins` classifying ``root`` in place of the repository, its caches of what a path or module
+    resolves to emptied on the way in and out, so that neither tree's files answer for the other's."""
+    caches = (_pins._loadable_files, _pins._loadable_names, _pins._paths_named,  # pylint: disable=protected-access
+              _pins._module_file, _pins._region_reach, _pins.varies_by_interpreter)  # pylint: disable=protected-access
+    for cache in caches:
+        cache.cache_clear()
+    try:
+        with mock.patch.object(_pins, 'ROOT', root):
+            yield
+    finally:
+        for cache in caches:
+            cache.cache_clear()
 
 
 class TestTheRule(unittest.TestCase):
@@ -74,6 +91,33 @@ class TestTheRule(unittest.TestCase):
                                              'subprocess.run([sys.executable, "-m", "unittest", "tests._support"])\n',
             'a file a child runs by a ./ path': 'import subprocess, sys\n'
                                                 'subprocess.run([sys.executable, "./tests/_support.py"])\n',
+            # A script string bound each way _bindings follows, then run with -c; launch is no running call.
+            'an annotated assignment': 'import subprocess, sys\nSCRIPT: str = "import dictdumper"\n'
+                                       'subprocess.run([sys.executable, "-c", SCRIPT])\n',
+            'an assignment expression': 'import subprocess, sys\nif (script := "import dictdumper"):\n'
+                                        '    subprocess.run([sys.executable, "-c", script])\n',
+            'a loop variable': 'import subprocess, sys\nfor script in ("import dictdumper",):\n'
+                               '    subprocess.run([sys.executable, "-c", script])\n',
+            'a comprehension variable': 'import subprocess, sys\n[subprocess.run([sys.executable, "-c", script])'
+                                        ' for script in ["import dictdumper"]]\n',
+            'a default': 'import subprocess, sys\ndef launch(script="import dictdumper"):\n'
+                         '    subprocess.run([sys.executable, "-c", script])\n',
+            'an argument': 'import subprocess, sys\ndef launch(script):\n'
+                           '    subprocess.run([sys.executable, "-c", script])\nlaunch("import dictdumper")\n',
+            'a keyword argument': 'import subprocess, sys\ndef launch(script):\n'
+                                  '    subprocess.run([sys.executable, "-c", script])\n'
+                                  'launch(script="import dictdumper")\n',
+            'a *args argument': 'import subprocess, sys\ndef launch(*scripts):\n'
+                                '    subprocess.run([sys.executable, "-c", *scripts])\nlaunch("import dictdumper")\n',
+            'an attribute of self': 'import subprocess, sys\nclass Test:\n    def setUp(self):\n'
+                                    '        self.script = "import dictdumper"\n    def test(self):\n'
+                                    '        subprocess.run([sys.executable, "-c", self.script])\n',
+            'a method argument': 'import subprocess, sys\nclass Test:\n    def launch(self, script):\n'
+                                 '        subprocess.run([sys.executable, "-c", script])\n    def test(self):\n'
+                                 '        self.launch("import dictdumper")\n',
+            'a path a call builds': 'import importlib.util, os\nfrom tests._pins import ROOT\n'
+                                    'importlib.util.spec_from_file_location("s", os.path.join(ROOT, "tests", '
+                                    '"_support.py"))\n',
             'unparsable': 'def broken(:\n',
         }
         for label, source in cases.items():
@@ -91,6 +135,7 @@ class TestTheRule(unittest.TestCase):
                                                       '"m", ROOT / "util" / "milestone.py")\n',
             'an attribute of a helper module': 'from tests import _workflows as workflows\nROOT = workflows.ROOT\n',
             'a version only assigned': 'import types\nFAKE = types.SimpleNamespace()\nFAKE.version_info = (3, 5)\n',
+            'a single word, no directory': 'import subprocess\nsubprocess.run(["make", "docs"])\n',
         }
         for label, source in cases.items():
             with self.subTest(case=label):
@@ -105,6 +150,74 @@ class TestTheRule(unittest.TestCase):
         probe.write_text('from .. import _helper\n', encoding='utf-8')
         with mock.patch.object(_pins, 'ROOT', root):
             self.assertIs(_pins.varies_by_interpreter(probe), True)
+
+    def test_what_another_file_holds_is_followed_as_far_as_it_runs(self) -> None:
+        """A script string a helper binds, a helper bound to a name of its own and a definition calling another reach
+        what the helper runs; a comparison that merely runs on import does not. Each helper is named for its case
+        alone, as the classifier caches what a module name resolves to."""
+        cases = {
+            '_script_helper': ('SCRIPT = "import dictdumper"\n', 'import subprocess, sys\n'
+                               'from tests._script_helper import SCRIPT\n'
+                               'subprocess.run([sys.executable, "-c", SCRIPT])\n', True),
+            '_bound_helper': ('def check():\n    import dictdumper\n',
+                              'from tests import _bound_helper as helper\nhelper.check()\n', True),
+            '_chain_helper': ('def check():\n    load()\n\n\ndef load():\n    import dictdumper\n',
+                              'from tests._chain_helper import check\ncheck()\n', True),
+            '_skip_helper': ('import sys, unittest\n@unittest.skipIf(sys.version_info < (3, 13), "")\n'
+                             'class Old(unittest.TestCase):\n    pass\nVALUE = 1\n',
+                             'from tests._skip_helper import VALUE\n', False),
+        }
+        for name, (helper, source, varies) in cases.items():
+            with self.subTest(case=name):
+                root = scratch(self)
+                (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+                (root / 'tests' / f'{name}.py').write_text(helper, encoding='utf-8')
+                probe = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_probe.py'
+                probe.write_text(source, encoding='utf-8')
+                with mock.patch.object(_pins, 'ROOT', root):
+                    self.assertIs(_pins.varies_by_interpreter(probe), varies)
+
+    def test_a_function_a_module_calls_on_import_runs_with_the_literals_the_call_passes(self) -> None:
+        """A function a helper calls by name on import runs, onwards from call to call and with each string literal
+        the call passes; one it only defines, or a parameter it assigns, does not. The helpers and the
+        :file:`util/` scripts they load live in a tree of their own, which :func:`classifying` keeps apart."""
+        load = ('import importlib.util, pathlib\nROOT = pathlib.Path(__file__).resolve().parents[1]\n'
+                'def load(name):\n'
+                '    return importlib.util.spec_from_file_location(name, ROOT / "util" / f"{name}.py")\nVALUE = 1\n')
+        launch = 'import subprocess, sys\ndef launch(script):\n'
+        cases = {
+            '_call_helper': ('def check():\n    import dictdumper\nVALUE = 1\ncheck()\n', True),
+            '_uncalled_helper': ('def check():\n    import dictdumper\nVALUE = 1\n', False),
+            '_onward_helper': ('def check():\n    load()\ndef load():\n    import dictdumper\n'
+                               'VALUE = 1\ncheck()\n', True),
+            '_recursive_helper': ('def check(name):\n    check(name)\n    import dictdumper\n'
+                                  'VALUE = 1\ncheck("a")\n', True),
+            '_decorator_helper': ('def register(function):\n    import dictdumper\n    return function\n'
+                                  '@register\ndef test():\n    pass\nVALUE = 1\n', True),
+            '_plain_script_helper': (load + 'load("plain")\n', False),
+            '_varying_script_helper': (load + 'load("varying")\n', True),
+            '_import_helper': ('import importlib\ndef load(name):\n    importlib.import_module(name)\n'
+                               'VALUE = 1\nload("plain")\n', False),
+            '_module_helper': (launch + '    subprocess.run([sys.executable, "-m", script])\n'
+                               'VALUE = 1\nlaunch("dictdumper")\n', True),
+            '_assigned_helper': (launch + '    script = "import dictdumper"\n'
+                                 '    subprocess.run([sys.executable, "-c", script])\n'
+                                 'VALUE = 1\nlaunch("pass")\n', True),
+        }
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        (root / 'util').mkdir()
+        (root / 'util' / 'plain.py').write_text('VALUE = 1\n', encoding='utf-8')
+        (root / 'util' / 'varying.py').write_text('import dictdumper\n', encoding='utf-8')
+        probes = {}  # type: dict[str, pathlib.Path]
+        for name, (helper, _) in cases.items():
+            (root / 'tests' / f'{name}.py').write_text(helper, encoding='utf-8')
+            probes[name] = root / 'tests' / _pins.PROJECT_PINS_DIR / f'test_probe{name}.py'
+            probes[name].write_text(f'from tests.{name} import VALUE\n', encoding='utf-8')
+        with classifying(root):
+            for name, (_, varies) in cases.items():
+                with self.subTest(case=name):
+                    self.assertIs(_pins.varies_by_interpreter(probes[name]), varies)
 
     def test_a_pin_is_a_test_module_under_tests_project(self) -> None:
         for module in ('tests/test_json_unit.py', 'tests/project/__init__.py', 'tests/_pins.py',

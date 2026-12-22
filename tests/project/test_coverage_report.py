@@ -109,10 +109,13 @@ class TestTheReport(unittest.TestCase):
         self.assertTrue(0 < summary['total'] < 100)
         self.assertTrue((self.work / 'coverage-html' / 'index.html').is_file())
 
-        page = self.page.read_text(encoding='utf-8')
-        self.assertIn(f"**Coverage: {summary['total']:.2f}%** -- **tests failure**, so this is partial "
-                      f'(Python 3.15, `{SHA[:9]}`)', page)
-        self.assertIn('| `dictdumper/sub` |', page)
+        self.assertIn('coverage-data: 1 data files, tests failure\n', output)
+        self.assertEqual(self.page.read_text(encoding='utf-8'), '\n'.join([
+            f"**Coverage: {summary['total']:.2f}%** -- **tests failure**, so this is partial (Python 3.15, "
+            f'`{SHA[:9]}`)', '', '| Module | Statements | Missed | Branches | Partial | Cover |',
+            '|---|--:|--:|--:|--:|--:|', '| `dictdumper/__init__.py` | 1 | 0 | 0 | 0 | 100.00% |',
+            '| `dictdumper/mod.py` | 4 | 1 | 2 | 1 | 66.67% |', '| `dictdumper/sub` | 2 | 0 | 0 | 0 | 100.00% |', '',
+            'Per-file detail: the `coverage-html` artifact of this run.', '']))
 
         rendered = self.render(summary)
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
@@ -138,8 +141,8 @@ class TestTheReport(unittest.TestCase):
                 self.assertNotEqual(self.render(summary).returncode, 0)
 
     def test_data_that_did_not_arrive_reports_nothing(self) -> None:
-        for label, outcome in (('no data', True), ('no outcome', False)):
-            with self.subTest(case=label):
+        for outcome, why in ((True, 'no data in coverage-data'), (False, 'no coverage-tests-outcome in coverage-data')):
+            with self.subTest(why=why):
                 shutil.rmtree(self.part)
                 self.part.mkdir()
                 self.page.write_text('', encoding='utf-8')
@@ -148,10 +151,17 @@ class TestTheReport(unittest.TestCase):
                 else:
                     (self.part / '.coverage.host.1.x').write_text('', encoding='utf-8')
                 status, output = self.report()
-                self.assertEqual(status, 1, output)
-                self.assertIn('::error::Coverage data is incomplete: no ', output)
-                self.assertIn('**Coverage not reported:**', self.page.read_text(encoding='utf-8'))
+                self.assertEqual((status, output), (1, f'::error::Coverage data is incomplete: {why}.\n'))
+                self.assertEqual(self.page.read_text(encoding='utf-8'), f'**Coverage not reported:** {why}.\n')
                 self.assertFalse((self.work / 'coverage-comment').exists())
+
+    def test_data_coverage_cannot_read_fails_the_step(self) -> None:
+        (self.part / 'coverage-tests-outcome').write_text('success\n', encoding='utf-8')
+        (self.part / '.coverage.host.1.x').write_text('not a database', encoding='utf-8')
+        status, output = self.report()
+        self.assertEqual(status, 1, output)
+        self.assertFalse(self.page.exists())
+        self.assertFalse((self.work / 'coverage-comment').exists())
 
 
 @unittest.skipIf(shutil.which('bash') is None or os.name == 'nt', 'needs bash and a POSIX shell')

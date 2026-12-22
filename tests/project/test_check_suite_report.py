@@ -387,6 +387,11 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(tail, '<details><summary><code>Coverage</code></summary>\n\ntotal @' + chr(0x2060)
                          + 'owner\n\n</details>\n\n<details><summary><code>kept-0</code></summary>\n\nkept\n\n'
                          '</details>\n')
+        # Attempts compare as numbers, where their names put the tenth before the second.
+        artifacts = {f'job-summary-coverage-0-{number}': {'job-summary.md': f'attempt {number}\n'}
+                     for number in (2, 10)}
+        _, _, report = self.run_script([job('Coverage')], artifacts=artifacts, RUN_ATTEMPT='10')
+        self.assertTrue(report.endswith('<code>coverage-0</code></summary>\n\nattempt 10\n\n</details>\n'), report)
 
     def test_no_summary_is_no_warning_and_one_it_cannot_read_is_one(self) -> None:
         result, _, report = self.run_script([job('Python 3.15')])
