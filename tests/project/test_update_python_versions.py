@@ -368,6 +368,15 @@ class TestTheRules(_Tree):
         self.assertEqual([note['kind'] for note in plan['notes']], ['held'])
         self.assertIn('3.16 (python.org status `feature`) is a pre-release', plan['notes'][0]['text'])
 
+    def test_a_tier_file_without_a_final_newline_is_not_changed(self) -> None:
+        """Its last line, unchanged, is kept as it stands, in LF and in CRLF (#319)."""
+        for ending in ('\n', '\r\n'):
+            with self.subTest(ending=ending):
+                text = TIER_TEXT.replace('\n', ending).removesuffix(ending)
+                (self.root / upv.TIER_FILE).write_bytes(text.encode('utf-8'))
+                plan, texts = self.plan()
+                self.assertEqual((plan['changes'], plan['changed_files'], texts), ([], [], {}))
+
     def test_a_new_bugfix_branch_with_its_builds_joins_and_becomes_latest(self) -> None:
         self.status('3.16', 'bugfix')
         self.build('3.16.0')
@@ -729,10 +738,22 @@ class TestTheVersionFile(unittest.TestCase):
                 'pypy': {'pypy3.12': {'tier': 'supported'}}}
 
     def test_unchanged_is_byte_for_byte(self) -> None:
+        """In LF and in CRLF, ending in a line ending or not (#319)."""
         crlf = TIER_TEXT.replace('\n', '\r\n')
-        for text in (TIER_TEXT, crlf):
-            with self.subTest(crlf=text is crlf):
+        texts = {'LF': TIER_TEXT, 'CRLF': crlf, 'LF, no final newline': TIER_TEXT.removesuffix('\n'),
+                 'CRLF, no final newline': crlf.removesuffix('\r\n')}
+        for label, text in texts.items():
+            with self.subTest(file=label):
                 self.assertEqual(upv.render_tier_file(text, '3.15', self.VERSIONS), text)
+
+    def test_a_version_written_after_a_last_line_without_an_ending_gives_it_its_blocks(self) -> None:
+        """The last line takes its block's line ending, LF or CRLF, as the new version's line does (#319)."""
+        versions = dict(self.VERSIONS, pypy={'pypy3.12': {'tier': 'supported'}, 'pypy3.13': {'tier': 'supported'}})
+        for ending in ('\n', '\r\n'):
+            text = TIER_TEXT.replace('\n', ending)
+            with self.subTest(ending=ending):
+                self.assertEqual(upv.render_tier_file(text.removesuffix(ending), '3.15', versions),
+                                 f'{text}"pypy3.13" = {{ tier = "supported" }}{ending}')
 
     def test_a_change_keeps_every_other_line_and_the_changed_lines_comment(self) -> None:
         versions = copy.deepcopy(self.VERSIONS)
@@ -755,6 +776,17 @@ class TestTheVersionFile(unittest.TestCase):
                     upv.render_tier_file(text, '3.15', versions)
                 if text is stray:
                     self.assertIsInstance(caught.exception.__cause__, tomllib.TOMLDecodeError)
+
+    def test_a_latest_line_it_cannot_rewrite_is_refused_by_name_where_latest_moves(self) -> None:
+        """Single quotes, or no spaces round ``=``, are TOML but no line it rewrites: kept while latest stays, and
+        refused, naming the line it looks for, once latest moves (#319)."""
+        refusal = f'{upv.TIER_FILE} has no line spelt latest = "<version>" to write 3.14 on'
+        for spelling in ("latest = '3.15'", 'latest="3.15"'):
+            text = TIER_TEXT.replace('latest = "3.15"', spelling)
+            with self.subTest(spelling=spelling):
+                self.assertEqual(upv.render_tier_file(text, '3.15', self.VERSIONS), text)
+                with self.assertRaisesRegex(ValueError, f'^{re.escape(refusal)}$'):
+                    upv.render_tier_file(text, '3.14', self.VERSIONS)
 
     def test_an_entry_left_outside_its_block_is_refused_by_name(self) -> None:
         """pypy3.13 replaces pypy3.12, whose line below a comment is outside the block rewritten: the file
