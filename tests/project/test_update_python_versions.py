@@ -788,6 +788,12 @@ class TestTheVersionFile(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f'^{re.escape(refusal)}$'):
                     upv.render_tier_file(text, '3.14', self.VERSIONS)
 
+    def test_a_moved_latest_keeps_what_follows_it_on_its_line(self) -> None:
+        """What follows the version on the ``latest`` line, a comment here, stays when the version is rewritten."""
+        text = TIER_TEXT.replace('latest = "3.15"\n', 'latest = "3.15"  # the newest bugfix branch\n')
+        self.assertEqual(upv.render_tier_file(text, '3.14', self.VERSIONS),
+                         text.replace('latest = "3.15"  #', 'latest = "3.14"  #'))
+
     def test_an_entry_left_outside_its_block_is_refused_by_name(self) -> None:
         """pypy3.13 replaces pypy3.12, whose line below a comment is outside the block rewritten: the file
         written would list both."""
