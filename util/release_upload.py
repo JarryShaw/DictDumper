@@ -26,7 +26,8 @@ Each line's words, split on white space, expand as an unquoted shell ``$pattern`
 does: a word holding ``*``, ``?`` or ``[`` stands for the files it matches,
 sorted, or for itself where it matches none, and a word that is not then a file
 gets an ``::error`` and exits 1. A failing ``gh`` ends the script with its
-status. Standard library only, on the image's ``python3``.
+status. Standard library only, on ``python3``: the image's in ``conda``, and in
+``pypi`` each leg's, from setup-python, the floor's included.
 
 """
 

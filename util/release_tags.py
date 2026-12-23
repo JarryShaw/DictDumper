@@ -22,7 +22,8 @@ checkout may already hold it; a tag that does not resolve names no commit. A
 run commit that does not resolve ends the script with ``git``'s status, as a
 shell step's ``set -e`` would.
 
-The jobs run it on the image's ``python3``, so it is standard library only.
+Every job but ``version_check``, which runs it after setup-python, runs it on the
+image's ``python3``, so it is standard library only.
 
 """
 

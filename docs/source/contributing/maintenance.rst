@@ -509,7 +509,9 @@ Following PyPCAPKit
 session, never through a repository workflow. Each sweep compares PyPCAPKit's ``main``
 with the commit last ported from; a change to its contributing pages,
 ``CONTRIBUTING.md``, :file:`.github/`, :file:`util/`, :file:`tests/project/`,
-:file:`tests/_workflows.py`, :file:`Makefile` or tool configuration, such as
+:file:`tests/_workflows.py`, :file:`tests/_dependency_gates.py`, :file:`tests/_tiers.py`
+(whose pins classifier is :file:`tests/_pins.py` here), :file:`Makefile` or tool
+configuration, such as
 :file:`pyproject.toml`, :file:`mypy.ini`, :file:`vermin.ini` and
 :file:`.readthedocs.yaml`, is read, and what applies to DictDumper is ported.
 PyPCAPKit-only matter -- its protocols, vendor crawlers, engines and test tiers -- is

@@ -378,7 +378,15 @@ its job lacks still passes, so :file:`tests/project/test_dependency_gates.py` fa
 pytest job that reaches a ``unittest.skipUnless`` dependency gate without installing
 an extra providing it. :file:`tests/_dependency_gates.py` reads each gate -- a
 ``HAS_*`` flag, bare or through its module, or an inline ``find_spec`` probe -- but no
-``skipIf`` and no skip in a test's body, so a dependency gate is a ``skipUnless``. Its
+``skipIf`` and no skip in a test's body, so a dependency gate is a ``skipUnless``. A
+gate it cannot read still gates, on nothing it can name, so the test refuses it
+rather than read it as requiring nothing: one probing a module it cannot name, alone
+or beside probes it can, one calling a ``def``, ``class`` or ``lambda`` of its module
+that it does not follow, a flag or module name bound more than once, and, in a module
+that may rebind its own names, as through ``globals()``, ``setattr``, ``exec`` or a
+:mod:`unittest.mock` patch of the module, every flag and every name a gate reads (a
+patch naming its attribute, only that name). A flag whose condition is not a
+distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
 ``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with its reason.
 
 ``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
