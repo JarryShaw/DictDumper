@@ -11,7 +11,8 @@ fails instead, from a chain derived link by link:
    decorator names a flag bare, ``HAS_JINJA2``, or through its module,
    ``_workflows.HAS_YAML``, resolved through that import; or it probes inline,
    ``find_spec('furo') is not None``, a gate named by its source text. Its condition is
-   read first or as ``condition=``. An ``or`` of probes needs one side
+   read first or as ``condition=``, and one passed through ``*`` or ``**`` is refused.
+   An ``or`` of probes needs one side
    (:func:`flag_alternatives`).
 2. **What a flag requires**, from :func:`flag_requirements`: the modules its
    definition probes with ``find_spec`` or ``import_module``, called as an
@@ -26,7 +27,8 @@ fails instead, from a chain derived link by link:
    ``for`` loop: bound twice, or any other way, rebound where no binding of it is
    written, as by a ``global``, an attribute, ``globals()``, an ``exec``, an
    ``import *`` or a :mod:`unittest.mock` patch of the module (one naming its
-   attribute, only that name), the module named by a string, one built from
+   attribute, only that name, unless given an owner :func:`_patched` cannot tell
+   from the module), the module named by a string, one built from
    ``__name__`` by ``+``, an f-string, ``str.format``, ``%`` or ``str.join``, of any
    width and of a precision no shorter than its last part, since its full name is
    not known here, or one this scan cannot spell (given ``patch.dict``, only a
