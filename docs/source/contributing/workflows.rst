@@ -63,6 +63,12 @@ At a Glance
      - --
      - --
      - ``workflow_run`` of Unit Tests and Python Compatibility
+   * - Unit Tests Re-run
+     - :file:`unit-tests-rerun.yml`
+     - --
+     - --
+     - --
+     - ``workflow_run`` of Unit Tests
    * - Python Versions
      - :file:`cron-python-versions.yml`
      - --
@@ -141,15 +147,17 @@ Project Status through ``pull_request_target``.
 
    flowchart TD
        accTitle: Runs one workflow starts in another
-       accDescr: Flowchart: a completed Unit Tests run starts Coverage Comment, CI Reports and GitHub Pages, and a completed Python Compatibility run starts CI Reports. Create Release's release starts Project Status on Release, which dispatches Project Status. Sync Develop's push of develop starts the push runs there, and the pull requests of Sync Develop, Python Versions and Issue and PR Kinds start the pull-request checks, Milestone and Project Status.
+       accDescr: Flowchart: a completed Unit Tests run starts Coverage Comment, CI Reports, GitHub Pages and Unit Tests Re-run, and a completed Python Compatibility run starts CI Reports. Create Release's release starts Project Status on Release, which dispatches Project Status. Sync Develop's push of develop starts the push runs there, and the pull requests of Sync Develop, Python Versions and Issue and PR Kinds start the pull-request checks, Milestone and Project Status.
 
        UT["Unit Tests"] ==>|"workflow_run"| CC["Coverage Comment"]
        UT ==>|"workflow_run"| CR["CI Reports"]
        UT ==>|"workflow_run"| GP["GitHub Pages"]
+       UT ==>|"workflow_run"| RR["Unit Tests Re-run"]
        PC["Python Compatibility"] ==>|"workflow_run"| CR
        CC ~~~ REL
        CR ~~~ REL
        GP ~~~ REL
+       RR ~~~ REL
        REL["Create Release"] -->|"release"| PSR["Project Status on Release"]
        PSR -->|"workflow_dispatch"| PS["Project Status"]
        PS ~~~ SD
@@ -164,9 +172,13 @@ Project Status through ``pull_request_target``.
 it, and runs the default branch's copy of the downstream file. So each downstream job
 filters on the run itself: Coverage Comment acts on a ``pull_request`` run, CI
 Reports on a ``push`` or ``schedule`` run, which has no pull request to comment on,
-and GitHub Pages on a green ``push`` run of ``main`` (`Documentation Hosting`_).
-Coverage Comment and CI Reports check out or execute nothing from the run's head,
-and GitHub Pages builds it only where it is ``main``'s tip.
+GitHub Pages on a green ``push`` run of ``main`` (`Documentation Hosting`_), and Unit
+Tests Re-run on a ``push`` run of ``main`` or ``develop`` that did not pass (`Windows
+and macOS`_). Only Unit Tests Re-run filters in its ``on:`` block too, by
+``branches:``, which a fork's branch of the same name passes, so its job checks the
+event and the branch again. Coverage Comment, CI Reports and Unit Tests Re-run check
+out or execute nothing from the run's head, and GitHub Pages builds it only where it
+is ``main``'s tip.
 
 Concurrency
 -----------
@@ -306,8 +318,28 @@ experimental legs do; no step continues on error, which would report the failure
 as a success. A job past its ``timeout-minutes`` is cancelled, which
 ``continue-on-error`` is not documented to contain, so setup-python, the install and
 the tests each have a cap under the job's, and a hang fails that step instead.
-Python Versions reads none of its labels, since its failure fails no run.
+Python Versions reads none of its labels, since a step failing there fails no run.
 :file:`tests/project/test_platform_tests.py` pins the job.
+
+**A leg that gets no runner** (:issue:`543`). GitHub cancels a job it cannot give a
+runner, with no step run and the check-run annotation "The job was not acquired by
+Runner of type hosted even after multiple attempts", and ``continue-on-error`` cannot
+help a job that never starts: attempt 1 of run 51336728506 on ``develop`` failed with
+no test failing, as the macOS leg got no runner, and such a run on ``main`` holds
+GitHub Pages' publish. **Unit Tests Re-run**
+(:file:`unit-tests-rerun.yml`, ported from PyPCAPKit's ``experimental-rerun.yml``)
+re-runs the failed jobs of a push run to ``main`` or ``develop`` that did not pass,
+while its attempt is below ``MAX_ATTEMPTS``, three, and only where every job that did
+not pass ran no step and carries an annotation holding ``NO_RUNNER``, "not acquired by
+Runner". It passes over a run re-run since, or one whose commit a newer push
+superseded, as that push's own run tests the branch's tip. Its job holds
+``actions: write`` and ``checks: read``, checks nothing out, and reads the run and its
+annotations through :program:`gh`; a failed call passes the run over with a warning.
+A pull request's run is its author's to re-run. Whether a re-run that ``GITHUB_TOKEN``
+requests raises ``workflow_run`` again once it completes is unmeasured; where it does
+not, a run gets one re-run, and the consumers of Unit Tests never see its green
+completion. :file:`tests/project/test_unit_tests_rerun.py` pins the workflow and runs
+its step.
 
 Changelog Drift
 ---------------
