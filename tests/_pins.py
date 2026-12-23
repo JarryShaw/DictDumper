@@ -183,8 +183,8 @@ def name_bindings(tree: 'ast.Module') -> 'dict[str, tuple[Optional[ast.expr], ..
     An assignment binds its value, plain, annotated or with ``:=``, element by element
     where a tuple or list is unpacked from one as long, and ``from m import n as a``
     binds ``a`` as ``a = m.n`` would. Any other binding, as a parameter, a loop target,
-    a ``del``, a starred unpack, an ``import m``, a ``def`` or ``class``, or an
-    ``except`` or ``case`` capture, binds :data:`None`.
+    a ``del``, a starred unpack, an ``import m``, a ``def`` or ``class``, an ``except``
+    or ``case`` capture, or a type parameter, binds :data:`None`.
 
     """
     values = {}  # type: dict[int, ast.expr]

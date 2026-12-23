@@ -10,6 +10,7 @@ runs the pins once. A test reading :file:`.github/` skips in the sdist, which do
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import os
 import pathlib
@@ -17,6 +18,7 @@ import shlex
 import subprocess  # nosec: B404
 import sys
 import tempfile
+import textwrap
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -56,7 +58,8 @@ def classifying(root: 'pathlib.Path') -> 'Iterator[None]':
 
 
 class TestTheRule(unittest.TestCase):
-    """:func:`~tests._pins.varies_by_interpreter` on a module written for each case."""
+    """:func:`~tests._pins.varies_by_interpreter` on a module written for each case, and the
+    :func:`~tests._pins.name_bindings` it reads a call by another name through."""
 
     def varies(self, source: 'str') -> 'bool':
         path = scratch(self) / 'test_probe.py'
@@ -83,12 +86,27 @@ class TestTheRule(unittest.TestCase):
             'version branch, imported bare': 'from sys import version_info\nNEW = version_info >= (3, 13)\n',
             'implementation branch': 'import sys\nPYPY = sys.implementation.name == "pypy"\n',
             'platform branch': 'import platform\nPYPY = platform.python_implementation() == "PyPy"\n',
+            'hexversion branch': 'import sys\nNEW = sys.hexversion >= 0x030D0000\n',
+            'hexversion branch, imported bare': 'from sys import hexversion\nNEW = hexversion >= 0x030D0000\n',
+            'python_version branch': 'import platform\nNEW = platform.python_version() >= "3.13"\n',
+            'python_version_tuple branch': 'import platform\n'
+                                           'NEW = platform.python_version_tuple() >= ("3", "13", "0")\n',
+            '__import__, computed': 'def f(name):\n    __import__(name)\n',
             'a file that imports it, by path': 'import importlib.util\nfrom tests._pins import ROOT\n'
                                                'importlib.util.spec_from_file_location('
                                                '"s", ROOT / "tests" / "_support.py")\n',
             'a computed script name': 'import importlib.util\ndef load(name):\n'
                                       '    importlib.util.spec_from_file_location(name, f"util/{name}.py")\n',
             'a module that imports it on import': 'from tests._support import ROUND_TRIP\n',
+            **{f'-c in a child through {call}': f'import asyncio, subprocess, sys\nSCRIPT = "import dictdumper"\n'
+               f'{call}([sys.executable, "-c", SCRIPT])\n'
+               for call in ('subprocess.Popen', 'subprocess.call', 'subprocess.check_call',
+                            'subprocess.check_output', 'asyncio.create_subprocess_exec')},
+            **{f'a script through {call}': f'import asyncio, os\nSCRIPT = "import dictdumper"\n{call}(SCRIPT)\n'
+               for call in ('exec', 'eval', 'os.system', 'asyncio.create_subprocess_shell')},
+            **{f'a file that imports it, through {call}': 'import imp, runpy\n'
+               f'from importlib.machinery import SourceFileLoader\n{call}("tests/_support.py")\n'
+               for call in ('runpy.run_path', 'SourceFileLoader', 'imp.load_source')},
             'a test directory a child collects': 'import subprocess, sys\n'
                                                  'subprocess.run([sys.executable, "-m", "pytest", "tests/project"])\n',
             'a module a child runs by name': 'import subprocess, sys\n'
@@ -137,6 +155,8 @@ class TestTheRule(unittest.TestCase):
             'import_module as im': 'from importlib import import_module as im\nim("dictdumper")\n',
             'import_module as im, computed': 'from importlib import import_module as im\ndef f(name):\n    im(name)\n',
             'im = importlib.import_module': 'import importlib\nim = importlib.import_module\nim("dictdumper")\n',
+            'getattr(importlib, "import_module")': 'import importlib\n'
+                                                   'getattr(importlib, "import_module")("dictdumper")\n',
             '__import__ assigned': 'load = __import__\nload("dictdumper")\n',
             'find_spec as fs, dotted': 'from importlib.util import find_spec as fs\nfs("dictdumper.formats")\n',
             'patch as p': 'from unittest.mock import patch as p\n@p("dictdumper.dumper.Dumper")\n'
@@ -145,6 +165,7 @@ class TestTheRule(unittest.TestCase):
                                          '    with p("dictdumper.dumper.Dumper"):\n        pass\n',
             'run as r': f'import sys\nfrom subprocess import run as r\nr({child})\n',
             'x = subprocess.run': f'import subprocess, sys\nx = subprocess.run\nx({child})\n',
+            'a chain of names': f'import subprocess, sys\nx = subprocess.run\ny = x\ny({child})\n',
             'getattr(subprocess, "run")': f'import subprocess, sys\ngetattr(subprocess, "run")({child})\n',
             'run with :=': f'import subprocess, sys\n(r := subprocess.run)({child})\n',
             'run as r, a file by path': 'import sys\nfrom subprocess import run as r\n'
@@ -160,10 +181,78 @@ class TestTheRule(unittest.TestCase):
         independent = {
             'run as r, naming nothing': 'from subprocess import run as r\nr(["make", "docs"])\n',
             'r rebound to print': f'import subprocess, sys\nr = subprocess.run\nr = print\nr({child})\n',
+            'r rebound by a loop': f'import subprocess, sys\nr = subprocess.run\nfor r in (print,):\n    r({child})\n',
+            **{f'r also bound by {kind}': f'import subprocess, sys\nr = subprocess.run\n{other}\nr({child})\n'
+               for kind, other in (('a parameter', 'def f(r):\n    pass'), ('a def', 'def r(*args):\n    pass'),
+                                   ('a class', 'class r:\n    pass'),
+                                   ('an except', 'try:\n    pass\nexcept OSError as r:\n    pass'),
+                                   ('a case', 'match 0:\n    case r:\n        pass'),
+                                   ('a case star', 'match []:\n    case [*r]:\n        pass'),
+                                   ('a case rest', 'match {}:\n    case {**r}:\n        pass'))},
+            'r unpacked beside a star': f'import subprocess, sys\nr, *rest = subprocess.run, 1\nr({child})\n',
+            'getattr of another name': f'import subprocess, sys\ngetattr(subprocess, "getoutput")({child})\n',
         }
         for label, source in independent.items():
             with self.subTest(case=label):
                 self.assertIs(self.varies(source), False)
+
+    def test_name_bindings_reads_what_each_binding_binds(self) -> None:
+        """An assignment, plain or chained, annotated, unpacked as long or with ``:=``, binds its value, and
+        ``from m import n as a`` binds ``m.n``; every other binding binds :data:`None`, a starred unpack or one of
+        another length too, and ``case _`` or ``*_`` binds nothing (#319)."""
+        tree = ast.parse(textwrap.dedent("""
+            import os.path
+            from subprocess import run as r
+            a = 1
+            b: int = 2
+            c, [d] = 3, [4]
+            e, f = 5, *[6]
+            (g := 7)
+            for h in ():
+                pass
+            del a
+            def i(j, *k, l=8, **m):
+                pass
+            class n:
+                pass
+            try:
+                pass
+            except OSError as o:
+                pass
+            with open('x') as p:
+                pass
+            import os.path as q
+            s = t = 9
+            u, v = 10, 11, 12
+            *w, x = 13, 14
+            async def y(z, /):
+                pass
+            """))
+
+        def shown(value: 'Optional[ast.expr]') -> 'object':
+            if isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
+                return f'{value.value.id}.{value.attr}'
+            return value.value if isinstance(value, ast.Constant) else value
+
+        found = {name: [shown(value) for value in bound] for name, bound in _pins.name_bindings(tree).items()}
+        self.assertEqual(found, {
+            'os': [None], 'r': ['subprocess.run'], 'a': [1, None], 'b': [2], 'c': [3], 'd': [4], 'e': [None],
+            'f': [None], 'g': [7], 'h': [None], 'i': [None], 'j': [None], 'k': [None], 'l': [None], 'm': [None],
+            'n': [None], 'o': [None], 'p': [None], 'q': [None], 's': [9], 't': [9], 'u': [None], 'v': [None],
+            'w': [None], 'x': [None], 'y': [None], 'z': [None],
+        })
+        tree = ast.parse('match 0:\n    case [q, *s] | {"k": q, **s}:\n        pass\n    case [_, *_]:\n        pass\n'
+                         '    case t:\n        pass\n')
+        self.assertEqual(_pins.name_bindings(tree), {'q': (None, None), 's': (None, None), 't': (None,)})
+
+    def test_name_bindings_reads_a_type_parameter_as_binding_none(self) -> None:
+        """On a tree built by hand, so 3.11, which has no type parameter syntax, checks it too (#319)."""
+        class Param(ast.AST):
+            _fields = ('name',)
+
+        tree = ast.Module(body=[Param(name='T')], type_ignores=[])
+        with mock.patch.object(_pins, '_TYPE_PARAMS', (Param,)):
+            self.assertEqual(_pins.name_bindings(tree), {'T': (None,)})
 
     def test_text_and_scripts_that_import_nothing_are_independent(self) -> None:
         cases = {

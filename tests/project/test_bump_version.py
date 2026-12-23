@@ -195,7 +195,8 @@ class CitationFormattingTests(unittest.TestCase):
 
         self.assertIn("\nversion: '0.8.5.post1'\n", rewritten)
         self.assertIn('\ndate-released: "2026-12-14"\n', rewritten)
-        # Unquoted, as CITATION.cff's own 1.0.0a1 is, a value that starts and ends alike is no quoted one.
+        # Unquoted, as CITATION.cff writes its version, a value that starts and ends alike, such as 1.0.0a1,
+        # is no quoted one.
         bare = FIXTURE.replace('version: 0.8.5', 'version: 1.0.0a1')
         self.assertIn('\nversion: 1.0.0\n', bump_version.plan_citation(bare, '1.0.0', '2026-12-14'))
 

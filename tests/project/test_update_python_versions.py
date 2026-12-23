@@ -999,7 +999,11 @@ class TestTheCommands(_Tree):
         calls = self.gh_calls()
         # No branch yet, so nothing to recreate: one list, then the create.
         self.assertEqual([call[:2] for call in calls], [['pr', 'list'], ['pr', 'create']])
-        self.assertEqual(calls[-1][calls[-1].index('--base') + 1], upv.BASE)
+        title = json.loads((self.tmp / 'proposal' / 'plan.json').read_text(encoding='utf-8'))['title']
+        body = str(self.tmp / 'proposal' / 'pr-body.md')
+        self.assertEqual(calls[-1], ['pr', 'create', '--repo', REPO, '--base', upv.BASE, '--head', upv.BRANCH,
+                                     '--title', title, '--body-file', body])
+        self.assertIn(f'::notice title=Opened the proposal::https://github.com/{REPO}/pull/7\n', printed)
         log = self.git(self.origin, 'log', '-1', '--format=%an <%ae>%n%B', upv.BRANCH)
         self.assertTrue(log.startswith('dictdumper-release[bot] <369197073+dictdumper-release[bot]@users.noreply'
                                        '.github.com>\nci(python): 3.16 joins CI'), log)
@@ -1010,7 +1014,10 @@ class TestTheCommands(_Tree):
         self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
         status, printed = self.main('publish', proposal)
         self.assertEqual(status, 0, printed)
-        self.assertEqual([call[:2] for call in self.gh_calls()], [['pr', 'list'], ['pr', 'list'], ['pr', 'edit']])
+        calls = self.gh_calls()
+        self.assertEqual([call[:2] for call in calls], [['pr', 'list'], ['pr', 'list'], ['pr', 'edit']])
+        self.assertEqual(calls[-1], ['pr', 'edit', '7', '--repo', REPO, '--title', title, '--body-file', body])
+        self.assertIn('::notice title=Updated the proposal::pull request #7\n', printed)
         # A checkout already holding the proposal commits nothing.
         status, printed = self.main('publish', proposal)
         self.assertEqual((status, self.gh_calls()), (0, []))
@@ -1145,6 +1152,10 @@ class TestTheCommands(_Tree):
         status, printed = self.main('publish', str(proposal), APP_SLUG='not a slug')
         self.assertEqual(status, 1)
         self.assertIn("APP_SLUG 'not a slug' is not an App slug", printed)
+        del self.env['APP_SLUG']
+        status, printed = self.main('publish', str(proposal))
+        self.assertEqual(status, 1)
+        self.assertIn("APP_SLUG '' is not an App slug", printed)
 
     def test_the_body_fills_the_template(self) -> None:
         self.update()
