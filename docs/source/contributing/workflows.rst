@@ -352,10 +352,14 @@ drive a :file:`util/` script. ``is_project_pin()`` in :file:`tests/_pins.py` dec
 by the AST of each module and of the repository code it runs: a module is a pin
 unless it, a module it takes names from, or a file it runs by path imports
 :mod:`dictdumper`, or compares ``sys.version_info``, ``sys.implementation`` or the like. A
-computed import, or a ``.py`` name computed for a loader or a child process, counts
-as importing it, and so does a file that does not parse. A test whose answer can vary
-by interpreter runs on every interpreter, so the rest of :file:`tests/project/` runs
-in Unit Tests' ``test`` job, with the unit tests, under coverage on ``latest``.
+call that imports or runs counts under another name too: through a name that
+``from subprocess import run as r`` or ``r = subprocess.run`` binds, unless the
+module binds it to anything else, and through ``getattr(subprocess, 'run')`` or
+``(r := subprocess.run)``. A computed import, or a ``.py`` name computed for a
+loader or a child process, counts as importing it, and so does a file that does not
+parse. A test whose answer can vary by interpreter runs on every interpreter, so the
+rest of :file:`tests/project/` runs in Unit Tests' ``test`` job, with the unit tests,
+under coverage on ``latest``.
 
 ``project-tests`` runs the pins on ``latest``, on every diff but a docs-only one,
 where ``test`` skips and it runs all of :file:`tests/project/`, and
