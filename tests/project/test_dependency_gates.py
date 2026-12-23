@@ -22,6 +22,7 @@ A test reading :file:`.github/` skips in the source distribution, which does not
 
 from __future__ import annotations
 
+import ast
 import pathlib
 import tempfile
 import textwrap
@@ -624,8 +625,10 @@ class DependencyGateScanTests(unittest.TestCase):
         every name where the attribute or keyword cannot be read, and a flag so patched around a gated class is
         refused. The module is its entry in ``sys.modules``, subscripted or got, or what ``import_module`` or
         ``__import__`` returns, given ``__name__``, ``__spec__.name``, ``__loader__.name`` or its name, or a name
-        bound to one. Patching another of its names, an attribute of one, another module or another object writes
-        none (#319)."""
+        bound to one. A target this scan cannot spell holds every name, as does ``patch`` reached as any attribute
+        but ``object``, ``multiple``, ``dict`` and ``stopall``, and a ``patch.object`` owner it cannot tell from the
+        module. Patching another of its names, an attribute of one, another module or another object writes none
+        (#319)."""
         probe = ('import importlib\nimport sys\nimport unittest.mock\nfrom unittest import mock\n'
                  "from unittest.mock import patch\nfrom importlib.util import find_spec\nN = 'furo'\n")
         module = 'sys.modules[__name__]'
@@ -656,6 +659,102 @@ class DependencyGateScanTests(unittest.TestCase):
             'patch given an f-string of __name__': "mock.patch(f'{__name__}.N', 'yaml').start()",
             'patch given an f-string of __name__ as a str': "mock.patch(f'{__name__!s}.N', 'yaml').start()",
             'patch given __name__ added to': "mock.patch(__name__ + '.N', 'yaml').start()",
+            'patch given __name__ by str.format': "mock.patch('{}.N'.format(__name__), 'yaml').start()",
+            'patch given __name__ by str.format, numbered': "mock.patch('{0}.{1}'.format(__name__, 'N'), 1)",
+            'patch given __name__ by str.format, by keyword': "mock.patch('{m}.N'.format(m=__name__), 1)",
+            'patch given __name__ by %': "mock.patch('%s.N' % __name__, 'yaml').start()",
+            'patch given __name__ by % of a tuple': "mock.patch('%s.%s' % (__name__, 'N'), 'yaml').start()",
+            'patch given __name__ joined': "mock.patch('.'.join([__name__, 'N']), 'yaml').start()",
+            'patch given __name__ joined from a tuple': "mock.patch('.'.join((__name__, 'N')), 'yaml').start()",
+            'patch given an f-string of __name__ with spec s': "mock.patch(f'{__name__:s}.N', 'yaml').start()",
+            'patch given an f-string of __name__ with an empty spec': "mock.patch(f'{__name__:}.N', 'yaml').start()",
+            'patch given an f-string of __name__ with a width it fills': "mock.patch(f'{__name__:>5}.N', 1)",
+            'patch given an f-string of __name__ with a width a long name fills': "mock.patch(f'{__name__:>12}.N', 1)",
+            'patch given an f-string of __name__ aligned left': "mock.patch(f'{__name__:<12}.N', 'yaml')",
+            'patch given an f-string of __name__ with any width': "mock.patch(f'{__name__:>40}.N', 'yaml')",
+            'patch given an f-string of __name__ with a long precision': "mock.patch(f'{__name__:.40}.N', 1)",
+            'patch given str.format of __name__ with any width': "mock.patch('{:>40}.N'.format(__name__), 1)",
+            'patch given % of __name__ with any width': "mock.patch('%40s.N' % __name__, 'yaml')",
+            'patch given % of __name__ aligned left': "mock.patch('%-12s.N' % __name__, 'yaml')",
+            'patch given % of a dict': "mock.patch('%(m)s.N' % {'m': __name__}, 'yaml')",
+            'patch given str.format of a starred list': "mock.patch('{}.N'.format(*[__name__]), 'yaml')",
+            'patch given str.format of a starred tuple': "mock.patch('{}.N'.format(*(__name__,)), 1)",
+            'patch given a loop variable': "for a in [__name__]:\n    mock.patch(a + '.N', 1)",
+            'patch given a with target': "from contextlib import nullcontext\n"
+                                         "with nullcontext(__name__) as a:\n    mock.patch(a + '.N', 1)",
+            "patch given a helper's return": "def f():\n    return __name__\n\n\nmock.patch(f() + '.N', 1)",
+            "patch given a helper's yield": "def f():\n    yield __name__\n\n\nmock.patch(next(f()) + '.N', 1)",
+            'patch given a class attribute': "class K:\n    n = __name__\n\n\nmock.patch(K.n + '.N', 1)",
+            'patch given an attribute assigned': "class K:\n    pass\n\n\nK.n = __name__\nmock.patch(K.n + '.N', 1)",
+            'patch given a parameter': "def t(a):\n    mock.patch(a + '.N', 1)\n\n\nt(__name__)",
+            'patch given a keyword parameter': "def t(*, a):\n    mock.patch(a + '.N', 1)\n\n\nt(a=__name__)",
+            'patch given a default': "def t(a=__name__):\n    mock.patch(a + '.N', 1)",
+            'patch given a comprehension target': "[mock.patch(a + '.N', 1) for a in [__name__]]",
+            'patch given a match capture': "match __name__:\n    case a:\n        mock.patch(a + '.N', 1)",
+            'patch given a list appended to': "a = []\na.append(__name__)\nmock.patch(a[0] + '.N', 1)",
+            'patch given an exception caught': "try:\n    raise ValueError(__name__)\nexcept ValueError as e:\n"
+                                               "    mock.patch(e.args[0] + '.N', 1)",
+            'patch given __package__': "mock.patch(__package__ + '.test_read.N', 1)",
+            'patch given __module__': "class K:\n    pass\n\n\nmock.patch(K.__module__ + '.N', 1)",
+            "patch given an alias's __name__": "import tests.test_read as me\nmock.patch(me.__name__ + '.N', 1)",
+            'patch given the stem of __file__': "import pathlib\n"
+                                                "mock.patch('tests.' + pathlib.Path(__file__).stem + '.N', 1)",
+            'patch given a name it cannot read': "t = make()\nmock.patch(t, 1)",
+            'patch given its target by **': "kw = dict(target=__name__ + '.N')\nmock.patch(**kw, new=1)",
+            'patch.object given its target by **': f"kw = dict(target={module}, attribute='N')\n"
+                                                   "mock.patch.object(**kw, new=1)",
+            'patch.object given __getitem__': "mock.patch.object(sys.modules.__getitem__(__name__), 'N', 1)",
+            'patch.object given get through getattr': "mock.patch.object(getattr(sys.modules, 'get')(__name__), "
+                                                      "'N', 1)",
+            'patch reached through a list': "ps = [mock.patch]\nps[0](__name__ + '.N', 1)",
+            'patch reached through a dict': "ps = {'p': mock.patch}\nps['p'](__name__ + '.N', 1)",
+            'patch reached through functools.partial': "import functools\n"
+                                                       "functools.partial(mock.patch, __name__ + '.N')(1)",
+            'patch.__call__ given its name': "mock.patch.__call__('tests.test_read.N', 'yaml').start()",
+            'patch.__call__ given __name__': "mock.patch.__call__(__name__ + '.N', 'yaml')",
+            "patch.object given getattr's sys.modules": "mock.patch.object(getattr(sys, 'modules')[__name__], 'N', 1)",
+            'patch.object given a list holding it': "ms = [sys.modules[__name__]]\nmock.patch.object(ms[0], 'N', 1)",
+            'patch.object given a dict holding it': "ms = {'m': sys.modules[__name__]}\n"
+                                                    "mock.patch.object(ms['m'], 'N', 1)",
+            'patch.object given a def returning it': "def me():\n    return sys.modules[__name__]\n\n\n"
+                                                     "mock.patch.object(me(), 'N', 1)",
+            'patch.object given what a def returns': "def me():\n    return sys.modules[__name__]\n\n\nm = me()\n"
+                                                     "mock.patch.object(m, 'N', 1)",
+            'patch.object given what a lambda returns': "me = lambda: sys.modules[__name__]\nm = me()\n"
+                                                        "mock.patch.object(m, 'N', 1)",
+            'patch.object given a helper given __name__': "def load(name):\n    return importlib.import_module(name)"
+                                                          "\n\n\nm = load(__name__)\nmock.patch.object(m, 'N', 1)",
+            'patch.object given its frame': "import inspect\n"
+                                            "mock.patch.object(inspect.getmodule(inspect.currentframe()), 'N', 1)",
+            'patch.object given sys.modules.pop': "mock.patch.object(sys.modules.pop(__name__), 'N', 1)",
+            'patch.object given a helper bound twice': "def load():\n    return sys.modules[__name__]\n\n\n"
+                                                       "def load():\n    return sys\n\n\nm = load()\n"
+                                                       "mock.patch.object(m, 'N', 1)",
+            'patch.object given a helper reading its loader': "def me():\n    return __loader__.load_module()"
+                                                              "\n\n\nm = me()\nmock.patch.object(m, 'N', 1)",
+            'patch.object given a helper returning its alias': "import tests.test_read as alias\n\n\ndef me():\n"
+                                                               "    return alias\n\n\nm = me()\n"
+                                                               "mock.patch.object(m, 'N', 1)",
+            'patch.object given a helper reading sys.modules': "def me():\n"
+                                                               "    return sys.modules.get('tests.test_read')\n\n\n"
+                                                               "m = me()\nmock.patch.object(m, 'N', 1)",
+            'patch.object given a helper spelling it dotted': "import tests\n\n\ndef me():\n"
+                                                              "    return tests.test_read\n\n\nm = me()\n"
+                                                              "mock.patch.object(m, 'N', 1)",
+            "patch.object given a helper getattr'ing sys.modules": (
+                "def me():\n    return getattr(sys, 'modules')['tests.test_read']\n\n\nm = me()\n"
+                "mock.patch.object(m, 'N', 1)"),
+            'patch.object given a helper importing a name': "def me(name):\n    return importlib.import_module(name)"
+                                                            "\n\n\nm = me('tests.test_read')\n"
+                                                            "mock.patch.object(m, 'N', 1)",
+            'patch.object given sys.modules.setdefault': "mock.patch.object(sys.modules.setdefault(__name__, None), "
+                                                         "'N', 1)",
+            'patch given str.format of a starred dict': "mock.patch('{m}.N'.format(**{'m': __name__}), 1)",
+            'patch given str.format called on str': "mock.patch(str.format('{}.N', __name__), 'yaml')",
+            'patch given a join of a generator': "mock.patch('.'.join(p for p in [__name__, 'N']), 1)",
+            'patch given str.format of a starred name': "names = [__name__]\nmock.patch('{}.N'.format(*names), 1)",
+            'patch given a name bound to __name__': "prefix = __name__\nmock.patch(prefix + '.N', 'yaml')",
+            'its entry by a key it cannot spell': "mock.patch.object(sys.modules[__name__.strip()], 'N', 1)",
             'its entry in sys.modules imported': ("from sys import modules\n"
                                                   "mock.patch.object(modules[__name__], 'N', 1)"),
             'its entry got from sys.modules imported': ("from sys import modules\n"
@@ -682,7 +781,34 @@ class DependencyGateScanTests(unittest.TestCase):
             'another of its names, by attribute=': f"mock.patch.object({module}, attribute='OTHER', new=1)",
             'another of its names, by an f-string': "mock.patch(f'{__name__}.OTHER', 'yaml')",
             'another module by a converted f-string': "mock.patch(f'{__name__!r}.N', 'yaml')",
-            'another module by a padded f-string': "mock.patch(f'{__name__:>40}.N', 'yaml')",
+            'another module by a padded and cut f-string': "mock.patch(f'{__name__:>30.4}.N', 'yaml')",
+            'another module by a cut f-string': "mock.patch(f'{__name__:.4}.N', 'yaml')",
+            'another module by an ascii f-string': "mock.patch(f'{__name__!a}.N', 'yaml')",
+            'another module by a converted str.format': "mock.patch('{!r}.N'.format(__name__), 'yaml')",
+            'another module by a str.format it cannot place': "mock.patch('{:d}.N'.format(__name__), 'yaml')",
+            'another module by %r': "mock.patch('%r.N' % __name__, 'yaml')",
+            'another module by a cut %': "mock.patch('%.4s.N' % __name__, 'yaml')",
+            'another module by a % it cannot place': "mock.patch('%d.N' % __name__, 'yaml')",
+            'another module by a % of a dict, converted': "mock.patch('%(m)r.N' % {'m': __name__}, 'yaml')",
+            'another module by a % of keys given a tuple': "mock.patch('%(m)s.N' % (__name__,), 'yaml')",
+            'another module by str.format of a starred list': "mock.patch('{!r}.N'.format(*[__name__]), 1)",
+            'another module by str.format of a starred tuple': "mock.patch('{!r}.N'.format(*(__name__,)), 1)",
+            'another module by str.format of a starred dict': "mock.patch('{m!r}.N'.format(**{'m': __name__}), 1)",
+            'another module by str.format called on str': "mock.patch(str.format('{!r}.N', __name__), 1)",
+            'another module by a str.format raising before it': "mock.patch('{:d}.{}.N'.format(__name__, __name__), 1)",
+            'another module by str.format': "mock.patch('{}.N'.format('os'), 'yaml')",
+            'another module by strings added': "mock.patch('os' + '.N', 1)",
+            "another module by getattr's sys.modules": "mock.patch.object(getattr(sys, 'modules')['os'], 'N', 1)",
+            'another module by sys.modules.pop': "mock.patch.object(sys.modules.pop('os'), 'N', 1)",
+            'another module imported by its name': "mock.patch.object(importlib.import_module('os'), 'N', 1)",
+            "a name bound to another module's attribute": "import os\nt = os.path\nmock.patch.object(t, 'N', 1)",
+            "another module's attribute": "import os\nmock.patch.object(os.path, 'N', 1)",
+            'a class of its own': "class Helper:\n    pass\n\n\nmock.patch.object(Helper, 'N', 1)",
+            'what a helper returns that reaches no module': (
+                "def load():\n    spec = importlib.util.spec_from_file_location('x', 'x.py')\n"
+                "    return importlib.util.module_from_spec(spec)\n\n\nm = load()\nmock.patch.object(m, 'N', 1)"),
+            'another of its names, joined': "mock.patch('.'.join([__name__, 'OTHER']), 'yaml')",
+            'a % given more than it places': "mock.patch('%s.N' % (__name__, 'x'), 'yaml')",
             '__main__, which pytest never runs a module as': "mock.patch('__main__.N', 'yaml')",
             "another module's entry in sys.modules imported": "from sys import modules\n"
                                                              "mock.patch.object(modules['os'], 'N', 1)",
@@ -713,6 +839,300 @@ class DependencyGateScanTests(unittest.TestCase):
                     pass
             """)
         self.assertEqual(_dependency_gates.module_flag_requirements(gated), {'HAS_X': frozenset()})
+
+    def test_a_patch_object_owner_reaching_the_module_through_a_chain_is_refused(self) -> None:
+        """An attribute of a ``def`` or ``class`` of the module, of an instance or of a name bound to one may be the
+        module, so ``patch.object`` given one holds every name; so does one whose chain, joined to the dotted name an
+        import, a ``sys.modules`` entry or ``import_module`` starts it at, has a part naming the module, one off what
+        an attribute is set on, any entry, import or ``import_module`` where ``sys.modules`` is reached in a way that
+        may set an entry, and what a helper returns that reads a ``def``, a ``class`` or a name bound more than once,
+        spells the module, gets an attribute by ``getattr`` but of a string it spells, or by ``attrgetter``,
+        ``methodcaller`` or ``__getattribute__``, or imports where an entry may be set. The ``def`` or ``class``
+        itself, another module and an attribute of one, and what a clean helper returns, patch none (#319)."""
+        probe = ('import importlib\nimport os\nimport sys\nimport types\nimport unittest.mock\n'
+                 "from unittest import mock\nfrom importlib.util import find_spec\nN = 'furo'\n")
+        klass = 'class C:\n    m = sys.modules[__name__]\n\n\n'
+        refused = {
+            'a class attribute': f"{klass}mock.patch.object(C.m, 'N', 1)",
+            'a class attribute by import_module': ("class C:\n    m = importlib.import_module(__name__)\n\n\n"
+                                                   "mock.patch.object(C.m, 'N', 1)"),
+            'a function attribute': ("def f():\n    pass\n\n\nf.m = sys.modules[__name__]\n"
+                                     "mock.patch.object(f.m, 'N', 1)"),
+            'a name bound to a class attribute': f"{klass}M = C.m\nmock.patch.object(M, 'N', 1)",
+            'an attribute of a name bound to a class': f"{klass}K = C\nmock.patch.object(K.m, 'N', 1)",
+            'a nested class attribute': ("class C:\n    class D:\n        m = sys.modules[__name__]\n\n\n"
+                                         "mock.patch.object(C.D.m, 'N', 1)"),
+            'a def rebound': f"{klass}def f():\n    pass\n\n\nf = C.m\nmock.patch.object(f, 'N', 1)",
+            'an import rebound': f"{klass}os = C.m\nmock.patch.object(os, 'N', 1)",
+            'names bound to each other': "a = b\nb = a\nmock.patch.object(a.m, 'N', 1)",
+            'a package entry, then its attribute': "mock.patch.object(sys.modules['tests'].test_read, 'N', 1)",
+            'a package entry got, then its attribute': "mock.patch.object(sys.modules.get('tests').test_read, 'N', 1)",
+            "a package entry of getattr's sys.modules": (
+                "mock.patch.object(getattr(sys, 'modules')['tests'].test_read, 'N', 1)"),
+            'a package imported by import_module': (
+                "mock.patch.object(importlib.import_module('tests').test_read, 'N', 1)"),
+            'an attribute of it off its package': "import tests\nmock.patch.object(tests.test_read.me, 'N', 1)",
+            'its attribute imported': "from tests.test_read import me\nmock.patch.object(me, 'N', 1)",
+            'its attribute imported relatively': "from .test_read import me\nmock.patch.object(me, 'N', 1)",
+            'a dotted import through it as another name': ("import tests.test_read.me as t\n"
+                                                           "mock.patch.object(t, 'N', 1)"),
+            'an imported module whose attribute is set': ("os.m = sys.modules[__name__]\n"
+                                                          "mock.patch.object(os.m, 'N', 1)"),
+            'an imported module whose attribute is set through a name': (
+                "o = os\no.m = sys.modules[__name__]\nmock.patch.object(os.m, 'N', 1)"),
+            "an imported module's attribute whose attribute is set through a name": (
+                "p = os.path\np.m = sys.modules[__name__]\nmock.patch.object(os.path.m, 'N', 1)"),
+            'an imported module whose attribute is set by setattr': (
+                f"{klass}put = setattr\nput(os, 'm', C.m)\nmock.patch.object(os.m, 'N', 1)"),
+            "a helper's result whose attribute is set": (
+                "def me():\n    return types.SimpleNamespace()\n\n\nX = me()\nX.m = sys.modules[__name__]\n"
+                "mock.patch.object(X.m, 'N', 1)"),
+            'an entry set to it': ("sys.modules['fake'] = sys.modules[__name__]\n"
+                                   "mock.patch.object(sys.modules['fake'], 'N', 1)"),
+            'an import after an entry is set': ("sys.modules['fake'] = sys.modules[__name__]\nimport fake\n"
+                                                "mock.patch.object(fake, 'N', 1)"),
+            'an entry set through a name': ("mods = sys.modules\nmods['fake'] = sys.modules[__name__]\n"
+                                            "mock.patch.object(importlib.import_module('fake'), 'N', 1)"),
+            "an entry set through getattr's sys.modules": (
+                "getattr(sys, 'modules').update(fake=sys.modules[__name__])\n"
+                "mock.patch.object(sys.modules['fake'], 'N', 1)"),
+            'an entry set through a name of getattr': (
+                "mods = getattr(sys, 'modules')\nmods['fake'] = sys.modules[__name__]\n"
+                "mock.patch.object(sys.modules['fake'], 'N', 1)"),
+            'sys.modules rebound': ("sys.modules = {'fake': sys.modules[__name__]}\n"
+                                    "mock.patch.object(sys.modules['fake'], 'N', 1)"),
+            'an entry set by patch.dict': ("mock.patch.dict(sys.modules, fake=sys.modules[__name__]).start()\n"
+                                           "mock.patch.object(sys.modules['fake'], 'N', 1)"),
+            'what a helper importing after an entry is set returns': (
+                "sys.modules['fake'] = sys.modules[__name__]\n\n\ndef me():\n    import fake\n    return fake\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper calling import_module after an entry is set returns': (
+                "sys.modules['fake'] = sys.modules[__name__]\n\n\ndef me():\n"
+                "    return importlib.import_module('fake')\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper returning a class attribute returns': (
+                f"{klass}def me():\n    return C.m\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            "an attribute of what a helper returning a class returns": (
+                f"{klass}def me():\n    return C\n\n\nX = me()\nmock.patch.object(X.m, 'N', 1)"),
+            'what a helper calling a helper returns': (
+                f"{klass}def inner():\n    return C.m\n\n\ndef me():\n    return inner()\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'an attribute of what a helper returning a function returns': (
+                "def f():\n    pass\n\n\nf.m = sys.modules[__name__]\n\n\ndef me():\n    return f\n\n\nX = me()\n"
+                "mock.patch.object(X.m, 'N', 1)"),
+            'what a helper returning a name bound to it returns': (
+                f"{klass}M = C.m\n\n\ndef me():\n    return M\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper returning a name bound twice returns': (
+                f"{klass}Y = os\nY = C.m\n\n\ndef me():\n    return Y\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper returning its attribute imported returns': (
+                "from tests.test_read import me as alias\n\n\ndef me():\n    return alias\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper spelling it returns': (
+                "def me():\n    return importlib.import_module('tests.test_read')\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper reaching it off its package returns': (
+                "def me():\n    return importlib.import_module('tests').test_read\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            "an attribute through it of what a helper returns": (
+                "def me():\n    return importlib.import_module('tests')\n\n\nX = me()\n"
+                "mock.patch.object(X.test_read.me, 'N', 1)"),
+            'what a helper getting sys.modules by a built string returns': (
+                "def me():\n    return getattr(sys, 'mod' + 'ules')['tests.test_' + 'read']\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper getting it off its package by a built string returns': (
+                "import tests\n\n\ndef me():\n    return getattr(tests, 'test_' + 'read')\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper passing getattr returns': (
+                "import functools\n\n\ndef me(names=('mod', 'ules')):\n"
+                "    return functools.reduce(getattr, [''.join(names)], sys)[key]\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper calling getattr with one argument returns': (
+                "def me():\n    return getattr(sys)\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper reaching sys.modules by attrgetter returns': (
+                "import operator\n\n\ndef me(a):\n    return operator.attrgetter(a)(sys)[key]\n\n\n"
+                "X = me(y)\nmock.patch.object(X, 'N', 1)"),
+            'what a helper reaching sys.modules by __getattribute__ returns': (
+                "def me(a):\n    return object.__getattribute__(sys, a)[key]\n\n\nX = me(y)\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper reaching sys.modules by methodcaller returns': (
+                "import operator\n\n\ndef me():\n"
+                "    return operator.methodcaller(a, b)(sys)[key]\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'its namespace spelt to patch.dict': "mock.patch.dict('tests.test_read.__dict__', {'N': 1})",
+            'its namespace built for patch.dict': "mock.patch.dict(__name__ + '.__dict__', N=1)",
+            'its namespace given patch.dict as in_dict': (
+                "mock.patch.dict(in_dict='tests.' + 'test_read.__dict__', values={'N': 1})"),
+            'its namespace given patch.dict through a name': "D = 'tests.test_read.__dict__'\nmock.patch.dict(D, N=1)",
+            'a string patch.dict is given that cannot be spelt': "mock.patch.dict(f'{x}.__dict__', N=1)",
+            "a class attribute's namespace given patch.dict": f"{klass}mock.patch.dict(C.m.__dict__, N=1)",
+            "a class attribute's vars given patch.dict": f"{klass}mock.patch.dict(vars(C.m), N=1)",
+            'its globals given patch.dict': "mock.patch.dict(globals(), N=1)",
+            'its globals given patch.dict a dict': "mock.patch.dict(globals(), {'N': 1})",
+            'its globals given patch.dict what it cannot read': "d = {}\nmock.patch.dict(globals(), d)",
+            'its globals given patch.dict a key it cannot read': "mock.patch.dict(globals(), {n: 1})",
+            'patch.dict given only a **': "mock.patch.dict(**options)",
+            'a decorated def': ("def deco(f):\n    return sys.modules[__name__]\n\n\n@deco\ndef thing():\n"
+                                "    pass\n\n\nmock.patch.object(thing, 'N', 1)"),
+            'a decorated class': ("def deco(c):\n    return sys.modules[__name__]\n\n\n@deco\nclass K:\n    pass\n\n\n"
+                                  "mock.patch.object(K, 'N', 1)"),
+            'a class with a metaclass': "class K(metaclass=Meta):\n    pass\n\n\nmock.patch.object(K, 'N', 1)",
+            'a class with a base': "class K(Base):\n    pass\n\n\nmock.patch.object(K, 'N', 1)",
+            'an entry got with it as the default': (
+                "mock.patch.object(sys.modules.get('absent', sys.modules[__name__]), 'N', 1)"),
+            'an entry popped with it as the default': (
+                "mock.patch.object(sys.modules.pop('absent', sys.modules[__name__]), 'N', 1)"),
+            'an entry of a sys bound otherwise too': (
+                "class sys:\n    modules = {}\n\n\nmock.patch.object(sys.modules['os'], 'N', 1)"),
+            'what a helper reading an alias of sys.modules returns': (
+                "T = sys.modules\n\n\ndef me():\n    return T['tests.' + x]\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper reading an alias of sys returns': (
+                "T = sys\n\n\ndef me():\n    return T.path\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper reading sys.modules imported returns': (
+                "from sys import modules as M\n\n\ndef me():\n    return M\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper whose nested def reaches it returns': (
+                "def me():\n    def inner():\n        return importlib.import_module('tests.test_read')\n\n"
+                "    return inner()\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper given it returns': (
+                "def me(x):\n    return x\n\n\nX = me(importlib.import_module('tests.test_read'))\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper resolving a built name returns': (
+                "import pkgutil\n\n\ndef me():\n    return pkgutil.resolve_name('tests.' + 'test_read')\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper resolving its own module returns': (
+                "import pkgutil\n\n\ndef me():\n    return pkgutil.resolve_name(me.__module__)\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper building it from its argument returns': (
+                "def me(n):\n    return getattr(importlib.import_module('tests'), n + '_read')\n\n\n"
+                "X = me('test')\nmock.patch.object(X, 'N', 1)"),
+            "an imported module whose dict's item is set": (
+                f"{klass}os.__dict__['m'] = C.m\nmock.patch.object(os.m, 'N', 1)"),
+            "an imported module whose vars' item is set": (
+                f"{klass}vars(os)['m'] = C.m\nmock.patch.object(os.m, 'N', 1)"),
+            'what a helper reading a lambda it does not call returns': (
+                f"{klass}me = lambda: C.m\n\n\ndef outer():\n    return me\n\n\nX = outer()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by strings added returns': (
+                "from helpers import find\n\n\ndef me():\n    return find('tests.' + 'test_read')\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by an f-string returns': (
+                "from helpers import find\n\n\ndef me():\n    return find(f'tests.{\"test_\"}read')\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by str.format returns': (
+                "from helpers import find\n\n\ndef me():\n    return find('{}.test_{}'.format('tests', 'read'))\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by str.format called on str returns': (
+                "from helpers import find\n\n\ndef me():\n    return find(str.format('{}.test_{}', 'tests', 'read'))"
+                "\n\n\nX = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by str.join returns': (
+                "from helpers import find\n\n\ndef me():\n    return find('_'.join(['tests.test', 'read']))\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by % returns': (
+                "from helpers import find\n\n\ndef me():\n    return find('tests.test_%s' % 'read')\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding by a string it cannot spell returns': (
+                "from helpers import find\n\n\ndef me():\n    return find('tests.' + x)\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding sys.modules by strings added returns': (
+                "from helpers import find\n\n\ndef me():\n    return find('sys.mod' + 'ules')['os']\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding sys.modules by a string returns': (
+                "from helpers import find\n\n\ndef me():\n    return find('sys.modules')['os']\n\n\n"
+                "X = me()\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by a parameter rebound returns': (
+                "from helpers import find\n\n\ndef me(n):\n    n = n + x\n    return find(n)\n\n\n"
+                "X = me('tests.test_read'[:-1])\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding it by an f-string added to returns': (
+                "from helpers import find\n\n\ndef me(r):\n    return find(f'tests.test_' + r)\n\n\nX = me(y)\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper finding by a parameter it rebinds returns': (
+                "from helpers import find\n\n\ndef me(n):\n    n = f(n)\n    return find(n + '.path')\n\n\n"
+                "X = me('os')\nmock.patch.object(X, 'N', 1)"),
+            'what a helper finding by its own module returns': (
+                "from helpers import find\n\n\ndef me():\n    return find(me.__module__)\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper resolving what it is given returns': (
+                "import pkgutil\n\n\ndef me(n):\n    return pkgutil.resolve_name(n)\n\n\nX = me(y)\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'mock._patch_object': "mock._patch_object(sys.modules[__name__], 'N', 1)",
+            'mock._patch_object imported': ("from unittest.mock import _patch_object\n"
+                                            "_patch_object(sys.modules[__name__], 'N', 1)"),
+            'unittest.mock._patch': "unittest.mock._patch(lambda: sys.modules[__name__], 'N', 1)",
+            "getattr's mock._patch_object": "getattr(mock, '_patch' + '_object')(sys.modules[__name__], 'N', 1)",
+            "getattr's mock attribute it cannot spell": "getattr(mock, name)(sys.modules[__name__], 'N', 1)",
+            'what a helper getting an attribute by a name returns': (
+                "def me(a):\n    return getattr(sys, a)[key]\n\n\nX = me(y)\n"
+                "mock.patch.object(X, 'N', 1)"),
+        }
+        for label, body in refused.items():
+            with self.subTest(case=label):
+                self.assertEqual(readings(self, probe + body, 'find_spec(N) is not None'), (frozenset(),) * 2)
+        read = {
+            'a class of its own, an attribute of it set elsewhere': (
+                "class C:\n    pass\n\n\nC.m = 1\nos.environ['k'] = 'v'\nmock.patch.object(C, 'N', 1)\n"
+                "mock.patch.object(os, 'N', 1)"),
+            'another package entry, then its attribute': "mock.patch.object(sys.modules['os'].path, 'N', 1)",
+            'another package entry got, then its attribute': "mock.patch.object(sys.modules.get('os').path, 'N', 1)",
+            'another package imported by import_module': (
+                "mock.patch.object(importlib.import_module('os').path, 'N', 1)"),
+            'another entry of sys.modules imported as another name': (
+                "import sys as s\nmock.patch.object(s.modules['os'], 'N', 1)"),
+            'an entry, sys.modules read': ("mods = sys.modules\nfound = 'os' in sys.modules\n"
+                                           "mock.patch.object(mods['os'], 'N', 1)"),
+            'an attribute set on what nothing names': ("types.SimpleNamespace().m = 1\n"
+                                                       "mock.patch.object(os.path, 'N', 1)"),
+            'a relative import': "from . import helpers\nmock.patch.object(helpers.path, 'N', 1)",
+            'what a clean helper returns, and its attribute': (
+                "def me():\n    return getattr(types, 'SimpleNamespace')(a=1)\n\n\nX = me()\n"
+                "mock.patch.object(X, 'N', 1)\nmock.patch.object(X.a, 'N', 1)"),
+            'another dict given patch.dict': "mock.patch.dict(os.environ, N='1')",
+            'another dict spelt to patch.dict': "mock.patch.dict('os.environ', N='1')",
+            'patch.stopall': "mock.patch.stopall()",
+            "mock's other attributes": "mock.MagicMock()\nunittest.mock.sentinel.x\ngetattr(mock, 'ANY')",
+            'what a helper building a path from its argument returns': (
+                "def load(name):\n    spec = importlib.util.spec_from_file_location(name, f'{name}.py')\n"
+                "    return importlib.util.module_from_spec(spec)\n\n\nm = load('x')\nmock.patch.object(m, 'N', 1)"),
+            'what a helper finding another module by strings added returns': (
+                "from helpers import find\n\n\ndef me(n):\n    return find(n + '.path')\n\n\nX = me('os')\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what a helper finding another module by a keyword returns': (
+                "from helpers import find\n\n\ndef me(n):\n    return find(n + '.path')\n\n\nX = me(n='os')\n"
+                "mock.patch.object(X, 'N', 1)"),
+            'what helpers calling each other return': (
+                "def a():\n    return b()\n\n\ndef b():\n    return a()\n\n\nX = a()\nmock.patch.object(X, 'N', 1)"),
+        }
+        for label, body in read.items():
+            with self.subTest(case=label):
+                self.assertEqual(readings(self, probe + body, 'find_spec(N) is not None'), (frozenset({'furo'}),) * 2)
+
+    def test_patch_dict_and_a_set_attribute_are_read_on_the_module_alone(self) -> None:
+        """Read on the module alone, as :func:`_patched` reads it: ``patch.dict`` of ``globals()`` patches the keys it
+        sets, each keyword but its options and each string key of a dict display; any other key, any ``values`` it
+        cannot read, a ``clear`` that may be true, and the namespace of what it cannot tell from the module, a
+        ``__dict__`` or ``vars``, patch any name. An attribute off what an attribute, ``setattr``, ``__dict__`` or
+        ``vars`` is set on patches any name (#319)."""
+        head = 'import os\nimport sys\nfrom unittest import mock\nclass C:\n    m = sys.modules[__name__]\n'
+        cases = {
+            "mock.patch.dict(globals(), N=1, clear=False)": {'N'},
+            "mock.patch.dict(globals(), N=1, clear=True)": {'*', 'N'},
+            "mock.patch.dict(globals(), {'N': 1, 'M': 2})": {'M', 'N'},
+            "mock.patch.dict(globals(), values={'N': 1})": {'N'},
+            "mock.patch.dict(globals(), {1: 2})": {'*'},
+            "mock.patch.dict(globals(), d)": {'*'},
+            "mock.patch.dict(globals(), {}, True)": {'*'},
+            "mock.patch.dict(C.m.__dict__, N=1)": {'*'},
+            "mock.patch.dict(vars(C.m), N=1)": {'*'},
+            "mock.patch.dict(os.__dict__, N=1)": set(),
+            "mock.patch.dict(vars(os), N=1)": set(),
+            "setattr(os, 'm', C.m)\nmock.patch.object(os.m, 'N', 1)": {'*'},
+            "put = setattr\nput(os, 'm', C.m)\nmock.patch.object(os.m, 'N', 1)": {'*'},
+            "os.__dict__['m'] = C.m\nmock.patch.object(os.m, 'N', 1)": {'*'},
+            "vars(os)['m'] = C.m\nmock.patch.object(os.m, 'N', 1)": {'*'},
+            "mock.patch.object(os.path, 'N', 1)": set(),
+        }
+        for body, patched in cases.items():
+            with self.subTest(body=body):
+                self.assertEqual(_dependency_gates._patched(ast.parse(head + body), 'test_read'), frozenset(patched))
 
     def test_a_helpers_name_is_read_only_through_its_one_binding(self) -> None:
         """In a helper as at module level: a local bound once holds what it is bound to, a loop variable each string
@@ -1157,6 +1577,162 @@ class DependencyGateScanTests(unittest.TestCase):
                 self.assertEqual(readings(self, probe + header, f"find_spec('yaml') is not None and ({condition})"),
                                  (frozenset({'yaml', *requires}),) * 2)
 
+    def test_an_if_or_while_under_a_negated_call_reads_its_test_either_way(self) -> None:
+        """Under a negated call, which return the negation reads is picked by the test of an ``if`` or ``while`` around
+        it, as by a conditional expression's, so that test reads either way: ``not g()`` needs ``furo`` where ``g``
+        returns ``find_spec('jinja2')`` if ``find_spec('furo')`` and :data:`True` otherwise. Called plain, the test
+        reads as written (#319)."""
+        probe = 'from importlib.util import find_spec\n\n\n'
+        forms = {
+            'an if': "def g():\n    if find_spec('furo'):\n        return find_spec('jinja2')\n    return True",
+            'an if with an else': ("def g():\n    if find_spec('furo'):\n        return find_spec('jinja2')\n"
+                                   "    else:\n        return True"),
+            'a while': "def g():\n    while find_spec('furo'):\n        return find_spec('jinja2')\n    return True",
+            'a conditional expression': "def g():\n    return find_spec('jinja2') if find_spec('furo') else True",
+        }
+        for form, source in forms.items():
+            for negation in ('not g()', 'g() is None', 'g() == None', 'g() in (None,)', 'not (g() is not None)'):
+                with self.subTest(form=form, gate=negation):
+                    self.assertEqual(readings(self, probe + source, f"find_spec('yaml') is not None and {negation}"),
+                                     (frozenset({'yaml', 'furo'}),) * 2)
+        compound = ("def g():\n    if find_spec('furo') and find_spec('jinja2'):\n        return find_spec('sphinx')\n"
+                    "    return True")
+        with self.subTest(form='an if testing two probes', gate='not g()'):
+            self.assertEqual(readings(self, probe + compound, "find_spec('yaml') is not None and not g()"),
+                             (frozenset({'yaml', 'furo', 'jinja2'}),) * 2)
+        with self.subTest(form='an if', gate='g()'):
+            self.assertEqual(readings(self, probe + forms['an if'], "find_spec('yaml') is not None and g()"),
+                             (frozenset({'yaml', 'furo', 'jinja2'}),) * 2)
+
+    def test_a_statement_test_reads_as_written_only_where_its_arm_may_hold_and_the_helper_is_tested_for_truth(
+            self) -> None:
+        """An ``if``, ``while`` or ``case`` guard picking an arm that may never be the helper's true way may hold
+        one way only, which this scan does not tell, so it reads either way: an arm that raises, returns a value
+        other than a true constant or one built of probes, as ``not True``, ``bool(0)``, a name or a call, or leaves
+        by ``break`` or ``continue``, or one running on into such a way or off the helper's end; and one returning
+        probes the gate, a test around or one inside it may already have settled. So does every such test, and a
+        ``match`` subject, where the helper is negated or compared with :data:`None`, which an early-out guard
+        returning ``False`` does not end, as ``False is not None`` holds (#319)."""
+        probe = 'from importlib.util import find_spec\n\n\n'
+        cases = {
+            ("    if find_spec('sphinx') is None:\n        return not True\n    return find_spec('furo')", 'g()'):
+                {'furo', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        raise ImportError\n    return find_spec('furo')", 'g()'):
+                {'furo', 'sphinx'},
+            ("    while find_spec('sphinx') is None:\n        return not True\n    return find_spec('furo')", 'g()'):
+                {'furo', 'sphinx'},
+            ("    match 1:\n        case 1 if find_spec('sphinx') is None:\n            return not True\n"
+             "    return find_spec('furo')", 'g()'): {'furo', 'sphinx'},
+            ("    if find_spec('furo'):\n        return False", 'g() is not None'): {'furo'},
+            ("    if find_spec('furo') is None:\n        return 0\n    return find_spec('jinja2')", 'g() is not None'):
+                {'furo', 'jinja2'},
+            ("    if find_spec('jinja2') is None:\n        if find_spec('furo'):\n            return None\n"
+             "        return False\n    return True", 'g() is None'): {'furo', 'jinja2'},
+            ("    match 1:\n        case 1 if find_spec('furo'):\n            return find_spec('jinja2')\n"
+             "    return True", 'not g()'): {'furo'},
+            ("    match find_spec('furo') is None:\n        case True:\n            return False\n"
+             "    return find_spec('jinja2')", 'g()'): {'furo', 'jinja2'},
+            ("    if find_spec('furo') is None:\n        return find_spec('jinja2') and None\n    return True",
+             'g() is not None'): {'furo', 'jinja2'},
+            ("    if find_spec('furo') is None:\n        return True\n    return find_spec('jinja2')", 'g()'):
+                {'jinja2'},
+            ("    if find_spec('sphinx') is None:\n        return bool(0)\n    return find_spec('jinja2')", 'g()'):
+                {'jinja2', 'sphinx'},
+            ("    while find_spec('sphinx') is None:\n        return bool(0)\n    return find_spec('jinja2')", 'g()'):
+                {'jinja2', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        return NO\n    return find_spec('jinja2')", 'g()'):
+                {'jinja2', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        return never()\n    return find_spec('jinja2')", 'g()'):
+                {'jinja2', 'sphinx'},
+            ("    if not find_spec('sphinx'):\n        return bool(0)\n    return find_spec('jinja2')", 'g()'):
+                {'jinja2', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        return find_spec('furo') and False\n"
+             "    return find_spec('jinja2')", 'g()'): {'furo', 'jinja2', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        if True:\n            return bool(0)\n"
+             "        return bool(0)\n    return find_spec('jinja2')", 'g()'): {'jinja2', 'sphinx'},
+            ("    while True:\n        if find_spec('sphinx') is None:\n            break\n"
+             "        return find_spec('jinja2')\n    return bool(0)", 'g()'): {'jinja2', 'sphinx'},
+            ("    for _ in [1]:\n        if find_spec('sphinx') is None:\n            continue\n"
+             "        return find_spec('jinja2')\n    return bool(0)", 'g()'): {'jinja2', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        x = 1\n    else:\n        return find_spec('jinja2')\n"
+             "    return bool(0)", 'g()'): {'jinja2', 'sphinx'},
+            ("    while True:\n        if find_spec('sphinx') is None:\n            x = 1\n        else:\n"
+             "            return find_spec('jinja2')\n        break\n    return bool(0)", 'g()'): {'jinja2', 'sphinx'},
+            ("    if find_spec('furo') is None:\n        pass\n    else:\n        return find_spec('sphinx')", 'g()'):
+                {'furo', 'sphinx'},
+            ("    if not find_spec('furo'):\n        pass\n    else:\n        return find_spec('sphinx')", 'g()'):
+                {'furo', 'sphinx'},
+            ("    if find_spec('furo') is None:\n        pass\n    elif find_spec('jinja2'):\n        return True\n"
+             "    else:\n        return find_spec('sphinx')", 'g()'): {'furo', 'jinja2', 'sphinx'},
+            ("    for _ in [0]:\n        if find_spec('furo') is None:\n            pass\n        else:\n"
+             "            return find_spec('sphinx')", 'g()'): {'furo', 'sphinx'},
+            ("    try:\n        if find_spec('furo') is None:\n            pass\n        else:\n"
+             "            return find_spec('sphinx')\n    except ImportError:\n        pass", 'g()'):
+                {'furo', 'sphinx'},
+            ("    if find_spec('furo'):\n        if find_spec('sphinx') is None:\n"
+             "            return find_spec('furo') is None\n        return find_spec('jinja2')\n    return bool(0)",
+             'g()'): {'furo', 'jinja2', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        if find_spec('furo'):\n"
+             "            return find_spec('jinja2')\n        return bool(0)\n    return find_spec('jinja2')",
+             "find_spec('furo') is None and g()"): {'furo', 'jinja2', 'sphinx'},
+            ("    for _ in [0]:\n        if find_spec('sphinx') is None:\n            if NO:\n"
+             "                return True\n            break\n        return find_spec('jinja2')\n    return bool(0)",
+             'g()'): {'jinja2', 'sphinx'},
+            ("    for _ in [0]:\n        if find_spec('sphinx') is None:\n            if find_spec('furo'):\n"
+             "                return find_spec('jinja2')\n            break\n        return True\n    return None",
+             'g()'): {'furo', 'jinja2', 'sphinx'},
+            ("    if find_spec('sphinx') is None:\n        return find_spec('furo')\n    return find_spec('jinja2')",
+             "find_spec('furo') is None and g()"): {'furo', 'jinja2', 'sphinx'},
+        }
+        helpers = 'NO = False\n\n\ndef never():\n    return False\n\n\n'
+        for (body, gate), requires in cases.items():
+            with self.subTest(body=body, gate=gate):
+                gated = f"find_spec('yaml') is not None and {gate}"
+                self.assertEqual(readings(self, f'{probe}{helpers}def g():\n{body}', gated),
+                                 (frozenset({'yaml', *requires}),) * 2)
+
+    def test_an_and_or_or_compared_with_none_reads_each_operand_either_way_unless_none_wherever_false(self) -> None:
+        """A probe is :data:`None` wherever it is false, so a comparison with :data:`None` turns it as ``not`` does;
+        an ``and`` or ``or`` is whichever operand settles it, and ``find_spec('furo') is not None and
+        find_spec('jinja2')`` is ``False`` without furo, not :data:`None`, so ``g() is None`` needs ``furo`` there. A
+        chain compared with :data:`None`, through a helper's return or inline, so reads each operand either way,
+        unless it is :data:`None` wherever false: an ``and`` of probes, or an ``or`` whose last operand is one
+        (#319)."""
+        probe = 'from importlib.util import find_spec\n\n\n'
+        leaky = "find_spec('furo') is not None and find_spec('jinja2')"
+        cases = {
+            (leaky, 'g() is None'): {'furo', 'jinja2'},
+            (leaky, 'g() == None'): {'furo', 'jinja2'},
+            (leaky, 'g() in (None,)'): {'furo', 'jinja2'},
+            (leaky, 'None in [g()]'): {'furo', 'jinja2'},
+            (leaky, 'not (g() is not None)'): {'furo', 'jinja2'},
+            ("bool(find_spec('furo')) and find_spec('jinja2')", 'g() is None'): {'furo', 'jinja2'},
+            ("find_spec('furo') is not None and (find_spec('jinja2') or find_spec('sphinx'))", 'g() is None'):
+                {'furo', 'jinja2', 'sphinx'},
+            (leaky, 'not g()'): set(),
+            (leaky, 'g()'): {'furo', 'jinja2'},
+            ("find_spec('furo') or find_spec('jinja2')", 'g() is None'): set(),
+            ("find_spec('jinja2') or None", 'g() is None'): set(),
+            ("find_spec('furo') and find_spec('jinja2')", 'g() is None'): set(),
+            ("find_spec('furo') is None or find_spec('jinja2')", 'g() is None'): {'furo'},
+            ("(find_spec('furo') is not None and find_spec('jinja2')) or find_spec('sphinx')", 'g() is None'): set(),
+        }
+        for (returned, gate), requires in cases.items():
+            with self.subTest(returned=returned, gate=gate):
+                self.assertEqual(readings(self, f'{probe}def g():\n    return {returned}',
+                                          f"find_spec('yaml') is not None and {gate}"),
+                                 (frozenset({'yaml', *requires}),) * 2)
+        inline = {
+            f'({leaky}) is None': {'furo', 'jinja2'},
+            f'not (({leaky}) is not None)': {'furo', 'jinja2'},
+            "(find_spec('furo') or find_spec('jinja2')) is None": set(),
+            f'(not ({leaky})) is not None': set(),
+        }
+        for gate, requires in inline.items():
+            with self.subTest(gate=gate):
+                self.assertEqual(readings(self, probe, f"find_spec('yaml') is not None and {gate}"),
+                                 (frozenset({'yaml', *requires}),) * 2)
+
     def test_a_probe_in_a_container_of_none_alone_reads_as_compared_with_it(self) -> None:
         """``x in (None,)`` is ``x is None``, as ``None in (x,)`` is, and with a list, a set or a dict's one key in
         place of the tuple; the ``not in`` forms are ``x is not None``. So each condition here needs ``yaml`` and
@@ -1318,7 +1894,8 @@ class DependencyGateScanTests(unittest.TestCase):
         one, an inner ``if`` whose branches both end so, or a loop it breaks out of or continues, a ``return`` in a
         nested ``def`` being no return of the helper's. A truthy return anywhere in it, a ``raise``, a way that runs
         on past it, a non-empty tuple, list or dict returned, or a ``return`` only in a nested ``def`` or ``lambda``
-        is none, and the guard reads as written; the body of an early-out, which ends the helper, is not read
+        is none, and the guard reads as written, but for a body that only raises or returns false, which is never the
+        helper's true way, so its test reads either way; the body of an early-out, which ends the helper, is not read
         (#319)."""
         helper = textwrap.dedent("""
             import warnings
@@ -1352,8 +1929,8 @@ class DependencyGateScanTests(unittest.TestCase):
             'a return of a non-empty tuple': ('return (False,)', False),
             'a return of a non-empty list': ('return [None]', False),
             'a return of a non-empty dict': ('return {0: 0}', False),
-            'a raise': ("raise ImportError('no furo')", False),
-            'a raise on one way': ("if warnings.filters:\n    raise ImportError('no furo')\nreturn False", False),
+            'a raise': ("raise ImportError('no furo')", True),
+            'a raise on one way': ("if warnings.filters:\n    raise ImportError('no furo')\nreturn False", True),
             'a truthy return in a loop': ("for name in ('furo', 'sphinx'):\n    warnings.warn(name)\n"
                                           '    return True\nreturn False', False),
             'an inner if whose else alone returns': ('if warnings.filters:\n    pass\nelse:\n    return False', False),
@@ -1447,9 +2024,9 @@ class DependencyGateScanTests(unittest.TestCase):
             'HAS_CHAINED': frozenset({'furo', 'jinja2'}),
             'HAS_ABSENT': frozenset(),
             'HAS_COMPUTED': frozenset({'jinja2'}),
-            'HAS_BROKEN': frozenset({'sphinx'}),
-            'HAS_CONTINUED': frozenset({'sphinx'}),
-            'HAS_BROKEN_IN_ELSE': frozenset({'sphinx'}),
+            'HAS_BROKEN': frozenset({'furo', 'jinja2', 'sphinx'}),
+            'HAS_CONTINUED': frozenset({'furo', 'jinja2', 'sphinx'}),
+            'HAS_BROKEN_IN_ELSE': frozenset({'furo', 'sphinx'}),
         })
 
     def test_a_flag_that_asks_about_something_pip_cannot_install_requires_nothing(self) -> None:
@@ -1666,6 +2243,60 @@ class DependencyGateScanTests(unittest.TestCase):
             """)
         self.assertEqual(_dependency_gates.module_flag_alternatives(module),
                          {EITHER: (frozenset({'furo'}), frozenset({'yaml'}))})
+
+    def test_an_or_reads_its_later_side_where_the_earlier_is_false(self) -> None:
+        """``find_spec('furo') or g()`` reaches ``g()`` only without furo, so a ``g`` returning ``find_spec('furo')``
+        past a test is never true by that way, and the test reads either way there (#319)."""
+        module = write_module(self.tmp_path, 'test_either.py', """
+            from importlib.util import find_spec
+
+
+            def g():
+                if find_spec('sphinx') is None:
+                    return find_spec('furo')
+                return find_spec('jinja2')
+
+
+            HAS_X = find_spec('furo') or g()
+            """)
+        self.assertEqual(_dependency_gates.module_flag_alternatives(module),
+                         {'HAS_X': (frozenset({'furo'}), frozenset({'furo', 'jinja2', 'sphinx'}))})
+
+    def test_import_module_needs_its_module_whichever_way_it_is_read(self) -> None:
+        """``import_module`` raises where its module is absent rather than return :data:`None`, so ``is None`` or
+        ``not`` of it never holds there and a gate through it needs the module (#319)."""
+        probe = 'from importlib import import_module\nfrom importlib.util import find_spec\n\n\n'
+        cases = {
+            ("    return import_module('furo') is None", 'g() is not None'): {'furo'},
+            ("    return not import_module('furo')", 'g() is not None'): {'furo'},
+            ("    if import_module('furo') is None:\n        return True\n    return find_spec('sphinx')", 'g()'):
+                {'furo', 'sphinx'},
+            ("    if not import_module('furo'):\n        return True\n    return find_spec('sphinx')", 'g()'):
+                {'furo', 'sphinx'},
+            ("    return not import_module('furo') or find_spec('sphinx')", 'g()'): {'furo', 'sphinx'},
+            ("    try:\n        import_module('furo')\n    except ImportError:\n        return False\n"
+             "    return find_spec('sphinx')", 'g() is None'): {'furo'},
+            ("    if find_spec('sphinx'):\n        if not find_spec('furo'):\n"
+             "            return import_module('yaml') is None\n        return True\n    return False", 'g()'):
+                {'furo', 'sphinx', 'yaml'},
+            ("    if find_spec('sphinx'):\n        if not find_spec('furo'):\n"
+             "            return import_module('yaml') is None and find_spec('jinja2')\n        return True\n"
+             "    return False", 'g()'): {'furo', 'jinja2', 'sphinx', 'yaml'},
+            ("    if find_spec('sphinx'):\n        if not find_spec('furo'):\n"
+             "            return not import_module('yaml') or import_module('jinja2') is None\n        return True\n"
+             "    return False", 'g()'): {'furo', 'jinja2', 'sphinx', 'yaml'},
+            ("    if find_spec('sphinx'):\n        if not find_spec('furo'):\n"
+             "            return import_module('yaml') is None or find_spec('jinja2')\n        return True\n"
+             "    return False", 'g()'): {'jinja2', 'sphinx', 'yaml'},
+            ("    if find_spec('sphinx'):\n        if not find_spec('furo'):\n"
+             "            return import_module('yaml') is not None\n        return True\n    return False", 'g()'):
+                {'sphinx', 'yaml'},
+            ("    if find_spec('sphinx'):\n        if not find_spec('furo'):\n"
+             "            return find_spec('yaml') is None\n        return True\n    return False", 'g()'): {'sphinx'},
+        }
+        for (body, gate), requires in cases.items():
+            with self.subTest(body=body, gate=gate):
+                self.assertEqual(readings(self, f'{probe}def g():\n{body}', gate), (frozenset(requires),) * 2)
 
     def test_each_gate_shape_goes_dark_without_its_extra(self) -> None:
         """A flag read through its module, an inline probe, and an ``or`` only without either side."""

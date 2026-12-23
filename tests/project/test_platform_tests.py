@@ -70,7 +70,7 @@ class TestTheJob(unittest.TestCase):
                                          'cache': 'pip'})
 
     def test_python_versions_reads_none_of_its_labels(self) -> None:
-        """Its failure fails no run, so the weekly job holds no version to its builds; without
+        """A failing step there fails no run, so the weekly job holds no version to its builds; without
         ``continue-on-error`` they would hold ``latest`` alone, the version it installs."""
         upv = update_python_versions()
         mine = set(self.job['strategy']['matrix']['os'])
