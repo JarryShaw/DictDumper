@@ -35,7 +35,9 @@ def hold(format: str, dumper: type[Any], *, stacklevel: int = 1) -> None:  # pyl
         RegistryWarning: another dumper held the name
 
     """
-    format = format.lower()
+    # NOTE: a str subclass is lowercased by str.lower(), never through a lower() it overrides, so the key is a
+    # plain str (#541).
+    format = str.lower(format)
     holder = FORMATS.get(format)
     if holder is not None and holder is not dumper:
         warnings.warn(f'{dumper.__module__}.{dumper.__qualname__} replaces '

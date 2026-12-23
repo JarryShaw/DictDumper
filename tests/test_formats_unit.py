@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """``get_dumper``: the built-in formats, those a class registers with the ``format`` keyword or ``register_dumper``
-(#348), and those a distribution advertises under ``dictdumper.formats`` (#165), each name in lowercase (#348).
+(#348), and those a distribution advertises under ``dictdumper.formats`` (#165), each name lowercased by
+``str.lower()`` (#348, #541).
 
 A test distribution is a ``.dist-info`` directory and a module written to a
 temporary directory put first on ``sys.path``, which is where
@@ -57,6 +58,18 @@ NotAClass = len
 '''
 
 
+class KeepsCase(str):
+    """A format name whose own ``lower()`` keeps its letter case, which no registration or lookup calls (#541)."""
+
+    def lower(self) -> str:
+        return self
+
+
+def held_as(registry: dict[str, type], dumper: type) -> dict[str, type]:
+    """The type of each key ``registry`` holds ``dumper`` under."""
+    return {key: type(key) for key, held in registry.items() if held is dumper}
+
+
 def formats() -> types.ModuleType:
     """The ``dictdumper.formats`` module, imported when the test runs."""
     return importlib.import_module('dictdumper.formats')
@@ -94,6 +107,12 @@ class TestBuiltInFormats(unittest.TestCase):
                 for given in (name.upper(), name.title()):
                     with self.subTest(name=given):
                         self.assertIs(dictdumper.get_dumper(given), dumper_cls)
+
+    def test_str_subclass_name_is_lowercased_by_str_lower(self) -> None:
+        with mock.patch('importlib.metadata.entry_points', side_effect=AssertionError('metadata read')):
+            for name, dumper_cls in formats().BUILTIN.items():
+                with self.subTest(name=name.upper()):
+                    self.assertIs(dictdumper.get_dumper(KeepsCase(name.upper())), dumper_cls)
 
     def test_format_not_a_str_raises(self) -> None:
         for value in (1, b'json', None):
@@ -154,6 +173,12 @@ class TestAdvertisedFormats(unittest.TestCase):
             with self.subTest(name=given):
                 self.assertEqual(dictdumper.get_dumper(given).__name__, 'Lines')
 
+    def test_entry_point_str_subclass_name_is_lowercased_by_str_lower(self) -> None:
+        """A distribution overriding ``entry_points`` may name an entry point by a str subclass."""
+        point = importlib.metadata.EntryPoint(name=KeepsCase('LINES'), value='dictdumper:Tree', group=formats().GROUP)
+        with mock.patch('importlib.metadata.entry_points', return_value=[point]):
+            self.assertIs(dictdumper.get_dumper('lines'), dictdumper.Tree)
+
     def test_unknown_format_raises(self) -> None:
         with self.assertRaisesRegex(FormatError, "unknown format: 'nosuch'") as context:
             dictdumper.get_dumper('nosuch')
@@ -203,6 +228,13 @@ class TestRegisteredFormats(unittest.TestCase):
         for given in ('HTML Page', 'html page'):
             with self.subTest(name=given):
                 self.assertIs(dictdumper.get_dumper(given), Page)
+
+    def test_keyword_lowercases_a_str_subclass_by_str_lower(self) -> None:
+        class Page(dictdumper.Dumper, format=KeepsCase('MyFmt')):
+            pass
+
+        self.assertEqual(held_as(self.formats, Page), {'myfmt': str})
+        self.assertIs(dictdumper.get_dumper('myfmt'), Page)
 
     def test_registered_name_resolves_without_reading_metadata(self) -> None:
         """A registered name comes before the entry points, which are not read for it."""
@@ -351,6 +383,26 @@ class TestRegisterDumper(unittest.TestCase):
         for given in ('Price JSON', 'price json'):
             with self.subTest(name=given):
                 self.assertIs(dictdumper.get_dumper(given), PriceJSON)
+
+    def test_str_subclass_name_is_lowercased_by_str_lower(self) -> None:
+        """A new name is held as a plain str, a built-in one goes to another dumper, and back to its own silently."""
+        class PriceJSON(dictdumper.JSON):
+            pass
+
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            register_dumper(KeepsCase('YAML'), PriceJSON)
+        self.assertEqual(held_as(self.formats, PriceJSON), {'yaml': str})
+        self.assertIs(dictdumper.get_dumper('yaml'), PriceJSON)
+
+        with self.assertWarns(RegistryWarning) as context:
+            register_dumper(KeepsCase('JSON'), PriceJSON)
+        message = f"{qualified(PriceJSON)} replaces {qualified(dictdumper.JSON)} as 'json'"
+        self.assertEqual(str(context.warning), message)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            register_dumper(KeepsCase('JSON'), dictdumper.JSON)
+        self.assertEqual(held_as(self.formats, dictdumper.JSON), {'json': str})
 
     def test_same_dumper_again_is_silent(self) -> None:
         class HTML(dictdumper.JSON, format='html'):

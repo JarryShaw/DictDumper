@@ -74,12 +74,14 @@ def get_dumper(format: str) -> type[Dumper]:  # pylint: disable=redefined-builti
     """
     if not isinstance(format, str):
         raise TypeError(f'get_dumper takes a format name as a str, not {format!r}')
-    name = format.lower()
+    # NOTE: a str subclass, as the name or an entry point's, is lowercased by str.lower(), never through a lower()
+    # it overrides, so the names compared are plain str (#541).
+    name = str.lower(format)
     if name in FORMATS:
         return FORMATS[name]
 
-    found = sorted((point for point in importlib.metadata.entry_points(group=GROUP) if point.name.lower() == name),
-                   key=lambda point: point.value)
+    found = sorted((point for point in importlib.metadata.entry_points(group=GROUP)
+                    if str.lower(point.name) == name), key=lambda point: point.value)
     if not found:
         raise FormatError(f'unknown format: {format!r}')
     if len(found) > 1:
@@ -117,7 +119,8 @@ def register_dumper(format: str, dumper: type[Dumper]) -> None:  # pylint: disab
         raise TypeError(f'register_dumper takes a format name as a str, not {format!r}')
     if not (isinstance(dumper, type) and issubclass(dumper, Dumper)):
         raise TypeError(f'register_dumper takes a Dumper subclass, not {dumper!r}')
-    name = format.lower()
+    # NOTE: a str subclass is lowercased by str.lower(), never through a lower() it overrides (#541).
+    name = str.lower(format)
     if BUILTIN.get(name) is dumper:
         FORMATS[name] = dumper
     else:
