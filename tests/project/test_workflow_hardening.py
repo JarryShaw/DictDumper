@@ -7,8 +7,8 @@ them, so a workflow added there is held to them all.
 * :class:`TestPermissions`: each declares top-level ``permissions:``, so no job
   inherits the repository default. Unit Tests is a reusable workflow whose
   callers grant ``contents: read``, so no job of it asks for more, and Coverage
-  Comment, the one that writes, grants nothing at the top and its job only
-  ``actions: read`` and ``pull-requests: write``.
+  Comment grants nothing at the top and its job only ``actions: read`` and
+  ``pull-requests: write``.
 * :class:`TestUntrustedInput`: no ``run:`` splices an expression into its shell
   text, which a branch name or an artifact could turn into code; values reach
   scripts through ``env:``. No checkout keeps its token in the repository's git
@@ -71,6 +71,7 @@ TOP_LEVEL = {
     'python-compatibility.yml': {'contents': 'read'},
     'stable-branch.yml': {},
     'sync-develop.yml': {},
+    'unit-tests-rerun.yml': {},
     'unit-tests.yml': {'contents': 'read'},
 }
 #: The workflows that run on ``pull_request_target``, each pinned by its own tests.
