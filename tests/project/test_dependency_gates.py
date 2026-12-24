@@ -48,7 +48,7 @@ JOBS = {
 #: The lru-cached readers, cleared around a test that doctors an input.
 CACHED = ('declared_requirements', 'extras_providing', '_suite_readings', 'flag_requirements',
           'flag_alternatives', 'gated_scopes', '_repository_owners', '_repository_writes', '_imported_sources',
-          '_own_writes', '_patcher_free')
+          '_own_writes', '_patcher_free', '_def_names')
 #: A workflow with one pytest job, installing the extras it is formatted with.
 ONE_JOB = '''\
 jobs:
@@ -1118,18 +1118,18 @@ class DependencyGateScanTests(unittest.TestCase):
                 self.assertEqual(readings(self, probe + body, 'find_spec(N) is not None'), (frozenset({'furo'}),) * 2)
 
     def test_a_string_target_through_a_chain_that_may_hold_the_module_is_refused(self) -> None:
-        """A string ``patch``, ``patch.multiple`` or ``patch.dict`` is given, spelt from constants or parted by a
-        ``:`` too, holds every name where a part of it is an attribute a store may set to the module, as one of
+        """A string ``patch``, ``patch.multiple`` or ``patch.dict`` is given, spelt from constants or parted by a ``:``
+        too, holds every name where a part of it is an attribute a store may set to the module, as one of
         ``patch.object`` does: a store or ``setattr`` there, through a name or in a ``def`` too, a ``patch`` creating
         it, or any attribute where a store's name is not read or a getter is reached; a patch without ``new``, with
         ``autospec``, entered in a ``def`` or decorating one alike; so does one through a part naming the module and
-        then a name of it that may be it, a class attribute or one of a namespace too, through a name bound to it
-        too, or naming it alone given ``patch.dict``, read off the first such part where it names it twice, and one
-        through a module of this repository holding it, or through a part named like it after another that a store
-        or an entry of ``sys.modules`` may make anything. A string through no such part, through an attribute set
-        to a plain value, through the module to a class of it, or through a part named like it after another no
-        store sets, patches none, one naming the module, parted by a ``:`` too, its last part alone, and one with no
-        owner, which :mod:`unittest.mock` refuses, none (#319)."""
+        then a name of it that may be it, a class attribute or one of a namespace too, through a name bound to it too,
+        or naming it alone given ``patch.dict``, read off the first such part where it names it twice, and one through a
+        module of this repository holding it, or through a part named like it after another that a store or an entry of
+        ``sys.modules`` may make anything, after a part a store may set, or in a class of a module of this repository. A
+        string through no such part, through an attribute set to a plain value, through the module to a class of it, or
+        through a part named like it after another no store sets, patches none, one naming the module, parted by a ``:``
+        too, its last part alone, and one with no owner, which :mod:`unittest.mock` refuses, none (#319)."""
         probe = ("import os\nimport sys\nfrom unittest import mock\nfrom importlib.util import find_spec\n"
                  "N = 'furo'\n")
         module = 'sys.modules[__name__]'
@@ -1180,6 +1180,9 @@ class DependencyGateScanTests(unittest.TestCase):
             'a part named like it after another, an entry of sys.modules': (
                 f"import types\nsys.modules['os.path.test_read'] = types.SimpleNamespace(m={module})\nm = 1\n"
                 "mock.patch('os.path.test_read.m.N', 'yaml').start()"),
+            'a part named like it after one a store sets': (
+                f"import types\nos.path.K = types.SimpleNamespace(test_read=types.SimpleNamespace(m={module}))\nm = 1\n"
+                "mock.patch('os.path.K.test_read.m.N', 'yaml').start()"),
             'a string patch where a getter is reached': (
                 "import operator\nm = operator.methodcaller('upper')\nmock.patch('os.path.mm.N', 1).start()"),
         }
@@ -1211,6 +1214,13 @@ class DependencyGateScanTests(unittest.TestCase):
             'a module of this repository holding it': (
                 {'_one.py': "import sys\nmm = sys.modules['tests.test_read']\n"}, "mock.patch('tests._one.mm.N', 1)",
                 False),
+            'a part named like it in a class of a module of this repository': (
+                {'_one.py': "import sys\nimport types\n\n\nclass X:\n"
+                            "    test_read = types.SimpleNamespace(m=sys.modules['tests.test_read'])\n"},
+                "m = 1\nmock.patch('tests._one.X.test_read.m.N', 1)", False),
+            'a part naming it twice in a row, read off the first': (
+                {}, f"import types\ntest_read = types.SimpleNamespace(m={module})\nm = 1\n"
+                "mock.patch('tests.test_read.test_read.m.N', 1)", False),
             'a module of this repository holding another': (
                 {'_one.py': 'X = 1\n'}, "mock.patch('tests._one.X.N', 1)", True),
         }
@@ -1274,6 +1284,185 @@ class DependencyGateScanTests(unittest.TestCase):
         for label, body in read.items():
             with self.subTest(case=label):
                 self.assertEqual(readings(self, probe + body, 'find_spec(N) is not None'), (frozenset({'furo'}),) * 2)
+
+    def test_a_getattr_or_a_repository_name_reached_unread_is_refused(self) -> None:
+        """``getattr`` reached any way but as a call of it holds every name, so that what it gets is not read: as a
+        default, an argument, an element or a ``class`` attribute, through ``staticmethod``, ``map`` or ``__call__``, by
+        a name bound in one arm, twice, by a ``:=`` or passed on, by a ``partial`` of it bound and passed on, given its
+        object or name through ``*``; so do ``operator.attrgetter`` and what it makes, passed on, and ``__builtins__``
+        reached by a key not spelt. A ``partial`` of a ``partial`` of it, ``__builtins__['getattr']`` and
+        ``__builtins__.get('getattr')`` read as it, ``reduce`` of it given ``initial=`` as given it third, and a reached
+        ``__getattribute__`` holds every owner. A name of a module of this repository called here, or a chain of
+        attributes off one, holds every name where it is a value that may reach a patcher, ``getattr`` or ``setattr``,
+        as ``q = mock.patch.object``, ``g = getattr``, ``q = setattr`` and ``methodcaller`` do, or an import relatively
+        binds it, beside a module of its name at the root too; one bound to a plain value, a ``def`` or a ``class``, in
+        a module writing its namespace too, or an attribute of what a call there returns, holds none. A module run in
+        another by ``pkgutil.resolve_name``, imported by its name or parted by a ``:`` too, or ``runpy.run_module``, by
+        keyword too, is followed as an import is, and a ``getattr`` given ``sys`` and ``'modules'`` through ``*`` in a
+        module on the way reaches ``sys.modules`` (#319)."""
+        probe = ("import os\nimport sys\nimport functools\nfrom unittest import mock\n"
+                 "from importlib.util import find_spec\nN = 'furo'\n")
+        module = 'sys.modules[__name__]'
+        entry = f"['zz'] = {module}\nmock.patch('zz.N', 'yaml').start()"
+        refused = {
+            'methodcaller of __getattribute__': (
+                f"import operator\noperator.methodcaller('__getattribute__', 'modules')(sys){entry}"),
+            'sys.__getattribute__': f"sys.__getattribute__('modules'){entry}",
+            'object.__getattribute__': f"object.__getattribute__(sys, 'mod' + 'ules'){entry}",
+            'getattr of __getattribute__': f"getattr(sys, '__getattribute__')('modules'){entry}",
+            'a partial of a partial': f"functools.partial(functools.partial(getattr, sys), 'mod' + 'ules')(){entry}",
+            "__builtins__['getattr']": f"__builtins__['getattr'](sys, 'mod' + 'ules'){entry}",
+            "__builtins__.get('getattr')": f"__builtins__.get('getattr')(sys, 'modules'){entry}",
+            '__builtins__ by a key not spelt': f"__builtins__[os.environ['K']](sys, 'modules'){entry}",
+            'given through *': f"a = (sys, 'modules')\ngetattr(*a){entry}",
+            'a default': f"def f(g=getattr):\n    return g(sys, 'modules')\n\n\nf(){entry}",
+            'an argument': f"def f(g):\n    return g(sys, 'modules')\n\n\nf(getattr){entry}",
+            'a list element': f"[getattr][0](sys, 'modules'){entry}",
+            'a dict value': f"{{'g': getattr}}['g'](sys, 'modules'){entry}",
+            'staticmethod': f"class K:\n    g = staticmethod(getattr)\n\n\nK.g(sys, 'modules'){entry}",
+            'a class attribute': f"class K:\n    g = getattr\n\n\nK.g(sys, 'modules'){entry}",
+            'map': f"list(map(getattr, [sys], ['modules']))[0]{entry}",
+            '__call__': f"getattr.__call__(sys, 'modules'){entry}",
+            'a name bound in one arm': (
+                f"if os.environ.get('K'):\n    g = getattr\nelse:\n    g = len\ng(sys, 'modules'){entry}"),
+            'a name bound twice': f"g = len\ng = getattr\ng(sys, 'modules'){entry}",
+            'a name passed on': f"g = getattr\n\n\ndef f(h):\n    return h(sys, 'modules')\n\n\nf(g){entry}",
+            'a name bound by :=': f"(g := getattr)(sys, 'modules'){entry}",
+            'a name bound by := and passed on': (
+                f"(g := getattr)(os, 'sep')\n\n\ndef f(h):\n    return h(sys, 'modules')\n\n\nf(g){entry}"),
+            'a partial bound and passed on': (
+                f"p = functools.partial(getattr, sys)\n\n\ndef f(q):\n    return q('modules')\n\n\nf(p){entry}"),
+            'reduce given initial=': f"functools.reduce(getattr, ['modules'], initial=sys){entry}",
+            'a patcher through a list': "[getattr][0](mock, 'patch')('tests.test_read.N', 'yaml').start()",
+            'a patcher through *': "a = (mock, 'patch')\ngetattr(*a)('tests.test_read.N', 'yaml').start()",
+            'an attrgetter passed on': (
+                "import operator\n\n\ndef f(a):\n    return a(mock)\n\n\n"
+                "f(operator.attrgetter('patch'))('tests.test_read.N', 'yaml').start()"),
+            'an attrgetter bound and passed on': (
+                "import operator\nag = operator.attrgetter('patch')\n\n\ndef f(a):\n    return a(mock)\n\n\n"
+                "f(ag)('tests.test_read.N', 'yaml').start()"),
+            'attrgetter itself passed on': (
+                "import operator\n\n\ndef f(a):\n    return a('patch')(mock)\n\n\n"
+                "f(operator.attrgetter)('tests.test_read.N', 'yaml').start()"),
+        }
+        for label, body in refused.items():
+            with self.subTest(case=label):
+                self.assertEqual(readings(self, probe + body, 'find_spec(N) is not None'), (frozenset(),) * 2)
+        read = {
+            'a partial bound and called': "p = functools.partial(getattr, os)\nx = p('sep')",
+            'a partial of a partial called': "x = functools.partial(functools.partial(getattr), os)('sep')",
+            'a partial of a partial bound and called': (
+                "p = functools.partial(functools.partial(getattr), os)\nx = p('sep')"),
+            "__builtins__['getattr']": "x = __builtins__['getattr'](os, 'sep')",
+            "__builtins__.get('getattr')": "x = __builtins__.get('getattr')(os, 'sep')",
+            'a name bound to it and called': "g = getattr\nx = g(os, 'sep')",
+            'reduce': "x = functools.reduce(getattr, ['path', 'sep'], os)",
+            'reduce given initial= a plain module': "x = functools.reduce(getattr, ['sep'], initial=os)",
+            "builtins' getattr by a name": "import builtins\nga = builtins.getattr\nx = ga(os, 'sep')",
+        }
+        for label, body in read.items():
+            with self.subTest(case=label):
+                self.assertEqual(readings(self, probe + body, 'find_spec(N) is not None'), (frozenset({'furo'}),) * 2)
+        gated = GATED.format(header=probe + '{body}', condition='find_spec(N) is not None')
+        patcher = 'from unittest import mock\nq = mock.patch.object\n'
+        call = f"q({module}, 'N', 'yaml').start()"
+        third = "import sys\nsys.modules['tests._one'] = sys.modules['tests.test_read']\n"
+        owner = "import tests._one\nmock.patch.object(tests._one, 'N', 'yaml').start()"
+        cases = {
+            'getattr imported': (
+                {'_one.py': 'g = getattr\n'}, f"from tests._one import g\ng(sys, 'modules'){entry}", False),
+            'methodcaller imported': (
+                {'_one.py': "import operator\nmc = operator.methodcaller('__getattribute__', '__dict__')\n"},
+                f"from tests._one import mc\nmc(os.path)['m'] = {module}\nmock.patch.object(os.path.m, 'N', 1)", False),
+            'a patcher imported': ({'_one.py': patcher}, f"from tests._one import q\n{call}", False),
+            'setattr imported': ({'_one.py': 'q = setattr\n'}, f"from tests._one import q\nq({module}, 'N', 1)", False),
+            "builtins' setattr imported": (
+                {'_one.py': "q = __import__('builtins').setattr\n"}, f"from tests._one import q\nq({module}, 'N', 1)",
+                False),
+            'patch imported': ({'_one.py': 'from unittest.mock import patch\npo = patch\n'},
+                               "from tests._one import po\npo('tests.test_read.N', 'yaml').start()", False),
+            'a patcher of the package': ({'__init__.py': patcher}, f"from tests import q\n{call}", False),
+            'a patcher imported relatively': ({'_one.py': patcher}, f"from ._one import q\n{call}", False),
+            'a patcher imported relatively beside a root module of its name': (
+                {'_one.py': patcher, '../_one.py': 'def q(*args):\n    pass\n'}, f"from ._one import q\n{call}", False),
+            'a patcher off a module': ({'_one.py': patcher}, f"import tests._one\ntests._one.{call}", False),
+            'an attribute of a patcher': ({'_one.py': 'from unittest import mock\npo = mock.patch\n'},
+                                          f"from tests._one import po\npo.object({module}, 'N', 'yaml').start()",
+                                          False),
+            'resolve_name in another': (
+                {'_two.py': third, '_one.py': "import pkgutil\npkgutil.resolve_name('tests._two')\n"}, owner, False),
+            'resolve_name imported by name in another': (
+                {'_two.py': third, '_one.py': "from pkgutil import resolve_name\nresolve_name('tests._two')\n"}, owner,
+                False),
+            'run_module in another': (
+                {'_two.py': third, '_one.py': "import runpy\nrunpy.run_module(mod_name='tests._two')\n"}, owner, False),
+            'resolve_name parted by a colon in another': (
+                {'_two.py': third, '_one.py': "import pkgutil\npkgutil.resolve_name('tests:_two')\n"}, owner, False),
+            'a store through * on the way': (
+                {'_two.py': "import sys\na = (sys, 'modules')\ngetattr(*a)['tests._one'] = "
+                            "sys.modules['tests.test_read']\n", '_one.py': 'import tests._two\n'}, owner, False),
+            'run_module of a plain module in another': (
+                {'_two.py': 'X = 1\n', '_one.py': "import runpy\nrunpy.run_module(mod_name='tests._two')\n"}, owner,
+                True),
+            'a plain value called': ({'_one.py': 'k = len\n'}, "from tests._one import k\nk('x')", True),
+            'a def called': ({'_one.py': 'def k():\n    return 1\n'}, 'from tests._one import k\nk()', True),
+            'a class called': ({'_one.py': 'class K:\n    pass\n'}, 'from tests._one import K\nK()', True),
+            'a method of a plain value': ({'_one.py': 'import pathlib\nR = pathlib.Path(__file__)\n'},
+                                          'from tests._one import R\nR.exists()', True),
+            'a method of what a call there returns': (
+                {'_one.py': "import importlib\nM = importlib.import_module('json')\n"},
+                'from tests._one import M\nM.dumps(1)', True),
+            'a def of a module writing its namespace': (
+                {'_one.py': "globals()['X'] = 1\n\n\ndef k():\n    return 1\n"}, 'from tests._one import k\nk()', True),
+        }
+        for label, (files, body, reads) in cases.items():
+            with self.subTest(case=label):
+                root = suite(self, {**files, 'test_read.py': gated.replace('{body}', body)})
+                self.assertEqual(_dependency_gates.module_flag_requirements(root / 'tests' / 'test_read.py'),
+                                 {'HAS_X': frozenset({'furo'}) if reads else frozenset()})
+
+    def test_a_patch_replacing_sys_modules_sets_every_entry(self) -> None:
+        """A patch that may replace an attribute ``modules``, as of ``sys``, sets every entry of ``sys.modules``, so a
+        string target, an import or ``import_module`` after it may find the module under any name, in a ``def`` too,
+        where an import of the module does not raise for its own entry gone: ``patch`` given ``'sys.modules'``, by
+        ``target=`` or a name bound to it too, ``patch.object`` given ``'modules'``, by ``attribute=``, off
+        ``importlib.sys`` or with ``new_callable`` too, and ``patch.multiple`` given ``modules=``, called, entered or
+        decorating alike. One of another attribute of ``sys``, and one whose target's last part is not ``modules``, sets
+        none (#319)."""
+        probe = ("import importlib\nimport os\nimport sys\nfrom unittest import mock\n"
+                 "from importlib.util import find_spec\nN = 'furo'\n")
+        new = "{'fake': sys.modules[__name__]}"
+        string = "mock.patch('fake.N', 'yaml').start()"
+        refused = {
+            'patch': f"mock.patch('sys.modules', {new}).start()\n{string}",
+            'patch by target=': f"mock.patch(target='sys.modules', new={new}).start()\n{string}",
+            'patch by a name': f"t = 'sys.modules'\nmock.patch(t, {new}).start()\n{string}",
+            'patch.object': f"mock.patch.object(sys, 'modules', {new}).start()\n{string}",
+            'patch.object by attribute=': f"mock.patch.object(sys, attribute='modules', new={new}).start()\n{string}",
+            'patch.object off importlib.sys': f"mock.patch.object(importlib.sys, 'modules', {new}).start()\n{string}",
+            'patch.object with new_callable': (
+                f"mock.patch.object(sys, 'modules', new_callable=lambda: {new}).start()\n{string}"),
+            'patch.multiple': f"mock.patch.multiple(sys, modules={new}).start()\n{string}",
+            'patch.multiple of a string': f"mock.patch.multiple('sys', modules={new}).start()\n{string}",
+            'entered': f"with mock.patch('sys.modules', {new}):\n    {string}",
+            'decorating': f"@mock.patch('sys.modules', {new})\ndef g():\n    {string}\n\n\ng()",
+            'then an import': (
+                f"mock.patch('sys.modules', {new}).start()\nimport fake\nmock.patch.object(fake, 'N', 'yaml').start()"),
+            'then import_module': (
+                f"mock.patch.object(sys, 'modules', {new}).start()\n"
+                "mock.patch.object(importlib.import_module('fake'), 'N', 'yaml').start()"),
+        }
+        read = {
+            'patch.object of another attribute': f"mock.patch.object(sys, 'path', []).start()\n{string}",
+            'patch of another attribute': f"mock.patch('sys.path', []).start()\n{string}",
+            'patch.multiple of another attribute': f"mock.patch.multiple(sys, path=[]).start()\n{string}",
+            'patch of a target parted by a colon': f"mock.patch('sys:modules', {new}).start()\n{string}",
+        }
+        for cases, reading in ((refused, frozenset()), (read, frozenset({'furo'}))):
+            for label, body in cases.items():
+                with self.subTest(case=label):
+                    inside = 'def f():\n' + ''.join(f'    {line}\n' for line in body.split('\n'))
+                    self.assertEqual(readings(self, probe + inside, 'find_spec(N) is not None'), (reading,) * 2)
 
     def test_patch_dict_and_a_set_attribute_are_read_on_the_module_alone(self) -> None:
         """Read on the module alone, as :func:`_patched` reads it: ``patch.dict`` of ``globals()`` patches the keys it

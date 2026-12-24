@@ -415,18 +415,23 @@ attribute or by a name bound only to it, and refuses one reached any other way i
 sees, as through ``functools.partial``, a helper, such a name off what holds it or a
 module pytest does not collect, naming its line; but it reads no ``skipIf``, no
 ``pytest.mark.skipif``, no skip in a test's body or ``setUpClass``, and no
-``skipUnless`` got by a name it cannot spell, through a getter it does not read as
-``__getattribute__``, a namespace or a name another module binds, so a dependency
-gate is such a ``skipUnless``. A
-gate it cannot read still gates, on nothing it can name, so the test refuses it
-rather than read it as requiring nothing: one probing a module it cannot name, alone
-or beside probes it can, one calling a ``def``, ``class`` or ``lambda`` of its module
-that it does not follow, a flag or module name bound more than once or by a scope
-around the gate, a condition passed through ``*`` or ``**``, and, in a module
+``skipUnless`` got by a name it cannot spell, through ``getattr`` reached any way but
+called, as through ``map``, a getter it does not read as ``__getattribute__``, a
+namespace or a name another module binds, so a dependency gate is such a
+``skipUnless``. A gate it cannot read still gates, on nothing it can name, so the test
+refuses it rather than read it as requiring nothing: one probing a module it cannot
+name, alone or beside probes it can, one calling a ``def``, ``class`` or ``lambda`` of
+its module that it does not follow, a flag or module name bound more than once or by a
+scope around the gate, a condition passed through ``*`` or ``**``, and, in a module
 that may rebind its own names, as through ``globals()``, ``setattr``, ``exec`` or a
 :mod:`unittest.mock` patch of the module or of an object it cannot tell from the
 module, every flag and every name a gate reads (a patch naming its attribute on the
-module itself, only that name). A flag whose condition is not a
+module itself, only that name). An object it cannot tell from the module is one
+whose chain holds an attribute a store may set to the module, or one an import or a
+string patch finds among the ``sys.modules`` entries the module sets, by an item
+store, ``setdefault``, ``update`` or ``patch.dict`` (given ``'sys.modules'`` as a
+string too), ``sys.modules`` reached as ``getattr(sys, name)`` too; a patch that
+may replace ``sys.modules`` itself sets every entry. A flag whose condition is not a
 distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
 ``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with its reason.
 
