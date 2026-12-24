@@ -418,12 +418,16 @@ jobs:
   # install the `docs` extra too, so the pins gated on Sphinx, furo and Jinja2
   # run: tests/_dependency_gates.py fails a job reaching a gate whose dependency
   # it does not install (#238).
+  # Its cap is PyPCAPKit's 20 minutes (#545). `Run the project pins` took 9m17s
+  # on 956cf7a, and on 48f1121 (run 51500014107) it was cancelled at a 10-minute
+  # cap after 9m54s, then took 5m37s on a re-run: the same tree's time moves
+  # that far by runner alone.
   project-tests:
     name: Project tests
     needs: [changes]
     if: ${{ inputs.gate-only != true }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
