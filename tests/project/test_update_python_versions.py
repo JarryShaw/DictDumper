@@ -1424,7 +1424,7 @@ class TestTheWorkflow(unittest.TestCase):
     def test_the_mint_step_asks_for_contents_and_pull_requests_alone(self) -> None:
         mint = self.step('pr', "Mint the release App's token")
         self.assertTrue(_workflows.pinned(mint['uses'], 'actions/create-github-app-token'))
-        self.assertEqual(_workflows.versions(WORKFLOW, 'actions/create-github-app-token'), ['v3.4.0'])
+        self.assertEqual(_workflows.versions(WORKFLOW, 'actions/create-github-app-token'), ['v3.5.0'])
         self.assertEqual(mint['id'], 'app')
         self.assertEqual(mint['with'], {'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}',
                                         'private-key': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}',
