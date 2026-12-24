@@ -26,7 +26,10 @@ in the checkout:
 On the job's own pull request, ``python util/coverage_report.py --base <checkout>``
 is the no-drop gate: :func:`base` measures the base's checkout, less the project
 pins its own :file:`tests/_pins.py` prints (:func:`selection`), and fails when
-``TOTAL``, the step output above, is below it.
+``TOTAL``, the step output above, is below it. A base whose :file:`pyproject.toml`
+holds no ``[tool.coverage.run]`` table predates the coverage leg (#149), as the 0.8
+line on ``main`` does at the merge of ``develop`` into it for 1.0.0, so it has no
+total to drop from: the gate passes with a notice (:func:`measures_coverage`).
 
 """
 
@@ -41,6 +44,7 @@ import shutil
 # coverage, with a fixed argument list and no shell.
 import subprocess  # nosec B404
 import sys
+import tomllib
 from typing import TYPE_CHECKING
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
@@ -188,16 +192,37 @@ def selection(checkout: 'str') -> 'tuple[str, ...]':
     return (*TESTS, *(f'--ignore={pin}' for pin in pins))
 
 
+def measures_coverage(checkout: 'str') -> 'bool':
+    """Whether ``checkout`` configures the coverage leg; :data:`False` only for a :file:`pyproject.toml` without it.
+
+    A checkout whose :file:`pyproject.toml` is missing or does not parse counts as
+    configuring it, so its measurement runs and fails closed.
+
+    """
+    try:
+        with open(os.path.join(checkout, 'pyproject.toml'), 'rb') as file:
+            config = tomllib.load(file)
+    except (OSError, tomllib.TOMLDecodeError):
+        return True
+    return 'run' in config.get('tool', {}).get('coverage', {})
+
+
 def base(checkout: 'str', total: 'float') -> 'int':
     """Measure ``checkout``, the base's, by :data:`BASE_COMMANDS` and compare ``total`` with it; 1 if it dropped.
 
     Both totals are compared as :func:`summary` reports them, to :data:`DIGITS`
     decimals. Failing tests on the base leave a partial total, compared all the
     same with a warning, so a fix to them is not blocked; no total at all fails.
-    ``BASE_SHA`` names the base.
+    A base that predates the coverage leg (:func:`measures_coverage`) is not
+    measured, and passes with a notice. ``BASE_SHA`` names the base.
 
     """
     sha = os.environ['BASE_SHA'][:9]
+    if not measures_coverage(checkout):
+        why = f'the base, {sha}, predates the coverage leg, so it has no total to drop from'
+        _actions.summary(f'**Coverage not compared with the base:** {why}.')
+        _actions.annotate('notice', f'Coverage not compared with the base: {why}.')
+        return 0
     with _actions.group(f'Coverage of the base, {sha}'):
         try:
             selected = selection(checkout)

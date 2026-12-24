@@ -258,7 +258,9 @@ arrived, writes the total to the job summary, partial where the tests failed, an
 fails a total below the floor. On the workflow's own pull request run, its
 ``Compare with the base`` step measures the base, less the pins the base's own
 :file:`tests/_pins.py` names, and fails a lower total (:issue:`150`,
-:ref:`test-coverage`).
+:ref:`test-coverage`). A base whose :file:`pyproject.toml` has no
+``[tool.coverage.run]`` table predates the coverage leg, as the 0.8 line on ``main``
+does, so it has no total to drop from, and the step passes with a notice.
 
 **Coverage Comment** posts the total on the pull request. Not from Unit Tests itself:
 that file is also a reusable workflow, a called workflow can only narrow its caller's

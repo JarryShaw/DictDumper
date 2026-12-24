@@ -204,6 +204,25 @@ class TestTheBaseGate(_Scratch):
                 self.assertEqual(status, 1, output)
                 self.assertIn(f"::error::Coverage not compared with the base: TOTAL is {total!r}", output)
 
+    def test_a_base_predating_the_coverage_leg_passes_with_a_notice(self) -> None:
+        """The 0.8 line on ``main``, the base of the merge of ``develop`` for 1.0.0, configures no coverage."""
+        why = f'the base, {SHA[::-1][:9]}, predates the coverage leg, so it has no total to drop from'
+        for pyproject in ('[project]\nname = "dictdumper"\n', '[tool.coverage.report]\nfail_under = 100\n'):
+            with self.subTest(pyproject=pyproject):
+                self.write({'pyproject.toml': pyproject}, self.base)
+                self.page.write_text('', encoding='utf-8')
+                status, output = self.compare('0.00')
+                self.assertEqual(status, 0, output)
+                self.assertIn(f'::notice::Coverage not compared with the base: {why}.', output)
+                self.assertNotIn('::error', output)
+                self.assertNotIn('::group::', output)  # the base's tests never ran
+                self.assertEqual(self.page.read_text(encoding='utf-8').strip(),
+                                 f'**Coverage not compared with the base:** {why}.')
+        # Without a total of its own, the pull request fails closed.
+        status, output = self.compare('')
+        self.assertEqual(status, 1, output)
+        self.assertIn("::error::Coverage not compared with the base: TOTAL is ''", output)
+
     def test_a_base_with_a_classifier_measures_the_modules_that_vary(self) -> None:
         """#252: of :file:`tests/project`, only the pins the base's :file:`tests/_pins.py` prints are left out."""
         self.write({'tests/__init__.py': '', 'tests/project/__init__.py': '',
