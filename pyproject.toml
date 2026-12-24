@@ -1,9 +1,10 @@
 [build-system]
 requires = [
-    # The first release on PyPI that reads an SPDX ``license`` string and
-    # ``license-files`` (PEP 639, in 77.0.0's NEWS.rst; 77.0.0 is not on PyPI).
-    # Measured: 76.1.0 rejects the string, 77.0.1 builds without a warning.
-    "setuptools>=84.2.1",
+    # The first release past every setuptools advisory in the GitHub Advisory
+    # Database: GHSA-xmj3-9gf7-h52w is fixed in 84.1.0, CVE-2026-59890 in 83.0.0
+    # and CVE-2025-47273 in 78.1.1 (#557). It also reads an SPDX ``license``
+    # string and ``license-files`` (PEP 639), as every release since 77.0.1 does.
+    "setuptools>=84.1.0",
 ]
 build-backend = "setuptools.build_meta"
 

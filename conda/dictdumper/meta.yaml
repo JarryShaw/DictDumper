@@ -25,7 +25,8 @@ requirements:
   host:
     - python {{ python }}.*
     - pip
-    - setuptools>=77.0.1
+    # pyproject.toml's build floor, past setuptools' advisories (#557).
+    - setuptools>=84.1.0
   # requires-python's floor, which a noarch package keeps as written, so the one
   # build installs on every Python from it.
   run:
