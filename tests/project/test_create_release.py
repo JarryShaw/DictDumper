@@ -1,0 +1,451 @@
+# -*- coding: utf-8 -*-
+"""#160: :file:`.github/workflows/create-release.yml` publishes nothing ungated, unapproved or off its commit.
+
+* :class:`TestTheGates`: every publisher needs the release test gate and
+  ``github``, whose approval in ``github-release`` is the only one, through jobs
+  whose ``if:`` calls no status-check function, so GitHub's implicit
+  ``success()`` holds each until both have succeeded. A ``.devN`` version skips
+  the gate and ``github``, and so everything after them.
+* :class:`TestOneCommit`: every job checks out ``github.sha``, and each publisher
+  checks that the tags it publishes under name it before it publishes.
+* :class:`TestNoBranchPush`: no step pushes a branch, force-pushes or reads a
+  personal token; ``tag``'s one push is :mod:`tests.project.test_release_scripts`'s.
+* :class:`TestHardening`: commit pins, as
+  :mod:`tests.project.test_actions_pinned` holds every workflow to; token
+  scopes, caps and no ``run:`` splicing an expression, as
+  :mod:`tests.project.test_workflow_hardening` does; and its own concurrency,
+  one run per tag, never cancelled.
+* :class:`TestTheSteps` runs ``Get Version``, ``Select release body``, ``Explain a
+  refused release`` (#425) and ``Test the conda package`` under ``bash`` on scratch
+  trees, and checks that each script step names a command its script takes.
+* :class:`TestReleaseNotes`: :file:`.github/release.yml`'s categories.
+
+Every test reads :file:`.github/`, which the source distribution does not ship,
+so each skips there.
+
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import re
+import shlex
+import shutil
+import subprocess  # nosec: B404
+import sys
+import tempfile
+import unittest
+from typing import TYPE_CHECKING
+
+from tests import _workflows
+from tests._bash import bash_argv
+
+if TYPE_CHECKING:
+    from typing import Any
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+WORKFLOW = 'create-release.yml'
+#: Each publishing job, and the environment holding its credential.
+PUBLISHERS = {'github': 'github-release', 'tag': 'conda-tag', 'pypi': 'pypi', 'conda': 'anaconda'}
+#: The tags each job's "Check the release tags name this run's commit" step checks.
+CHECKED = {
+    'version_check': 'v${{ steps.get_version.outputs.DICTDUMPER_VERSION }}',
+    'github': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}',
+    'pypi': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}',
+    'conda-build': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }} '
+                   'conda-${{ needs.version_check.outputs.DICTDUMPER_VERSION }}+0',
+    'conda': 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }} '
+             'conda-${{ needs.version_check.outputs.DICTDUMPER_VERSION }}+0',
+}
+CHECK_STEP = "Check the release tags name this run's commit"
+#: Each job's ``needs``: what it reads, and for a publisher the gate and the approval.
+#: ``conda-build`` and ``conda`` check the ``conda-<version>+0`` that ``tag`` pushes,
+#: so each needs ``tag``; ``conda`` publishes the package ``conda-build`` built once
+#: every ``conda-test`` leg installed it (#384).
+NEEDS = {
+    'python-versions': set(),
+    'version_check': {'python-versions'},
+    'unit-tests': {'version_check'},
+    'github': {'unit-tests', 'version_check'},
+    'tag': {'github', 'unit-tests', 'version_check'},
+    'pypi': {'github', 'python-versions', 'unit-tests', 'version_check'},
+    'conda-build': {'github', 'python-versions', 'tag', 'unit-tests', 'version_check'},
+    'conda-test': {'conda-build', 'python-versions', 'version_check'},
+    'conda': {'conda-build', 'conda-test', 'github', 'tag', 'unit-tests', 'version_check'},
+    'release_status': {'version_check', 'unit-tests', 'github', 'tag', 'pypi', 'conda-build', 'conda-test', 'conda'},
+}
+#: The jobs ``release_status`` reports on: the gate, the publishers, and the conda
+#: build and install test (#384).
+REPORTED = ('version_check', 'unit-tests', *PUBLISHERS, 'conda-build', 'conda-test')
+#: The ``if:`` that skips a development release.
+NOT_DEV = "${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' }}"
+#: A status-check function, which overrides the implicit ``success()``.
+STATUS_CHECK = re.compile(r'\b(?:always|cancelled|failure|success)\s*\(')
+#: What a step that publishes runs or uses.
+PUBLISHING = re.compile(r'softprops/action-gh-release@|pypa/gh-action-pypi-publish@|anaconda/actions/upload-package@|'
+                        r'util/release_upload\.py|util/release_tags\.py conda')
+#: What each job reading a secret or the run's token reads, by
+#: :func:`tests._workflows.job_reads`: each publisher the secret its environment
+#: holds, and each job uploading to the release the token.
+READS = {'github': {'secrets.RELEASE_APP_PRIVATE_KEY', 'secrets.GITHUB_TOKEN'},
+         'tag': {'secrets.DICTDUMPER_ACTIONS_DEPLOY_KEY'}, 'pypi': {'secrets.GITHUB_TOKEN'},
+         'conda': {'secrets.ANACONDA_TOKEN', 'secrets.GITHUB_TOKEN'}}
+
+
+def jobs() -> 'dict[str, Any]':
+    if not _workflows.WORKFLOWS.is_dir():
+        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+    return _workflows.load(WORKFLOW)['jobs']
+
+
+def needs(job: 'dict[str, Any]') -> 'list[str]':
+    value = job.get('needs', [])
+    return [value] if isinstance(value, str) else list(value)
+
+
+def closure(spec: 'dict[str, Any]', name: 'str') -> 'set[str]':
+    """Every job ``name`` needs, directly or through another."""
+    found, todo = set(), needs(spec[name])
+    while todo:
+        job = todo.pop()
+        if job not in found:
+            found.add(job)
+            todo.extend(needs(spec[job]))
+    return found
+
+
+def text(step: 'dict[str, Any]') -> 'str':
+    return f"{step.get('uses', '')}\n{step.get('run', '')}"
+
+
+def read(spec: 'dict[str, Any]') -> 'dict[str, set[str]]':
+    """What each job of ``spec``, a parsed workflow, reads by :func:`tests._workflows.job_reads`, where it reads any."""
+    return {job_id: found for job_id in spec['jobs'] if (found := _workflows.job_reads(spec, job_id))}
+
+
+class TestTheGates(unittest.TestCase):
+
+    def test_each_publisher_waits_for_the_gate_and_the_approval(self) -> None:
+        spec = jobs()
+        for name in PUBLISHERS:
+            with self.subTest(job=name):
+                path = {name} | closure(spec, name)
+                self.assertIn('unit-tests', path)
+                self.assertIn('version_check', path)
+                if name != 'github':
+                    self.assertIn('github', path)
+                for job in path - {'python-versions'}:
+                    self.assertIsNone(STATUS_CHECK.search(str(spec[job].get('if', ''))), job)
+
+    def test_each_job_needs_what_it_reads(self) -> None:
+        self.assertEqual({job_id: set(needs(job)) for job_id, job in jobs().items()}, NEEDS)
+
+    def test_only_github_waits_for_a_reviewer(self) -> None:
+        spec = jobs()
+        named = {job_id: job['environment'] for job_id, job in spec.items() if 'environment' in job}
+        self.assertEqual(named, PUBLISHERS)
+
+    def test_a_dev_release_skips_the_gate_and_github(self) -> None:
+        spec = jobs()
+        for name in ('unit-tests', 'github'):
+            with self.subTest(job=name):
+                self.assertEqual(spec[name]['if'], NOT_DEV)
+        for name in ('tag', 'pypi', 'conda-build', 'conda-test', 'conda'):
+            with self.subTest(job=name):
+                self.assertNotIn('if', spec[name])
+
+    def test_the_gate_runs_the_full_suite(self) -> None:
+        gate = jobs()['unit-tests']
+        self.assertEqual(gate['uses'], './.github/workflows/unit-tests.yml')
+        self.assertEqual(gate['with'], {'gate-only': True})
+        self.assertEqual(gate['needs'], ['version_check'])
+        self.assertEqual(gate['permissions'], {'contents': 'read'})
+
+    def test_each_secret_is_read_by_one_publisher(self) -> None:
+        """By name, by index or whole, in a step, a job's other keys or the workflow's own.
+
+        The run's token, no environment's secret, is read by each job uploading to the release.
+        """
+        jobs()
+        self.assertEqual(read(_workflows.load(WORKFLOW)), READS)
+
+    def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:
+        """Each form of read, in a job that reads only the token, and what :func:`read` names it."""
+        jobs()
+        step = 'Build Package'
+        for where, env, name in (
+                ('workflow', {'LEAK': '${{ secrets.ANACONDA_TOKEN }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('job', {'LEAK': '${{ secrets.ANACONDA_TOKEN }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': "${{ secrets['ANACONDA_TOKEN'] }}"}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': "${{ github['token'] }}"}, 'github.token'),
+                ('step', {'LEAK': '${{ toJSON(secrets) }}'}, 'secrets'),
+                ('step', {'LEAK': '${{ toJSON(github) }}'}, 'github'),
+                ('step', {'LEAK': '${{ SECRETS.ANACONDA_TOKEN }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': '${{ secrets.anaconda_token }}'}, 'secrets.ANACONDA_TOKEN'),
+                ('step', {'LEAK': '${{ GITHUB.TOKEN }}'}, 'github.token'),
+                ('step', {'LEAK': '${{ toJSON(SECRETS) }}'}, 'secrets'),
+                ('step', {'LEAK': '${{ github[matrix.key] }}'}, 'github'),
+                ('step', {'LEAK': "${{ github[format('{0}', 'token')] }}"}, 'github'),
+                ('step', {'LEAK': '${{ join(github.*) }}'}, 'github'),
+                ('step', {'LEAK': '${{ secrets[matrix.key] }}'}, 'secrets'),
+        ):
+            with self.subTest(where=where, env=env):
+                spec = _workflows.load(WORKFLOW)
+                job = spec['jobs']['pypi']
+                target = {'workflow': spec, 'job': job,
+                          'step': next(found for found in job['steps'] if found.get('name') == step)}[where]
+                target.setdefault('env', {}).update(env)
+                leaked = spec['jobs'] if where == 'workflow' else ['pypi']
+                self.assertEqual(read(spec), {**READS, **{job_id: READS.get(job_id, set()) | {name}
+                                                          for job_id in leaked}})
+        spec = _workflows.load(WORKFLOW)
+        spec['jobs']['unit-tests']['secrets'] = 'inherit'
+        self.assertEqual(read(spec), {**READS, 'unit-tests': {'secrets'}})
+
+    def test_the_status_report_reads_every_job(self) -> None:
+        report = jobs()['release_status']
+        self.assertEqual(report['if'], '${{ !cancelled() }}')
+        self.assertEqual(set(report['needs']), set(REPORTED))
+        env = report['steps'][-1]['env']
+        for job in REPORTED:
+            with self.subTest(job=job):
+                self.assertIn(f'${{{{ needs.{job}.result }}}}', env.values())
+
+
+class TestOneCommit(unittest.TestCase):
+
+    def test_every_checkout_is_the_runs_commit_without_a_token(self) -> None:
+        for job_id, job in jobs().items():
+            for step in job.get('steps', []):
+                if str(step.get('uses', '')).startswith('actions/checkout@'):
+                    with self.subTest(job=job_id):
+                        self.assertIs(step['with']['persist-credentials'], False)
+                        if job_id != 'python-versions':
+                            self.assertEqual(step['with']['ref'], '${{ github.sha }}')
+
+    def test_each_publisher_checks_its_tags_before_it_publishes(self) -> None:
+        spec = jobs()
+        for job_id, tags in CHECKED.items():
+            with self.subTest(job=job_id):
+                steps = spec[job_id]['steps']
+                index = next(index for index, step in enumerate(steps) if step.get('name') == CHECK_STEP)
+                self.assertEqual(steps[index]['run'], 'python3 util/release_tags.py check')
+                self.assertEqual(steps[index]['env'], {'DICTDUMPER_TAGS': tags,
+                                                       'DICTDUMPER_RUN_SHA': '${{ github.sha }}'})
+                self.assertFalse([step for step in steps[:index] if PUBLISHING.search(text(step))])
+        for job_id in PUBLISHERS:
+            with self.subTest(job=job_id):
+                self.assertTrue([step for step in spec[job_id]['steps'] if PUBLISHING.search(text(step))])
+
+    def test_tag_checks_the_release_tag_itself(self) -> None:
+        step = next(step for step in jobs()['tag']['steps'] if step.get('name') == 'Create Tag')
+        self.assertEqual(step['run'], 'python3 util/release_tags.py conda')
+        self.assertEqual(step['env']['DICTDUMPER_RUN_SHA'], '${{ github.sha }}')
+
+
+class TestNoBranchPush(unittest.TestCase):
+
+    def test_no_step_pushes_a_branch_or_forces(self) -> None:
+        for job_id, job in jobs().items():
+            for step in job.get('steps', []):
+                with self.subTest(job=job_id, step=step.get('name')):
+                    self.assertNotRegex(str(step.get('run', '')), r'git\s+push|--force|\bgit\s+tag\b')
+                    self.assertNotIn('github-push-action', str(step.get('uses', '')))
+                    self.assertNotIn('generate-release-changelog', str(step.get('uses', '')))
+                    self.assertNotRegex(str(step), r'secrets\.DICTDUMPER\b(?!_)')
+
+    def test_the_tag_job_writes_through_the_deploy_key(self) -> None:
+        steps = jobs()['tag']['steps']
+        self.assertEqual(steps[0]['with'], {'ssh-private-key': '${{ secrets.DICTDUMPER_ACTIONS_DEPLOY_KEY }}'})
+        self.assertIn('git remote set-url origin git@github.com:JarryShaw/DictDumper.git', steps[2]['run'])
+        self.assertEqual(jobs()['tag']['permissions'], {'contents': 'read'})
+
+
+class TestHardening(unittest.TestCase):
+
+    def test_every_action_is_pinned_to_a_commit(self) -> None:
+        jobs()
+        raw = (_workflows.WORKFLOWS / WORKFLOW).read_text(encoding='utf-8')
+        lines = [line for line in raw.splitlines() if re.match(r'\s*(?:- )?uses: (?!\./)', line)]
+        self.assertTrue(lines)
+        for line in lines:
+            with self.subTest(line=line.strip()):
+                self.assertRegex(line, _workflows.PINNED)
+
+    def test_no_job_holds_more_than_it_declares(self) -> None:
+        jobs()
+        spec = _workflows.load(WORKFLOW)
+        self.assertEqual(spec['permissions'], {})
+        writes = {job_id: job['permissions'] for job_id, job in spec['jobs'].items()
+                  if set(job['permissions'].values()) - {'read'}}
+        self.assertEqual(writes, {'github': {'contents': 'write'}, 'pypi': {'contents': 'write', 'id-token': 'write'},
+                                  'conda': {'contents': 'write'}})
+
+    def test_every_job_is_capped_and_no_run_splices_an_expression(self) -> None:
+        for job_id, job in jobs().items():
+            with self.subTest(job=job_id):
+                if 'uses' not in job:
+                    self.assertIsInstance(job['timeout-minutes'], int)
+                for step in job.get('steps', []):
+                    self.assertNotIn('${{', str(step.get('run', '')))
+
+    def test_one_run_per_tag_never_cancelled(self) -> None:
+        jobs()
+        spec = _workflows.load(WORKFLOW)
+        self.assertEqual(spec['on'], {'push': {'tags': ['v*']}})
+        self.assertEqual(spec['concurrency'],
+                         {'group': 'create-release-${{ github.ref }}', 'cancel-in-progress': False})
+
+
+class TestTheSteps(unittest.TestCase):
+    """The inline steps, run under ``bash`` as the runner runs them."""
+
+    def setUp(self) -> None:
+        jobs()
+        if shutil.which('bash') is None:
+            raise unittest.SkipTest('bash not found on PATH')
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-160-')  # pylint: disable=consider-using-with
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.output = self.root / 'output'
+        # `python` is the interpreter running the tests, as setup-python puts it on PATH:
+        # a wrapper, since a symlink out of a venv loses the venv's packages.
+        (self.root / 'bin').mkdir()
+        shim = self.root / 'bin' / 'python'
+        shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+        shim.chmod(0o755)
+
+    def run_step(self, job: 'str', name: 'str', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+        step = next(step for step in jobs()[job]['steps'] if step.get('name') == name)
+        self.output.write_text('', encoding='utf-8')
+        environ = {'PATH': os.pathsep.join((str(self.root / 'bin'), os.environ.get('PATH', ''))),
+                   'GITHUB_OUTPUT': str(self.output), **env}
+        return subprocess.run(bash_argv('-e', '-o', 'pipefail', '-c', step['run']),  # nosec
+                              cwd=self.root, env=environ, capture_output=True, text=True, check=False, timeout=60)
+
+    def outputs(self) -> 'dict[str, str]':
+        return dict(line.split('=', 1) for line in self.output.read_text(encoding='utf-8').splitlines())
+
+    def test_get_version_reads_the_tree_as_text(self) -> None:
+        (self.root / 'util').mkdir()
+        for name in ('bump_version.py', '_actions.py'):
+            shutil.copy(ROOT / 'util' / name, self.root / 'util' / name)
+        (self.root / 'dictdumper').mkdir()
+        for version, pre, dev, label in (('1.0.0', 'false', 'false', 'main'), ('1.0.0rc1', 'true', 'false', 'dev'),
+                                         ('1.0.0.dev2', 'true', 'true', 'dev'),
+                                         ('1.0.0.post1', 'false', 'false', 'main')):
+            with self.subTest(version=version):
+                # A module that cannot be imported, so only a text read finds the version.
+                init = self.root / 'dictdumper' / '__init__.py'
+                init.write_text(f"import missing\n__version__ = '{version}'\n", encoding='utf-8')
+                result = self.run_step('version_check', 'Get Version')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.outputs(), {'DICTDUMPER_VERSION': version, 'DICTDUMPER_PRERELEASE': pre,
+                                                  'DICTDUMPER_DEV_RELEASE': dev, 'DICTDUMPER_CONDA_LABEL': label})
+
+    def test_the_release_body_is_the_entry_for_this_version(self) -> None:
+        for heading, path, warning in (('## 1.0.0 -- 2026-12-20', 'CHANGELOG.md', None),
+                                       ('## 1.0.0 -- unreleased', 'CHANGELOG.md', 'Changelog entry is undated'),
+                                       ('## 0.8.5 -- 2026-10-30', None, 'Release body generated'),
+                                       (None, None, 'Release body generated')):
+            with self.subTest(heading=heading):
+                changelog = self.root / 'CHANGELOG.md'
+                if heading is None:
+                    changelog.unlink(missing_ok=True)
+                else:
+                    changelog.write_text(f'{heading}\n\nThe entry.\n', encoding='utf-8')
+                result = self.run_step('github', 'Select release body', DICTDUMPER_VERSION='1.0.0')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.outputs(), {'path': path} if path else {})
+                self.assertEqual(re.findall(r'::warning title=([^:]+)::', result.stdout),
+                                 [warning] if warning else [])
+
+    def explain(self, outcome: 'str') -> 'str':
+        """The one line "Explain a refused release" prints, after the App's token step ended ``outcome``."""
+        step = next(step for step in jobs()['github']['steps'] if step.get('name') == 'Explain a refused release')
+        env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_APP_TOKEN_OUTCOME': outcome}
+        self.assertEqual(sorted(step['env']), sorted(env))
+        self.assertEqual(step['if'], "${{ failure() && steps.create_release.outcome == 'failure' }}")
+        result = self.run_step('github', 'Explain a refused release', **env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.outputs(), result.stderr), ({}, ''))
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('::error title=Could not create v1.0.0::'), lines[0])
+        self.assertIn('Delete any draft v1.0.0 this left, then re-run this job.', lines[0])
+        return lines[0]
+
+    def test_a_refused_release_with_github_token_names_the_apps_setup(self) -> None:
+        """#425: ``skipped``, as ``vars.RELEASE_APP_CLIENT_ID`` was unset."""
+        for outcome in ('skipped', 'failure', ''):
+            with self.subTest(outcome=outcome):
+                message = self.explain(outcome)
+                self.assertIn('This spent GITHUB_TOKEN, as vars.RELEASE_APP_CLIENT_ID is unset', message)
+                self.assertIn('docs/source/contributing/releasing.rst', message)
+                self.assertNotIn("the release App's token", message)
+
+    def test_a_refused_release_with_the_apps_token_names_its_permissions(self) -> None:
+        """#425: the App's token was spent, so its permissions or its installation refused the release."""
+        message = self.explain('success')
+        self.assertIn("This spent the release App's token", message)
+        self.assertIn('Contents and Workflows read and write and is installed on this repository', message)
+        self.assertNotIn('GITHUB_TOKEN', message)
+
+    def test_the_install_test_checks_the_version_it_installed(self) -> None:
+        """#384: ``conda-test`` fails a leg whose installed package is not the version being released."""
+        # A conda whose activate does nothing, or fails, and a package found through PYTHONPATH.
+        conda = self.root / 'bin' / 'conda'
+        conda.write_text('#!/bin/sh\nexit "${CONDA_STATUS:-0}"\n', encoding='utf-8')
+        conda.chmod(0o755)
+        package = self.root / 'site' / 'dictdumper'
+        package.mkdir(parents=True)
+        (package / '__init__.py').write_text("__version__ = '1.0.0'\n", encoding='utf-8')
+        env = {'PYTHONPATH': str(self.root / 'site'), 'RUNNER_TEMP': str(self.root)}
+        result = self.run_step('conda-test', 'Test the conda package', DICTDUMPER_VERSION='1.0.0', **env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"dictdumper 1.0.0 from {package / '__init__.py'}", result.stdout)
+        result = self.run_step('conda-test', 'Test the conda package', DICTDUMPER_VERSION='1.0.1', **env)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, 'dictdumper 1.0.0 is installed, not 1.0.1\n')
+        # An environment that does not activate fails the step before any Python is asked.
+        result = self.run_step('conda-test', 'Test the conda package', DICTDUMPER_VERSION='1.0.0', CONDA_STATUS='3',
+                               **env)
+        self.assertEqual((result.returncode, result.stdout), (3, ''))
+
+    def test_each_script_step_names_a_command_its_script_takes(self) -> None:
+        found = set()
+        for job in jobs().values():
+            for step in job.get('steps', []):
+                match = re.fullmatch(r'python3? (?:\.\./\.\./)?util/(release_\w+)\.py ?(\w*)', str(step.get('run', '')))
+                if match:
+                    found.add(match.groups())
+        self.assertEqual(found, {('release_tags', 'check'), ('release_tags', 'conda'), ('release_conda', 'leg'),
+                                 ('release_conda', 'build'), ('release_conda', 'downloaded'), ('release_upload', ''),
+                                 ('release_status', '')})
+        for script, command in sorted(found):
+            with self.subTest(script=script, command=command):
+                result = subprocess.run([sys.executable, str(ROOT / 'util' / f'{script}.py'), '--help'],  # nosec
+                                        capture_output=True, text=True, check=True, timeout=60)
+                self.assertIn(command, result.stdout)
+
+
+class TestReleaseNotes(unittest.TestCase):
+
+    def test_every_type_label_has_its_category_and_none_keys_on_review(self) -> None:
+        jobs()
+        spec = _workflows.loads((ROOT / '.github' / 'release.yml').read_text(encoding='utf-8'))
+        labels = [category['labels'] for category in spec['changelog']['categories']]
+        self.assertTrue(all(len(entry) == 1 for entry in labels))
+        order = [entry[0] for entry in labels]
+        self.assertEqual(order[:2], ['breaking', 'release'])
+        self.assertEqual(order[-2:], ['dependencies', '*'])
+        self.assertEqual(set(order), {'breaking', 'release', 'feat', 'fix', 'refactor', 'ci', 'perf', 'docs', 'chore',
+                                      'test', 'dependencies', '*'})
+        self.assertNotIn('exclude', str(spec))
+        create = next(step for step in jobs()['github']['steps'] if step.get('name') == 'Create Release')
+        self.assertIs(create['with']['generate_release_notes'], True)
+
+
+if __name__ == '__main__':
+    unittest.main()

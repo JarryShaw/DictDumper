@@ -1,6 +1,7 @@
 {% set name = "dictdumper" %}
 {% set version = environ['DICTDUMPER_VERSION'] %}
 {% set build_number = environ['DICTDUMPER_BUILD'] %}
+{% set python = environ['DICTDUMPER_PYTHON_VERSION'] %}
 
 package:
   name: "{{ name|lower }}"
@@ -12,36 +13,43 @@ source:
   #git_rev: "conda-{{ version }}+{{ build_number }}"
   #git_depth: 1 # (Defaults to -1/not shallow)
 
+# One package for every platform and Python (#384).
 build:
   number: {{ build_number }}
+  noarch: python
   script: "{{ PYTHON }} -m pip install . -vv"
 
 requirements:
-  build:
-    - git
-    - python
-    - pip
-    - setuptools>=61.0.0
+  # The host Python, DICTDUMPER_PYTHON_VERSION, which Create Release sets to
+  # the newest supported CPython: a noarch build otherwise resolves any Python.
   host:
-    - python
+    - python {{ python }}.*
     - pip
-    - setuptools>=61.0.0
+    - setuptools>=77.0.1
+  # requires-python's floor, which a noarch package keeps as written, so the one
+  # build installs on every Python from it.
   run:
-    - python
+    - python >=3.11
+  # pypcapkit up to 1.11.2 declares no dictdumper, so an installed 1.0 shadows the
+  # one it vendors; its later builds constrain dictdumper <1 (PyPCAPKit#3732).
+  run_constrained:
+    - pypcapkit >1.11.2
 
 test:
  imports:
    - dictdumper
 
 about:
-  home: https://jarryshaw.github.io/dictdumper
-  license: BSD 3-Clause License
+  # home, doc_url and dev_url spell pyproject.toml's homepage, documentation and
+  # repository URLs exactly: a GitHub Pages path is case-sensitive (#382).
+  home: https://jarryshaw.github.io/DictDumper/
+  license: BSD-3-Clause
   license_family: BSD
   license_file:
     - LICENSE
-  summary: "DictDumper: comprehensive network packet analysis library"
-  doc_url: https://jarryshaw.github.io/dictdumper
-  dev_url: https://github.com/jarryshaw/dictdumper
+  summary: "DictDumper: stream formatted output dumper"
+  doc_url: https://jarryshaw.github.io/DictDumper/
+  dev_url: https://github.com/JarryShaw/DictDumper
 
 extra:
   recipe-maintainers:

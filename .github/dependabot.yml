@@ -1,0 +1,30 @@
+# To get started with Dependabot version updates, you'll need to specify which
+# package ecosystems to update and where the package manifests are located.
+# Please see the documentation for all configuration options:
+# https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
+#
+# Dependabot opens the dependency updates (#161); PyUp is disconnected (#127).
+# Every entry's `target-branch` is `develop`, which carries the next release;
+# `main` is the released line. tests/project/test_dependabot.py pins this file.
+
+version: 2
+updates:
+  - package-ecosystem: "pip" # See documentation for possible values
+    directories: # Location of package manifests
+      # pyproject.toml and the Pipfile. The job also reads requirements files one
+      # directory down, so a docs/requirements.txt bump can come from both entries.
+      - "/"
+      - "/docs" # The docs build's exact pins
+    schedule:
+      interval: "weekly"
+    target-branch: "develop"
+
+  - package-ecosystem: "github-actions" # Every `uses:` under .github/workflows
+    directory: "/" # Dependabot reads .github/workflows from the repository root
+    schedule:
+      interval: "weekly"
+    target-branch: "develop"
+    groups: # codeql-action refuses to run unless every step in a workflow
+      codeql-action: # (init, autobuild, analyze) is on the same version
+        patterns:
+          - "github/codeql-action/*"

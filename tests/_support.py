@@ -1,0 +1,459 @@
+# -*- coding: utf-8 -*-
+"""Helpers shared by the unit tests.
+
+``golden_blocks`` is what the golden-file tests dump, and ``check_golden``
+compares each step against ``tests/fixtures/<format>/``. After an intended
+output change, ``python -m tests._support`` rewrites the golden files from the
+current dumpers; review the diff before committing it. ``BASH_STARTUP`` and
+``bash_argv`` are :mod:`tests._bash`'s.
+
+"""
+
+import array
+import collections
+import datetime
+import decimal
+import enum
+import fractions
+import io
+import ipaddress
+import json
+import os
+import pathlib
+import plistlib
+import shutil
+import struct
+import tempfile
+import types
+import unittest
+import uuid
+import zoneinfo
+from typing import Any, Callable
+
+import dictdumper
+# NOTE: a project pin imports these from tests._bash, since importing this module
+# imports dictdumper, which makes the pin none (#252).
+from tests._bash import BASH_STARTUP, bash_argv
+
+#: Directory holding the golden files, one subdirectory per format.
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
+
+#: Golden-file formats: fixture directory -> (dumper, extension).
+GOLDEN_FORMATS = {
+    'json': (dictdumper.JSON, 'json'),
+    'plist': (dictdumper.PLIST, 'plist'),
+    'tree': (dictdumper.Tree, 'txt'),
+}
+
+#: Values JSON and PLIST both write natively, so each loads back equal to itself.
+ROUND_TRIP = {
+    'ascii': 'Hello, world!',
+    'escapes': 'quote" back\\slash amp& lt< gt> apos\' tab\t newline\n',
+    'empty_str': '',
+    'zero': 0,
+    'negative': -1,
+    'int64_max': 2 ** 63 - 1,
+    'int64_min': -2 ** 63,
+    'float': 2.5,
+    'inexact_float': 0.1,
+    'negative_float': -0.5,
+    'negative_zero': -0.0,
+    'tiny_float': 1e-07,
+    'huge_float': 1e+100,
+    'true': True,
+    'false': False,
+    'empty_dict': {},
+    'empty_list': [],
+    'flat_list': [1, 'two', 3.0, False],
+    'nested_list': [[], [1, [2, [3]]], [{}]],
+    'list_of_dicts': [{'x': 1}, {'y': []}, {'z': {'w': 'deep'}}],
+    'nested_dict': {'a': {'b': {'c': {'d': [True, 0, 'e']}}}, 'f': {}},
+}
+
+
+class Color(enum.Enum):
+    """An enumeration, which no format writes natively."""
+
+    RED = 1
+    BLUE = 'blue'
+
+
+class Perm(enum.Flag):
+    """A flag, whose combined members have a name of their own."""
+
+    READ = 4
+    WRITE = 2
+
+
+class Text(str, enum.Enum):
+    """An enumeration mixing in ``str``, whose ``str()`` is a member's name."""
+
+    B = 'b'
+
+
+class Number(int, enum.Enum):
+    """An enumeration mixing in ``int``, whose ``str()`` is a member's name."""
+
+    A = 1
+
+
+class Real(float, enum.Enum):
+    """An enumeration mixing in ``float``, whose ``str()`` is a member's name."""
+
+    A = 1.5
+    NAN = float('nan')
+    NEG_INF = float('-inf')
+
+
+class Pair(complex, enum.Enum):
+    """An enumeration mixing in ``complex``, whose ``str()`` is a member's name."""
+
+    A = 1 + 2j
+
+
+class Bits(enum.IntFlag):
+    """An ``int`` flag, whose combined members are ``int`` as well."""
+
+    A = 1
+    B = 2
+
+
+class Whole(int):
+    """An ``int`` whose own ``repr()``, and so ``str()``, is not its number."""
+
+    def __repr__(self) -> str:
+        return 'other'
+
+
+class Part(float):
+    """A ``float`` whose own ``str()`` is not its number."""
+
+    def __str__(self) -> str:
+        return 'other'
+
+
+#: Members JSON and PLIST write as their value, as values, keys and block names
+#: alike, since each is a ``str`` or a number (#248).
+MIXIN_MEMBERS = {
+    'str_mixin': Text.B,
+    'str_enum': enum.StrEnum('Name', {'B': 'b'}).B,
+    'int_mixin': Number.A,
+    'int_enum': enum.IntEnum('Code', {'A': 1}).A,
+    'int_flags': Bits.A | Bits.B,
+    'float_mixin': Real.A,
+}
+
+
+class Octets(bytes, enum.Enum):
+    """An enumeration mixing in ``bytes``, whose ``str()`` is a member's name."""
+
+    A = b'ab'
+
+
+class Day(datetime.date, enum.Enum):
+    """An enumeration mixing in ``date``, whose ``str()`` is a member's name."""
+
+    A = (2024, 1, 2)
+
+
+class Moment(datetime.datetime, enum.Enum):
+    """An enumeration mixing in ``datetime``, whose ``str()`` is a member's name."""
+
+    A = (2024, 1, 2, 3, 4, 5)
+
+
+class Clock(datetime.time, enum.Enum):
+    """An enumeration mixing in ``time``, whose ``str()`` is a member's name."""
+
+    A = (1, 2, 3)
+
+
+class Amount(decimal.Decimal, enum.Enum):
+    """An enumeration mixing in ``Decimal``, whose ``str()`` is a member's name."""
+
+    A = '1.50'
+
+
+class Span(datetime.timedelta, enum.Enum):
+    """An enumeration mixing in ``timedelta``, whose ``str()`` is a member's name."""
+
+    A = (0, 1)
+
+
+class Place(pathlib.PurePosixPath, enum.Enum):
+    """An enumeration mixing in ``PurePosixPath``, whose ``str()`` is a member's name."""
+
+    A = '/a'
+
+
+#: Members of an enum mixing in a type that is no ``str`` or number, each with
+#: the text its type's ``str()`` gives, which every format writes for it as a key
+#: and a block name, and a record holds as its ``value`` (#256).
+TYPE_MIXIN_MEMBERS = {
+    'bytes_mixin': (Octets.A, "b'ab'"),
+    'date_mixin': (Day.A, '2024-01-02'),
+    'datetime_mixin': (Moment.A, '2024-01-02 03:04:05'),
+    'time_mixin': (Clock.A, '01:02:03'),
+    'decimal_mixin': (Amount.A, '1.50'),
+    'timedelta_mixin': (Span.A, '0:00:01'),
+    'path_mixin': (Place.A, '/a'),
+}
+
+
+class Box:
+    """A type an enumeration can mix in, with no ``__str__`` of its own."""
+
+    def __new__(cls, *args: object) -> 'Box':
+        return object.__new__(cls)
+
+
+class Boxed(Box, enum.Enum):
+    """An enumeration mixing in ``Box``, whose ``str()`` is a member's name."""
+
+    A = 1
+
+
+class Odd(decimal.Decimal):
+    """A ``Decimal`` whose own ``str()`` is not its number."""
+
+    def __str__(self) -> str:
+        return 'other'
+
+
+class OddPair(complex):
+    """A ``complex`` whose own ``str()`` is not its number."""
+
+    def __str__(self) -> str:
+        return 'other'
+
+
+#: Keys every format writes by their own ``str()``: a member of an enum mixing
+#: in nothing, or a type with no ``__str__``, and a subclass that is no member
+#: and no ``str`` or number (#256).
+OWN_TEXT_KEYS = {
+    'plain_enum': (Color.RED, 'Color.RED'),
+    'box_mixin': (Boxed.A, 'Boxed.A'),
+    'decimal_subclass': (Odd('1.5'), 'other'),
+}
+
+
+#: A named tuple, recorded as a tuple of its type.
+Point = collections.namedtuple('Point', 'x y')
+
+#: Values JSON and PLIST write as a record of the fields that rebuild them, and
+#: Tree as their ``repr`` (#151).
+ATOMS = {
+    'complex': 1 + 2j,
+    'range': range(1, 10, 2),
+    'empty_range': range(0),
+    'slice': slice(1, 10, 2),
+    'open_slice': slice(None, 5),
+    'ellipsis': Ellipsis,
+    'not_implemented': NotImplemented,
+    'timedelta': datetime.timedelta(days=-1, seconds=2, microseconds=3),
+    'timezone': datetime.timezone(datetime.timedelta(hours=8)),
+    'named_timezone': datetime.timezone(datetime.timedelta(hours=-3, minutes=-30), 'NST'),
+    'utc': datetime.timezone.utc,
+    'zoneinfo': zoneinfo.ZoneInfo('UTC'),
+    'enum': Color.RED,
+    'enum_of_text': Color.BLUE,
+    'flag': Perm.READ | Perm.WRITE,
+    'decimal': decimal.Decimal('1.50'),
+    'signalling_nan': decimal.Decimal('-sNaN12'),
+    'fraction': fractions.Fraction(-1, 3),
+    'uuid': uuid.UUID(int=1),
+    'pure_posix_path': pathlib.PurePosixPath('/a/b'),
+    'pure_windows_path': pathlib.PureWindowsPath('C:/a/b'),
+    'path': pathlib.Path('a/b'),
+    'ipv4_address': ipaddress.IPv4Address('192.0.2.1'),
+    'ipv6_address': ipaddress.IPv6Address('fe80::1%eth0'),
+    'ipv4_network': ipaddress.IPv4Network('192.0.2.0/24'),
+    'ipv6_network': ipaddress.IPv6Network('2001:db8::/32'),
+    'ipv4_interface': ipaddress.IPv4Interface('192.0.2.1/24'),
+    'ipv6_interface': ipaddress.IPv6Interface('2001:db8::1/64'),
+}
+
+#: Values every format writes as a record of their items (#151).
+CONTAINERS = {
+    'deque': collections.deque([1, 'two'], maxlen=3),
+    'unbounded_deque': collections.deque(),
+    'namedtuple': Point(1, (2,)),
+    'set': {1},
+    'frozenset': frozenset({'a'}),
+    'array': array.array('d', [1.5, float('-inf')]),
+    'int_array': array.array('i', [1, -2]),
+    'namespace': types.SimpleNamespace(a=1, b=[None]),
+}
+
+
+def _by_name(module: types.ModuleType) -> 'Callable[[dict], Any]':
+    """Rebuild a record whose ``type`` names a class of ``module`` taking its ``value``."""
+    return lambda record: getattr(module, record['type'])(record['value'])
+
+
+def _timezone(record: dict) -> datetime.timezone:
+    """Rebuild a ``timezone`` record, naming the zone only where its name is not the default."""
+    zone = datetime.timezone(record['offset'])
+    return zone if str(zone) == record['value'] else datetime.timezone(record['offset'], record['value'])
+
+
+#: How a record rebuilds its value, by the type it names. The reader's side of
+#: the cycle, sharing no code with the writers.
+REBUILD: 'dict[str, Callable[[dict], Any]]' = {
+    'complex': lambda record: complex(record['real'], record['imag']),
+    'range': lambda record: range(record['start'], record['stop'], record['step']),
+    'slice': lambda record: slice(record['start'], record['stop'], record['step']),
+    'ellipsis': lambda record: Ellipsis,
+    'NotImplementedType': lambda record: NotImplemented,
+    'time': lambda record: datetime.time.fromisoformat(record['value']),
+    'timedelta': lambda record: datetime.timedelta(record['days'], record['seconds'], record['microseconds']),
+    'timezone': _timezone,
+    'ZoneInfo': lambda record: zoneinfo.ZoneInfo(record['value']),
+    'Color': lambda record: Color[record['name']],
+    'Perm': lambda record: Perm(record['value']),
+    'Decimal': lambda record: decimal.Decimal(record['value']),
+    'Fraction': lambda record: fractions.Fraction(record['value']),
+    'UUID': lambda record: uuid.UUID(record['value']),
+    **dict.fromkeys(('PurePosixPath', 'PureWindowsPath', 'PosixPath', 'WindowsPath'), _by_name(pathlib)),
+    **dict.fromkeys(('IPv4Address', 'IPv6Address', 'IPv4Network', 'IPv6Network', 'IPv4Interface', 'IPv6Interface'),
+                    _by_name(ipaddress)),
+    'deque': lambda record: collections.deque(record['value'], record['maxlen']),
+    'Point': lambda record: Point(*record['value']),
+    'tuple': lambda record: tuple(record['value']),
+    'set': lambda record: set(record['value']),
+    'frozenset': lambda record: frozenset(record['value']),
+    'array': lambda record: array.array(record['typecode'], record['value']),
+    'SimpleNamespace': lambda record: types.SimpleNamespace(**record['value']),
+    # JSON's record of a non-finite float, and PLIST's of None
+    'float': lambda record: float(record['number']),
+    'NoneType': lambda record: None,
+}
+
+
+def keyless_zone() -> zoneinfo.ZoneInfo:
+    """A zone read from a TZif file, UTC alone, so it has no key."""
+    data = b'TZif' + bytes(16) + struct.pack('>6l', 0, 0, 0, 0, 1, 4) + struct.pack('>lBB', 0, 0, 0) + b'UTC\x00'
+    return zoneinfo.ZoneInfo.from_file(io.BytesIO(data))
+
+
+def rebuild(loaded: object) -> object:
+    """Rebuild each record in what a reader loaded, innermost first."""
+    if isinstance(loaded, list):
+        return [rebuild(item) for item in loaded]
+    if isinstance(loaded, dict):
+        fields = {key: rebuild(item) for key, item in loaded.items()}
+        return REBUILD[fields['type']](fields) if fields.get('type') in REBUILD else fields
+    return loaded
+
+
+def golden_blocks() -> 'list[tuple[str, dict]]':
+    """The ``(name, value)`` blocks the golden-file tests dump, in order."""
+    test_1 = {
+        'foo': -1,
+        'bar': 'Hello, world!',
+        'boo': {
+            'foo_again': True,
+            'bar_again': memoryview(b'bytes'),
+            'boo_again': None,
+        },
+    }
+
+    test_2 = {
+        'foo': [1, 2.0, 3],
+        'bar': (1.0, bytearray(b'a long long bytes'), 3.0),
+        'boo': {
+            'foo_again': b'bytestring',
+            'bar_again': datetime.datetime(2020, 1, 31, 20, 15, 10, 163010),
+            'boo_again': float('-inf'),
+        },
+    }
+
+    test_3 = {
+        'foo': 'string' * 10,
+        'bar': ['s1', False, 's3'],
+        'boo': ['s4', {'s': '5', 'j': '5'}, 's6'],
+        'far': {
+            'far_foo': ['s1', 's2', 's3'],
+            'far_var': 's4',
+        },
+        'biu': float('nan'),
+    }
+
+    return [('test_1', test_1), ('test_2', test_2), ('test_3', test_3)]
+
+
+def golden_path(fmt: str, step: int) -> str:
+    """Path of the golden file for ``fmt`` after its first ``step`` blocks."""
+    ext = GOLDEN_FORMATS[fmt][1]
+    return os.path.join(FIXTURES, fmt, f'test_{step}.{ext}')
+
+
+def make_tempdir(test: unittest.TestCase) -> str:
+    """Create a temporary directory, removed once ``test`` finishes."""
+    tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with
+    test.addCleanup(tmp.cleanup)
+    return tmp.name
+
+
+def read_text(path: str) -> str:
+    """Read ``path`` as text."""
+    with open(path, encoding='utf-8') as file:
+        return file.read()
+
+
+def read_bytes(path: str) -> bytes:
+    """Read ``path`` as written, its line endings included."""
+    with open(path, 'rb') as file:
+        return file.read()
+
+
+def load_json(path: str) -> object:
+    """Parse ``path`` with ``json``."""
+    with open(path, encoding='utf-8') as file:
+        return json.load(file)
+
+
+def load_plist(path: str) -> object:
+    """Parse ``path`` with ``plistlib``."""
+    with open(path, 'rb') as file:
+        return plistlib.load(file)
+
+
+def check_golden(test: unittest.TestCase, fmt: str) -> None:
+    """Dump ``golden_blocks`` with ``fmt``, comparing the file's bytes to its golden file after every call.
+
+    The output is compared as written, its line endings included, and the golden as :func:`read_text` reads it,
+    with universal newlines, so a checkout that writes it with CRLF still matches.
+
+    """
+    dumper_cls, ext = GOLDEN_FORMATS[fmt]
+    tmpdir = make_tempdir(test)
+
+    # A second dumper in the same process catches state kept on the class.
+    for run in range(2):
+        path = os.path.join(tmpdir, f'run_{run}.{ext}')
+        dumper = dumper_cls(path)
+        with test.subTest(run=run, step=0):
+            test.assertEqual(read_bytes(path), read_text(golden_path(fmt, 0)).encode('utf-8'))
+
+        for step, (name, value) in enumerate(golden_blocks(), start=1):
+            dumper(value, name=name)
+            with test.subTest(run=run, step=step):
+                test.assertEqual(read_bytes(path), read_text(golden_path(fmt, step)).encode('utf-8'))
+
+
+def regenerate() -> None:
+    """Rewrite every golden file from the current dumpers."""
+    for fmt, (dumper_cls, ext) in GOLDEN_FORMATS.items():
+        os.makedirs(os.path.join(FIXTURES, fmt), exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, f'out.{ext}')
+            dumper = dumper_cls(path)
+            shutil.copyfile(path, golden_path(fmt, 0))
+            for step, (name, value) in enumerate(golden_blocks(), start=1):
+                dumper(value, name=name)
+                shutil.copyfile(path, golden_path(fmt, step))
+
+
+if __name__ == '__main__':
+    regenerate()

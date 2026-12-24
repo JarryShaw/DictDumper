@@ -1,0 +1,8 @@
+0.6.5 -- 2018-11-21
+===================
+
+A ``quiet`` option for ``Tree``, which this release cannot construct.
+
+* **Added** -- ``Tree`` takes ``quiet``, which leaves out the file's header line.
+  Constructing a ``Tree`` raises ``NameError`` in this release; ``0.6.5.post1``
+  fixes it.

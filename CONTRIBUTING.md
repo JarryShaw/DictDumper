@@ -1,90 +1,142 @@
-# How to contribute
+# How to Contribute
 
-This document outlines some of the conventions on development workflow, commit message formatting, contact points and other
-resources to make it easier to get your contribution accepted.
+This document covers the development workflow, the commit message format, and the repository rules
+that are easy to trip over. The README covers installation; the *Contributing* pages of the
+documentation, under `docs/source/contributing/`, cover the conventions, the workflows and the
+release process.
 
-## Getting started
+## Getting Started
 
 - Fork the repository on GitHub.
-- Set up a local development environment (see below).
-- Play with the project, submit bugs, submit patches!
+- Install the package and its `test` extra into a fresh environment:
+  `python -m pip install -e '.[test]'`. `make setup` instead creates a pipenv environment in
+  `.venv/`, which the `make` targets below run through.
+- Read the *Testing* page (`docs/source/contributing/testing.rst`) for the commands.
 
-## Development setup
+## Contribution Flow
 
-```
-git clone https://github.com/<you>/DictDumper.git
-cd DictDumper
-pip install -e .
-python tests/test.py
-```
+- Create a topic branch from `develop`, which carries the next release, or from `main`, the released
+  line, for a fix to the current release.
+- Make commits of logical units, and add a test case if the change fixes a bug or adds functionality.
+- Run the tests and make sure they pass (see below).
+- Describe a user-visible change in the pull request, and leave its changelog entry to the
+  maintainer (see below).
+- Format the commit messages as below.
+- Push the branch to your fork and open a pull request against the branch you started from.
 
-`requires-python` is `>=3.8`; any CPython or PyPy at or above that works. There
-is no separate dev/test dependency group — the test suite (`tests/test.py`) is
-a plain `unittest` runner with no third-party dependencies of its own. `tox.ini`
-runs it across installed interpreters from `py38` to `py315` if you have more
-than one on `PATH`.
+## Running the Tests
 
-To build the documentation locally:
-
-```
-pip install -e ".[docs]"
-cd doc
-make html
+```shell
+python -m pytest tests -q
 ```
 
-## Contribution flow
+Check that `dictdumper` imports from your checkout
+(`python -c 'import dictdumper; print(dictdumper.__file__)'`), since an editable install of another
+checkout otherwise wins. The suite holds the unit tests, `tests/test_*_unit.py`, and
+`tests/project/`, whose pins read the repository's own text and so run once. A module there that
+imports `dictdumper`, or compares `sys.version_info`, `sys.implementation` or the like, is no pin:
+its answer can vary by interpreter, so CI runs it with the unit tests on every Python.
+`tests/_pins.py` decides. CI fails a pull request that lowers the coverage total.
 
-This is a rough outline of what a contributor's workflow looks like:
+## Changelog Entries
 
-- Create a topic branch from where you want to base your work. This is usually main.
-- Make commits of logical units and add test case if the change fixes a bug or adds new functionality.
-- Run tests and make sure all the tests are passed.
-- Make sure your commit messages are in the proper format (see below).
-- Push your changes to a topic branch in your fork of the repository.
-- Submit a pull request to the repo.
+Entries live in `docs/source/changelog/<version>.rst`, one per final release, a pre- or post-release
+folding into the next final one's, listed newest first in the toctree of
+`docs/source/changelog.rst`.
 
-Thanks for your contributions!
+**Pull requests add no changelog entry of their own.** The maintainer writes a release's entries in
+one changelog pull request, because pull requests that each edit the same file conflict on every
+merge. Describe the user-visible change in your pull request, and keep `docs/source/changelog/` and
+`CHANGELOG.md` out of the diff.
+
+**`CHANGELOG.md` is generated — never edit it by hand.** `util/changelog_md.py` derives it from the
+newest entry, the first in that toctree, for the source distribution and other readers of Markdown:
+
+```shell
+python util/changelog_md.py            # regenerate CHANGELOG.md
+python util/changelog_md.py --check    # exit non-zero, with a diff, if it has drifted
+```
+
+## Documentation
+
+Documentation is reStructuredText under `docs/source/`, and the docstrings in `dictdumper/` are
+reStructuredText too, since the API reference renders from them. The Markdown files at the
+repository root and the templates under `.github/` are Markdown because GitHub renders them rather
+than Sphinx. Any page added under `docs/source/` is `.rst`. Build the documentation as the Docs
+build job does, with warnings as errors:
+
+```shell
+python -m pip install -r docs/requirements.txt -e .
+python -m sphinx -b html -W -n docs/source /tmp/dictdumper-docs
+```
 
 ## Coding Style
 
-See the [Python style doc](https://www.python.org/dev/peps/pep-0008/) for details.
+[PEP 8](https://peps.python.org/pep-0008/) is the baseline, and the repository's own linters win
+where they differ from it, notably on line length: 120 for `pylint` and `pycodestyle`, 100 for
+`isort`. Run them through the `Makefile`, which carries their flags:
+
+```shell
+make isort        # import ordering, in place
+make pycodestyle  # PEP 8 layout
+make pylint       # errors, warnings, refactoring and docstring style
+make mypy         # type checking over dictdumper/
+make bandit       # security lint
+make vermin-ci    # minimum-Python-version check
+```
+
+The `Lint` workflow runs all but `isort` on every pull request into `main` or `develop`, through the
+same targets, with `RUN=` emptying the `pipenv run` prefix. The test suite runs `isort` instead:
+`tests/project/test_isort_clean.py` fails on an import `make isort` would move. **`pycodestyle` and
+`actionlint` block a merge**; `bandit`, `mypy`, `vermin` and `pylint` are advisory, with
+`continue-on-error`, so their findings annotate the run without failing it. `actionlint` lints the
+workflow YAML, so a change under `.github/` can turn `Lint` red.
+
+One trap: `make vermin` redirects its report into `temp/vermin.txt`, so when vermin fails, Make stops
+at the redirect with the report unread. `make vermin-ci` runs the same flags to stdout, which is why
+CI uses it.
 
 ### Format of the Commit Message
 
-We follow a rough convention for commit messages that is designed to answer two
-questions: what changed and why. The subject line should feature the what and
-the body of the commit should describe the why.
+The subject line says what changed, and the body says why. A real one from the history, with its
+body and footer abridged:
 
-<pre><code>
-store/localstore: add comment for variable declaration.
+```
+fix(formats)!: drop the whitespace each row of a Tree string ends in (#346) (#351)
 
-Improve documentation.
-</code></pre>
+Tree writes for reading, where JSON and PLIST keep the data, yet a string
+on rows of its own kept each line's trailing whitespace (#334), a CRLF
+line's CR included, though no reader sees it. [...]
 
-The format can be described more formally as follows:
+Closes #346
 
-<pre><code>
-subsystem: what changed
+BREAKING-CHANGE: On Python 3.11 and 3.12, Tree drops the whitespace 0.8.5 kept where it fills a string's row before a word longer than a row. [...]
+```
+
+The format is:
+
+```
+type(scope): what changed (#issue)
 BLANK LINE
 why this change was made
 BLANK LINE
-footer(optional)
-</code></pre>
+footer (optional)
+```
 
-The first line is the subject and should be no longer than 70 characters, the
-second line is always blank, and other lines should be wrapped at 80 characters.
-This allows the message to be easier to read on GitHub as well as in various
-git tools.
+`type` is one of `feat`, `fix`, `docs`, `test`, `perf`, `refactor`, `ci`, `chore` or `release` —
+the boxes the pull request template offers. A packaging or tooling change, such as to
+`pyproject.toml` or the `Makefile`, is `chore`, not `ci`. `scope` names the part affected — `json`,
+`plist`, `tree`, `dumper`, `workflows`, `coverage` — and is omitted where nothing narrower than the
+whole project applies, as in `docs:`. The subject says what the change does, for one issue as for
+several, and the squash merge appends the pull request's number. Older commits carry no type;
+follow the form above.
 
-If the change affects more than one subsystem, you can use comma to separate them like util/codec,util/types:.
+A breaking change, one a caller can observe without changing their code (*The `breaking` Label* in
+`docs/source/contributing/conventions/process.rst`), has the subject `type(scope)!:` and one
+`BREAKING-CHANGE:` footer per break, saying what a caller sees change. Hyphenate the footer, since
+git reads `BREAKING CHANGE:` as body text rather than a trailer.
 
-If the change affects many subsystems, you can use * instead, like *:.
-
-For the why part, if no specific reason for the change,
-you can use one of some generic reasons like "Improve documentation.",
-"Improve performance.", "Improve robustness.", "Improve test coverage."
-
-
----
-
-Auto-generated by [gaocegege/maintainer](https://github.com/gaocegege/maintainer) on 2020-02-15.
+Reference issues and pull requests as `#nnn`, in the subject where they fit and in the body
+otherwise. Keep the subject to one line and as short as clarity allows; there is no hard column
+limit, so do not truncate the meaning to hit one. Say why in the body: the defect observed, or the
+behaviour that was wrong, rather than "Improve documentation."

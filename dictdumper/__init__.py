@@ -1,52 +1,42 @@
-# -*- coding: utf-8 -*-
-"""Stream formatted output dumper.
+"""Stream Formatted Output Dumper
+====================================
 
-:mod:`dictdumper` is an open source Python program works as a
-stream formatted output dumper. Currently, it supports
-following formats:
+:mod:`dictdumper` writes :class:`dict` contents to a file as a stream of named
+blocks, in these formats:
 
-- :class:`~dictdumper.dumper.Dumper`
+- :class:`~dictdumper.formats.json.JSON` writes JSON;
+- :class:`~dictdumper.formats.plist.PLIST` writes an Apple property list, in its
+  XML form;
+- :class:`~dictdumper.formats.tree.Tree` writes tree-view text.
 
-  Abstract base class of all dumpers.
+The abstract base classes write nothing themselves:
 
-- :class:`~dictdumper.json.JSON`
+- :class:`~dictdumper.dumper.Dumper` is the base class a new format subclasses;
+- :class:`~dictdumper.formats.xml.XML` is the base class of
+  :class:`~dictdumper.formats.plist.PLIST`, for XML-based formats.
 
-  Dump JavaScript object notation (``JSON``) format file.
-
-- :class:`~dictdumper.plist.PLIST`
-
-  Dump Apple property list (``PLIST``) format file.
-
-- :class:`~dictdumper.tree.Tree`
-
-  Dump tree-view text (``TXT``) format file.
-
-- :class:`~dictdumper.xml.XML`
-
-  Dump extensible markup language (``XML``) file;
-  this is an abstract base class
-
-- :class:`~dictdumper.vuejs.VueJS`
-
-  Dump JavaScript file using ``Vue.js`` framework;
-  this class is deprecated due to grammar error.
-
-  .. deprecated:: 0.8.0
+:func:`~dictdumper.formats.get_dumper` finds a dumper by its format's name,
+including the formats other distributions advertise under the
+``dictdumper.formats`` entry-point group, and
+:func:`~dictdumper.formats.register_dumper` registers a dumper under a name for
+it to find.
 
 """
 # Base Class for DictDumper
-from dictdumper.dumper import Dumper  # pylint: disable=unused-import
-from dictdumper.xml import XML  # pylint: disable=unused-import
+# NOTE: `as` re-exports them to type checkers without adding them to `__all__`.
+from dictdumper.dumper import Dumper as Dumper  # pylint: disable=unused-import,useless-import-alias
+from dictdumper.formats.xml import XML as XML  # pylint: disable=unused-import,useless-import-alias
 
 # Utility Classes
-from dictdumper.json import JSON
-from dictdumper.plist import PLIST
-from dictdumper.tree import Tree
+from dictdumper.formats.json import JSON
+from dictdumper.formats.plist import PLIST
+from dictdumper.formats.tree import Tree
 
-# Deprecated Classes
-from dictdumper.vuejs import VueJS  # pylint: disable=unused-import
+# Format Registry
+from dictdumper.formats import get_dumper as get_dumper  # pylint: disable=unused-import,useless-import-alias
+from dictdumper.formats import register_dumper as register_dumper  # pylint: disable=unused-import,useless-import-alias
 
 __all__ = ['JSON', 'PLIST', 'Tree']
 
 # version string
-__version__ = '0.8.5'
+__version__ = '1.0.0a1'

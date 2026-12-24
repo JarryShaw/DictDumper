@@ -1,0 +1,9 @@
+0.8.4 -- 2020-06-06
+===================
+
+A fix to ``JSON``'s string escaping.
+
+* **Fixed** -- ``JSON`` escapes a backslash, ``\f``, ``\n``, ``\r`` and ``\t`` in a
+  string, and writes a character outside ``string.printable``, a backspace
+  included, as a ``\u`` escape, where it escaped ``"`` alone and wrote the rest
+  raw, which is not valid JSON.
