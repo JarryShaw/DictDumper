@@ -48,6 +48,10 @@ VERSION_CLASSIFIER = re.compile(r'^Programming Language :: Python :: (\d+\.\d+)$
 #: The first setuptools on PyPI that reads an SPDX ``license`` string (PEP 639).
 FIRST_WITH_PEP_639 = (77, 0, 1)
 
+#: The first setuptools past every advisory the GitHub Advisory Database lists for it
+#: (GHSA-xmj3-9gf7-h52w's fix, #557): the build floor both files hold.
+FIRST_PAST_ADVISORIES = (84, 1, 0)
+
 #: A ``setuptools>=X.Y.Z`` requirement, as either file spells it.
 SETUPTOOLS_FLOOR = re.compile(r'^\s*(?:-\s*)?setuptools\s*>=\s*(\d+)\.(\d+)\.(\d+)\s*$')
 
@@ -214,18 +218,19 @@ class LicenseMetadataTests(unittest.TestCase):
         self.assertEqual(project['license-files'], ['LICENSE'])
         self.assertEqual([text for text in project['classifiers'] if text.startswith('License ::')], [])
 
-    def test_setuptools_is_floored_where_pep_639_lands(self) -> None:
+    def test_setuptools_is_floored_past_its_advisories(self) -> None:
+        self.assertGreaterEqual(FIRST_PAST_ADVISORIES, FIRST_WITH_PEP_639, 'the floor should still read PEP 639')
         requires = [text for text in self.pyproject['build-system']['requires'] if text.startswith('setuptools')]
         floors = [tuple(map(int, match.groups())) for match in map(SETUPTOOLS_FLOOR.match, requires) if match]
         self.assertEqual(len(floors), len(requires), 'every setuptools requirement should be a plain ">=" floor')
-        self.assertEqual(floors, [FIRST_WITH_PEP_639])
+        self.assertEqual(floors, [FIRST_PAST_ADVISORIES])
 
         recipe = ROOT / 'conda' / 'dictdumper' / 'meta.yaml'
         if not recipe.is_file():
             self.skipTest('conda/ is not shipped in the source distribution')
         pins = {tuple(map(int, match.groups()))
                 for match in map(SETUPTOOLS_FLOOR.match, recipe.read_text(encoding='utf-8').splitlines()) if match}
-        self.assertEqual(pins, {FIRST_WITH_PEP_639})
+        self.assertEqual(pins, {FIRST_PAST_ADVISORIES})
 
 
 class WorkflowMatrixTests(unittest.TestCase):
