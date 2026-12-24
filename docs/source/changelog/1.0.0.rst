@@ -1,4 +1,4 @@
-1.0.0 -- unreleased
+1.0.0 -- 2026-12-24
 ===================
 
 A major release: Python 3.11 or later, the format dumpers moved into
