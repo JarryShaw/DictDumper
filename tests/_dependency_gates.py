@@ -7,12 +7,20 @@ stays green with the test run nowhere. :mod:`tests.project.test_dependency_gates
 fails instead, from a chain derived link by link:
 
 1. **What is gated**, from :func:`gated_scopes`: an :mod:`ast` pass over every
-   ``test_*.py`` for ``skipUnless`` decorators, on classes and on methods. A
-   decorator names a flag bare, ``HAS_JINJA2``, or through its module,
-   ``_workflows.HAS_YAML``, resolved through that import; or it probes inline,
-   ``find_spec('furo') is not None``, a gate named by its source text. Its condition is
-   read first or as ``condition=``, and one passed through ``*`` or ``**`` is refused.
-   An ``or`` of probes needs one side
+   ``test_*.py`` for ``skipUnless`` decorators, on classes, their methods and
+   module-level functions, called as an attribute, as ``unittest.case.skipUnless``
+   too, through a ``getattr`` of a name it spells, or by a name bound only to it,
+   as ``from unittest import skipUnless as su`` and ``su = unittest.skipUnless``
+   do. ``skipUnless`` reached any other way by a name this scan sees is refused,
+   naming its line: through ``functools.partial``, called in place of ``@``,
+   returned by a helper, on a nested ``def``, by such a name as an attribute of
+   what holds it, as ``@H.s(...)`` after ``class H: s = unittest.skipUnless``, or
+   anywhere in a module of ``tests`` pytest does not collect, since a gate made so
+   is read nowhere. A decorator names a flag bare,
+   ``HAS_JINJA2``, or through its module, ``_workflows.HAS_YAML``, resolved through
+   that import; or it probes inline, ``find_spec('furo') is not None``, a gate named
+   by its source text. Its condition is read first or as ``condition=``, and one
+   passed through ``*`` or ``**`` is refused. An ``or`` of probes needs one side
    (:func:`flag_alternatives`).
 2. **What a flag requires**, from :func:`flag_requirements`: the modules its
    definition probes with ``find_spec`` or ``import_module``, called as an
@@ -78,8 +86,14 @@ fails instead, from a chain derived link by link:
 
 :data:`MODULE_PROVIDERS` is the one hand-written link, since an import name and the
 distribution shipping it differ (``yaml`` is PyYAML's); which extra carries a
-distribution is read from :file:`pyproject.toml`. A ``skipIf``, or a skip raised in a
-test's body, is invisible here, so a dependency gate is written as ``skipUnless``.
+distribution is read from :file:`pyproject.toml`. A ``skipIf``, a
+``pytest.mark.skipif``, a skip raised in a test's body or in ``setUpClass``, and a
+``skipUnless`` reached by a name this scan does not see, through a ``getattr`` of
+one it cannot spell, a getter it does not read, as ``__getattribute__`` and
+``inspect.getattr_static`` are, a namespace, as ``vars(H)['s']`` and ``globals()``
+are, or a name another module binds to it, imported from that module or off it or
+a class of it, as ``from tests.test_x import su`` is, are invisible here, so a
+dependency gate is written as a ``skipUnless`` step 1 reads.
 Environment markers are not evaluated: an extra counts as installing everything it
 lists.
 
@@ -89,8 +103,9 @@ patching nothing, and these are known (#319):
 - a patch another module makes when called, as a function of a module of
   ``tests`` may, whatever its name;
 - a store another module makes on a third, as ``os.path.m = ...`` in a module of
-  ``tests`` where this one patches an owner off ``os.path.m``, or into a namespace
-  it holds, as ``ns = os.path.__dict__`` does, that this one writes by item;
+  ``tests`` where this one patches an owner off ``os.path.m`` or a string target
+  through it, as ``'os.path.m.N'``, or into a namespace it holds, as
+  ``ns = os.path.__dict__`` does, that this one writes by item;
 - an owner a module outside this repository holds or computes, as through its
   module ``__getattr__``, since anything off such a module reads as not this one;
 - an object off an import, or a name bound only to one, that a call given it here
@@ -102,6 +117,9 @@ patching nothing, and these are known (#319):
   ``operator.attrgetter`` or ``operator.methodcaller``, as ``map(getattr,
   [builtins], ['setattr'])`` is, since what another callable does with it is not
   read;
+- a module of this repository with this one's last name but not this one, as
+  ``tests/project/test_read.py`` beside ``tests/test_read.py``, a string target
+  through which, as ``'tests.project.test_read.m.N'``, reads the rest off this one;
 - an entry of ``sys.modules`` a module of this repository sets where another
   runs it by path, as ``runpy.run_path`` or
   ``importlib.util.spec_from_file_location`` does, in a module an import of this
@@ -124,7 +142,7 @@ from tests._workflows import ROOT, WORKFLOWS
 
 if TYPE_CHECKING:
     import pathlib
-    from typing import Any, Callable, Iterable, Iterator, Optional
+    from typing import Any, Callable, Iterable, Iterator, Optional, Union
 
 __all__ = [
     'TESTS', 'WORKFLOW', 'PYPROJECT', 'INSTALL', 'SELECTED', 'IGNORED', 'CORE', 'MODULE_PROVIDERS',
@@ -449,6 +467,8 @@ class _Module(NamedTuple):
     #: Each ``def`` and ``class``, by ``id``, and the names bound in the scopes around it short of the module,
     #: where its decorators are evaluated.
     around: 'dict[int, frozenset[str]]'
+    #: Names bound only to ``skipUnless``, its :func:`~tests._pins.call_aliases`.
+    skippers: 'dict[str, frozenset[str]]'
 
 
 def _module_probes(node: 'ast.AST', probes: 'dict[str, frozenset[str]]') -> 'bool':
@@ -716,32 +736,93 @@ def _formatted(template: 'Optional[str]', args: 'list[Optional[str]]',
     return ''.join(parts)
 
 
-def _interpolated(template: 'Optional[str]', args: 'list[Optional[str]]',
-                  mapping: 'Optional[dict[str, Optional[str]]]' = None) -> 'Optional[str]':
-    """What ``template % tuple(args)`` gives, or ``template % mapping`` where ``mapping`` is given, each ``%s``,
-    ``%r`` and ``%a`` :func:`placed <_placed>` and ``%%`` a ``%``; :data:`_RAISES` for any other conversion, or a
-    count of them other than ``len(args)``."""
+#: The types of a ``%`` conversion, ``%`` itself among them.
+_CONVERSIONS = frozenset('diouxXeEfFgGcrsa%')
+#: What follows a ``%`` conversion's key: its flags, width, precision and length, each of which may be absent.
+_CONVERSION_SPEC = re.compile(r'[-+ #0]*(\*|\d*)(?:\.(?:\*|\d*))?[hlL]?')
+
+
+def _interpolated(template: 'Optional[str]',
+                  operand: 'Optional[Union[str, list[Optional[str]], dict[str, Optional[str]]]]') -> 'Optional[str]':
+    """What ``template % operand`` gives, ``operand`` the values of a tuple display, as a list, or of a dict display
+    of string keys, as a dict, the string any other operand spells, or :data:`None` for one it cannot spell, which
+    may hold anything: each ``%s``, ``%r`` and ``%a`` :func:`placed <_placed>`, ``%c`` of a string of one character
+    that character, and ``%%`` a ``%``.
+
+    :data:`_RAISES` only where it raises whatever holds what this scan cannot spell: a conversion unfinished or of
+    a type ``%`` does not know; a key but for a dict display, or one the display lacks; a string given to a number
+    conversion or a ``*``, or to ``%c`` but one character long; a dict display given to a number conversion or
+    ``%c``; a count of values, but for a dict display, other than the conversions and their ``*`` take; or, for a
+    dict display, more than one conversion or ``*`` with no key. :data:`None` where what it gives turns on what
+    this scan cannot spell: a value it cannot spell, a ``*``, or a dict display given to ``%s``, ``%r`` or ``%a``;
+    and for a second length, or anything between a ``%`` and the ``%`` it is a conversion of, which it does not
+    take to raise everywhere.
+
+    """
     if template is None:
         return None
-    parts, index, given = [], 0, list(args)
-    for match in re.finditer(r'%(?:\(([^)]*)\))?([-#0 +]*(\d*)(?:\.\d+)?)([a-zA-Z%])', template):
-        parts.append(template[index:match.start()])
-        index = match.end()
-        key, flags, width, kind = match.groups()
-        if kind == '%' and not flags and key is None:
+    pieces, index = [], 0  # type: list[tuple[str, Optional[str], re.Match[str], str]], int
+    while '%' in template[index:]:
+        start = template.index('%', index)
+        at, key = start + 1, None  # type: int, Optional[str]
+        if template.startswith('(', at):
+            depth, at = 1, at + 1
+            while at < len(template) and depth:
+                depth += {'(': 1, ')': -1}.get(template[at], 0)
+                at += 1
+            if depth:
+                return _RAISES
+            key = template[start + 2:at - 1]
+        spec = _CONVERSION_SPEC.match(template, at)
+        at = spec.end()  # type: ignore[union-attr]
+        if at < len(template) and (template[at] in 'hlL' or template[at] == '%' and (
+                key is not None or spec.group())):  # type: ignore[union-attr]
+            return None
+        if at == len(template) or template[at] not in _CONVERSIONS:
+            return _RAISES
+        pieces.append((template[index:start], key, spec, template[at]))  # type: ignore[arg-type]
+        index = at + 1
+    if operand is None:
+        return None
+    taking = [(key, spec.group().count('*')) for _, key, spec, kind in pieces if kind != '%']
+    if isinstance(operand, dict):
+        raises = sum((key is None) + stars for key, stars in taking) > 1
+    else:
+        given = [operand] if isinstance(operand, str) else list(operand)  # type: list[Optional[str]]
+        raises = len(given) != sum(1 + stars for _, stars in taking) or any(key is not None for key, _ in taking)
+    vague = False
+    parts = []
+    for text, key, spec, kind in pieces:
+        parts.append(text)
+        if kind == '%':
             parts.append('%')
             continue
-        if kind not in ('s', 'r', 'a') or (key is None) == (mapping is not None):
-            return _RAISES
-        value = mapping.get(key, _RAISES) if mapping is not None else given.pop(0) if given else _RAISES
-        placed = _placed(value, lambda text, form=f'%{flags}{kind}': form % text, int(width or 0))
-        if placed is None:
-            return None
-        parts.append(placed)
-    if given or '%' in template[index:]:
+        stars = spec.group().count('*')
+        if isinstance(operand, dict):
+            if key is not None and key not in operand:
+                raises = True
+                continue
+            value = operand if key is None else operand[key]  # type: Optional[Union[str, dict[str, Optional[str]]]]
+            widths = [operand] * stars  # type: list[object]
+        else:
+            widths = [given.pop(0) if given else None for _ in range(stars)]
+            value = given.pop(0) if given else None
+        raises |= any(isinstance(width, str) for width in widths)
+        if isinstance(value, dict) or value is None or widths:
+            raises |= isinstance(value, dict) and kind not in 'sra'
+            vague = True
+        elif kind in 'sra':
+            parts.append(_placed(value, lambda text, form=f'%{spec.group()}{kind}': form % text,  # type: ignore
+                                 int(spec.group(1) or 0)))
+        elif kind == 'c' and len(value) == 1:
+            parts.append(f'%{spec.group()}c' % value)
+        else:
+            raises = True
+    if raises:
         return _RAISES
-    parts.append(template[index:])
-    return ''.join(parts)
+    if vague:
+        return None
+    return ''.join(parts) + template[index:]  # type: ignore[arg-type]
 
 
 def _spread(values: 'list[ast.expr]') -> 'Optional[list[ast.expr]]':
@@ -805,8 +886,10 @@ def _spelt(node: 'Optional[ast.AST]', own: 'str') -> 'Optional[str]':
                 return None
             mapping = {key.value: _spelt(value, own)  # type: ignore[union-attr]
                        for key, value in zip(right.keys, right.values)}
-            return _interpolated(_spelt(node.left, own), [], mapping)
-        values = _spread(right.elts) if isinstance(right, ast.Tuple) else [right]
+            return _interpolated(_spelt(node.left, own), mapping)
+        if not isinstance(right, ast.Tuple):
+            return _interpolated(_spelt(node.left, own), _spelt(right, own))
+        values = _spread(right.elts)
         if values is None:
             return None
         return _interpolated(_spelt(node.left, own), [_spelt(value, own) for value in values])
@@ -1794,6 +1877,25 @@ def _imported(path: 'str', own: 'str', owners: '_Owners', chain: 'tuple[str, ...
             and not _affected(path, owners.written) and _where_bound(parts, own, seen, _foreign))
 
 
+def _target(text: 'str', own: 'str', owners: '_Owners') -> 'bool':
+    """Whether what the dotted string ``text`` names, as :func:`pkgutil.resolve_name` finds a target of
+    :mod:`unittest.mock`, is not the module itself, as :func:`_foreign` reads the chain of its other parts off a name
+    an import of its first binds, a ``:`` parting two as a ``.`` does. Through a part :func:`naming the module
+    <_names_module>`, it is the chain of the rest off the name of the module it starts at, so the module itself where
+    no part follows, unless a part comes before it and the module may set an attribute of its name, so that it may
+    be anything; and a string that raises, holding :data:`_RAISES`, names nothing."""
+    parts = text.replace(':', '.').split('.')
+    if _RAISES in text:
+        return True
+    if own in parts:
+        at = parts.index(own)
+        if at and own in owners.loose:
+            return False
+        rest = parts[at + 1:]
+        return bool(rest) and _foreign(ast.Name(id=rest[0], ctx=ast.Load()), own, owners, tuple(rest[1:]))
+    return '*' not in owners.loose and _imported(parts[0], own, owners, tuple(parts[1:]), frozenset())
+
+
 def _foreign(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners', chain: 'tuple[str, ...]' = (),
              seen: 'frozenset[str]' = frozenset()) -> 'bool':
     """Whether ``node``, then the attributes ``chain`` names, which :func:`_the_module` does not take for the module
@@ -2028,8 +2130,8 @@ def _dict_reaches(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners',
     """Whether the ``in_dict`` ``node`` given ``patch.dict`` may be the namespace of the module itself.
     ``globals()`` and ``locals()`` are, and a ``__dict__``, or what ``vars`` gives, of what is not :func:`foreign
     <_foreign>`. ``sys.modules`` itself is not, nor a string :func:`spelt <_spelt>` from constants, or a name every
-    binding of which binds one, that names neither the module in a part nor an entry :attr:`written
-    <_Owners.written>`. Anything else is unless it is foreign."""
+    binding of which binds one, that names what :func:`_target` tells from the module. Anything else is unless it
+    is foreign."""
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _NAMESPACE_WRITERS:
         return not node.args or not _foreign(node.args[0], own, owners)
     if isinstance(node, ast.Attribute) and node.attr == '__dict__':
@@ -2042,7 +2144,7 @@ def _dict_reaches(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners',
     if strings and all(isinstance(value, ast.Constant) and isinstance(value.value, str)
                        or value is not None and _stringy(value) for value in strings):
         spelt = [_spelt(value, own) for value in strings]
-        return any(text is None or own in text.split('.') or _affected(text, owners.written) for text in spelt)
+        return any(text is None or not _target(text, own, owners) for text in spelt)
     return not _foreign(node, own, owners)
 
 
@@ -2050,19 +2152,21 @@ def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     """The names of the module itself, ``own`` the last part of its name, that ``tree`` patches through
     :mod:`unittest.mock`, ``*`` standing for any: the attribute ``patch.object`` is given with :func:`the module
     <_the_module>`, each keyword ``patch.multiple`` is given with it or a string naming it, and the last part of a
-    string ``patch`` is given whose rest names it, called, entered or decorating alike, a string :func:`spelt
-    <_spelt>` with ``__name__`` too, or names an entry of ``sys.modules`` it may set (:attr:`_Owners.written`). A
-    target ``patch`` is given that cannot be spelt, one given through ``*`` or ``**`` to any of them, and ``patch``
-    reached any way but a call or a name bound to it, as through a list or ``functools.partial``, or as an attribute
-    but ``object``, ``multiple``, ``dict`` and ``stopall``, as ``patch.__call__``, patch any name, as does a
-    ``patch.object`` owner that is not :func:`foreign <_foreign>`. The module is reached through a name as well: one
-    an ``import`` of it binds, or one a binding of which binds it, through a chain of such names too. An attribute
-    or keyword it cannot read patches any name; another module or object it can tell from the module patches none.
-    ``patch.dict`` of ``globals()`` patches the keys it sets, of what :func:`may be the module's namespace
-    <_dict_reaches>` any name, as does any attribute, imported name or ``getattr`` name :func:`that may patch
-    <_patching>`, whatever it is off, but a name of a module of this repository :func:`_unpatching` reads as no
-    patcher. ``__main__`` is not taken for the module, which pytest never runs as a script. ``getattr`` called any
-    other way is read as called by that name, on a copy of ``tree`` :func:`_getattrs` spells so."""
+    string ``patch`` is given whose rest, a ``:`` read as a ``.``, names it, called, entered or decorating alike, a
+    string :func:`spelt <_spelt>` with ``__name__`` too, or names an entry of ``sys.modules`` it may set
+    (:attr:`_Owners.written`). A target ``patch`` is given that cannot be spelt, one given through ``*`` or ``**`` to
+    any of them, and ``patch`` reached any way but a call or a name bound to it, as through a list or
+    ``functools.partial``, or as an attribute but ``object``, ``multiple``, ``dict`` and ``stopall``, as
+    ``patch.__call__``, patch any name, as does a ``patch.object`` owner that is not :func:`foreign <_foreign>`, and so
+    does a string ``patch`` or ``patch.multiple`` is given whose owner :func:`_target` cannot tell from the module. The
+    module is reached through a name as well: one an ``import`` of it binds, or one a binding of which binds it, through
+    a chain of such names too. An attribute or keyword it cannot read patches any name; another module or object it can
+    tell from the module patches none. ``patch.dict`` of ``globals()`` patches the keys it sets, of what :func:`may be
+    the module's namespace <_dict_reaches>` any name, as does any attribute, imported name or ``getattr`` name
+    :func:`that may patch <_patching>`, whatever it is off, but a name of a module of this repository
+    :func:`_unpatching` reads as no patcher. ``__main__`` is not taken for the module, which pytest never runs as a
+    script. ``getattr`` called any other way is read as called by that name, on a copy of ``tree`` :func:`_getattrs`
+    spells so."""
     patch = frozenset({'patch'})
     tree = _getattrs(copy.deepcopy(tree))
     owners, patchers = _context(tree, own)
@@ -2118,12 +2222,17 @@ def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
             if (_the_module(target, modules, tables, importers, own) or _maybe_module(target, own)
                     or string is not None and _affected(string, owners.written)):
                 patched.update(keyword.arg or '*' for keyword in node.keywords if keyword.arg not in _PATCH_OPTIONS)
+            elif string is not None and not _target(string, own, owners):
+                patched.add('*')
         elif _pins.referenced(func, patch, patchers) and string is None and (target is not None or unread):
             patched.add('*')
         elif _pins.referenced(func, patch, patchers) and string is not None:
             owner, _, attribute_name = string.rpartition('.')
+            owner = owner.replace(':', '.')
             if _names_module(owner, own) or _affected(owner, owners.written):
                 patched.add(attribute_name)
+            elif owner and not _target(owner, own, owners):
+                patched.add('*')
     return frozenset(patched)
 
 
@@ -2179,7 +2288,8 @@ def _scan(tree: 'ast.Module', own: 'str') -> '_Module':
         followed = (name in settled and id(defined[0].node) in top
                     and (isinstance(node, ast.Lambda) or isinstance(node, ast.FunctionDef) and not node.decorator_list))
         helpers[name] = _Helper(node, _defaults(node.args, names)) if followed else None  # type: ignore[arg-type]
-    return _Module(names, helpers, _pins.call_aliases(tree, _PROBES), settled, _around(tree))
+    return _Module(names, helpers, _pins.call_aliases(tree, _PROBES), settled, _around(tree),
+                   _pins.call_aliases(tree, _SKIPS))
 
 
 def _defaults(spec: 'ast.arguments', names: 'dict[str, tuple[str, ...]]') -> 'dict[str, tuple[str, ...]]':
@@ -2900,7 +3010,7 @@ def _module_readings(path: 'pathlib.Path') -> 'tuple[dict[str, _Reading], dict[s
     inline = {}  # type: dict[str, _Reading]
     for scope, _ in _decorated(tree):
         names, helpers = _gate_scope(module, scope)
-        for condition in _skip_unless_conditions(scope):
+        for condition in _skip_unless_conditions(scope, module):
             if _probes(condition, names, helpers, module):
                 label, reading = _label(source, condition), _read(condition, names, helpers, module)
                 inline[label] = reading if inline.get(label, reading) == reading else _UNREAD_READING
@@ -3020,10 +3130,18 @@ def flag_alternatives() -> 'dict[tuple[str, str], tuple[frozenset[str], ...]]':
 
 @functools.lru_cache(maxsize=1)
 def gated_scopes() -> 'tuple[Gate, ...]':
-    """Every ``skipUnless`` gate in a ``test_*.py`` module, the modules pytest collects."""
+    """Every ``skipUnless`` gate in a ``test_*.py`` module, the modules pytest collects. Any other module of
+    ``tests`` reaching ``skipUnless`` at all is refused (:func:`_stray_skips`), since a gate it makes, on a base
+    class or through a helper a test module calls, is read nowhere."""
     gates = []  # type: list[Gate]
-    for path in sorted(TESTS.rglob('test_*.py')):
-        gates.extend(module_gates(path, path.relative_to(ROOT).as_posix()))
+    for path in sorted(TESTS.rglob('*.py')):
+        relative = path.relative_to(ROOT).as_posix()
+        if path.name.startswith('test_'):
+            gates.extend(module_gates(path, relative))
+            continue
+        parsed = _parse(path)
+        if parsed is not None:
+            _stray_skips(parsed[1], relative, None)
     return tuple(gates)
 
 
@@ -3035,6 +3153,7 @@ def module_gates(path: 'pathlib.Path', relative: 'Optional[str]' = None) -> 'tup
     source, tree = parsed
 
     module = _scan(tree, _own_name(path))
+    _stray_skips(tree, relative or path.as_posix(), module)
     gates = []  # type: list[Gate]
     for node, class_name in _decorated(tree):
         gates.extend(_gates_of(node, relative or path.as_posix(), class_name, source, module))
@@ -3055,13 +3174,41 @@ def _decorated(tree: 'ast.Module') -> 'Iterator[tuple[ast.AST, Optional[str]]]':
             yield node, None
 
 
-def _skip_unless(node: 'ast.AST') -> 'Iterator[ast.Call]':
-    """The ``skipUnless`` decorators of one definition."""
+#: The decorator a gate is read from.
+_SKIPS = frozenset({'skipUnless'})
+
+
+def _skip_unless(node: 'ast.AST', module: '_Module') -> 'Iterator[ast.Call]':
+    """The ``skipUnless`` decorators of one definition: each a call of it as an attribute, through ``getattr`` of a
+    name :func:`_getattrs` spells, or by a name of :attr:`_Module.skippers`."""
     for decorator in node.decorator_list:  # type: ignore[attr-defined]
-        if isinstance(decorator, ast.Call):
-            func = decorator.func
-            if (func.attr if isinstance(func, ast.Attribute) else getattr(func, 'id', '')) == 'skipUnless':
-                yield decorator
+        if isinstance(decorator, ast.Call) and _pins.referenced(decorator.func, _SKIPS, module.skippers):
+            yield decorator
+
+
+def _stray_skips(tree: 'ast.Module', relative: 'str', module: 'Optional[_Module]') -> 'None':
+    """Refuse ``skipUnless`` reached in ``tree`` any way but as :func:`_skip_unless` reads it, on what
+    :func:`_decorated` yields, or as the binding of a name of :attr:`_Module.skippers`: through
+    ``functools.partial``, called in place of ``@``, returned by a helper, decorating a nested ``def``, by such a
+    name as an attribute of what holds it, as ``@H.s(...)`` after ``class H: s = unittest.skipUnless`` is, or in a
+    module pytest does not collect, ``module`` :data:`None`, at all; since a gate it makes is read nowhere."""
+    skippers = _pins.call_aliases(tree, _SKIPS) if module is None else module.skippers
+    allowed = set()  # type: set[int]
+    if module is not None:
+        allowed.update(id(decorator.func) for node, _ in _decorated(tree) for decorator in _skip_unless(node, module))
+        allowed.update(id(value) for name, values in _pins.name_bindings(tree).items() if name in skippers
+                       for value in values if value is not None)
+    where = ('a module pytest does not collect' if module is None
+             else 'what is no decorator of a class, a method or a module-level function')
+    held = frozenset(skippers) - _SKIPS
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.expr) and isinstance(getattr(node, 'ctx', ast.Load()), ast.Load)
+                and id(node) not in allowed and _pins.referenced(node, _SKIPS, skippers)):
+            raise AssertionError(f'{relative}:{node.lineno} reaches skipUnless in {where}: this scan reads no gate it '
+                                 f'makes, so decorate the test with it there')
+        if isinstance(node, (ast.Attribute, ast.Call)) and _pins.referenced(node, held, {}):
+            raise AssertionError(f'{relative}:{node.lineno} reaches skipUnless as an attribute of what holds it: this '
+                                 f'scan reads no gate it makes, so decorate the test with it by a name bound to it')
 
 
 def _condition(decorator: 'ast.Call') -> 'Optional[ast.expr]':
@@ -3072,9 +3219,9 @@ def _condition(decorator: 'ast.Call') -> 'Optional[ast.expr]':
     return next((keyword.value for keyword in decorator.keywords if keyword.arg == 'condition'), None)
 
 
-def _skip_unless_conditions(node: 'ast.AST') -> 'Iterator[ast.expr]':
+def _skip_unless_conditions(node: 'ast.AST', module: '_Module') -> 'Iterator[ast.expr]':
     """The condition of each ``skipUnless`` decorating one definition."""
-    for decorator in _skip_unless(node):
+    for decorator in _skip_unless(node, module):
         condition = _condition(decorator)
         if condition is not None:
             yield condition
@@ -3102,7 +3249,7 @@ def _gates_of(node: 'ast.AST', relative: 'str', class_name: 'Optional[str]', sou
     func_name = None if isinstance(node, ast.ClassDef) else node.name  # type: ignore[attr-defined]
     lineno = node.lineno  # type: ignore[attr-defined]
     names, helpers = _gate_scope(module, node)
-    for decorator in _skip_unless(node):
+    for decorator in _skip_unless(node, module):
         for inner in ast.walk(decorator):
             if isinstance(inner, ast.Name) and inner.id.startswith('HAS_'):
                 flag, via = inner.id, None  # type: str, Optional[str]

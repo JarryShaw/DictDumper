@@ -409,8 +409,15 @@ gated on Sphinx, furo or Jinja2 run (:issue:`238`). A test skipped for a depende
 its job lacks still passes, so :file:`tests/project/test_dependency_gates.py` fails a
 pytest job that reaches a ``unittest.skipUnless`` dependency gate without installing
 an extra providing it. :file:`tests/_dependency_gates.py` reads each gate -- a
-``HAS_*`` flag, bare or through its module, or an inline ``find_spec`` probe -- but no
-``skipIf`` and no skip in a test's body, so a dependency gate is a ``skipUnless``. A
+``HAS_*`` flag, bare or through its module, or an inline ``find_spec`` probe -- of a
+``skipUnless`` decorating a class, a method or a module-level function, called as an
+attribute or by a name bound only to it, and refuses one reached any other way it
+sees, as through ``functools.partial``, a helper, such a name off what holds it or a
+module pytest does not collect, naming its line; but it reads no ``skipIf``, no
+``pytest.mark.skipif``, no skip in a test's body or ``setUpClass``, and no
+``skipUnless`` got by a name it cannot spell, through a getter it does not read as
+``__getattribute__``, a namespace or a name another module binds, so a dependency
+gate is such a ``skipUnless``. A
 gate it cannot read still gates, on nothing it can name, so the test refuses it
 rather than read it as requiring nothing: one probing a module it cannot name, alone
 or beside probes it can, one calling a ``def``, ``class`` or ``lambda`` of its module
