@@ -575,6 +575,12 @@ class TestTheSteps(unittest.TestCase):
         self.assertEqual((status, argv), (1, None), output)
         self.assertIn('::error title=No project pins::', output)
 
+    def test_project_tests_keeps_at_least_pypcapkit_s_cap(self) -> None:
+        """#545: PyPCAPKit's 20 minutes, since one tree's pins ran from 5m37s to past a 10-minute cap."""
+        cap = _workflows.job('unit-tests.yml', 'project-tests')['timeout-minutes']
+        self.assertIsInstance(cap, int)
+        self.assertGreaterEqual(cap, 20)
+
 
 if __name__ == '__main__':
     unittest.main()
