@@ -42,7 +42,10 @@ fails instead, from a chain derived link by link:
    [x]`` are, asks for the module's absence and requires nothing; ``is not None``,
    ``!= None`` and ``not in`` are the plain probe, and a ``not`` over a comparison
    negates it again; ``import_module`` raises where its module is absent rather
-   than return :data:`None`, so a probe through it reads as needing the module. A
+   than return :data:`None`, so a probe through it reads as needing the module,
+   but in a helper's ``try`` each of whose handlers that may catch the
+   :exc:`ImportError` ends the helper falsy, by a falsy return or by running off
+   its end, it reads as ``find_spec`` does. A
    container holding anything beside :data:`None` is no
    comparison with it. Which way any other comparison turns a probe is not read, as
    ``x is False`` negates a :class:`bool` and ``x is True`` does not, so a probe in
@@ -93,23 +96,16 @@ patching nothing, and these are known (#319):
 - an object off an import, or a name bound only to one, that a call given it here
   changes by item or by a method, as ``put(other.R)`` setting ``other.R['m']``,
   which a helper then returns, since such a name is taken for no container;
-- a ``getattr`` called by another name, through ``functools.partial`` or
-  ``functools.reduce``, or an ``attrgetter`` of a dotted name, since only
-  ``getattr`` called by that name is read, as ``g = getattr`` then
-  ``g(builtins, 'set' + 'attr')(os.path, 'm', ...)``;
-- a ``patch.dict`` target given as a name bound to a string, as ``T =
-  'sys.modules'`` then ``mock.patch.dict(T, zz=...)``, since only a string spelt
-  in place is read;
-- a module of this repository that sets an entry of ``sys.modules`` through a
-  module it imports, as ``import tests.third`` where ``third`` sets one, or through
-  ``from sys import modules``, as ``mm[__name__] = ...`` after ``from sys import
-  modules as mm``, since only its own statements reaching ``sys.modules`` are
+- a ``getattr`` reached any way but called, by its name, a name bound only to
+  it or as an attribute ``getattr``, through ``functools.partial`` called in
+  place or by a name bound once to one, or through ``functools.reduce``,
+  ``operator.attrgetter`` or ``operator.methodcaller``, as ``map(getattr,
+  [builtins], ['setattr'])`` is, since what another callable does with it is not
   read;
-- a patcher a module of this repository gets by a star import, a re-export of a
-  package or an import nested in a ``def`` whose call returns it, as ``from
-  tests.third import *`` where ``third`` binds ``q = mock.patch.object``, then got
-  off it by a ``getattr`` name this scan cannot spell, since only the module's own
-  top-level statements are read for one.
+- an entry of ``sys.modules`` a module of this repository sets where another
+  runs it by path, as ``runpy.run_path`` or
+  ``importlib.util.spec_from_file_location`` does, in a module an import of this
+  one runs, since only imports by name are followed.
 
 """
 
@@ -118,6 +114,7 @@ from __future__ import annotations
 import ast
 import copy
 import functools
+import keyword
 import re
 import string
 from typing import TYPE_CHECKING, NamedTuple
@@ -972,17 +969,17 @@ def _argument(node: 'ast.Call', index: 'int', name: 'str') -> 'Optional[ast.expr
         (keyword.value for keyword in node.keywords if keyword.arg == name), None)
 
 
-#: The attribute of each module a ``getattr`` of it by a name this scan cannot spell is read as: the one of its
-#: attributes that writes most, a store, an entry of ``sys.modules``, an import or a patch.
-_WORST = {'builtins': 'setattr', 'sys': 'modules', 'importlib': 'import_module', 'unittest.mock': 'patch',
-          'mock': 'patch'}
+#: The attribute of each module a ``getattr`` of it by a name this scan cannot spell is read as, where a store or an
+#: entry of ``sys.modules`` is asked for: the one of its attributes that makes one. A patch or an import got so is
+#: read where the ``getattr`` is, as :func:`_patched` reads any name it cannot spell.
+_WORST = {'builtins': 'setattr', 'sys': 'modules'}
 
 
 def _member(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', own: 'str') -> 'frozenset[str]':
-    """The attributes a ``getattr`` call ``node``, called by that name, may get: the name it is given, as
-    :func:`_spelt` spells it, or, for one it cannot spell, the attribute of :data:`_WORST` of the module an import
-    binds what it is off to, as of ``__builtins__``; none for anything else, a ``getattr`` called by another name or
-    through ``functools.partial`` among them."""
+    """The attributes a ``getattr`` call ``node`` may get: the name it is given, as :func:`_spelt` spells it, or,
+    for one it cannot spell, the attribute of :data:`_WORST` of the module an import binds what it is off to; none
+    for anything else. A ``getattr`` called any other way reads so too, as :func:`_getattrs` spells it as this one;
+    off ``__builtins__``, a dict in any module pytest imports, it gets no ``setattr``."""
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'getattr'
             and len(node.args) > 1):
         return frozenset()
@@ -991,7 +988,7 @@ def _member(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', own:
         return frozenset({spelt})
     head, _, rest = (_dotted(node.args[0]) or '').partition('.')
     found = {_WORST.get('.'.join(part for part in (path, rest) if part), '') for path in paths.get(head, ())}
-    return frozenset(found | ({'setattr'} if head == '__builtins__' and not rest else set())) - {''}
+    return frozenset(found) - {''}
 
 
 def _system(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]') -> 'bool':
@@ -1002,20 +999,26 @@ def _system(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]') -> '
 def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, frozenset[str]]',
              own: 'str', paths: 'dict[str, tuple[str, ...]]', strict: 'bool' = False) -> 'frozenset[str]':
     """The entries ``tree`` may set in ``sys.modules``, reached as an attribute ``modules``, through ``getattr``
-    (:func:`_member`) or a name of ``tables``, or as the string ``patch.dict`` is given in place naming an attribute
-    ``modules``, not a name bound to one, ``*`` standing for any: the key, as :func:`_spelt` spells it, of an item
-    set or of ``setdefault``, the keys of ``update`` (:func:`_mapping_keys`), and those ``patch.dict`` sets
+    (:func:`_member`) or a name of ``tables``, or as the target ``patch.dict`` is given: a string naming an attribute
+    ``modules``, spelt in place or bound once to a name, or anything it cannot spell but what is plainly a mapping
+    (:func:`_mapping`), ``*`` standing for any: the key, as :func:`_spelt` spells it, of an item set or of
+    ``setdefault``, the keys of ``update`` (:func:`_mapping_keys`), and those ``patch.dict`` sets
     (:func:`_dict_keys`). Any other
     reach sets any but one that sets none: a subscript read or ``del``, a method of :data:`_READERS`, a comparison,
     or the attribute ``modules`` a name of ``tables`` is bound to. Where ``strict``, an attribute ``modules`` or a
     ``getattr`` reaches it only off a name :func:`_system` reads, as a module of this repository is read."""
     patch = frozenset({'patch'})
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    bound = _pins.name_bindings(tree)
     keys = set()  # type: set[str]
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and _method(node, patch, patchers) == 'dict':
-            named = _spelt(_argument(node, 0, 'in_dict'), own)
-            if named is not None and named.rpartition('.')[2] == 'modules':
+            target = _argument(node, 0, 'in_dict')
+            if isinstance(target, ast.Name) and len(bound.get(target.id, ())) == 1:
+                target = bound[target.id][0] if isinstance(bound[target.id][0], ast.Constant) else target
+            named = _spelt(target, own)
+            if (named is not None and named.rpartition('.')[2] == 'modules'
+                    or named is None and not _mapping(target, paths, tables)):
                 keys.update(_dict_keys(node))
         if not (isinstance(node, ast.Attribute) and node.attr == 'modules'
                 and (not strict or _system(node.value, paths))
@@ -1044,6 +1047,20 @@ def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, 
         else:
             keys.add('*')
     return frozenset(keys)
+
+
+def _mapping(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', tables: 'frozenset[str]') -> 'bool':
+    """Whether ``node``, given ``patch.dict`` as its target, is plainly a mapping rather than a string that may name
+    ``sys.modules``: a dict display or comprehension, a call of ``globals``, ``vars``, ``locals`` or ``dict``, a
+    name of ``tables``, or a chain of attributes off a name only imports bind, as ``os.environ`` is."""
+    if isinstance(node, (ast.Dict, ast.DictComp)):
+        return True
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        return node.func.id in ('globals', 'vars', 'locals', 'dict')
+    if isinstance(node, ast.Name) and node.id in tables:
+        return True
+    dotted = _dotted(node)
+    return dotted is not None and '.' in dotted and dotted.partition('.')[0] in paths
 
 
 def _affected(name: 'str', written: 'frozenset[str]') -> 'bool':
@@ -1480,9 +1497,75 @@ def _repository_owners(source: 'pathlib.Path', own: 'str') -> 'Optional[_Owners]
 
 @functools.lru_cache(maxsize=None)
 def _repository_writes(source: 'pathlib.Path') -> 'bool':
+    """Whether the module of this repository at ``source`` may set an entry of ``sys.modules``: by its own
+    statements (:func:`_own_writes`), or through a module of this repository an import in it, or in one it imports
+    so in turn, may run (:func:`_imported_sources`)."""
+    todo, seen = [source], {source}
+    while todo:
+        current = todo.pop()
+        found = _imported_sources(current)
+        if found is None or _own_writes(current):
+            return True
+        todo.extend(found - seen)
+        seen |= found
+    return False
+
+
+def _module_sources(parts: 'tuple[str, ...]') -> 'frozenset[pathlib.Path]':
+    """The sources of this repository an import of the dotted ``parts`` runs: each package's ``__init__.py`` on the
+    way and the module they name, as far as they lead to one at :data:`~tests._workflows.ROOT`."""
+    base, found = ROOT, set()  # type: pathlib.Path, set[pathlib.Path]
+    for part in parts:
+        if (base / part).is_dir():
+            base = base / part
+            if (base / '__init__.py').is_file():
+                found.add(base / '__init__.py')
+        else:
+            if (base / f'{part}.py').is_file():
+                found.add(base / f'{part}.py')
+            break
+    return frozenset(found)
+
+
+@functools.lru_cache(maxsize=None)
+def _imported_sources(source: 'pathlib.Path') -> 'Optional[frozenset[pathlib.Path]]':
+    """The sources of this repository an import anywhere in the module at ``source`` may run: an ``import``, a
+    ``from`` import, relative ones resolved against its package, and ``import_module`` or ``__import__`` given a
+    string it spells; :data:`None` where it cannot be read, or imports by a name it cannot spell, which may run any.
+    """
+    parsed = _parse(source)
+    if parsed is None:
+        return None
+    try:
+        dotted = source.relative_to(ROOT).with_suffix('').parts
+    except ValueError:
+        dotted = ()
+    package = dotted[:-1]
+    importers = _pins.call_aliases(parsed[1], _IMPORTERS)
+    found = set()  # type: set[pathlib.Path]
+    for node in ast.walk(parsed[1]):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                found |= _module_sources(tuple(alias.name.split('.')))
+        elif isinstance(node, ast.ImportFrom):
+            base = (package[:len(package) - node.level + 1] if node.level else ()) + tuple(
+                (node.module or '').split('.') if node.module else ())
+            found |= _module_sources(base)
+            for alias in node.names:
+                found |= _module_sources((*base, alias.name))
+        elif isinstance(node, ast.Call) and _pins.referenced(node.func, _IMPORTERS, importers) and node.args:
+            named = _spelt(node.args[0], '')
+            if named is None or named.startswith('.'):
+                return None
+            found |= _module_sources(tuple(named.split('.')))
+    return frozenset(found - {source})
+
+
+@functools.lru_cache(maxsize=None)
+def _own_writes(source: 'pathlib.Path') -> 'bool':
     """Whether the module of this repository at ``source`` may set an entry of ``sys.modules`` by its own
-    statements, as :func:`_written` reads it ``strict``, or cannot be read; what a module it imports sets, and a
-    ``from sys import modules``, are not read."""
+    statements, as :func:`_written` reads it ``strict``, a name ``from sys import modules`` binds among its tables,
+    or cannot be read."""
     parsed = _parse(source)
     if parsed is None:
         return True
@@ -1498,7 +1581,12 @@ def _repository_writes(source: 'pathlib.Path') -> 'bool':
     paths = {name: tuple(found) for name, found in imports.items() if len(found) == len(bound.get(name, ()))}
     tables = frozenset(name for name, values in bound.items() if any(
         isinstance(value, ast.Attribute) and value.attr == 'modules' and _system(value.value, paths)
-        for value in values))
+        for value in values)) | {alias.asname or alias.name for node in ast.walk(tree)
+                                 if isinstance(node, ast.ImportFrom) and node.module == 'sys' and not node.level
+                                 for alias in node.names if alias.name == 'modules'}
+    if any(isinstance(node, ast.ImportFrom) and node.module == 'sys' and any(alias.name == '*' for alias in node.names)
+           for node in ast.walk(tree)):
+        tables |= {'modules'}
     return bool(_written(tree, tables, _pins.call_aliases(tree, patch), '', paths, strict=True))
 
 
@@ -1507,8 +1595,8 @@ def _where_bound(parts: 'tuple[str, ...]', own: 'str', seen: 'frozenset[str]',
     """Whether what the dotted ``parts`` reach, an import reaching the first, passes ``read``: anything off a
     module of no package of this repository does, and a module of one; an attribute of one is ``read`` in its
     source, the rest of ``parts`` its chain, where no cycle leads back to it. None does where a module of this
-    repository its first parts name, a package's ``__init__.py`` among them, may set an entry of ``sys.modules`` by
-    its own statements (:func:`_repository_writes`), since what an import finds is then not read."""
+    repository its first parts name, a package's ``__init__.py`` among them, may set an entry of ``sys.modules``,
+    or one it imports may, in turn (:func:`_repository_writes`), since what an import finds is then not read."""
     found = _repository(parts)
     if found is not None and any(
             source is not None and _repository_writes(source)
@@ -1821,6 +1909,12 @@ def _top_bindings(tree: 'ast.Module') -> 'dict[str, list[ast.AST]]':
     return top
 
 
+#: What a value or a ``def`` a module of this repository binds may not read, by name or attribute, for
+#: :func:`_patcher_free` to take it for no patcher, since each may reach one by a string.
+_FETCHING = frozenset({'__import__', 'eval', 'exec', '__builtins__', 'modules', 'import_module', 'globals', 'vars',
+                       'locals', '__dict__', '__getattribute__', '__getattr__', 'attrgetter', 'methodcaller'})
+
+
 @functools.lru_cache(maxsize=None)
 def _patcher_free(source: 'pathlib.Path', name: 'Optional[str]' = None,
                   seen: 'frozenset[tuple[pathlib.Path, Optional[str]]]' = frozenset()) -> 'bool':
@@ -1830,10 +1924,10 @@ def _patcher_free(source: 'pathlib.Path', name: 'Optional[str]' = None,
     ``setattr`` and reaches no namespace (:func:`_namespace_written`); and each binding of the name is a ``def`` or
     ``class``; an ``import`` of no module of :data:`_PATCHING` binding no name holding ``patch``; a ``from``
     import, absolute and of no module of :data:`_PATCHING`, of a module of this repository, of a name of one free
-    so in turn, or of another name not holding ``patch``; or an assigned value reading no import of one, and, for a
-    name holding ``patch``, a value of :data:`_NEW` or what a call of :data:`_CALLS` gives. A name bound any other
-    way may be anything. A star import reads as binding nothing, and neither a name a package re-exports nor what
-    a call of a ``def`` importing one returns is followed, so a patcher got so is not seen."""
+    so in turn, or of another name not holding ``patch``; a star import of a module of this repository free so for
+    the name, or for every name; or an assigned value that :func:`reaches none <_reaches_free>`, and, for a name
+    holding ``patch``, is one of :data:`_NEW` or what a call of :data:`_CALLS` gives. A name bound any other way
+    may be anything, as may one a star import of a module outside this repository may bind."""
     parsed = _parse(source)
     if parsed is None:
         return False
@@ -1841,31 +1935,83 @@ def _patcher_free(source: 'pathlib.Path', name: 'Optional[str]' = None,
     top = _top_bindings(tree)
     if '__getattr__' in top or _namespace_written(tree) or set(_pins.call_aliases(tree, _SETTERS)) - {'setattr'}:
         return False
-    patching = {alias for alias, bindings in top.items() for node in bindings if isinstance(node, ast.Import)
-                and any((entry.asname or entry.name.partition('.')[0]) == alias
-                        and entry.name.partition('.')[0] in _PATCHING for entry in node.names)}
-    for alias, bindings in top.items() if name is None else [(name, top.get(name, []))]:
+    for alias, bindings in top.items() if name is None else [(name, [*top.get(name, []), *top.get('*', [])])]:
         for node in bindings:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
             if isinstance(node, ast.Import):
-                if alias in patching or 'patch' in alias:
+                if any((entry.asname or entry.name.partition('.')[0]) == alias
+                       and entry.name.partition('.')[0] in _PATCHING for entry in node.names) or 'patch' in alias:
                     return False
             elif isinstance(node, ast.ImportFrom):
-                entry = next(entry for entry in node.names if (entry.asname or entry.name) == alias)
-                found = None if node.level or not node.module else _repository(
-                    (*node.module.split('.'), entry.name))
-                key = (found[0], found[1][0]) if found is not None and found[0] is not None and found[1] else None
-                if (node.level or (node.module or '').partition('.')[0] in _PATCHING
-                        or found is None and 'patch' in alias or found is not None and found[1] and (
-                            key is None or key in seen or not _patcher_free(key[0], key[1], seen | {(source, alias)}))):
+                entry = next(entry for entry in node.names if (entry.asname or entry.name) in (alias, '*'))
+                if node.level or (node.module or '').partition('.')[0] in _PATCHING:
                     return False
-            elif not isinstance(node, ast.expr) or any(
-                    isinstance(read, ast.Name) and read.id in patching for read in ast.walk(node)
-            ) or 'patch' in alias and not (
-                    isinstance(node, _NEW) or isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and node.func.id in _CALLS):
+                if entry.name == '*':
+                    star = _repository(tuple(node.module.split('.')))
+                    key = None if star is None or star[1] else (star[0], None if alias == '*' else alias)
+                    if key is None or key in seen or key[0] is not None and not _patcher_free(
+                            key[0], key[1], seen | {(source, alias)}):
+                        return False
+                    continue
+                found = _repository((*node.module.split('.'), entry.name))
+                key = (found[0], found[1][0]) if found is not None and found[0] is not None and found[1] else None
+                if (found is None and 'patch' in alias or found is not None and found[1] and (
+                        key is None or key in seen or not _patcher_free(key[0], key[1], seen | {(source, alias)}))):
+                    return False
+            elif not isinstance(node, ast.expr) or not _reaches_free(node, source, alias, top, seen) or (
+                    'patch' in alias and not (isinstance(node, _NEW) or isinstance(node, ast.Call)
+                                              and isinstance(node.func, ast.Name) and node.func.id in _CALLS)):
                 return False
+    return True
+
+
+def _reaches_free(node: 'ast.AST', source: 'pathlib.Path', alias: 'str', top: 'dict[str, list[ast.AST]]',
+                  seen: 'frozenset[tuple[pathlib.Path, Optional[str]]]') -> 'bool':
+    """Whether the value ``node`` the module of this repository at ``source`` binds ``alias`` to, or the body of a
+    ``def`` it calls, reaches no patcher, as :func:`_patcher_free` reads one: it reads no name or attribute holding
+    ``patch`` or of :data:`_FETCHING`, calls ``getattr`` by no name but a constant, imports no module of
+    :data:`_PATCHING` or of this repository, nor anything relatively, nor a name of a module of this repository not
+    free in turn; each name the module binds it reads is free so in turn, each ``def`` of the module it calls
+    reaching none so in turn, and a chain of attributes off one an ``import`` of a module of this repository binds
+    leads to a name free so in turn."""
+    parents = {id(child): parent for parent in ast.walk(node) for child in ast.iter_child_nodes(parent)}
+    for read in ast.walk(node):
+        if isinstance(read, ast.Import) and any(
+                entry.name.partition('.')[0] in _PATCHING or _repository(tuple(entry.name.split('.'))) is not None
+                for entry in read.names):
+            return False
+        if isinstance(read, ast.ImportFrom):
+            if read.level or (read.module or '').partition('.')[0] in _PATCHING:
+                return False
+            for entry in read.names:
+                found = _repository((*read.module.split('.'), entry.name))
+                if found is not None and found[1] and (
+                        found[0] is None or (found[0], found[1][0]) in seen
+                        or not _patcher_free(found[0], found[1][0], seen | {(source, alias)})):
+                    return False
+        if (isinstance(read, ast.Call) and isinstance(read.func, ast.Name) and read.func.id == 'getattr'
+                and not (len(read.args) > 1 and isinstance(read.args[1], ast.Constant))):
+            return False
+        named = read.id if isinstance(read, ast.Name) else read.attr if isinstance(read, ast.Attribute) else ''
+        if 'patch' in named or named in _FETCHING:
+            return False
+        if not isinstance(read, ast.Name) or read.id not in top or read.id == alias:
+            continue
+        if (source, read.id) in seen or not _patcher_free(source, read.id, seen | {(source, alias)}):
+            return False
+        chain = read  # type: ast.AST
+        while isinstance(parents.get(id(chain)), ast.Attribute):
+            chain = parents[id(chain)]
+        found = _repository(tuple((_dotted(chain) or '').split('.'))) if any(
+            isinstance(bound, ast.Import) for bound in top[read.id]) else None
+        if found is not None and found[1] and (found[0] is None or (found[0], found[1][0]) in seen or not _patcher_free(
+                found[0], found[1][0], seen | {(source, alias)})):
+            return False
+        if isinstance(parents.get(id(read)), ast.Call) and parents[id(read)].func is read and any(
+                isinstance(bound, (ast.FunctionDef, ast.AsyncFunctionDef)) and not _reaches_free(
+                    bound, source, read.id, top, seen | {(source, alias)}) for bound in top[read.id]):
+            return False
     return True
 
 
@@ -1915,8 +2061,10 @@ def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     ``patch.dict`` of ``globals()`` patches the keys it sets, of what :func:`may be the module's namespace
     <_dict_reaches>` any name, as does any attribute, imported name or ``getattr`` name :func:`that may patch
     <_patching>`, whatever it is off, but a name of a module of this repository :func:`_unpatching` reads as no
-    patcher. ``__main__`` is not taken for the module, which pytest never runs as a script."""
+    patcher. ``__main__`` is not taken for the module, which pytest never runs as a script. ``getattr`` called any
+    other way is read as called by that name, on a copy of ``tree`` :func:`_getattrs` spells so."""
     patch = frozenset({'patch'})
+    tree = _getattrs(copy.deepcopy(tree))
     owners, patchers = _context(tree, own)
     bound = _pins.name_bindings(tree)
     modules, tables, importers = owners.modules, owners.tables, owners.importers
@@ -2359,18 +2507,69 @@ def _nullable(node: 'ast.expr', module: '_Module') -> 'bool':
     return False
 
 
+#: The exceptions a handler catching an absent module's :exc:`ImportError` may name.
+_IMPORT_ERRORS = frozenset({'ImportError', 'ModuleNotFoundError', 'Exception', 'BaseException'})
+
+
+def _catches_import(handler: 'ast.ExceptHandler') -> 'bool':
+    """Whether ``handler`` may catch the :exc:`ImportError` of an absent module: a bare ``except``, or one naming
+    :data:`_IMPORT_ERRORS`, alone or in a tuple."""
+    kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return handler.type is None or any(
+        isinstance(kind, ast.Name) and kind.id in _IMPORT_ERRORS
+        or isinstance(kind, ast.Attribute) and kind.attr in _IMPORT_ERRORS for kind in kinds)
+
+
+def _caught_falsy(body: 'list[ast.stmt]', module: '_Module',
+                  tail: 'Optional[tuple[ast.stmt, ...]]' = ()) -> 'frozenset[int]':
+    """The ``import_module`` probes of ``body``, by ``id``, in a ``try`` each of whose handlers :func:`catching
+    <_catches_import>` it ends the helper falsy: every way through it ends in a :func:`falsy return <_ends_falsy>`,
+    or, where ``tail``, the statements after it to the helper's end, is known, none of it, of ``tail`` or of the
+    ``finally`` may :func:`escape <_escapes>`, so it runs off the end. A loop's body runs on into its next pass, so
+    its ``tail`` is unknown, as is a ``try``'s inside another."""
+    found = set()  # type: set[int]
+    for index, statement in enumerate(body):
+        after = None if tail is None else (*body[index + 1:], *tail)
+        if isinstance(statement, (ast.Try, ast.TryStar)):
+            catching = [handler for handler in statement.handlers if _catches_import(handler)]
+            final = any(_escapes(part) for part in statement.finalbody)
+            if catching and not final and all(
+                    _ends_falsy(handler.body) or after is not None
+                    and not any(_escapes(part) for part in [*handler.body, *after]) for handler in catching):
+                found.update(id(node) for node in _walk_scope(statement.body) if isinstance(node, ast.Call)
+                             and 'import_module' in _pins.referenced(node.func, _PROBES, module.probes))
+            for part in (statement.body, *(handler.body for handler in statement.handlers),
+                         statement.orelse, statement.finalbody):
+                found.update(_caught_falsy(part, module, None))
+        elif isinstance(statement, (ast.For, ast.AsyncFor, ast.While)):
+            found.update(_caught_falsy(statement.body, module, None))
+            found.update(_caught_falsy(statement.orelse, module, after))
+        elif isinstance(statement, (ast.If, ast.With, ast.AsyncWith)):
+            found.update(_caught_falsy(statement.body, module, after))
+            found.update(_caught_falsy(getattr(statement, 'orelse', []), module, after))
+        elif isinstance(statement, ast.Match):
+            for case in statement.cases:
+                found.update(_caught_falsy(case.body, module, after))
+    return frozenset(found)
+
+
 def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]', helpers: 'dict[str, Optional[_Helper]]',
                     module: '_Module', negated: 'bool' = False, seen: 'frozenset[str]' = frozenset(),
                     *, want_negated: 'bool' = False, used: 'frozenset[str]' = frozenset(),
                     against_none: 'bool' = False, rest: 'tuple[ast.stmt, ...]' = (),
-                    guards: 'frozenset[str]' = frozenset()) -> 'Iterator[str]':
+                    guards: 'frozenset[str]' = frozenset(), caught: 'frozenset[int]' = frozenset()) -> 'Iterator[str]':
     """Module names ``node`` requires importable, its names holding what ``names`` says and its calls reaching
     ``helpers``; with ``want_negated``, those it asks to be absent instead.
 
     Walked by hand for polarity: ``find_spec('a') and not find_spec('b')`` needs ``a``
     and the absence of ``b``, which a flat walk reads as needing both. A probe is a
     call of ``find_spec`` or ``import_module`` as an attribute, through ``getattr``,
-    or by a name of :attr:`~_Module.probes`. A ``not``, and a comparison ``is None``
+    or by a name of :attr:`~_Module.probes`; ``import_module`` raises where its
+    module is absent, so a probe through it is needed whichever way it is read, but
+    one of ``caught``, in a ``try`` whose handlers catching the :exc:`ImportError`
+    :func:`end the helper falsy <_caught_falsy>`, reads as ``find_spec`` does, and
+    either way with ``against_none``, as the handler may return a false value other
+    than :data:`None`. A ``not``, and a comparison ``is None``
     or ``== None``, negates what it holds, as a test ``in`` a container holding
     :data:`None` alone does; ``is not None``, ``!= None`` and ``not in`` leave it as
     it is, so ``not (find_spec('b') is None)`` needs ``b``. Which way any other
@@ -2410,9 +2609,9 @@ def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]', helper
              inner: 'dict[str, Optional[_Helper]]' = helpers, flipped: 'bool' = negated,
              reached: 'frozenset[str]' = seen, read: 'frozenset[str]' = used,
              none: 'bool' = against_none, after: 'tuple[ast.stmt, ...]' = (),
-             guarded: 'frozenset[str]' = guards) -> 'Iterator[str]':
+             guarded: 'frozenset[str]' = guards, catching: 'frozenset[int]' = caught) -> 'Iterator[str]':
         return _probed_modules(child, scope, inner, module, flipped, reached, want_negated=want_negated, used=read,
-                               against_none=none, rest=after, guards=guarded)
+                               against_none=none, rest=after, guards=guarded, caught=catching)
 
     def block(statements: 'list[ast.stmt]', then: 'tuple[ast.stmt, ...]' = (), **options: 'Any') -> 'Iterator[str]':
         for index, statement in enumerate(statements):
@@ -2505,7 +2704,9 @@ def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]', helper
     if isinstance(node, ast.Call):
         if _module_probes(node, module.probes):
             raising = 'import_module' in _pins.referenced(node.func, _PROBES, module.probes)
-            if not want_negated if raising else negated == want_negated:
+            held = raising and id(node) in caught
+            if (not want_negated if raising and not held else
+                    True if held and against_none else negated == want_negated):
                 yield from _probed_names(node, names)  # what raises where absent is needed whichever way it is read
             return
         callee = node.func.id if isinstance(node.func, ast.Name) else None
@@ -2522,7 +2723,7 @@ def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]', helper
                 scope = _scope_strings(bindings, module.names, parameters)
                 inner = _shadowed(module.helpers, [*bindings, *parameters])
                 yield from block(body, scope=scope, inner=inner, reached=seen | {callee}, read=_loaded(body),
-                                 guarded=guards | _guards(body, module))
+                                 guarded=guards | _guards(body, module), catching=caught | _caught_falsy(body, module))
             return
 
     yield from fields(then=rest)
@@ -2576,12 +2777,106 @@ def _gate_scope(module: '_Module',
 
 
 def _parse(path: 'pathlib.Path') -> 'Optional[tuple[str, ast.Module]]':
-    """``path``'s source and tree, or :data:`None` where it cannot be read or parsed."""
+    """``path``'s source and tree, its ``getattr`` calls by any other way :func:`spelt as such <_getattrs>`, or
+    :data:`None` where it cannot be read or parsed."""
     try:
         source = path.read_text(encoding='utf-8')
-        return source, ast.parse(source)
+        return source, _getattrs(ast.parse(source))
     except (OSError, SyntaxError):
         return None
+
+
+class _Getattrs(ast.NodeTransformer):
+    """What :func:`_getattrs` rewrites ``tree`` with."""
+
+    def __init__(self, tree: 'ast.Module') -> 'None':
+        self.aliases = {name: _pins.call_aliases(tree, frozenset({name}))
+                        for name in ('getattr', 'partial', 'reduce', 'attrgetter', 'methodcaller')}
+        self.bound = {name: values[0] for name, values in _pins.name_bindings(tree).items()
+                      if len(values) == 1 and isinstance(values[0], ast.Call)
+                      and self.made(values[0]) is not None}  # type: dict[str, ast.Call]
+
+    def held(self, node: 'ast.AST', name: 'str') -> 'bool':
+        """Whether ``node`` evaluates to the function ``name``, as :func:`tests._pins.referenced` reads it."""
+        return name in _pins.referenced(node, frozenset({name}), self.aliases[name])
+
+    def made(self, node: 'ast.Call') -> 'Optional[str]':
+        """Which of ``partial`` of ``getattr``, ``attrgetter`` and ``methodcaller`` the call ``node`` makes."""
+        if self.held(node.func, 'partial') and node.args and self.held(node.args[0], 'getattr'):
+            return 'partial'
+        return next((name for name in ('attrgetter', 'methodcaller') if self.held(node.func, name) and node.args),
+                    None)
+
+    def visit_Call(self, node: 'ast.Call') -> 'ast.AST':  # noqa: N802
+        self.generic_visit(node)
+        maker = node.func  # type: ast.AST
+        if isinstance(maker, ast.Name) and maker.id in self.bound:
+            maker = copy.deepcopy(self.bound[maker.id])
+        made = self.made(maker) if isinstance(maker, ast.Call) else None
+        if made == 'partial' and not maker.keywords:
+            found = _got(_call('getattr', [*maker.args[1:], *node.args], node.keywords))  # type: ast.AST
+        elif made == 'attrgetter' and len(node.args) == 1 and not node.keywords:
+            found = _dotted_got(node.args[0], maker.args[0])
+            if len(maker.args) > 1:
+                found = ast.Tuple(elts=[_dotted_got(copy.deepcopy(node.args[0]), name) for name in maker.args],
+                                  ctx=ast.Load())
+        elif made == 'methodcaller' and len(node.args) == 1 and not node.keywords:
+            found = ast.Call(func=_got(_call('getattr', [node.args[0], maker.args[0]], [])), args=maker.args[1:],
+                             keywords=maker.keywords)
+        elif self.held(node.func, 'reduce') and len(node.args) in (2, 3) and self.held(node.args[0], 'getattr'):
+            names = node.args[1]
+            if isinstance(names, (ast.List, ast.Tuple)) and not any(
+                    isinstance(name, ast.Starred) for name in names.elts) and (len(node.args) == 3 or names.elts):
+                found = node.args[2] if len(node.args) == 3 else names.elts[0]
+                for name in names.elts[len(node.args) == 2:]:
+                    found = _got(_call('getattr', [found, name], []))
+            else:
+                found = _call('getattr', [node.args[2] if len(node.args) == 3 else copy.deepcopy(names), names], [])
+        elif self.held(node.func, 'getattr'):
+            found = _got(_call('getattr', node.args, node.keywords))
+            if isinstance(found, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'getattr':
+                return node
+        else:
+            return node
+        return ast.fix_missing_locations(ast.copy_location(found, node))
+
+
+def _call(name: 'str', args: 'list[ast.expr]', keywords: 'list[ast.keyword]') -> 'ast.Call':
+    """A call of the builtin ``name``, given ``args`` and ``keywords``."""
+    return ast.Call(func=ast.Name(id=name, ctx=ast.Load()), args=args, keywords=keywords)
+
+
+def _got(node: 'ast.Call') -> 'ast.expr':
+    """The ``getattr`` call ``node`` as the attribute it gets, where it is given two arguments and no keyword, the
+    second an identifier :func:`spelt <_spelt>` of constants, as ``getattr(mock, 'pat' + 'ch')`` is ``mock.patch``;
+    ``node`` itself else."""
+    spelt = _spelt(node.args[1], '\0') if len(node.args) == 2 and not node.keywords else None
+    if (spelt is not None and spelt.isidentifier() and not keyword.iskeyword(spelt)
+            and not isinstance(node.args[0], ast.Starred)):
+        return ast.Attribute(value=node.args[0], attr=spelt, ctx=ast.Load())
+    return node
+
+
+def _dotted_got(node: 'ast.expr', name: 'ast.expr') -> 'ast.expr':
+    """What ``attrgetter`` given ``name`` gets off ``node``: each part of a dotted name it :func:`spells <_spelt>`
+    in turn, a ``getattr`` by ``name`` itself where it cannot spell one."""
+    spelt = _spelt(name, '\0')
+    if spelt is None or '\0' in spelt:
+        return _call('getattr', [node, name], [])
+    for part in spelt.split('.'):
+        node = _got(_call('getattr', [node, ast.Constant(value=part)], []))
+    return node
+
+
+def _getattrs(tree: 'ast.Module') -> 'ast.Module':
+    """``tree``, each ``getattr`` it calls by any other way rewritten in place as a call of ``getattr`` by that name,
+    as the rest of this scan reads one: by a name :func:`~tests._pins.call_aliases` binds to it, as ``g =
+    getattr``, ``from builtins import getattr as ga`` or an attribute ``getattr`` called, ``builtins.getattr``;
+    through ``functools.partial`` of it, called in place or by a name bound once to one; ``functools.reduce`` of it
+    over a list or tuple display, as a ``getattr`` of each name in turn, over anything else as one by that, which
+    this scan cannot spell; ``operator.attrgetter`` given a dotted name, as a ``getattr`` of each part in turn,
+    given several, as a tuple of those; and ``operator.methodcaller``, as the method ``getattr`` gets, called."""
+    return _Getattrs(tree).visit(tree)
 
 
 def _module_readings(path: 'pathlib.Path') -> 'tuple[dict[str, _Reading], dict[str, _Reading]]':
