@@ -71,7 +71,7 @@ class Dumper(abc.ABC):
       ``Dumper.register``, changes it for the whole process and warns with
       :exc:`~dictdumper.utilities.warnings.RegistryWarning`. Register on a
       subclass instead: its entry overrides its base's silently, and the
-      built-in dumper is left untouched.
+      built-in dumper keeps its entries.
     * :meth:`object_hook`, per instance, converts each value inside a block, but
       not the block itself, before its entry is looked up.
     * :meth:`default`, per instance, converts a value no entry takes, so never

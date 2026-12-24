@@ -93,7 +93,7 @@ class XML(Dumper):
     #:
     #: .. versionchanged:: 1.0.0
     #:
-    #:    Its own, still empty, and an entry registered on it applies to its
+    #:    Its own empty dict, and an entry registered on it applies to its
     #:    subclasses (:issue:`165`).
     __type__ = {}
 
