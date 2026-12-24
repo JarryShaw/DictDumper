@@ -1,4 +1,4 @@
-## 1.0.0 -- unreleased
+## 1.0.0 -- 2026-12-24
 
 A major release: Python 3.11 or later, the format dumpers moved into `dictdumper.formats`, a type registry that subclasses and other distributions extend, every built-in and common standard library type written in every format, and corrected output in each format, some of which its own reader could not load. Includes `1.0.0a1` (2026-12-15), a pre-release.
 

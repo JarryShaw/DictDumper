@@ -25,7 +25,7 @@ All notable changes to DictDumper are recorded here, newest first.
    change. A pre- or post-release has no page of its own: the page of the final
    release that follows it includes it.
 
-* **1.0.0** (unreleased) -- Python 3.11 or later, a type registry, every built-in
+* **1.0.0** (2026-12-24) -- Python 3.11 or later, a type registry, every built-in
   type in every format, and the format dumpers moved into
   :mod:`dictdumper.formats`. :doc:`Full changelog <changelog/1.0.0>`.
 * **0.8.5** (2026-10-30) -- Keys and PLIST strings escaped, PLIST dates

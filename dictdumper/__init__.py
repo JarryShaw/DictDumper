@@ -39,4 +39,4 @@ from dictdumper.formats import register_dumper as register_dumper  # pylint: dis
 __all__ = ['JSON', 'PLIST', 'Tree']
 
 # version string
-__version__ = '1.0.0a1'
+__version__ = '1.0.0'
