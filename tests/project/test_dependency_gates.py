@@ -45,7 +45,10 @@ JOBS = {
     'gate': Job('gate', ('test', 'docs'), ('tests',)),
     'sdist-tests': Job('sdist-tests', ('test',), ('tests',)),
 }
-#: The lru-cached readers, cleared around a test that doctors an input.
+#: The lru-cached readers, cleared around a test that doctors an input, as :func:`fresh` clears the scans of
+#: ``_SCANS``, which read the other modules at their root too, at every root but the repository's, which no test
+#: writes. ``_parsed`` is keyed by the source it parses, and ``_BINDINGS`` and ``_ALIASES`` by a tree no reader
+#: changes, so they are never stale and are left out.
 CACHED = ('declared_requirements', 'extras_providing', '_suite_readings', 'flag_requirements',
           'flag_alternatives', 'gated_scopes', '_repository_owners', '_repository_writes', '_imported_sources',
           '_own_writes', '_patcher_free', '_def_names')
@@ -132,6 +135,9 @@ def fresh(case: 'unittest.TestCase') -> 'None':
     def clear() -> 'None':
         for name in CACHED:
             getattr(_dependency_gates, name).cache_clear()
+        for scans in _dependency_gates._SCANS.values():
+            for key in [key for key in scans if key[1] != _workflows.ROOT]:
+                del scans[key]
 
     clear()
     case.addCleanup(clear)
@@ -1228,6 +1234,25 @@ class DependencyGateScanTests(unittest.TestCase):
             with self.subTest(case=label):
                 root = suite(self, {**files, 'test_read.py': gated.replace('{body}', body)})
                 self.assertEqual(_dependency_gates.module_flag_requirements(root / 'tests' / 'test_read.py'),
+                                 {'HAS_X': frozenset({'furo'}) if reads else frozenset()})
+
+    def test_a_module_rewritten_after_a_read_reads_anew_once_the_caches_are_cleared(self) -> None:
+        """A module of this repository rewritten after the module patching through it was read, at the same root,
+        reads as rewritten once :func:`fresh` has cleared the caches, the scans by tree too: ``X = 1`` rewritten to
+        hold the module refuses a string target through it, and the reverse reads it (#319)."""
+        header = ("import sys\nfrom unittest import mock\nfrom importlib.util import find_spec\nN = 'furo'\n"
+                  "mock.patch('tests.other.X.N', 'yaml').start()")
+        plain, holding = 'X = 1\n', "import sys\nX = sys.modules['tests.test_read']\n"
+        for before, after, reads in ((plain, holding, False), (holding, plain, True)):
+            with self.subTest(rewritten=after):
+                root = suite(self, {'__init__.py': '', 'other.py': before,
+                                    'test_read.py': GATED.format(header=header, condition='find_spec(N) is not None')})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual(_dependency_gates.module_flag_requirements(module),
+                                 {'HAS_X': frozenset() if reads else frozenset({'furo'})})
+                write_module(root / 'tests', 'other.py', after)
+                fresh(self)
+                self.assertEqual(_dependency_gates.module_flag_requirements(module),
                                  {'HAS_X': frozenset({'furo'}) if reads else frozenset()})
 
     def test_a_percent_target_raises_only_where_whatever_it_cannot_spell_holds_would(self) -> None:

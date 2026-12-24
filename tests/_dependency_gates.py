@@ -140,6 +140,7 @@ import functools
 import keyword
 import re
 import string
+import weakref
 from typing import TYPE_CHECKING, NamedTuple
 
 from tests import _pins
@@ -635,7 +636,7 @@ def _namespace_written(tree: 'ast.Module') -> 'bool':
     def naming(node: 'ast.AST') -> 'bool':
         return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in reached
 
-    bound = _pins.name_bindings(tree)
+    bound = _name_bindings(tree)
     compilers = _compilers(tree, bound)
     fresh = frozenset(name for name, values in bound.items()
                       if values and all(_fresh(value, frozenset()) for value in values))
@@ -1113,7 +1114,7 @@ def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, 
     read."""
     patch = frozenset({'patch'})
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-    bound = _pins.name_bindings(tree)
+    bound = _name_bindings(tree)
     keys = set()  # type: set[str]
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and _replaces_modules(node, patch, patchers, own):
@@ -1246,7 +1247,7 @@ def _given_names(node: 'Optional[ast.AST]', parents: 'dict[int, ast.AST]', tree:
         function = parents.get(id(function))
     if not (isinstance(node, ast.Name) and isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
             and helpers.get(function.name) is function
-            and len(_pins.name_bindings(function).get(node.id, ())) == 1):  # type: ignore[arg-type]
+            and len(_name_bindings(function).get(node.id, ())) == 1):  # type: ignore[arg-type]
         return frozenset({'*'})
     spec = function.args
     positional = [arg.arg for arg in (*spec.posonlyargs, *spec.args)]
@@ -1295,7 +1296,7 @@ def _loose(tree: 'ast.Module', own: 'str', paths: 'dict[str, tuple[str, ...]]', 
     assigned = {id(target): node.value for node in ast.walk(tree)
                 if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])}
-    setters = _pins.call_aliases(tree, _SETTERS)
+    setters = _call_aliases(tree, _SETTERS)
     loose = set()  # type: set[str]
 
     def store(name: 'Optional[ast.AST]', value: 'Optional[ast.AST]') -> 'None':
@@ -1406,7 +1407,7 @@ def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
     found = set()  # type: set[str]
     escaped = set()  # type: set[str]
     aliases = {}  # type: dict[str, set[str]]
-    bindings = _pins.name_bindings(tree)
+    bindings = _name_bindings(tree)
 
     def inert(value: 'Optional[ast.AST]', seen: 'frozenset[str]') -> 'bool':
         if isinstance(value, ast.Name):
@@ -1566,12 +1567,12 @@ def _context(tree: 'ast.Module', own: 'str') -> 'tuple[_Owners, dict[str, frozen
     """The :class:`_Owners` of ``tree``, read for the module ``own`` is the last part of the name of, and the names
     ``tree`` calls :mod:`unittest.mock`'s ``patch`` by, ``patch`` itself unless the module binds it otherwise."""
     patch = frozenset({'patch'})
-    bound = _pins.name_bindings(tree)
-    patchers = _pins.call_aliases(tree, patch)
+    bound = _name_bindings(tree)
+    patchers = _call_aliases(tree, patch)
     if 'patch' in bound and not any(value is not None and _pins.referenced(value, patch, patchers)
                                     for value in bound['patch']):
         patchers = {name: held for name, held in patchers.items() if name != 'patch'}  # a helper of its own
-    importers = _pins.call_aliases(tree, _IMPORTERS)
+    importers = _call_aliases(tree, _IMPORTERS)
     tables = frozenset(name for name, values in bound.items()
                        if any(isinstance(value, ast.Attribute) and value.attr == 'modules' for value in values))
     modules = frozenset(alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
@@ -1596,7 +1597,7 @@ def _repository(parts: 'tuple[str, ...]') -> 'Optional[tuple[Optional[pathlib.Pa
     for index, part in enumerate(parts):
         if index and source is not None and package:
             parsed = _parse(source)
-            bindings = _pins.name_bindings(parsed[1]) if parsed is not None else {part: ()}
+            bindings = _name_bindings(parsed[1]) if parsed is not None else {part: ()}
             if part in bindings or '*' in bindings:
                 return source, parts[index:]
         if package and (base / part).is_dir():
@@ -1666,7 +1667,7 @@ def _imported_sources(source: 'pathlib.Path') -> 'Optional[frozenset[pathlib.Pat
     except ValueError:
         dotted = ()
     package = dotted[:-1]
-    importers = _pins.call_aliases(parsed[1], _IMPORTERS | _LOADERS)
+    importers = _call_aliases(parsed[1], _IMPORTERS | _LOADERS)
     found = set()  # type: set[pathlib.Path]
     for node in ast.walk(parsed[1]):
         if isinstance(node, ast.Import):
@@ -1698,7 +1699,7 @@ def _own_writes(source: 'pathlib.Path') -> 'bool':
         return True
     tree = parsed[1]
     patch = frozenset({'patch'})
-    bound = _pins.name_bindings(tree)
+    bound = _name_bindings(tree)
     imports = {}  # type: dict[str, list[str]]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -1714,7 +1715,7 @@ def _own_writes(source: 'pathlib.Path') -> 'bool':
     if any(isinstance(node, ast.ImportFrom) and node.module == 'sys' and any(alias.name == '*' for alias in node.names)
            for node in ast.walk(tree)):
         tables |= {'modules'}
-    return bool(_written(tree, tables, _pins.call_aliases(tree, patch), '', paths, strict=True))
+    return bool(_written(tree, tables, _call_aliases(tree, patch), '', paths, strict=True))
 
 
 def _where_bound(parts: 'tuple[str, ...]', own: 'str', seen: 'frozenset[str]',
@@ -1761,7 +1762,7 @@ def _given(helper: 'ast.AST', call: 'Optional[ast.Call]') -> 'ast.AST':
     given = dict(zip((arg.arg for arg in (*helper.args.posonlyargs, *helper.args.args)),  # type: ignore[attr-defined]
                      call.args))
     given.update((keyword.arg, keyword.value) for keyword in call.keywords if keyword.arg is not None)
-    once = _pins.name_bindings(helper)  # type: ignore[arg-type]
+    once = _name_bindings(helper)  # type: ignore[arg-type]
     strings = {name: value.value for name, value in given.items() if len(once.get(name, ())) == 1
                and isinstance(value, ast.Constant)}
 
@@ -2082,7 +2083,7 @@ def _patcher_free(source: 'pathlib.Path', name: 'Optional[str]' = None,
         return False
     tree = parsed[1]
     top = _top_bindings(tree)
-    if '__getattr__' in top or _namespace_written(tree) or set(_pins.call_aliases(tree, _SETTERS)) - {'setattr'}:
+    if '__getattr__' in top or _namespace_written(tree) or set(_call_aliases(tree, _SETTERS)) - {'setattr'}:
         return False
     for alias, bindings in top.items() if name is None else [(name, [*top.get(name, []), *top.get('*', [])])]:
         for node in bindings:
@@ -2257,7 +2258,7 @@ def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     tree = _getattrs(copy.deepcopy(tree))
     loose = _getattr_loose(tree)
     owners, patchers = _context(tree, own)
-    bound = _pins.name_bindings(tree)
+    bound = _name_bindings(tree)
     modules, tables, importers = owners.modules, owners.tables, owners.importers
 
     patched = {'*'} if loose or any(
@@ -2346,6 +2347,20 @@ def _around(tree: 'ast.Module') -> 'dict[int, frozenset[str]]':
 
 
 def _scan(tree: 'ast.Module', own: 'str') -> '_Module':
+    """What the gates of ``tree``, the module ``own`` is the last part of the name of, are read through, as
+    :func:`_scanned` reads it, once per tree, name and :data:`ROOT` until :data:`_SCANS` is cleared. :func:`_parse`
+    gives one tree for one source, and the other modules under a root, which a scan reads too, are taken not to
+    change until then: a test that changes one after a read clears it, as ``fresh`` in
+    :mod:`tests.project.test_dependency_gates` does."""
+    read = _SCANS.setdefault(tree, {})
+    key = (own, ROOT)
+    found = read.get(key)
+    if found is None:
+        found = read[key] = _scanned(tree, own)
+    return found
+
+
+def _scanned(tree: 'ast.Module', own: 'str') -> '_Module':
     """What the gates of ``tree``, the module ``own`` is the last part of the name of, are read through.
 
     A module-level name holds what :func:`_scope_strings` reads of its one binding, where it is :attr:`settled
@@ -2378,8 +2393,8 @@ def _scan(tree: 'ast.Module', own: 'str') -> '_Module':
         followed = (name in settled and id(defined[0].node) in top
                     and (isinstance(node, ast.Lambda) or isinstance(node, ast.FunctionDef) and not node.decorator_list))
         helpers[name] = _Helper(node, _defaults(node.args, names)) if followed else None  # type: ignore[arg-type]
-    return _Module(names, helpers, _pins.call_aliases(tree, _PROBES), settled, _around(tree),
-                   _pins.call_aliases(tree, _SKIPS))
+    return _Module(names, helpers, _call_aliases(tree, _PROBES), settled, _around(tree),
+                   _call_aliases(tree, _SKIPS))
 
 
 def _defaults(spec: 'ast.arguments', names: 'dict[str, tuple[str, ...]]') -> 'dict[str, tuple[str, ...]]':
@@ -2976,14 +2991,53 @@ def _gate_scope(module: '_Module',
     return {**module.names, **dict.fromkeys(around, ())}, _shadowed(module.helpers, around)
 
 
+#: What :func:`_name_bindings` has read, by tree, each entry dropped with its tree.
+_BINDINGS = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[str, tuple[Any, ...]]]
+#: What :func:`_scan` has read, by tree, then by the module's name and :data:`ROOT`; stale once a module under that
+#: root changes, so cleared by a test that changes one.
+_SCANS = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[tuple[str, Any], Any]]
+#: What :func:`_call_aliases` has read, by tree, then by the functions it was given.
+_ALIASES = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[frozenset[str], Any]]
+
+
 def _parse(path: 'pathlib.Path') -> 'Optional[tuple[str, ast.Module]]':
     """``path``'s source and tree, its ``getattr`` calls by any other way :func:`spelt as such <_getattrs>`, or
-    :data:`None` where it cannot be read or parsed."""
+    :data:`None` where it cannot be read or parsed. It is parsed once per path and source (:func:`_parsed`), and
+    no reader changes it, so each sees the same tree."""
     try:
         source = path.read_text(encoding='utf-8')
-        return source, _getattrs(ast.parse(source))
-    except (OSError, SyntaxError):
+    except OSError:
         return None
+    return _parsed(path, source)
+
+
+@functools.lru_cache(maxsize=None)
+def _parsed(path: 'pathlib.Path', source: 'str') -> 'Optional[tuple[str, ast.Module]]':
+    """``source``, read from ``path``, and its tree as :func:`_parse` gives it; :data:`None` where it cannot be
+    parsed."""
+    try:
+        return source, _getattrs(ast.parse(source))
+    except SyntaxError:
+        return None
+
+
+def _name_bindings(tree: 'ast.AST') -> 'dict[str, tuple[Optional[ast.expr], ...]]':
+    """:func:`tests._pins.name_bindings` of ``tree``, read once per tree, since no reader changes a tree:
+    :func:`_getattrs`, which rewrites one in place, reads :mod:`tests._pins` itself, before any reader sees it."""
+    found = _BINDINGS.get(tree)
+    if found is None:
+        found = _BINDINGS[tree] = _pins.name_bindings(tree)  # type: ignore[arg-type]
+    return found
+
+
+def _call_aliases(tree: 'ast.AST', functions: 'frozenset[str]') -> 'dict[str, frozenset[str]]':
+    """:func:`tests._pins.call_aliases` of ``functions`` in ``tree``, read once per tree, as :func:`_name_bindings`
+    is."""
+    read = _ALIASES.setdefault(tree, {})
+    found = read.get(functions)
+    if found is None:
+        found = read[functions] = _pins.call_aliases(tree, functions)  # type: ignore[arg-type]
+    return found
 
 
 class _Getattrs(ast.NodeTransformer):
@@ -3367,11 +3421,11 @@ def _stray_skips(tree: 'ast.Module', relative: 'str', module: 'Optional[_Module]
     ``functools.partial``, called in place of ``@``, returned by a helper, decorating a nested ``def``, by such a
     name as an attribute of what holds it, as ``@H.s(...)`` after ``class H: s = unittest.skipUnless`` is, or in a
     module pytest does not collect, ``module`` :data:`None`, at all; since a gate it makes is read nowhere."""
-    skippers = _pins.call_aliases(tree, _SKIPS) if module is None else module.skippers
+    skippers = _call_aliases(tree, _SKIPS) if module is None else module.skippers
     allowed = set()  # type: set[int]
     if module is not None:
         allowed.update(id(decorator.func) for node, _ in _decorated(tree) for decorator in _skip_unless(node, module))
-        allowed.update(id(value) for name, values in _pins.name_bindings(tree).items() if name in skippers
+        allowed.update(id(value) for name, values in _name_bindings(tree).items() if name in skippers
                        for value in values if value is not None)
     where = ('a module pytest does not collect' if module is None
              else 'what is no decorator of a class, a method or a module-level function')
