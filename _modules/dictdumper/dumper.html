@@ -1,169 +1,631 @@
-<!DOCTYPE html>
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html">
+        <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/_modules/dictdumper/dumper.html">
 
-<html lang="en" data-content_root="../../">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>dictdumper.dumper &#8212; DictDumper 0.8.5 documentation</title>
-    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=5ecbeea2" />
-    <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=686e5160" />
-    <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=27fed22d" />
-    <script src="../../_static/documentation_options.js?v=1067c88a"></script>
-    <script src="../../_static/doctools.js?v=9bcbadda"></script>
-    <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
-    <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" />
-   
-  <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>dictdumper.dumper - DictDumper</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mermaid.css?v=10b7d883" />
+    <link rel="stylesheet" type="text/css" href="../../_static/versions.css?v=325c7cca" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
   
-
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
   
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
   
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
 
-  </head><body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">DictDumper</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon no-toc" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
   
+  <span class="sidebar-brand-text">DictDumper</span>
+  
+</a><nav class="sidebar-versions" aria-label="Documentation versions">
+  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <ul>
+    <li><a href="https://dictdumper.jarryshaw.me/en/stable/_modules/dictdumper/dumper.html">stable</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/latest/_modules/dictdumper/dumper.html">latest (develop)</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/_modules/dictdumper/dumper.html">v1.0.0</a></li>
+    <li><a href="../../changelog.html">all releases</a></li>
+  </ul>
+  <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
+</nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../dictdumper.html">DictDumper Package</a><input aria-label="Toggle navigation of DictDumper Package" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../dictdumper.dumper.html">Base Dumper</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.toolkit.dumper.html">Shared Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.toolkit.json.html">JSON Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.toolkit.plist.html">PLIST Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.toolkit.tree.html">Tree-View Records</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.utilities.html">Shared Utilities</a><input aria-label="Toggle navigation of Shared Utilities" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.exceptions.html">User Defined Exceptions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.warnings.html">User Defined Warnings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.escape.html">Text Escaping</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.encoding.html">Encoding Helpers</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.spelling.html">Value Spelling</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.datetime.html">Property List Dates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.io.html">In-Memory Record</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.textwrap.html">Tree-View Indentation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.utilities.registry.html">Registered Formats</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../usage.html">Usage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats.html">Type Mappings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../ext.html">Customisation &amp; Extensions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
+<ul>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.3.html">0.8.3 – 2020-06-01</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.2.html">0.8.2 – 2020-02-15</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.1.html">0.8.1 – 2020-02-01</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.0.html">0.8.0 – 2020-01-31</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.7.1.html">0.7.1 – 2019-08-07</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.7.0.html">0.7.0 – 2018-12-08</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.6.5.html">0.6.5 – 2018-11-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.6.4.html">0.6.4 – 2018-11-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.6.3.html">0.6.3 – 2018-11-19</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.6.2.html">0.6.2 – 2018-09-14</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.6.1.html">0.6.1 – 2018-08-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.6.0.html">0.6.0 – 2018-08-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.5.1.html">0.5.1 – 2018-08-20</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/0.5.0.html">0.5.0 – 2018-06-29</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing/testing.html">Testing</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../contributing/conventions/index.html">House Conventions</a><input aria-label="Toggle navigation of House Conventions" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../contributing/conventions/process.html">Running the Repository</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../contributing/conventions/documentation.html">Writing the Documentation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../contributing/conventions/test-coverage.html">Testing a Change</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../contributing/conventions/public-signatures.html">Public Signatures</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../contributing/conventions/registry.html">The Type Registry</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../contributing/conventions/member-sections.html">Member Sections</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing/releasing.html">Release Process</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing/workflows.html">GitHub Actions Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing/maintenance.html">Maintenance Workflow</a></li>
+</ul>
 
-    <div class="document">
-      <div class="documentwrapper">
-        <div class="bodywrapper">
-          
+</div>
+</div>
 
-          <div class="body" role="main">
-            
-  <h1>Source code for dictdumper.dumper</h1><div class="highlight"><pre>
-<span></span><span class="c1"># -*- coding: utf-8 -*-</span>
-<span class="sd">"""base dumper</span>
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon no-toc" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <h1>Source code for dictdumper.dumper</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Base Dumper</span>
+<span class="sd">=================</span>
 
-<span class="sd">:mod:`~dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper` only,</span>
-<span class="sd">which is an abstract base class for all dumpers, eg. :class:`~dictdumper.vuejs.VueJS`,</span>
-<span class="sd">:class:`~dictdumper.json.JSON`, :class:`~dictdumper.plist.PLIST`,</span>
-<span class="sd">:class:`~dictdumper.tree.Tree`, and :class:`~dictdumper.xml.XML`.</span>
+<span class="sd">:mod:`dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper`, the</span>
+<span class="sd">abstract base class of every dumper: :class:`~dictdumper.formats.json.JSON`,</span>
+<span class="sd">:class:`~dictdumper.formats.plist.PLIST`, :class:`~dictdumper.formats.tree.Tree`</span>
+<span class="sd">and :class:`~dictdumper.formats.xml.XML`.</span>
 
 <span class="sd">"""</span>
-<span class="c1"># Abstract Base Class of Dumpers</span>
-<span class="c1"># Pre-define useful arguments and methods of dumpers</span>
-
 <span class="kn">import</span><span class="w"> </span><span class="nn">abc</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">array</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">collections</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">enum</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">fractions</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">ipaddress</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">types</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">zoneinfo</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Self</span><span class="p">,</span> <span class="n">TextIO</span><span class="p">,</span> <span class="n">TypeAlias</span><span class="p">,</span> <span class="n">cast</span><span class="p">,</span> <span class="n">overload</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper._types</span><span class="w"> </span><span class="kn">import</span> <span class="n">str_type</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.toolkit.dumper</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">encode_array</span><span class="p">,</span> <span class="n">encode_complex</span><span class="p">,</span> <span class="n">encode_deque</span><span class="p">,</span> <span class="n">encode_enum</span><span class="p">,</span>
+                                       <span class="n">encode_items</span><span class="p">,</span> <span class="n">encode_namespace</span><span class="p">,</span> <span class="n">encode_span</span><span class="p">,</span> <span class="n">encode_text</span><span class="p">,</span>
+                                       <span class="n">encode_timedelta</span><span class="p">,</span> <span class="n">encode_timezone</span><span class="p">,</span> <span class="n">encode_zone</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.encoding</span><span class="w"> </span><span class="kn">import</span> <span class="n">format_chain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.encoding</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_object</span> <span class="k">as</span> <span class="n">_make_object</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">DumperError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">hold</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.warnings</span><span class="w"> </span><span class="kn">import</span> <span class="n">RegistryWarning</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'Dumper'</span><span class="p">]</span>
 
+<span class="c1">#: A callable converting a value into one the dumper writes.</span>
+<span class="n">_Encoder</span><span class="p">:</span> <span class="n">TypeAlias</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">],</span> <span class="n">Any</span><span class="p">]</span>
 
-<div class="viewcode-block" id="deprecated">
-<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.deprecated">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">deprecated</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Deprecation warning.</span>
+<span class="c1">#: An entry of :attr:`Dumper.__type__`: an encoder, or the name of the method</span>
+<span class="c1">#: writing the type.</span>
+<span class="n">_Entry</span><span class="p">:</span> <span class="n">TypeAlias</span> <span class="o">=</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">_Encoder</span>
 
-<span class="sd">    Args:</span>
-<span class="sd">        cls (object): the class to mark as deprecated</span>
+<span class="c1">#: A dumper's method writing an encoded value to a file.</span>
+<span class="n">_Writer</span><span class="p">:</span> <span class="n">TypeAlias</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">,</span> <span class="n">TextIO</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
 
-<span class="sd">    Returns:</span>
-<span class="sd">        object: The original ``cls`` itself.</span>
-
-<span class="sd">    """</span>
-    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="s1">'</span><span class="si">%s</span><span class="s1"> is deprecated'</span> <span class="o">%</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="ne">DeprecationWarning</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-    <span class="k">return</span> <span class="bp">cls</span></div>
-
-
-
-<div class="viewcode-block" id="DumperError">
-<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.DumperError">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">DumperError</span><span class="p">(</span><span class="ne">TypeError</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Unsupported content type."""</span></div>
-
+<span class="c1">#: Steps of the encoders and :meth:`Dumper.default` a value may take before it</span>
+<span class="c1">#: is refused, so that a cycle among them ends.</span>
+<span class="n">_MAX_STEPS</span> <span class="o">=</span> <span class="mi">100</span>
 
 
 <div class="viewcode-block" id="Dumper">
 <a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">Dumper</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>  <span class="c1"># pylint: disable=metaclass-assignment,useless-object-inheritance</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Dumper</span><span class="p">(</span><span class="n">abc</span><span class="o">.</span><span class="n">ABC</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Abstract base class of all dumpers.</span>
 
 <span class="sd">    .. code:: python</span>
 
-<span class="sd">        &gt;&gt;&gt; dumper = Dumper(file_name)</span>
+<span class="sd">        &gt;&gt;&gt; dumper = JSON(file_name)</span>
 <span class="sd">        &gt;&gt;&gt; dumper(content_dict_1, name=content_name_1)</span>
 <span class="sd">        &gt;&gt;&gt; dumper(content_dict_2, name=content_name_2)</span>
 <span class="sd">        ............</span>
 
-<span class="sd">    Attributes:</span>
-<span class="sd">        _file (str): output file name</span>
-<span class="sd">        _sptr (int): indicates start of appending point (file pointer)</span>
-<span class="sd">        _tctr (int): tab level counter</span>
-<span class="sd">        _hsrt (str): start string (``_HEADER_START``)</span>
-<span class="sd">        _hend (str): end string (``_HEADER_END``)</span>
+<span class="sd">    :meth:`register`, :meth:`object_hook` and :meth:`default` customise how</span>
+<span class="sd">    values are written:</span>
+
+<span class="sd">    * :meth:`register`, per class, adds or replaces the entry for a type: an</span>
+<span class="sd">      encoder returning a value the dumper writes, such as a :meth:`make_object`</span>
+<span class="sd">      record. An entry reaches the subclasses of the dumper it is registered on,</span>
+<span class="sd">      so registering on a built-in dumper, as ``JSON.register`` or</span>
+<span class="sd">      ``Dumper.register``, changes it for the whole process and warns with</span>
+<span class="sd">      :exc:`~dictdumper.utilities.warnings.RegistryWarning`. Register on a</span>
+<span class="sd">      subclass instead: its entry overrides its base's silently, and the</span>
+<span class="sd">      built-in dumper keeps its entries.</span>
+<span class="sd">    * :meth:`object_hook`, per instance, converts each value inside a block, but</span>
+<span class="sd">      not the block itself, before its entry is looked up.</span>
+<span class="sd">    * :meth:`default`, per instance, converts a value no entry takes, so never</span>
+<span class="sd">      one of the types :class:`Dumper` records, and raises</span>
+<span class="sd">      :exc:`~dictdumper.utilities.exceptions.DumperError` unless overridden.</span>
+
+<span class="sd">    An encoder gets no dumper instance, so :meth:`object_hook` and</span>
+<span class="sd">    :meth:`default` are the only per-instance customisation.</span>
+
+<span class="sd">    .. code:: python</span>
+
+<span class="sd">        &gt;&gt;&gt; class MyJSON(JSON):</span>
+<span class="sd">        ...     pass</span>
+<span class="sd">        &gt;&gt;&gt; @MyJSON.register(decimal.Decimal)</span>
+<span class="sd">        ... def encode_decimal(o):</span>
+<span class="sd">        ...     return str(o)  # its text, in place of the record</span>
+
+<span class="sd">    A format subclasses :class:`Dumper`: it defines :attr:`kind` and</span>
+<span class="sd">    :meth:`write_block`, maps each type it writes natively to its writer method</span>
+<span class="sd">    in :attr:`__type__`, and writes each value once, with :meth:`write`, or with</span>
+<span class="sd">    :meth:`encode` and the writer it returns when the layout depends on the</span>
+<span class="sd">    encoding.</span>
+
+<span class="sd">    The ``format`` class keyword, as in ``class HTML(Dumper, format='html')``,</span>
+<span class="sd">    registers the subclass for :func:`~dictdumper.formats.get_dumper` to find by</span>
+<span class="sd">    that name (:meth:`__init_subclass__`), and</span>
+<span class="sd">    :func:`~dictdumper.formats.register_dumper` registers a class without it.</span>
+
+<span class="sd">    .. versionadded:: 0.5.0</span>
+
+<span class="sd">    .. versionchanged:: 0.8.0</span>
+
+<span class="sd">       No longer warns that it is deprecated when instantiated. A value no</span>
+<span class="sd">       writer takes raises :exc:`~dictdumper.utilities.exceptions.DumperError`,</span>
+<span class="sd">       where it was written as a string. A dumper is hashable, where</span>
+<span class="sd">       :func:`hash` raised :exc:`TypeError`.</span>
+
+<span class="sd">    .. versionchanged:: 1.0.0</span>
+
+<span class="sd">       An :class:`abc.ABC`, so instantiating it raises :exc:`TypeError`</span>
+<span class="sd">       (:issue:`135`).</span>
 
 <span class="sd">    """</span>
-    <span class="n">__metaclass__</span> <span class="o">=</span> <span class="n">abc</span><span class="o">.</span><span class="n">ABCMeta</span>
 
     <span class="c1">##########################################################################</span>
     <span class="c1"># Properties.</span>
     <span class="c1">##########################################################################</span>
 
-    <span class="c1"># file format of current dumper</span>
     <span class="nd">@property</span>
     <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">kind</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""File format of current dumper.</span>
-
-<span class="sd">        :rtype: str</span>
-<span class="sd">        """</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">kind</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""File format of current dumper."""</span>
 
     <span class="nd">@property</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">filename</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">filename</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Output file name.</span>
 
-<span class="sd">        :rtype: str</span>
+<span class="sd">        .. versionadded:: 0.8.0</span>
+
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_file</span>
 
     <span class="c1">##########################################################################</span>
-    <span class="c1"># Type codes.</span>
+    <span class="c1"># Type registry.</span>
     <span class="c1">##########################################################################</span>
 
-    <span class="c1">#: Tuple[Tuple[type, str]]: Type codes.</span>
-    <span class="n">__type__</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">()</span>
+    <span class="c1">#: Entries this class registers, by type. A writer is named rather than</span>
+    <span class="c1">#: held, so a subclass overriding the method overrides the writer. A value</span>
+    <span class="c1">#: no entry takes goes to :meth:`~dictdumper.dumper.Dumper.default`, and an</span>
+    <span class="c1">#: entry for ``object`` takes them all.</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionadded:: 0.6.0</span>
+    <span class="c1">#:</span>
+    <span class="c1">#:    On :class:`~dictdumper.formats.json.JSON`,</span>
+    <span class="c1">#:    :class:`~dictdumper.formats.plist.PLIST` and</span>
+    <span class="c1">#:    :class:`~dictdumper.formats.tree.Tree`, as the types each writes.</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionchanged:: 0.8.0</span>
+    <span class="c1">#:</span>
+    <span class="c1">#:    Maps each type to the code of its writer, on every dumper.</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionchanged:: 0.8.1</span>
+    <span class="c1">#:</span>
+    <span class="c1">#:    A tuple of ``(type, code)`` pairs; a value takes the first whose type it</span>
+    <span class="c1">#:    is an instance of.</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionchanged:: 1.0.0</span>
+    <span class="c1">#:</span>
+    <span class="c1">#:    Maps each type to an entry, holding only those its own class registers,</span>
+    <span class="c1">#:    and a value takes the entry of the first type in its MRO (:issue:`165`).</span>
+    <span class="c1">#:    On :class:`Dumper`, holds a :meth:`make_object` record for the built-in</span>
+    <span class="c1">#:    and common standard library types a format may have no native form for;</span>
+    <span class="c1">#:    a format with one overrides the record, and neither :meth:`default` nor</span>
+    <span class="c1">#:    an ``object`` entry sees them (:issue:`151`).</span>
+    <span class="n">__type__</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">type</span><span class="p">,</span> <span class="n">_Entry</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="c1"># records of items</span>
+        <span class="nb">tuple</span><span class="p">:</span> <span class="n">encode_items</span><span class="p">,</span>
+        <span class="nb">set</span><span class="p">:</span> <span class="n">encode_items</span><span class="p">,</span>
+        <span class="nb">frozenset</span><span class="p">:</span> <span class="n">encode_items</span><span class="p">,</span>
+        <span class="n">collections</span><span class="o">.</span><span class="n">deque</span><span class="p">:</span> <span class="n">encode_deque</span><span class="p">,</span>
+        <span class="n">array</span><span class="o">.</span><span class="n">array</span><span class="p">:</span> <span class="n">encode_array</span><span class="p">,</span>
+        <span class="n">types</span><span class="o">.</span><span class="n">SimpleNamespace</span><span class="p">:</span> <span class="n">encode_namespace</span><span class="p">,</span>
+
+        <span class="c1"># records of fields</span>
+        <span class="nb">complex</span><span class="p">:</span> <span class="n">encode_complex</span><span class="p">,</span>
+        <span class="nb">range</span><span class="p">:</span> <span class="n">encode_span</span><span class="p">,</span>
+        <span class="nb">slice</span><span class="p">:</span> <span class="n">encode_span</span><span class="p">,</span>
+        <span class="n">datetime</span><span class="o">.</span><span class="n">timedelta</span><span class="p">:</span> <span class="n">encode_timedelta</span><span class="p">,</span>
+        <span class="n">datetime</span><span class="o">.</span><span class="n">timezone</span><span class="p">:</span> <span class="n">encode_timezone</span><span class="p">,</span>
+        <span class="n">zoneinfo</span><span class="o">.</span><span class="n">ZoneInfo</span><span class="p">:</span> <span class="n">encode_zone</span><span class="p">,</span>
+        <span class="n">enum</span><span class="o">.</span><span class="n">Enum</span><span class="p">:</span> <span class="n">encode_enum</span><span class="p">,</span>
+
+        <span class="c1"># records of text</span>
+        <span class="n">types</span><span class="o">.</span><span class="n">EllipsisType</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">types</span><span class="o">.</span><span class="n">NotImplementedType</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">datetime</span><span class="o">.</span><span class="n">time</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">fractions</span><span class="o">.</span><span class="n">Fraction</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">uuid</span><span class="o">.</span><span class="n">UUID</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">pathlib</span><span class="o">.</span><span class="n">PurePath</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="c1"># an interface subclasses its address, so takes the address's entry</span>
+        <span class="n">ipaddress</span><span class="o">.</span><span class="n">IPv4Address</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">ipaddress</span><span class="o">.</span><span class="n">IPv6Address</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">ipaddress</span><span class="o">.</span><span class="n">IPv4Network</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="n">ipaddress</span><span class="o">.</span><span class="n">IPv6Network</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+    <span class="p">}</span>
 
     <span class="c1">##########################################################################</span>
     <span class="c1"># Methods.</span>
     <span class="c1">##########################################################################</span>
 
-<div class="viewcode-block" id="Dumper.make_object">
-<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.make_object">[docs]</a>
-    <span class="nd">@staticmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">make_object</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Create an object with convertion information.</span>
+    <span class="nd">@overload</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">type_</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="n">encoder</span><span class="p">:</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">_Encoder</span><span class="p">],</span> <span class="n">_Encoder</span><span class="p">]:</span> <span class="o">...</span>
+
+    <span class="nd">@overload</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">type_</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="n">encoder</span><span class="p">:</span> <span class="n">_Entry</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Entry</span><span class="p">:</span> <span class="o">...</span>
+
+<div class="viewcode-block" id="Dumper.register">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.register">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">type_</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="n">encoder</span><span class="p">:</span> <span class="n">_Entry</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Register how this dumper and its subclasses write ``type_``.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            o (Any): object to convert</span>
-<span class="sd">            value (Any): converted value of ``o``</span>
-<span class="sd">            **kwargs: additional information for the convertion</span>
+<span class="sd">            type_: type to register</span>
+<span class="sd">            encoder: callable converting a value of ``type_`` into one the dumper</span>
+<span class="sd">                writes, or the name of the method writing it</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            Dict[str, Any]: Information context of the convertion.</span>
+<span class="sd">            ``encoder``; without one, a decorator registering the callable it</span>
+<span class="sd">            decorates.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            TypeError: ``type_`` is not a type, or ``encoder`` is neither callable</span>
+<span class="sd">                nor the name of a method; without ``encoder``, the decorator</span>
+<span class="sd">                raises it when applied</span>
+
+<span class="sd">        Warns:</span>
+<span class="sd">            RegistryWarning: this class ships with dictdumper, or already registers</span>
+<span class="sd">                ``type_``; without ``encoder``, the decorator warns when applied</span>
+
+<span class="sd">        Notes:</span>
+<span class="sd">            A value takes the entry of the first type in its MRO that has one,</span>
+<span class="sd">            and a subclass's entry for a type comes before its base's. So an</span>
+<span class="sd">            entry is overridden by registering on a subclass, which is silent</span>
+<span class="sd">            and leaves the shipped dumper as it was.</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
 
 <span class="sd">        """</span>
-        <span class="n">obj</span> <span class="o">=</span> <span class="n">collections</span><span class="o">.</span><span class="n">OrderedDict</span><span class="p">()</span>
-        <span class="n">obj</span><span class="p">[</span><span class="s1">'type'</span><span class="p">]</span> <span class="o">=</span> <span class="n">str_type</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
-        <span class="n">obj</span><span class="p">[</span><span class="s1">'value'</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
-        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">val</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">obj</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">val</span>
-        <span class="k">return</span> <span class="n">obj</span></div>
+        <span class="k">if</span> <span class="n">encoder</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">def</span><span class="w"> </span><span class="nf">decorator</span><span class="p">(</span><span class="n">func</span><span class="p">:</span> <span class="n">_Encoder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Encoder</span><span class="p">:</span>
+                <span class="bp">cls</span><span class="o">.</span><span class="n">_register</span><span class="p">(</span><span class="n">type_</span><span class="p">,</span> <span class="n">func</span><span class="p">,</span> <span class="n">explicit</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                <span class="k">return</span> <span class="n">func</span>
+            <span class="k">return</span> <span class="n">decorator</span>
+        <span class="bp">cls</span><span class="o">.</span><span class="n">_register</span><span class="p">(</span><span class="n">type_</span><span class="p">,</span> <span class="n">encoder</span><span class="p">,</span> <span class="n">explicit</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">encoder</span></div>
 
 
 <div class="viewcode-block" id="Dumper.object_hook">
 <a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.object_hook">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">object_hook</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">):</span>  <span class="c1"># pylint: disable=unused-argument,no-self-use</span>
-<span class="w">        </span><span class="sd">"""Convert content for function call.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">object_hook</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Convert a value before its entry is looked up.</span>
+
+<span class="sd">        It runs once on each value inside a block, but not on the block itself,</span>
+<span class="sd">        and what it returns is encoded and written instead.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            o (Any): object to convert</span>
+<span class="sd">            o: object to convert</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            Any: the converted object</span>
+<span class="sd">            The value to write in place of ``o``; by default ``o`` itself.</span>
+
+<span class="sd">        .. versionadded:: 0.6.0</span>
+
+<span class="sd">           As a class method, which the ``object_hook`` keyword overrode per</span>
+<span class="sd">           instance. It returns the string of the :func:`repr` of a value of a</span>
+<span class="sd">           type the dumper does not write. Such a value in a :obj:`dict` was</span>
+<span class="sd">           written by its ``str()``, save a :class:`datetime.timedelta` or</span>
+<span class="sd">           :class:`datetime.tzinfo`, which raised :exc:`AttributeError`.</span>
+
+<span class="sd">        .. versionchanged:: 0.7.0.post2</span>
+
+<span class="sd">           Returns the string of every value's :func:`repr`, a :obj:`dict` or</span>
+<span class="sd">           a number included, so a dumper writes each as a string; it did so</span>
+<span class="sd">           only for a value of a type the dumper does not write.</span>
+
+<span class="sd">        .. versionchanged:: 0.7.1</span>
+
+<span class="sd">           Returns each value unchanged, so a dumper writes it by its type, and</span>
+<span class="sd">           one of a type it does not write as the string of its ``str()``,</span>
+<span class="sd">           where 0.7.0 returned the string of its :func:`repr`.</span>
+
+<span class="sd">        .. versionchanged:: 0.8.0</span>
+
+<span class="sd">           An instance method, which a subclass overrides, though no built-in</span>
+<span class="sd">           dumper calls it until 0.8.2.</span>
+
+<span class="sd">        .. versionchanged:: 0.8.2</span>
+
+<span class="sd">           :class:`~dictdumper.formats.json.JSON`,</span>
+<span class="sd">           :class:`~dictdumper.formats.plist.PLIST` and</span>
+<span class="sd">           :class:`~dictdumper.formats.tree.Tree` call it on each value they do</span>
+<span class="sd">           not convert themselves; they had not, so an override took no effect.</span>
+
+<span class="sd">        .. versionchanged:: 1.0.0</span>
+
+<span class="sd">           Runs on each value before the dumper's own conversions</span>
+<span class="sd">           (:issue:`165`).</span>
 
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="n">o</span></div>
@@ -171,72 +633,311 @@
 
 <div class="viewcode-block" id="Dumper.default">
 <a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.default">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">default</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">):</span>  <span class="c1"># pylint: disable=unused-argument,no-self-use</span>
-<span class="w">        </span><span class="sd">"""Check content type for function call.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">default</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Convert a value no entry takes.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            o (Any): object to check</span>
+<span class="sd">            o: object no entry takes</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            A value the dumper writes instead, encoded in turn.</span>
 
 <span class="sd">        Raises:</span>
-<span class="sd">            DumperError: ``o`` is an unsupported content type</span>
+<span class="sd">            DumperError: unless a subclass overrides it</span>
+
+<span class="sd">        .. versionadded:: 0.8.0</span>
+
+<span class="sd">        .. versionchanged:: 1.0.0</span>
+
+<span class="sd">           Returns a value to write in place of ``o``, where it returned the</span>
+<span class="sd">           code of a writer (:issue:`165`). It no longer sees the types</span>
+<span class="sd">           :attr:`__type__` records on :class:`Dumper`, such as</span>
+<span class="sd">           :class:`decimal.Decimal`: register one on a subclass, or convert it</span>
+<span class="sd">           in :meth:`object_hook`, instead (:issue:`151`).</span>
 
 <span class="sd">        """</span>
-        <span class="k">raise</span> <span class="n">DumperError</span><span class="p">(</span><span class="s1">'unsupported content type: </span><span class="si">%s</span><span class="s1">'</span> <span class="o">%</span> <span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span></div>
+        <span class="k">raise</span> <span class="n">DumperError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'unsupported content type: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Dumper.make_object">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.make_object">[docs]</a>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">make_object</span><span class="p">(</span><span class="n">o</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">fields</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">collections</span><span class="o">.</span><span class="n">OrderedDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Create an object with conversion information.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            o: object to convert</span>
+<span class="sd">            value: converted value of ``o``</span>
+<span class="sd">            **fields: additional information for the conversion</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Information context of the conversion.</span>
+
+<span class="sd">        Notes:</span>
+<span class="sd">            It calls :func:`dictdumper.utilities.encoding.make_object`, which the</span>
+<span class="sd">            encoders of :mod:`dictdumper.toolkit` call too.</span>
+
+<span class="sd">        .. versionadded:: 0.8.0</span>
+
+<span class="sd">        .. versionchanged:: 0.8.1</span>
+
+<span class="sd">           Returns an :class:`~collections.OrderedDict`, ``type`` first.</span>
+
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">_make_object</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="o">**</span><span class="n">fields</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Dumper.encode">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.encode">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">encode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">_Writer</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Convert ``o`` with its hooks and encoders until a writer takes it.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            o: object to encode</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            The encoded value, and the writer to call with it and the file.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            DumperError: :meth:`default` refuses ``o``, or converting it takes</span>
+<span class="sd">                more steps than a value may</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">           Replaces ``_encode_value`` and ``_encode_func`` (:issue:`165`). A</span>
+<span class="sd">           conversion an ``_encode_value`` override made goes in</span>
+<span class="sd">           :meth:`register` on a subclass, or in :meth:`object_hook`.</span>
+
+<span class="sd">        """</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">object_hook</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
+        <span class="n">passed</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">type</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">while</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span> <span class="o">:=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lookup</span><span class="p">(</span><span class="n">value</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">passed</span><span class="p">)</span> <span class="o">==</span> <span class="n">_MAX_STEPS</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">DumperError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'encoding runs past </span><span class="si">{</span><span class="n">_MAX_STEPS</span><span class="si">}</span><span class="s1"> steps: </span><span class="si">{</span><span class="n">format_chain</span><span class="p">(</span><span class="n">passed</span><span class="p">)</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+            <span class="n">passed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">default</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">entry</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="n">writer</span><span class="p">:</span> <span class="n">_Writer</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">value</span><span class="p">,</span> <span class="n">writer</span></div>
+
+
+<div class="viewcode-block" id="Dumper.write">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.write">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">file</span><span class="p">:</span> <span class="n">TextIO</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Encode ``o``, then write it with its writer.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            o: object to write</span>
+<span class="sd">            file: text stream the block goes to</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            DumperError: :meth:`default` refuses ``o``, or converting it takes</span>
+<span class="sd">                more steps than a value may</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">        """</span>
+        <span class="n">value</span><span class="p">,</span> <span class="n">writer</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
+        <span class="n">writer</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Dumper.write_block">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.write_block">[docs]</a>
+    <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">write_block</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">file</span><span class="p">:</span> <span class="n">TextIO</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write a block.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            value: content to be dumped</span>
+<span class="sd">            file: text stream the block goes to, positioned where it starts;</span>
+<span class="sd">                it supports ``write``, ``seek`` and ``tell``</span>
+<span class="sd">            name: name of current content block</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">           Replaces ``_append_value`` (:issue:`165`).</span>
+
+<span class="sd">        """</span></div>
 
 
     <span class="c1">##########################################################################</span>
     <span class="c1"># Attributes.</span>
     <span class="c1">##########################################################################</span>
 
-    <span class="c1">#: :obj:`int`, file pointer: Indicates start of appending point.</span>
-    <span class="n">_sptr</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">SEEK_SET</span>    <span class="c1"># seek pointer</span>
-    <span class="c1">#: :obj:`int`: Tab level counter.</span>
-    <span class="n">_tctr</span> <span class="o">=</span> <span class="mi">1</span>              <span class="c1"># counter for tab level</span>
+    <span class="c1">#: Output file name.</span>
+    <span class="n">_file</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="c1">#: Indicates start of appending point (file pointer).</span>
+    <span class="n">_sptr</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">SEEK_SET</span>
+    <span class="c1">#: Tab level counter.</span>
+    <span class="n">_tctr</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
 
     <span class="c1">#: Dumper head string.</span>
-    <span class="n">_hsrt</span> <span class="o">=</span> <span class="s1">''</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionadded:: 0.7.0.post2</span>
+    <span class="n">_hsrt</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">''</span>
     <span class="c1">#: Dumper tail string.</span>
-    <span class="n">_hend</span> <span class="o">=</span> <span class="s1">''</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionadded:: 0.7.0.post2</span>
+    <span class="n">_hend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">''</span>
 
     <span class="c1">##########################################################################</span>
     <span class="c1"># Data models.</span>
     <span class="c1">##########################################################################</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">fname</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>  <span class="c1"># pylint: disable=unused-argument</span>
-        <span class="bp">self</span> <span class="o">=</span> <span class="nb">super</span><span class="p">(</span><span class="n">Dumper</span><span class="p">,</span> <span class="bp">cls</span><span class="p">)</span><span class="o">.</span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
-        <span class="k">return</span> <span class="bp">self</span>
+<div class="viewcode-block" id="Dumper.__init_subclass__">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.__init_subclass__">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">__init_subclass__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="o">/</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="nb">format</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>  <span class="c1"># pylint: disable=redefined-builtin</span>
+                          <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Give the subclass a registry of its own, holding the entries its body declares.</span>
+
+<span class="sd">        Given ``format``, it also registers the subclass under that name, as</span>
+<span class="sd">        :func:`~dictdumper.formats.register_dumper` does, for</span>
+<span class="sd">        :func:`~dictdumper.formats.get_dumper` to find; a subclass of it registers</span>
+<span class="sd">        only with a ``format`` of its own.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            format: name to register the subclass under, lowercased; without</span>
+<span class="sd">                one, it is registered under none</span>
+<span class="sd">            **kwargs: passed to the next class in the MRO</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            TypeError: ``format`` is no :obj:`str`, or the body's ``__type__`` is</span>
+<span class="sd">                no :obj:`dict` or holds an entry :meth:`register` refuses</span>
+
+<span class="sd">        Warns:</span>
+<span class="sd">            RegistryWarning: another dumper held the name, a built-in one</span>
+<span class="sd">                included, which the subclass replaces</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1"> takes its format name as a str, not </span><span class="si">{</span><span class="nb">format</span><span class="si">!r}</span><span class="s1">'</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__init_subclass__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="nb">vars</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'__type__'</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">declared</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">.__type__ maps types to entries, not a </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">declared</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+        <span class="bp">cls</span><span class="o">.</span><span class="n">__type__</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">type_</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">declared</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="bp">cls</span><span class="o">.</span><span class="n">_check_entry</span><span class="p">(</span><span class="n">type_</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
+            <span class="bp">cls</span><span class="o">.</span><span class="n">__type__</span><span class="p">[</span><span class="n">type_</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span>
+        <span class="c1"># NOTE: last, so that a class refused above holds no name. stacklevel=3 passes</span>
+        <span class="c1"># ABCMeta.__new__ to reach the class statement.</span>
+        <span class="k">if</span> <span class="nb">format</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">hold</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="bp">cls</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span></div>
+
 
 <div class="viewcode-block" id="Dumper.__init__">
 <a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.__init__">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fname</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>  <span class="c1"># pylint: disable=unused-argument</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fname</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Initialise dumper.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            fname (str): output file name</span>
-<span class="sd">            **kwargs: addition keyword arguments for initialisation</span>
+<span class="sd">            fname: output file name</span>
+
+<span class="sd">        Notes:</span>
+<span class="sd">            A subclass taking keywords of its own declares them on its</span>
+<span class="sd">            :meth:`__init__` and sets them on the instance before calling this,</span>
+<span class="sd">            for :meth:`_dump_header` to read.</span>
+
+<span class="sd">        .. versionchanged:: 0.6.0</span>
+
+<span class="sd">           Takes ``object_hook``, a function each value passes through before</span>
+<span class="sd">           it is written.</span>
+
+<span class="sd">        .. versionremoved:: 0.8.0</span>
+
+<span class="sd">           The ``object_hook`` keyword; override :meth:`default` in a subclass</span>
+<span class="sd">           instead, or :meth:`object_hook` from 0.8.2.</span>
+
+<span class="sd">        .. versionchanged:: 0.8.3</span>
+
+<span class="sd">           Passes ``**kwargs`` on to :meth:`_dump_header`.</span>
+
+<span class="sd">        .. versionremoved:: 1.0.0</span>
+
+<span class="sd">           ``**kwargs``, so an unknown keyword raises :exc:`TypeError`</span>
+<span class="sd">           (:issue:`136`).</span>
 
 <span class="sd">        """</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_file</span> <span class="o">=</span> <span class="n">fname</span>           <span class="c1"># dump file name</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_dump_header</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>  <span class="c1"># initialise output file</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_file</span> <span class="o">=</span> <span class="n">fname</span>   <span class="c1"># dump file name</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_dump_header</span><span class="p">()</span>  <span class="c1"># initialise output file</span></div>
 
 
 <div class="viewcode-block" id="Dumper.__call__">
 <a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.__call__">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Dumper a new block.</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Dump a new block.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            value (Dict[str, Any]): content to be dumped</span>
-<span class="sd">            name (v): name of current content block</span>
+<span class="sd">            value: content to be dumped</span>
+<span class="sd">            name: name of current content block</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            Dumper: the dumper class itself (to support chain calling)</span>
+<span class="sd">            The dumper itself, to support chain calling.</span>
+
+<span class="sd">        Notes:</span>
+<span class="sd">            The block is encoded in memory before the file is opened, and a</span>
+<span class="sd">            write that fails is cut back off the file, so a block that raises</span>
+<span class="sd">            leaves the file as it was. If cutting it back fails too, the</span>
+<span class="sd">            exception says so in a note, and the next block that succeeds</span>
+<span class="sd">            repairs the file.</span>
+
+<span class="sd">            A block that raises also restores the dumper's instance attributes,</span>
+<span class="sd">            and the items of each :class:`dict`, :class:`list` or :class:`set`</span>
+<span class="sd">            among them, so a built-in dumper's state comes back whole. A change</span>
+<span class="sd">            inside any other mutable, or inside one nested in those, is the</span>
+<span class="sd">            dumper's own to undo.</span>
+
+<span class="sd">        .. versionchanged:: 0.7.0.post1</span>
+
+<span class="sd">           ``name`` may be given positionally, but the wheels for CPython 3.4</span>
+<span class="sd">           and 3.5 on macOS carry 0.7.0's code and keep it keyword-only</span>
+<span class="sd">           (:issue:`457`).</span>
+
+<span class="sd">        .. versionchanged:: 0.7.0.post2</span>
+
+<span class="sd">           ``name`` may be given positionally with the wheels for CPython 3.4</span>
+<span class="sd">           and 3.5 on macOS too.</span>
+
+<span class="sd">        .. versionchanged:: 0.8.0</span>
+
+<span class="sd">           Returns the dumper, so calls chain.</span>
+
+<span class="sd">        .. versionchanged:: 1.0.0</span>
+
+<span class="sd">           ``name`` is keyword-only again (:issue:`136`).</span>
+
+<span class="sd">           Writes the block in UTF-8, where, with UTF-8 mode off, the default</span>
+<span class="sd">           before Python 3.15 (:pep:`686`), it used the locale's encoding and</span>
+<span class="sd">           raised :exc:`UnicodeEncodeError` on writing a character that</span>
+<span class="sd">           encoding lacks (:issue:`143`).</span>
+
+<span class="sd">           A block that raises leaves the file as it was and restores the</span>
+<span class="sd">           dumper's instance attributes, where its partial write stayed in the</span>
+<span class="sd">           file (:issue:`144`, :issue:`224`).</span>
+
+<span class="sd">           Writes LF line endings on every platform, where Windows got CRLF</span>
+<span class="sd">           (:issue:`460`).</span>
 
 <span class="sd">        """</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_file</span><span class="p">,</span> <span class="s1">'r+'</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_append_value</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_sptr</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">tell</span><span class="p">()</span>
-            <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_hend</span><span class="p">)</span>
+        <span class="c1"># NOTE: containers are copied, since encoding mutates some in place,</span>
+        <span class="c1"># e.g. JSON's value counters (#144).</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">copy</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">val</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">val</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">list</span><span class="p">,</span> <span class="nb">set</span><span class="p">))</span> <span class="k">else</span> <span class="n">val</span>
+                 <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">val</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+        <span class="n">opened</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">Record</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_sptr</span><span class="p">)</span>
+            <span class="c1"># NOTE: Record implements only the TextIO methods the dumpers call.</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">write_block</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">cast</span><span class="p">(</span><span class="n">TextIO</span><span class="p">,</span> <span class="n">record</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_file</span><span class="p">,</span> <span class="s1">'r+'</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s1">'utf-8'</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+                <span class="n">opened</span> <span class="o">=</span> <span class="kc">True</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_append</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">getvalue</span><span class="p">(),</span> <span class="n">file</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="nb">vars</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+            <span class="nb">vars</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">opened</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_restore</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span>
+            <span class="k">raise</span>
         <span class="k">return</span> <span class="bp">self</span></div>
 
 
@@ -246,146 +947,552 @@
 
 <div class="viewcode-block" id="Dumper._dump_header">
 <a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._dump_header">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_dump_header</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>  <span class="c1"># pylint: disable=unused-argument</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_dump_header</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Initially dump file heads and tails.</span>
 
-<span class="sd">        Keyword Args:</span>
-<span class="sd">            **kwargs: Arbitrary keyword arguments.</span>
+<span class="sd">        .. versionchanged:: 0.8.3</span>
+
+<span class="sd">           Takes ``**kwargs``, the keywords given to :meth:`__init__`, so that a</span>
+<span class="sd">           subclass can write its header from them; this one ignores them.</span>
+
+<span class="sd">        .. versionchanged:: 1.0.0</span>
+
+<span class="sd">           Writes the file as UTF-8, whatever the locale (:issue:`143`).</span>
+
+<span class="sd">           Writes LF line endings on every platform, where Windows got CRLF</span>
+<span class="sd">           (:issue:`460`).</span>
+
+<span class="sd">        .. versionremoved:: 1.0.0</span>
+
+<span class="sd">           ``**kwargs``: a dumper sets an option of its own on the instance</span>
+<span class="sd">           before ``super().__init__(fname)``, so that this can read it</span>
+<span class="sd">           (:issue:`136`).</span>
 
 <span class="sd">        """</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_file</span><span class="p">,</span> <span class="s1">'w'</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_file</span><span class="p">,</span> <span class="s1">'w'</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s1">'utf-8'</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
             <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_hsrt</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_sptr</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">tell</span><span class="p">()</span>
             <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_hend</span><span class="p">)</span></div>
 
 
-<div class="viewcode-block" id="Dumper._encode_func">
-<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._encode_func">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_encode_func</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Check content type for function call.</span>
+<div class="viewcode-block" id="Dumper._append">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._append">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_append</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">file</span><span class="p">:</span> <span class="n">TextIO</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write ``text`` at the append point, then the tail, and end the file there.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            o (Any): object to check</span>
+<span class="sd">            text: encoded block</span>
+<span class="sd">            file: output file</span>
 
-<span class="sd">        See Also:</span>
-<span class="sd">            If the type of ``o`` is not defined in :attr:`~Dumper.__type__`,</span>
-<span class="sd">            the function refers to :meth:`~Dumper.default` for custom hooks.</span>
+<span class="sd">        .. versionadded:: 1.0.0</span>
 
 <span class="sd">        """</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="k">for</span> <span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">code</span><span class="p">)</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">__type__</span><span class="p">:</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">kind</span><span class="p">):</span>
-                <span class="n">name</span> <span class="o">=</span> <span class="n">code</span>
-                <span class="k">break</span>
-        <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">default</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>  <span class="c1"># pylint: disable=assignment-from-no-return</span>
-
-        <span class="n">func</span> <span class="o">=</span> <span class="s1">'_append_</span><span class="si">%s</span><span class="s1">'</span> <span class="o">%</span> <span class="n">name</span>
-        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">func</span><span class="p">)</span></div>
+        <span class="n">file</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_sptr</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">SEEK_SET</span><span class="p">)</span>
+        <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_sptr</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">tell</span><span class="p">()</span>
+        <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_hend</span><span class="p">)</span>
+        <span class="n">file</span><span class="o">.</span><span class="n">truncate</span><span class="p">()</span></div>
 
 
-<div class="viewcode-block" id="Dumper._encode_value">
-<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._encode_value">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_encode_value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Convert content for function call.</span>
+<div class="viewcode-block" id="Dumper._restore">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._restore">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_restore</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Cut the file back to how the last block that succeeded left it.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            o (Any): object to convert</span>
+<span class="sd">            exc: what the failed block raised; a failure to restore is noted on</span>
+<span class="sd">                it rather than raised over it</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_file</span><span class="p">,</span> <span class="s1">'r+'</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s1">'utf-8'</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_append</span><span class="p">(</span><span class="s1">''</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="n">exc</span><span class="o">.</span><span class="n">add_note</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_file</span><span class="si">}</span><span class="s1"> was not restored (</span><span class="si">{</span><span class="n">err</span><span class="si">}</span><span class="s1">); the next block that succeeds repairs it'</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Dumper._register">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._register">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_register</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">type_</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="n">_Entry</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">explicit</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write ``entry`` for ``type_`` in this class's registry.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            type_: type to register</span>
+<span class="sd">            entry: encoder, or name of the writer method</span>
+<span class="sd">            explicit: whether :meth:`register` writes it, which warns on a class</span>
+<span class="sd">                dictdumper ships; the shipped entries come in through the class</span>
+<span class="sd">                bodies, which :meth:`__init_subclass__` reads</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">        """</span>
+        <span class="bp">cls</span><span class="o">.</span><span class="n">_check_entry</span><span class="p">(</span><span class="n">type_</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
+        <span class="c1"># NOTE: a clash replaces the entry: unlike PyPCAPKit's by-name registry,</span>
+        <span class="c1"># this one is open to overwriting, made explicit by subclassing.</span>
+        <span class="k">if</span> <span class="n">explicit</span> <span class="ow">and</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__module__</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s1">'.'</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s1">'dictdumper'</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1"> ships with dictdumper: register on a subclass, which leaves it untouched'</span><span class="p">,</span>
+                          <span class="n">RegistryWarning</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">type_</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">__type__</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1"> replaces its entry for </span><span class="si">{</span><span class="n">type_</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">'</span><span class="p">,</span> <span class="n">RegistryWarning</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+        <span class="bp">cls</span><span class="o">.</span><span class="n">__type__</span><span class="p">[</span><span class="n">type_</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span></div>
+
+
+<div class="viewcode-block" id="Dumper._check_entry">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._check_entry">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_entry</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">type_</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse an entry this class cannot use.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            type_: type to register</span>
+<span class="sd">            entry: encoder, or name of the writer method</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            TypeError: ``type_`` is not a type, or ``entry`` is neither callable</span>
+<span class="sd">                nor the name of a method</span>
+
+<span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">type_</span><span class="p">,</span> <span class="nb">type</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1"> registers a type, not </span><span class="si">{</span><span class="n">type_</span><span class="si">!r}</span><span class="s1">'</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
+                <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1"> has no method </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s1"> to write </span><span class="si">{</span><span class="n">type_</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1"> needs an encoder or a method name for </span><span class="si">{</span><span class="n">type_</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">, not </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s1">'</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Dumper._lookup">
+<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._lookup">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_lookup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">o</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Entry</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Find the entry for ``o``.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            o: object to look up</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            Any: the converted object</span>
+<span class="sd">            The entry of the first type in the MRO of ``o`` that has one,</span>
+<span class="sd">            searching the dumper's own registry before its bases', else</span>
+<span class="sd">            :obj:`None`.</span>
 
-<span class="sd">        See Also:</span>
-<span class="sd">            The function is a direct wrapper for :meth:`~Dumper.object_hook`.</span>
+<span class="sd">        .. versionadded:: 1.0.0</span>
 
 <span class="sd">        """</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">object_hook</span><span class="p">(</span><span class="n">o</span><span class="p">)</span></div>
-
-
-<div class="viewcode-block" id="Dumper._append_value">
-<a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper._append_value">[docs]</a>
-    <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_append_value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Call this function to write contents.</span>
-
-<span class="sd">        Args:</span>
-<span class="sd">            value (Dict[str, Any]): content to be dumped</span>
-<span class="sd">            file (io.TextIOWrapper): output file</span>
-<span class="sd">            name (str): name of current content block</span>
-
-<span class="sd">        """</span></div>
+        <span class="n">registries</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">type</span><span class="p">,</span> <span class="n">_Entry</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">vars</span><span class="p">(</span><span class="n">klass</span><span class="p">)[</span><span class="s1">'__type__'</span><span class="p">]</span> <span class="k">for</span> <span class="n">klass</span> <span class="ow">in</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__mro__</span>
+                                                <span class="k">if</span> <span class="nb">issubclass</span><span class="p">(</span><span class="n">klass</span><span class="p">,</span> <span class="n">Dumper</span><span class="p">)]</span>
+        <span class="k">for</span> <span class="n">type_</span> <span class="ow">in</span> <span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__mro__</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">registry</span> <span class="ow">in</span> <span class="n">registries</span><span class="p">:</span>
+                <span class="k">if</span> <span class="p">(</span><span class="n">entry</span> <span class="o">:=</span> <span class="n">registry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">type_</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="n">entry</span>
+        <span class="k">return</span> <span class="kc">None</span></div>
 </div>
 
 </pre></div>
-
-          </div>
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          
           
         </div>
-      </div>
-      <div class="sphinxsidebar" role="navigation" aria-label="Main">
-        <div class="sphinxsidebarwrapper">
-<h1 class="logo"><a href="../../index.html">DictDumper</a></h1>
-
-
-
-
-
-
-<p>
-<iframe src="https://ghbtns.com/github-btn.html?user=JarryShaw&repo=dictdumper&type=star&count=true&size=large&v=2"
-  allowtransparency="true" frameborder="0" scrolling="0" width="200px" height="35px"></iframe>
-</p>
-
-
-
-
-
-
-<search id="searchbox" style="display: none" role="search">
-    <div class="searchformwrapper">
-    <form class="search" action="../../search.html" method="get">
-      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Search"/>
-      <input type="submit" value="Go" />
-    </form>
-    </div>
-</search>
-<script>document.getElementById('searchbox').style.display = "block"</script><h3>Navigation</h3>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="../../dictdumper.html">DictDumper package</a></li>
-</ul>
-
-<div class="relations">
-<h3>Related Topics</h3>
-<ul>
-  <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../index.html">Module code</a><ul>
-  </ul></li>
-  </ul></li>
-</ul>
-</div>
-
-
-
-
-
-
-
-
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2018-2026, Jarry Shaw
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/JarryShaw/DictDumper" aria-label="GitHub">
+                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path>
+                </svg>
+            </a>
+              
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="clearer"></div>
+        
+      </footer>
     </div>
-    <div class="footer">
-      &#169;2018-2026, Jarry Shaw.
+    <aside class="toc-drawer no-toc">
       
-    </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=4ebf8126"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=f281be69"></script>
+    <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.esm.min.mjs";
 
-    
-    <a href="https://github.com/JarryShaw/dictdumper" class="github">
-        <img src="../../_static/github-banner.svg" alt="Fork me on GitHub" class="github"/>
-    </a>
-    
 
-    
-  </body>
+
+
+
+const initStyles = () => {
+    const defaultStyle = document.createElement('style');
+    defaultStyle.textContent = "pre.mermaid {\n    /* Same as .mermaid-container > pre */\n    display: block;\n    width: fit-content;\n}\n\npre.mermaid > svg {\n    /* Same as .mermaid-container > pre > svg */\n    height: auto;\n    width: 100%;\n    max-width: 100% !important;\n}";
+    document.head.appendChild(defaultStyle);
+
+    const fullscreenStyle = document.createElement('style');
+    fullscreenStyle.textContent = ".mermaid-container {\n    position: relative;\n    display: flex;\n    flex-direction: row;\n    width: 100%;\n}\n\n.mermaid-container > pre {\n    display: block;\n    width: fit-content;\n}\n\n.mermaid-container > pre > svg {\n    height: auto;\n    width: 100%;\n    max-width: 100% !important;\n}\n\n.mermaid-fullscreen-btn {\n    position: absolute;\n    width: 28px;\n    height: 28px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.3);\n    border-radius: 4px;\n    cursor: pointer;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    transition: all 0.2s;\n    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);\n    font-size: 14px;\n    line-height: 1;\n    padding: 0;\n    color: #333;\n}\n\n.mermaid-fullscreen-btn:hover {\n    opacity: 100% !important;\n    background: rgba(255, 255, 255, 1);\n    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-btn.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.3);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-btn.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 3px 10px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal {\n    display: none;\n    position: fixed !important;\n    top: 0 !important;\n    left: 0 !important;\n    width: 95vw;\n    height: 100vh;\n    background: rgba(255, 255, 255, 0.98);\n    z-index: 9999;\n    padding: 20px;\n    overflow: auto;\n}\n\n.mermaid-fullscreen-modal.dark-theme {\n    background: rgba(0, 0, 0, 0.98);\n}\n\n.mermaid-fullscreen-modal.active {\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen {\n    position: relative;\n    width: 95vw;\n    height: 90vh;\n    max-width: 95vw;\n    max-height: 90vh;\n    background: white;\n    border-radius: 8px;\n    padding: 20px;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);\n    overflow: auto;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen.dark-theme {\n    background: #1a1a1a;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);\n}\n\n.mermaid-container-fullscreen pre.mermaid {\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen .mermaid svg {\n    height: 100% !important;\n    width: 100% !important;\n    cursor: grab;\n}\n\n.mermaid-fullscreen-close {\n    position: fixed !important;\n    top: 20px !important;\n    right: 20px !important;\n    width: 40px;\n    height: 40px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.2);\n    border-radius: 50%;\n    cursor: pointer;\n    z-index: 10000;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);\n    transition: all 0.2s;\n    font-size: 24px;\n    line-height: 1;\n    color: #333;\n}\n\n.mermaid-fullscreen-close:hover {\n    background: white;\n    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-close.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.2);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-close.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 6px 16px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal .mermaid-fullscreen-btn {\n    display: none !important;\n}";
+    document.head.appendChild(fullscreenStyle);
+}
+
+// Detect if page has dark background
+const isDarkTheme = () => {
+    // We use a set of heuristics:
+    // 1. Check for common dark mode classes or attributes
+    // 2. Check computed background color brightness
+    if (document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('dark') ||
+        document.body.getAttribute('data-theme') === 'dark') {
+        // console.log("Dark theme detected via class/attribute");
+        return true;
+    }
+    if (document.documentElement.classList.contains('light') ||
+        document.documentElement.getAttribute('data-theme') === 'light' ||
+        document.body.classList.contains('light') ||
+        document.body.getAttribute('data-theme') === 'light') {
+        // console.log("Light theme detected via class/attribute");
+        return false;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        // console.log("Dark theme detected via prefers-color-scheme");
+        return true;
+    }
+    const bgColor = window.getComputedStyle(document.body).backgroundColor;
+    const match = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+        const r = parseInt(match[1]);
+        const g = parseInt(match[2]);
+        const b = parseInt(match[3]);
+        const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+        // console.log("Background color brightness:", brightness);
+        return brightness < 128;
+    }
+    // console.log("No dark or light theme detected, defaulting to light theme");
+    return false;
+};
+
+let darkTheme = isDarkTheme();
+let modal = null;
+let modalContent = null;
+let previousScrollOffset = [window.scrollX, window.scrollY];
+let _lazyObserver = null;
+let _renderQueue = Promise.resolve();
+let closeModal = () => {};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+        closeModal();
+    }
+});
+
+// Apply d3 zoom to each SVG. Idempotent: an SVG already wrapped is skipped,
+// so this is safe to call both for the initial batch and for diagrams that
+// render lazily once they become visible.
+const addZoomToSvgs = (svgs) => {
+    svgs.each(function() {
+        if (this.getAttribute('data-zoom-applied') === 'true') return;
+        var svg = d3.select(this);
+        svg.html("<g class='wrapper'>" + svg.html() + "</g>");
+        var inner = svg.select("g");
+        var zoom = d3.zoom().on("zoom", function(event) {
+            inner.attr("transform", event.transform);
+        });
+        svg.call(zoom);
+        this.setAttribute('data-zoom-applied', 'true');
+    });
+};
+
+const runMermaid = async (rerun) => {
+    console.log("Running mermaid diagrams, rerun =", rerun);
+    // clear all existing mermaid charts
+    let all_mermaids = document.querySelectorAll(".mermaid");
+
+    if (rerun) {
+        // Disconnect any previous lazy rendering observer
+        if (_lazyObserver) {
+            _lazyObserver.disconnect();
+            _lazyObserver = null;
+        }
+
+        all_mermaids.forEach((el) => {
+            el.removeAttribute('data-mermaid-deferred');
+            el.removeAttribute('data-mermaid-render-failed');
+            if(!el.hasAttribute("data-original-code")) {
+                // store original code
+                // console.log(`Storing original code for first run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+            if(el.getAttribute("data-processed") === "true") {
+                // remove and restore original
+                el.removeAttribute("data-processed");
+                // console.log(`Restoring original code for re-run: `, el.getAttribute('data-original-code'));
+                el.innerHTML = el.getAttribute('data-original-code');
+            } else {
+                // store original code
+                // console.log(`Storing original code for re-run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+        });
+
+        // Separate visible and hidden elements. Mermaid's layout engine measures
+        // text dimensions via the DOM, which fails for elements hidden by a parent
+        // (e.g., Reveal.js non-active slides, sphinx-design unopened tabs),
+        // producing broken SVGs. Render visible elements now, defer hidden ones.
+        const visible = [];
+        const hidden = [];
+        all_mermaids.forEach((el) => {
+            // offsetParent is null for display:none ancestors.
+            // getClientRects().length > 0 catches position:fixed elements
+            // (which also have null offsetParent but are still visible).
+            if (el.offsetParent !== null || el.getClientRects().length > 0) {
+                visible.push(el);
+            } else {
+                hidden.push(el);
+                el.setAttribute('data-mermaid-deferred', 'true');
+            }
+        });
+
+        if (visible.length > 0) {
+            try {
+                await mermaid.run({ nodes: visible });
+            } catch (e) {
+                console.error("Mermaid rendering failed:", e);
+            }
+        }
+
+        // Lazily render hidden elements when they become visible.
+        // Uses a promise chain (_renderQueue) to serialize rendering,
+        // since IntersectionObserver may report multiple entries at once
+        // and mermaid.run() is not safe to call concurrently.
+        if (hidden.length > 0) {
+            if (typeof IntersectionObserver === 'undefined') {
+                console.warn("IntersectionObserver not available; hidden mermaid diagrams will not render.");
+            } else {
+                _renderQueue = Promise.resolve();
+                _lazyObserver = new IntersectionObserver((entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting && entry.target.getAttribute("data-processed") !== "true") {
+                            _lazyObserver.unobserve(entry.target);
+                            const el = entry.target;
+                            _renderQueue = _renderQueue.then(async () => {
+                                try {
+                                    await mermaid.run({ nodes: [el] });
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    // Apply zoom to the now-rendered diagram, matching
+                                    // the decoration visible diagrams receive.
+                                    if (false) {
+                                        addZoomToSvgs(d3.selectAll("").select(function() {
+                                            return this.querySelector("svg");
+                                        }));
+                                    }
+                                } catch (e) {
+                                    console.error("Mermaid deferred rendering failed:", e);
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    el.setAttribute('data-mermaid-render-failed', 'true');
+                                }
+                            });
+                        }
+                    }
+                });
+                hidden.forEach((el) => _lazyObserver.observe(el));
+            }
+        }
+    }
+
+    all_mermaids = document.querySelectorAll(".mermaid");
+    // Exclude deferred (hidden) and render-failed elements from completion checks
+    const mermaids_active = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])");
+    const mermaids_processed = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])[data-processed='true']");
+
+    if (false) {
+        const mermaids_to_add_zoom = 0 === -1 ? mermaids_active.length : 0;
+        if(mermaids_to_add_zoom > 0) {
+            var svgs = d3.selectAll("").select(function() {
+                return this.querySelector("svg");
+            });
+            // Wait until every active (visible) diagram has rendered. Deferred
+            // diagrams are excluded, so a fixed d3_node_count that counts a
+            // hidden diagram no longer loops forever waiting for its SVG.
+            if(mermaids_active.length !== mermaids_processed.length) {
+                setTimeout(() => runMermaid(false), 200);
+                return;
+            }
+            addZoomToSvgs(svgs);
+        }
+    } else if(mermaids_active.length !== mermaids_processed.length) {
+        // Wait for mermaid to process all diagrams
+        setTimeout(() => runMermaid(false), 200);
+        return;
+    }
+
+    // Stop here if not adding fullscreen capability
+    if (!true) return;
+
+    if (modal !== null ) {
+        // Destroy existing modal
+        modal.remove();
+        modal = null;
+        modalContent = null;
+    }
+
+    modal = document.createElement('div');
+    modal.className = 'mermaid-fullscreen-modal' + (darkTheme ? ' dark-theme' : '');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Fullscreen diagram viewer');
+    modal.innerHTML = `
+        <button class="mermaid-fullscreen-close${darkTheme ? ' dark-theme' : ''}" aria-label="Close fullscreen">✕</button>
+        <div class="mermaid-container-fullscreen${darkTheme ? ' dark-theme' : ''}"></div>
+    `;
+    document.body.appendChild(modal);
+
+    modalContent = modal.querySelector('.mermaid-container-fullscreen');
+    const closeBtn = modal.querySelector('.mermaid-fullscreen-close');
+
+    closeModal = () => {
+        modal.classList.remove('active');
+        modalContent.innerHTML = '';
+        document.body.style.overflow = ''
+        window.scrollTo({left: previousScrollOffset[0], top: previousScrollOffset[1], behavior: 'instant'});
+    };
+
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.querySelectorAll('.mermaid').forEach((mermaidDiv) => {
+        if (mermaidDiv.parentNode.classList.contains('mermaid-container') ||
+            mermaidDiv.closest('.mermaid-fullscreen-modal')) {
+            // Already processed, adjust button class if needed
+            const existingBtn = mermaidDiv.parentNode.querySelector('.mermaid-fullscreen-btn');
+            if (existingBtn) {
+                existingBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+            }
+            return;
+        }
+
+        const container = document.createElement('div');
+        container.className = 'mermaid-container';
+        mermaidDiv.parentNode.insertBefore(container, mermaidDiv);
+        container.appendChild(mermaidDiv);
+
+        const fullscreenBtn = document.createElement('button');
+        fullscreenBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+        fullscreenBtn.setAttribute('aria-label', 'View diagram in fullscreen');
+        fullscreenBtn.textContent = "\u26f6";
+        fullscreenBtn.style.opacity = "50%";
+
+        // Calculate dynamic position based on diagram's margin and padding
+        const diagramStyle = window.getComputedStyle(mermaidDiv);
+        const marginTop = parseFloat(diagramStyle.marginTop) || 0;
+        const marginRight = parseFloat(diagramStyle.marginRight) || 0;
+        const paddingTop = parseFloat(diagramStyle.paddingTop) || 0;
+        const paddingRight = parseFloat(diagramStyle.paddingRight) || 0;
+        fullscreenBtn.style.top = `${marginTop + paddingTop + 4}px`;
+        fullscreenBtn.style.right = `${marginRight + paddingRight + 4}px`;
+
+        fullscreenBtn.addEventListener('click', () => {
+            previousScrollOffset = [window.scrollX, window.scrollY];
+            const clone = mermaidDiv.cloneNode(true);
+            modalContent.innerHTML = '';
+            modalContent.appendChild(clone);
+
+            const svg = clone.querySelector('svg');
+            if (svg) {
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.height = 'auto';
+                svg.style.maxWidth = '100%';
+                svg.style.display = 'block';
+
+                if (false) {
+                    setTimeout(() => {
+                        const g = svg.querySelector('g');
+                        if (g) {
+                            var svgD3 = d3.select(svg);
+                            svgD3.html("<g class='wrapper'>" + svgD3.html() + "</g>");
+                            var inner = svgD3.select("g");
+                            var zoom = d3.zoom().on("zoom", function(event) {
+                                inner.attr("transform", event.transform);
+                            });
+                            svgD3.call(zoom);
+                        }
+                    }, 100);
+                }
+            }
+
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        });
+        container.appendChild(fullscreenBtn);
+    });
+};
+
+
+
+const load = async () => {
+    initStyles();
+
+
+    await runMermaid(true);
+
+    const reRunIfThemeChanges = async () => {
+        const newDarkTheme = isDarkTheme();
+        if (newDarkTheme !== darkTheme) {
+            darkTheme = newDarkTheme;
+            console.log("Theme change detected, re-running mermaid with", darkTheme ? "dark" : "default", "theme");
+            await mermaid.initialize(
+                {...{"startOnLoad": false, "securityLevel": "strict", "layout": "dagre", "look": "classic", "flowchart": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "state": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "sequence": {"useMaxWidth": false}},
+                ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+                }
+            );
+            await runMermaid(true);
+        }
+    };
+
+    // Update theme classes when theme changes
+    const themeObserver = new MutationObserver(reRunIfThemeChanges);
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+    themeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+};
+
+
+
+
+
+console.log("Initializing mermaid with", darkTheme ? "dark" : "default", "theme");
+mermaid.initialize(
+    {...{"startOnLoad": false, "securityLevel": "strict", "layout": "dagre", "look": "classic", "flowchart": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "state": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "sequence": {"useMaxWidth": false}},
+    ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+    }
+);
+
+window.addEventListener("load", load);
+window.runMermaid = runMermaid;</script>
+    </body>
 </html>

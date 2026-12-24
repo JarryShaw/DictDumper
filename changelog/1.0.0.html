@@ -1,0 +1,891 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta property="og:title" content="1.0.0 – 2026-12-24" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://jarryshaw.github.io/DictDumper/changelog/1.0.0.html" />
+<meta property="og:site_name" content="DictDumper" />
+<meta property="og:description" content="A major release: Python 3.11 or later, the format dumpers moved into dictdumper.formats, a type registry that subclasses and other distributions extend, every built-in and common standard library t..." />
+<meta name="description" content="A major release: Python 3.11 or later, the format dumpers moved into dictdumper.formats, a type registry that subclasses and other distributions extend, every built-in and common standard library t..." />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="0.8.5 – 2026-10-30" href="0.8.5.html"><link rel="prev" title="Changelog" href="../changelog.html">
+        <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/changelog/1.0.0.html">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>1.0.0 – 2026-12-24 - DictDumper</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/mermaid.css?v=10b7d883" />
+    <link rel="stylesheet" type="text/css" href="../_static/versions.css?v=325c7cca" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">DictDumper</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  
+  <span class="sidebar-brand-text">DictDumper</span>
+  
+</a><nav class="sidebar-versions" aria-label="Documentation versions">
+  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <ul>
+    <li><a href="https://dictdumper.jarryshaw.me/en/stable/changelog/1.0.0.html">stable</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/latest/changelog/1.0.0.html">latest (develop)</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/changelog/1.0.0.html">v1.0.0</a></li>
+    <li><a href="../changelog.html">all releases</a></li>
+  </ul>
+  <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
+</nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../dictdumper.html">DictDumper Package</a><input aria-label="Toggle navigation of DictDumper Package" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../dictdumper.dumper.html">Base Dumper</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.dumper.html">Shared Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.json.html">JSON Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.plist.html">PLIST Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.tree.html">Tree-View Records</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.utilities.html">Shared Utilities</a><input aria-label="Toggle navigation of Shared Utilities" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.exceptions.html">User Defined Exceptions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.warnings.html">User Defined Warnings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.escape.html">Text Escaping</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.encoding.html">Encoding Helpers</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.spelling.html">Value Spelling</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.datetime.html">Property List Dates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.io.html">In-Memory Record</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.textwrap.html">Tree-View Indentation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.registry.html">Registered Formats</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../usage.html">Usage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats.html">Type Mappings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ext.html">Customisation &amp; Extensions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
+<ul class="current">
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" checked="" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#">1.0.0 – 2026-12-24</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.8.5.html">0.8.5 – 2026-10-30</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.8.4.html">0.8.4 – 2020-06-06</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.8.3.html">0.8.3 – 2020-06-01</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.8.2.html">0.8.2 – 2020-02-15</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.8.1.html">0.8.1 – 2020-02-01</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.8.0.html">0.8.0 – 2020-01-31</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.7.1.html">0.7.1 – 2019-08-07</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.7.0.html">0.7.0 – 2018-12-08</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.6.5.html">0.6.5 – 2018-11-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.6.4.html">0.6.4 – 2018-11-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.6.3.html">0.6.3 – 2018-11-19</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.6.2.html">0.6.2 – 2018-09-14</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.6.1.html">0.6.1 – 2018-08-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.6.0.html">0.6.0 – 2018-08-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.5.1.html">0.5.1 – 2018-08-20</a></li>
+<li class="toctree-l2"><a class="reference internal" href="0.5.0.html">0.5.0 – 2018-06-29</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/testing.html">Testing</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../contributing/conventions/index.html">House Conventions</a><input aria-label="Toggle navigation of House Conventions" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../contributing/conventions/process.html">Running the Repository</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../contributing/conventions/documentation.html">Writing the Documentation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../contributing/conventions/test-coverage.html">Testing a Change</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../contributing/conventions/public-signatures.html">Public Signatures</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../contributing/conventions/registry.html">The Type Registry</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../contributing/conventions/member-sections.html">Member Sections</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/releasing.html">Release Process</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/workflows.html">GitHub Actions Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/maintenance.html">Maintenance Workflow</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/JarryShaw/DictDumper/blob/main/docs/source/changelog/1.0.0.rst?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/JarryShaw/DictDumper/edit/main/docs/source/changelog/1.0.0.rst" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="id1">
+<h1>1.0.0 – 2026-12-24<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h1>
+<p>A major release: Python 3.11 or later, the format dumpers moved into
+<a class="reference internal" href="../dictdumper.formats.html#module-dictdumper.formats" title="dictdumper.formats"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.formats</span></code></a>, a type registry that subclasses and other distributions
+extend, every built-in and common standard library type written in every format,
+and corrected output in each format, some of which its own reader could not load.
+Includes <code class="docutils literal notranslate"><span class="pre">1.0.0a1</span></code> (2026-12-15), a pre-release.</p>
+<section id="breaking-changes">
+<h2>Breaking Changes<a class="headerlink" href="#breaking-changes" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>The package requires Python 3.11 or later, where 0.8.5 allowed 3.8; an older
+interpreter installs <code class="docutils literal notranslate"><span class="pre">dictdumper&lt;1</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/129">#129</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/153">#153</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dictdumper.vuejs</span></code> and its <code class="docutils literal notranslate"><span class="pre">VueJS</span></code> dumper, deprecated since 0.8.0, are
+removed, with <code class="docutils literal notranslate"><span class="pre">dictdumper.dumper.deprecated</span></code>; use
+<a class="reference internal" href="../dictdumper.formats.json.html#dictdumper.formats.json.JSON" title="dictdumper.formats.json.JSON"><code class="xref py py-class docutils literal notranslate"><span class="pre">JSON</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/134">#134</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/166">#166</a>).</p></li>
+<li><p><a class="reference internal" href="../dictdumper.formats.json.html#dictdumper.formats.json.JSON" title="dictdumper.formats.json.JSON"><code class="xref py py-class docutils literal notranslate"><span class="pre">JSON</span></code></a>, <a class="reference internal" href="../dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST" title="dictdumper.formats.plist.PLIST"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLIST</span></code></a>,
+<a class="reference internal" href="../dictdumper.formats.tree.html#dictdumper.formats.tree.Tree" title="dictdumper.formats.tree.Tree"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tree</span></code></a> and <a class="reference internal" href="../dictdumper.formats.xml.html#dictdumper.formats.xml.XML" title="dictdumper.formats.xml.XML"><code class="xref py py-class docutils literal notranslate"><span class="pre">XML</span></code></a>
+move into <a class="reference internal" href="../dictdumper.formats.html#module-dictdumper.formats" title="dictdumper.formats"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.formats</span></code></a>, and <code class="docutils literal notranslate"><span class="pre">dictdumper.json</span></code>,
+<code class="docutils literal notranslate"><span class="pre">dictdumper.plist</span></code>, <code class="docutils literal notranslate"><span class="pre">dictdumper.tree</span></code> and <code class="docutils literal notranslate"><span class="pre">dictdumper.xml</span></code> are removed with
+no alias: import a dumper from <a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a> or its new module. The helpers
+those modules held move to <a class="reference internal" href="../dictdumper.utilities.html#module-dictdumper.utilities" title="dictdumper.utilities"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.utilities</span></code></a>, as <code class="docutils literal notranslate"><span class="pre">encode_string</span></code> to
+<a class="reference internal" href="../dictdumper.utilities.escape.html#module-dictdumper.utilities.escape" title="dictdumper.utilities.escape"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.utilities.escape</span></code></a> and <code class="docutils literal notranslate"><span class="pre">indent</span></code> to
+<a class="reference internal" href="../dictdumper.utilities.textwrap.html#module-dictdumper.utilities.textwrap" title="dictdumper.utilities.textwrap"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.utilities.textwrap</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/183">#183</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/209">#209</a>).</p></li>
+<li><p><a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper" title="dictdumper.dumper.Dumper"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dumper</span></code></a> and <a class="reference internal" href="../dictdumper.formats.xml.html#dictdumper.formats.xml.XML" title="dictdumper.formats.xml.XML"><code class="xref py py-class docutils literal notranslate"><span class="pre">XML</span></code></a> are
+abstract, so instantiating either, or a subclass that leaves an abstract member
+undefined, raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/135">#135</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/166">#166</a>).</p></li>
+<li><p>A dumper takes the file name and only the keywords it declares, such as Tree’s
+<code class="docutils literal notranslate"><span class="pre">width</span></code>, so any other keyword raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a> before the file is
+created, and a call takes <code class="docutils literal notranslate"><span class="pre">name</span></code> by keyword only. A subclass with keywords of
+its own declares them on its <code class="docutils literal notranslate"><span class="pre">__init__</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/136">#136</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/174">#174</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">__type__</span></code> maps each type to an encoder or the name of a writer, and a value
+takes the entry of the first type in its MRO, where it was a sequence of
+<code class="docutils literal notranslate"><span class="pre">(type,</span> <span class="pre">code)</span></code> pairs matched in order. In 0.8.5, JSON, PLIST and Tree converted
+a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytearray" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytearray</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#memoryview" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">memoryview</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#set" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">set</span></code></a> or
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozenset</span></code></a>, and JSON <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> too, and PLIST dropped <code class="docutils literal notranslate"><span class="pre">None</span></code>,
+before reading <code class="docutils literal notranslate"><span class="pre">__type__</span></code>, so a subclass’s entry for one went unused; in 1.0.0
+each is an entry, which a subclass’s own replaces.
+<a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper.default" title="dictdumper.dumper.Dumper.default"><code class="xref py py-meth docutils literal notranslate"><span class="pre">default()</span></code></a> returns a value to write in place of
+its argument, where it returned a writer’s code, so a <code class="docutils literal notranslate"><span class="pre">default</span></code> returning
+<code class="docutils literal notranslate"><span class="pre">X</span></code> for a type <code class="docutils literal notranslate"><span class="pre">T</span></code> becomes <code class="docutils literal notranslate"><span class="pre">register(T,</span> <span class="pre">'_append_X')</span></code>;
+<a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper.object_hook" title="dictdumper.dumper.Dumper.object_hook"><code class="xref py py-meth docutils literal notranslate"><span class="pre">object_hook()</span></code></a> sees every value before the dumper
+converts it; and a format implements
+<a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper.write_block" title="dictdumper.dumper.Dumper.write_block"><code class="xref py py-meth docutils literal notranslate"><span class="pre">write_block()</span></code></a> in place of <code class="docutils literal notranslate"><span class="pre">_append_value</span></code>.
+<a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper.encode" title="dictdumper.dumper.Dumper.encode"><code class="xref py py-meth docutils literal notranslate"><span class="pre">encode()</span></code></a> replaces <code class="docutils literal notranslate"><span class="pre">_encode_value</span></code> and
+<code class="docutils literal notranslate"><span class="pre">_encode_func</span></code>, returning the converted value and its writer, and
+<a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper.write" title="dictdumper.dumper.Dumper.write"><code class="xref py py-meth docutils literal notranslate"><span class="pre">write()</span></code></a> encodes a value and writes it. The two
+are removed with no alias, so an override of either is ignored: the conversion
+an <code class="docutils literal notranslate"><span class="pre">_encode_value</span></code> override made goes in <code class="docutils literal notranslate"><span class="pre">register</span></code> on a subclass or in
+<code class="docutils literal notranslate"><span class="pre">object_hook</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/165">#165</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/187">#187</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/332">#332</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/342">#342</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/495">#495</a>).</p></li>
+<li><p>A value of a type <a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper.__type__" title="dictdumper.dumper.Dumper.__type__"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Dumper.__type__</span></code></a>
+holds a record for, such as <a class="reference external" href="https://docs.python.org/3/library/decimal.html#decimal.Decimal" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decimal</span></code></a>, no longer reaches a
+subclass’s <code class="docutils literal notranslate"><span class="pre">default</span></code> or a catch-all entry for <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a>. To keep custom
+output for one, register it on a subclass or convert it in <code class="docutils literal notranslate"><span class="pre">object_hook</span></code>
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/151">#151</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/241">#241</a>).</p></li>
+<li><p>JSON escapes a character outside the Basic Multilingual Plane as a UTF-16
+surrogate pair, as <span class="target" id="index-0"></span><a class="rfc reference external" href="https://datatracker.ietf.org/doc/html/rfc8259.html#section-7"><strong>RFC 8259 Section 7</strong></a> prescribes, where its single <code class="docutils literal notranslate"><span class="pre">\u</span></code>
+escape read back as other characters, <code class="docutils literal notranslate"><span class="pre">\u1f600</span></code> as <code class="docutils literal notranslate"><span class="pre">ὠ0</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/137">#137</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/169">#169</a>).</p></li>
+<li><p>PLIST writes <code class="docutils literal notranslate"><span class="pre">None</span></code> as a <code class="docutils literal notranslate"><span class="pre">NoneType</span></code> record, where it dropped the item. A
+string value holding a control character XML 1.0 forbids, <code class="docutils literal notranslate"><span class="pre">U+FFFE</span></code> or
+<code class="docutils literal notranslate"><span class="pre">U+FFFF</span></code> is written as <code class="docutils literal notranslate"><span class="pre">&lt;data&gt;</span></code> of its UTF-8 encoding, which <code class="docutils literal notranslate"><span class="pre">plistlib</span></code>
+reads back as <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a>, and a key or block name holding one as a
+<code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> escape, warning with <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeWarning" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeWarning</span></code></a>. Each was written raw, in
+a file <code class="docutils literal notranslate"><span class="pre">plistlib</span></code> could not read (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/138">#138</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/170">#170</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/172">#172</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/178">#178</a>).</p></li>
+<li><p>PLIST writes a carriage return as <code class="docutils literal notranslate"><span class="pre">&amp;#13;</span></code> in a string value, a key and a block
+name, where it wrote it raw, which an XML reader, <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#module-plistlib" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">plistlib</span></code></a> included, reads
+back as a line feed (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/316">#316</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/328">#328</a>).</p></li>
+<li><p>PLIST converts an aware <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime</span></code></a> to UTC before writing it,
+where it wrote the local time with a <code class="docutils literal notranslate"><span class="pre">Z</span></code> suffix, and raises
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OverflowError</span></code></a> for one whose UTC year falls outside 1 to 9999
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/206">#206</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/225">#225</a>).</p></li>
+<li><p>Tree ends no row in a space it adds: <code class="docutils literal notranslate"><span class="pre">a</span>&#160; <span class="pre">-&gt;</span> <span class="pre">NIL</span></code> is <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">-&gt;</span> <span class="pre">NIL</span></code>, and a key
+whose value goes on rows of its own ends its row at the key, an empty key’s at
+<code class="docutils literal notranslate"><span class="pre">|--</span></code>. In a list, an empty <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a>, a false
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>, as an empty one is, or a false value of a type a
+subclass registers to its array or branch writer, such as an empty
+<a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.UserDict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">UserDict</span></code></a>, is <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">NIL</span></code>, where the <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> was
+<code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span> <span class="pre">-&gt;</span> <span class="pre">NIL</span></code> and the rest <code class="docutils literal notranslate"><span class="pre">|-</span> <span class="pre">-&gt;</span> <span class="pre">NIL</span></code>, a true list opens with
+<code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code>, where it opened with <code class="docutils literal notranslate"><span class="pre">|-</span></code>, and what an
+item holds is indented under it, the last item’s included. To match,
+<a class="reference internal" href="../dictdumper.formats.tree.html#dictdumper.formats.tree.Tree.check_newline" title="dictdumper.formats.tree.Tree.check_newline"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Tree.check_newline</span></code></a> is true
+for a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a> that is true, where it was true for every
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> and false for every <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/163">#163</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/164">#164</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/173">#173</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/175">#175</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/369">#369</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/371">#371</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/507">#507</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/520">#520</a>). A value of a type a subclass registers to Tree’s number writer
+whose text is empty is <code class="docutils literal notranslate"><span class="pre">-&gt;</span> <span class="pre">NIL</span></code> on its key’s row and <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">NIL</span></code> in a list,
+where 0.8.5 wrote one <a class="reference external" href="https://docs.python.org/3/library/math.html#math.isnan" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">math.isnan()</span></code></a> takes as <code class="docutils literal notranslate"><span class="pre">-&gt;</span></code> and a space on its
+key’s row and <code class="docutils literal notranslate"><span class="pre">|--&gt;</span></code> and a space in a list only if it was NaN or infinite or
+its <code class="docutils literal notranslate"><span class="pre">format(value,</span> <span class="pre">'')</span></code> was empty too, else as <code class="docutils literal notranslate"><span class="pre">format(value,</span> <span class="pre">'')</span></code> gives
+it, <code class="docutils literal notranslate"><span class="pre">-&gt;</span> <span class="pre">x</span></code> for one whose <code class="docutils literal notranslate"><span class="pre">__format__</span></code> returns <code class="docutils literal notranslate"><span class="pre">x</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/537">#537</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/539">#539</a>).</p></li>
+<li><p>Tree writes a string holding a newline on rows of its own, each line wrapping on
+its own and a line of spaces alone as an empty row, where 0.8.5 wrote a short
+string’s newline raw, putting the next line at column 0, and turned a long
+string’s newlines into spaces; to match,
+<a class="reference internal" href="../dictdumper.formats.tree.html#dictdumper.formats.tree.Tree.check_newline" title="dictdumper.formats.tree.Tree.check_newline"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Tree.check_newline</span></code></a> is true
+for such a string. Each row of a string on rows of its own drops the spaces it
+ends in, where 0.8.5 kept the spaces filling a row before a word longer than a
+row on Python 3.11 and 3.12 (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/141">#141</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/346">#346</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/351">#351</a>).</p></li>
+<li><p>Tree escapes each character <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str.isprintable" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">str.isprintable()</span></code></a> rejects, in a key, a block
+name and a value, but a line feed in a value its string or date writer writes,
+which starts a row: a line break, a control character, a tab, a format character
+such as a bidi control or U+200B, a space other than U+0020, and a private-use or
+unassigned code point. A backspace, tab, line feed, form feed or carriage return
+is written <code class="docutils literal notranslate"><span class="pre">\b</span></code>, <code class="docutils literal notranslate"><span class="pre">\t</span></code>, <code class="docutils literal notranslate"><span class="pre">\n</span></code>, <code class="docutils literal notranslate"><span class="pre">\f</span></code> or <code class="docutils literal notranslate"><span class="pre">\r</span></code>, another character in the
+BMP as <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> and one past it as <code class="docutils literal notranslate"><span class="pre">\UXXXXXXXX</span></code>; a backslash is not escaped.
+Tree’s number writer escapes a line feed as <code class="docutils literal notranslate"><span class="pre">\n</span></code>, as its bytes writer does, and
+keeps the value on one row. 0.8.5 wrote them raw, so a line break in a key or a
+block name broke the tree, a line feed in a value the number writer wrote put
+the rest of its text at column 0, an escape sequence acted on the terminal
+showing the file and a bidi control could reorder its row, but turned a tab,
+carriage return, vertical tab or form feed in a string past 40 characters into
+spaces. A row’s width counts escapes, so a string holding them can go on rows of
+its own, or be cut, where it was not. A row can end after the escape of a tab,
+vertical tab, form feed or carriage return, and no escape is dropped where a row
+or a line ends (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/354">#354</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/361">#361</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/362">#362</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/368">#368</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/370">#370</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/371">#371</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/538">#538</a>).</p></li>
+<li><p>Tree cuts a word longer than a row where it keeps together a character with the
+combining marks, variation selectors among them, and emoji modifiers after it,
+and a regional-indicator pair, so a row can hold fewer characters than its
+width, and one of these longer than a row stays whole on one; 0.8.5 cut after 40
+code points, so a combining mark could start a row and a flag be split across
+two. This is a rule of thumb over <a class="reference external" href="https://docs.python.org/3/library/unicodedata.html#module-unicodedata" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">unicodedata</span></code></a>, not Unicode’s grapheme
+clusters, so Hangul conjoining jamo, an Indic conjunct or a prepend character can
+be split (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/355">#355</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/361">#361</a>).</p></li>
+<li><p>An <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.Enum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Enum</span></code></a> member mixing in <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>
+or <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a>, and a subclass of <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> or of a number that overrides
+<code class="docutils literal notranslate"><span class="pre">__str__</span></code> or <code class="docutils literal notranslate"><span class="pre">__format__</span></code>, are written by their value or base type, as a
+value, a key and a block name, save that JSON’s and PLIST’s record of a
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a> subclass other than a member keeps its own <code class="docutils literal notranslate"><span class="pre">str()</span></code> as its
+<code class="docutils literal notranslate"><span class="pre">value</span></code>, beside <code class="docutils literal notranslate"><span class="pre">real</span></code> and <code class="docutils literal notranslate"><span class="pre">imag</span></code>. In JSON and PLIST an <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a> or
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a> one replaces its own <code class="docutils literal notranslate"><span class="pre">str()</span></code>, such as <code class="docutils literal notranslate"><span class="pre">N.A</span></code> or the override
+<code class="docutils literal notranslate"><span class="pre">OVR</span></code>, which as a value left the file unreadable; in Tree, as a key or a value,
+<code class="docutils literal notranslate"><span class="pre">Fl.F</span></code>, <code class="docutils literal notranslate"><span class="pre">S.X</span></code> and <code class="docutils literal notranslate"><span class="pre">OVR</span></code> become <code class="docutils literal notranslate"><span class="pre">1.5</span></code>, <code class="docutils literal notranslate"><span class="pre">hello</span></code> and <code class="docutils literal notranslate"><span class="pre">7</span></code>. A
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a> one is written <code class="docutils literal notranslate"><span class="pre">(1+2j)</span></code> as a key in every format and as a block
+name in JSON and PLIST, where 0.8.5 wrote its <code class="docutils literal notranslate"><span class="pre">str()</span></code>, such as <code class="docutils literal notranslate"><span class="pre">C.A</span></code>; 0.8.5
+raised on one as a value. 0.8.5 wrote a Tree key, a string of up to 40 characters
+or a finite number as a Tree value, and a number as a PLIST value by
+<code class="docutils literal notranslate"><span class="pre">format(value,</span> <span class="pre">'')</span></code>, which is its <code class="docutils literal notranslate"><span class="pre">str()</span></code> unless its <code class="docutils literal notranslate"><span class="pre">__format__</span></code> gives
+other text, so an <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a> subclass whose <code class="docutils literal notranslate"><span class="pre">__format__</span></code> returns <code class="docutils literal notranslate"><span class="pre">FMT</span></code> was
+written <code class="docutils literal notranslate"><span class="pre">FMT</span></code> there. As a key or block name, a member mixing in another type,
+such as <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.timedelta" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">timedelta</span></code></a>, is written by that type’s <code class="docutils literal notranslate"><span class="pre">__str__</span></code>, as
+<code class="docutils literal notranslate"><span class="pre">0:00:03</span></code>. Tree writes a key of any other type, such as a date, a
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> or a class of its own, by its <code class="docutils literal notranslate"><span class="pre">str()</span></code>, where 0.8.5 wrote it by
+<code class="docutils literal notranslate"><span class="pre">format(value,</span> <span class="pre">'')</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/242">#242</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/247">#247</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/248">#248</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/254">#254</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/256">#256</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/265">#265</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/519">#519</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/525">#525</a>).</p></li>
+<li><p>JSON, PLIST and Tree write a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> subclass by its characters, whatever
+methods it overrides, as a value, a key at any depth and a block name. 0.8.5
+escaped it by iterating over it in JSON, so its <code class="docutils literal notranslate"><span class="pre">__iter__</span></code> decided the
+characters written, and through its own <code class="docutils literal notranslate"><span class="pre">replace()</span></code> in PLIST, so a
+<code class="docutils literal notranslate"><span class="pre">markupsafe.Markup</span></code>, whose <code class="docutils literal notranslate"><span class="pre">replace()</span></code> escapes the text it inserts, was
+escaped twice and read back as other text. In Tree, its <code class="docutils literal notranslate"><span class="pre">__bool__</span></code> or
+<code class="docutils literal notranslate"><span class="pre">__len__</span></code> decided whether a value was <code class="docutils literal notranslate"><span class="pre">NIL</span></code>, its <code class="docutils literal notranslate"><span class="pre">__len__</span></code> whether it went
+on rows of its own, a long value was cut from what its <code class="docutils literal notranslate"><span class="pre">expandtabs()</span></code> returned,
+and a short one and a key were written as its <code class="docutils literal notranslate"><span class="pre">__format__</span></code> returned (<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/178">#178</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/247">#247</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/254">#254</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/474">#474</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/476">#476</a>).</p></li>
+<li><p>JSON and PLIST write by its characters the <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> subclass that the
+<code class="docutils literal notranslate"><span class="pre">str()</span></code> of a key, a block name or a value of a type a subclass registers to the
+string writer returns, where 0.8.5 iterated over it in JSON and escaped it
+through its own <code class="docutils literal notranslate"><span class="pre">replace()</span></code> in PLIST. JSON and Tree also write by its characters
+a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> subclass that the <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code> of a date, a time or a value of a
+type a subclass registers to the date writer returns, and by its <code class="docutils literal notranslate"><span class="pre">str()</span></code> any
+other value it returns, where 0.8.5 wrote what its <code class="docutils literal notranslate"><span class="pre">__format__</span></code> returned
+(<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/178">#178</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/444">#444</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/446">#446</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/477">#477</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/476">#476</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/518">#518</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/521">#521</a>). Their date writers raise <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#AttributeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">AttributeError</span></code></a> on a value with no
+<code class="docutils literal notranslate"><span class="pre">isoformat()</span></code> of a type a subclass registers to them; 0.8.5 raised
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#NotImplementedError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">NotImplementedError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/533">#533</a>).</p></li>
+<li><p>JSON, PLIST and Tree write a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytearray" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytearray</span></code></a> subclass value
+by its bytes, whatever methods it overrides. 0.8.5 took the <code class="docutils literal notranslate"><span class="pre">hex</span></code> of JSON’s
+record of one from its own <code class="docutils literal notranslate"><span class="pre">hex()</span></code> and the text from its own <code class="docutils literal notranslate"><span class="pre">decode()</span></code>, the
+bytes of PLIST’s and Tree’s record of a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytearray" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytearray</span></code></a> one from its own
+<code class="docutils literal notranslate"><span class="pre">__bytes__</span></code>, and the text of Tree’s from its own <code class="docutils literal notranslate"><span class="pre">decode()</span></code>. Tree wrote a
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> one as the digits of its own <code class="docutils literal notranslate"><span class="pre">hex()</span></code>, which could put it on rows
+of its own, and as <code class="docutils literal notranslate"><span class="pre">NIL</span></code> where its <code class="docutils literal notranslate"><span class="pre">__bool__</span></code> or <code class="docutils literal notranslate"><span class="pre">__len__</span></code> said false. On
+CPython 3.12 and later, 0.8.5 also read through the subclass’s own <code class="docutils literal notranslate"><span class="pre">__buffer__</span></code>
+the bytes PLIST wrote, the text of JSON’s record of a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytearray" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytearray</span></code></a> one, and
+the bytes and text of Tree’s (<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/187">#187</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/478">#478</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/486">#486</a>).</p></li>
+<li><p>Tree writes a value of a type a subclass registers to its string writer as it
+writes a string of that value’s text: an empty text as <code class="docutils literal notranslate"><span class="pre">NIL</span></code>, on rows of its own
+by the text’s length, and a line feed starting a row; a list opens one that goes
+on rows of its own with <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code>. 0.8.5 wrote it as <code class="docutils literal notranslate"><span class="pre">NIL</span></code> where the value was
+false, as <code class="docutils literal notranslate"><span class="pre">Decimal('0')</span></code> is, and otherwise went by its own <code class="docutils literal notranslate"><span class="pre">__len__</span></code>, putting
+one with a <code class="docutils literal notranslate"><span class="pre">__len__</span></code> of up to 40 whole on its key’s row or after <code class="docutils literal notranslate"><span class="pre">|--&gt;</span></code> in a
+list, an empty text and a line feed included. It cut a longer one into rows from
+the text its <code class="docutils literal notranslate"><span class="pre">expandtabs()</span></code> returned, after a bare <code class="docutils literal notranslate"><span class="pre">|-</span></code> row in a list
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/479">#479</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/486">#486</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/528">#528</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/532">#532</a>).</p></li>
+<li><p>Tree writes a value of a type a subclass registers to its number or string writer,
+and PLIST one registered to its integer or real writer, as
+<a class="reference internal" href="../dictdumper.utilities.spelling.html#dictdumper.utilities.spelling.spell" title="dictdumper.utilities.spelling.spell"><code class="xref py py-func docutils literal notranslate"><span class="pre">spell()</span></code></a> spells it: by its <code class="docutils literal notranslate"><span class="pre">str()</span></code>, but a
+subclass of <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a>, a member of an enum
+mixing one in included, by its base type’s <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, as <code class="docutils literal notranslate"><span class="pre">7</span></code> for an
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a> subclass whose <code class="docutils literal notranslate"><span class="pre">__str__</span></code> returns <code class="docutils literal notranslate"><span class="pre">OVR</span></code>, and a member of an enum
+mixing in another type with a <code class="docutils literal notranslate"><span class="pre">__str__</span></code> of its own, such as
+<a class="reference external" href="https://docs.python.org/3/library/decimal.html#decimal.Decimal" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decimal</span></code></a>, by that <code class="docutils literal notranslate"><span class="pre">__str__</span></code>, save that Tree’s number writer
+respells a NaN’s <code class="docutils literal notranslate"><span class="pre">nan</span></code> as <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and an infinity’s <code class="docutils literal notranslate"><span class="pre">inf</span></code> as <code class="docutils literal notranslate"><span class="pre">Infinity</span></code>.
+0.8.5 wrote it by <code class="docutils literal notranslate"><span class="pre">format(value,</span> <span class="pre">'')</span></code>, which is its <code class="docutils literal notranslate"><span class="pre">str()</span></code> unless its
+<code class="docutils literal notranslate"><span class="pre">__format__</span></code> gives other text, so a type whose <code class="docutils literal notranslate"><span class="pre">__format__</span></code> returns <code class="docutils literal notranslate"><span class="pre">FMT</span></code>
+was written as <code class="docutils literal notranslate"><span class="pre">FMT</span></code>, and a member <code class="docutils literal notranslate"><span class="pre">X</span> <span class="pre">=</span> <span class="pre">'1.5'</span></code> of such an enum <code class="docutils literal notranslate"><span class="pre">D</span></code> as
+<code class="docutils literal notranslate"><span class="pre">D.X</span></code>, now <code class="docutils literal notranslate"><span class="pre">1.5</span></code>. Tree’s string writer wrote it by <code class="docutils literal notranslate"><span class="pre">format()</span></code> only for a
+true one with a <code class="docutils literal notranslate"><span class="pre">len()</span></code> of up to 40, and its number writer only for a finite
+one <a class="reference external" href="https://docs.python.org/3/library/math.html#math.isnan" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">math.isnan()</span></code></a> takes, writing a NaN or infinite one by its own <code class="docutils literal notranslate"><span class="pre">str()</span></code>,
+respelt the same way, so <code class="docutils literal notranslate"><span class="pre">FOVR</span></code> for a NaN of a <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a> subclass whose
+<code class="docutils literal notranslate"><span class="pre">__str__</span></code> returns <code class="docutils literal notranslate"><span class="pre">FOVR</span></code>, where 1.0.0 writes <code class="docutils literal notranslate"><span class="pre">NaN</span></code>. JSON’s number writer
+writes such a member <code class="docutils literal notranslate"><span class="pre">1.5</span></code> too, where 0.8.5 wrote its own <code class="docutils literal notranslate"><span class="pre">str()</span></code>, <code class="docutils literal notranslate"><span class="pre">D.X</span></code>,
+which no JSON reader takes (<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/247">#247</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/254">#254</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/265">#265</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/523">#523</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/526">#526</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/528">#528</a>).</p></li>
+<li><p>Tree writes a value of a type a subclass registers to its bytes writer as
+<code class="docutils literal notranslate"><span class="pre">NIL</span></code> only where it has no hex digits, whatever its truth, and on rows of its
+own past 32 of them, counting a <code class="docutils literal notranslate"><span class="pre">hex()</span></code> by its characters, opening with
+<code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code> in a list and ending its key’s row at the key. One with neither a
+<code class="docutils literal notranslate"><span class="pre">hex()</span></code> nor a buffer, or whose <code class="docutils literal notranslate"><span class="pre">hex()</span></code> returns no <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, raises
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a>, whatever its truth. 0.8.5 wrote it as <code class="docutils literal notranslate"><span class="pre">NIL</span></code> where the value
+was false, those included, and a true one with an empty <code class="docutils literal notranslate"><span class="pre">hex()</span></code>, or with no
+<code class="docutils literal notranslate"><span class="pre">hex()</span></code> and an empty buffer, such as a <a class="reference external" href="https://docs.python.org/3/library/pickle.html#pickle.PickleBuffer" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">pickle.PickleBuffer</span></code></a> of
+<code class="docutils literal notranslate"><span class="pre">b''</span></code>, as <code class="docutils literal notranslate"><span class="pre">-&gt;</span></code> and a space on its key’s row and <code class="docutils literal notranslate"><span class="pre">|--&gt;</span></code> and a space in a
+list. It measured by its own <code class="docutils literal notranslate"><span class="pre">len()</span></code> a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> subclass or another object
+that <code class="docutils literal notranslate"><span class="pre">hex()</span></code> returned, so one past 32 could stay on its key’s row, cut it from
+what its own <code class="docutils literal notranslate"><span class="pre">expandtabs()</span></code> returned, and wrote one past 32 after a bare <code class="docutils literal notranslate"><span class="pre">|-</span></code>
+row in a list and a space after its key (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/482">#482</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/484">#484</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/491">#491</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/532">#532</a>). Where <code class="docutils literal notranslate"><span class="pre">hex()</span></code> returned a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>, or another object with
+a <code class="docutils literal notranslate"><span class="pre">len()</span></code> and no <code class="docutils literal notranslate"><span class="pre">expandtabs()</span></code>, it raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#AttributeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">AttributeError</span></code></a>
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/533">#533</a>).</p></li>
+<li><p>Tree escapes each character <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str.isprintable" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">str.isprintable()</span></code></a> rejects in the <code class="docutils literal notranslate"><span class="pre">hex()</span></code> of
+a value of a type a subclass registers to its bytes writer, spelt as in a string
+but a line feed as <code class="docutils literal notranslate"><span class="pre">\n</span></code>, within its group of two, and counts the escapes
+against the 32 past which the value goes on rows of its own and that a row
+holds: <code class="docutils literal notranslate"><span class="pre">'a\tbc'</span></code> is written <code class="docutils literal notranslate"><span class="pre">a\t</span> <span class="pre">bc</span></code>. 0.8.5 wrote such a character raw, so
+an escape sequence acted on the terminal showing the file, but ended a group at
+a tab, line feed, carriage return, vertical tab or form feed and dropped it,
+writing <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">bc</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/489">#489</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/497">#497</a>).</p></li>
+<li><p>Tree cuts the <code class="docutils literal notranslate"><span class="pre">hex()</span></code> of a value of a type a subclass registers to its bytes
+writer into groups of two characters, a space and a hyphen as any other, and
+fills a row of its own with whole groups up to 32 characters, dropping the
+spaces the row ends in: <code class="docutils literal notranslate"><span class="pre">'ab</span> <span class="pre">cd'</span></code> is written <code class="docutils literal notranslate"><span class="pre">ab</span>&#160; <span class="pre">c</span> <span class="pre">d</span></code> and <code class="docutils literal notranslate"><span class="pre">'ab-cd'</span></code>
+<code class="docutils literal notranslate"><span class="pre">ab</span> <span class="pre">-c</span> <span class="pre">d</span></code>. 0.8.5 cut it as <a class="reference external" href="https://docs.python.org/3/library/textwrap.html#module-textwrap" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">textwrap</span></code></a> does, so a space ended a group and
+was dropped, as was a run of spaces, leading ones too: <code class="docutils literal notranslate"><span class="pre">'ab</span> <span class="pre">cd'</span></code> was written
+<code class="docutils literal notranslate"><span class="pre">ab</span> <span class="pre">cd</span></code> and a value of up to 32 spaces as an empty <code class="docutils literal notranslate"><span class="pre">hex()</span></code> was, as <code class="docutils literal notranslate"><span class="pre">-&gt;</span></code>
+and a space. A hyphen broke a group, so <code class="docutils literal notranslate"><span class="pre">'ab-cd'</span></code> was written <code class="docutils literal notranslate"><span class="pre">ab</span> <span class="pre">-</span> <span class="pre">cd</span></code>, and
+a row could hold a hyphen alone or end early after one (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/494">#494</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/496">#496</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/498">#498</a>).</p></li>
+<li><p>Tree lays out a value of a type a subclass registers to its array or branch
+writer, such as a <a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.UserList" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">UserList</span></code></a> or a
+<a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.UserDict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">UserDict</span></code></a>, as it does a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a> or a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>: a
+true one goes below its key, its key’s row ending at the key, an empty key’s at
+<code class="docutils literal notranslate"><span class="pre">|--</span></code>, and a list opening it with <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code>. 0.8.5 ended its key’s row in a
+space, an empty key’s in two, and opened it in a list with a bare <code class="docutils literal notranslate"><span class="pre">|-</span></code> row
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/501">#501</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/502">#502</a>).</p></li>
+<li><p>Tree writes below its key a value of a type a subclass registers to its date
+writer whose <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code>, or the <code class="docutils literal notranslate"><span class="pre">str()</span></code> of one that is no <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>,
+holds a line feed, its key’s row ending at the key, an empty key’s at <code class="docutils literal notranslate"><span class="pre">|--</span></code>, and
+a list opening it with <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code>. 0.8.5 wrote the text raw after <code class="docutils literal notranslate"><span class="pre">-&gt;</span></code>, or
+after <code class="docutils literal notranslate"><span class="pre">|--&gt;</span></code> in a list, its line feed putting the next line at column 0
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/501">#501</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/502">#502</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/518">#518</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/521">#521</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/532">#532</a>).</p></li>
+<li><p>Tree writes a value of a type a subclass registers to its bool, number, none,
+string, date or bytes writer on one row in a list where that writer writes it on
+one row, as <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">True</span></code>. 0.8.5 opened with <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code> any <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>,
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> past 40 characters or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> past 32 hex digits, whatever
+writer took it, so text a writer wrote on one row followed a <code class="docutils literal notranslate"><span class="pre">---&gt;</span></code>, as
+<code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">---&gt;</span> <span class="pre">True</span></code> or <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">---&gt;</span> <span class="pre">2020-01-01</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/501">#501</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/502">#502</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/509">#509</a>).</p></li>
+<li><p>Tree calls <a class="reference internal" href="../dictdumper.formats.tree.html#dictdumper.formats.tree.Tree.check_newline" title="dictdumper.formats.tree.Tree.check_newline"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Tree.check_newline</span></code></a>
+with <code class="docutils literal notranslate"><span class="pre">width=</span></code>, and only for a string its string writer writes or a
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> its bytes writer writes, either one only if it is not empty, or a
+value of a writer it does not ship, so a subclass overriding it with 0.8.5’s
+signature raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a> on the first such value. An override decides
+whether such a string or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> goes on rows of its own, below its key and
+after <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code> in a list, or whole on one row, but not how a list opens a
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>, a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a> or a value of the date, bool, number or none
+writer, nor that an empty string or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> is <code class="docutils literal notranslate"><span class="pre">-&gt;</span> <span class="pre">NIL</span></code> on its key’s row
+and <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">NIL</span></code> in a list, whatever it returns. 0.8.5 called
+<code class="docutils literal notranslate"><span class="pre">check_newline(value)</span></code> only to open each item of a list, with <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span></code> where
+it returned true, and laid a string or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> out by its length whatever
+it returned, past 40 characters or 32 hex digits on rows of its own: one returning
+true wrote <code class="docutils literal notranslate"><span class="pre">b'x'</span></code> as <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">---&gt;</span> <span class="pre">78</span></code> and an empty one as <code class="docutils literal notranslate"><span class="pre">|--&gt;</span> <span class="pre">--</span> <span class="pre">-&gt;</span> <span class="pre">NIL</span></code>,
+and one returning false wrote a long one after a bare <code class="docutils literal notranslate"><span class="pre">|-</span></code> row (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/141">#141</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/355">#355</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/361">#361</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/501">#501</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/502">#502</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/510">#510</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/515">#515</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/516">#516</a>).</p></li>
+<li><p>JSON escapes the <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code> of a <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.date" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">date</span></code></a> or a
+<a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.time" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">time</span></code></a>, and of a value of a type a subclass registers to the date
+writer, as it does a string value, where 0.8.5 wrote it raw, so a <code class="docutils literal notranslate"><span class="pre">&quot;</span></code> or a
+character below U+0020 in an <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code> broke the document, and a backslash
+began an escape sequence. Tree writes it as it writes a string of that text:
+escaped, a line feed starting a row and an empty text as <code class="docutils literal notranslate"><span class="pre">NIL</span></code>, though no
+<code class="docutils literal notranslate"><span class="pre">width</span></code> puts it on rows of its own. 0.8.5 wrote it raw, so a line break or an
+escape sequence in an <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code> broke the tree or acted on the terminal
+showing the file, and an empty one as <code class="docutils literal notranslate"><span class="pre">-&gt;</span></code> and a space on its key’s row and
+<code class="docutils literal notranslate"><span class="pre">|--&gt;</span></code> and a space in a list (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/444">#444</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/446">#446</a>).</p></li>
+<li><p>Every dumper writes UTF-8, as the PLIST and XML headers declare, whatever the
+locale: under Latin-1, PLIST and Tree write <code class="docutils literal notranslate"><span class="pre">é</span></code> as the bytes <code class="docutils literal notranslate"><span class="pre">\xc3\xa9</span></code>, where,
+with UTF-8 mode off, the default before Python 3.15 (PEP 686), they wrote
+<code class="docutils literal notranslate"><span class="pre">\xe9</span></code>, which left the PLIST file one <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#module-plistlib" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">plistlib</span></code></a> could not read. Both write
+a character the locale’s encoding lacks, such as <code class="docutils literal notranslate"><span class="pre">中</span></code>, where with that mode off
+they raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeEncodeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeEncodeError</span></code></a>, which in a key or a value left the block
+half-written and the PLIST file unreadable (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/143">#143</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/174">#174</a>).</p></li>
+<li><p>Every dumper writes LF line endings on every platform, where 0.8.5 wrote CRLF on
+Windows (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/460">#460</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/461">#461</a>).</p></li>
+</ul>
+</section>
+<section id="added">
+<h2>Added<a class="headerlink" href="#added" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="../dictdumper.dumper.html#dictdumper.dumper.Dumper.register" title="dictdumper.dumper.Dumper.register"><code class="xref py py-meth docutils literal notranslate"><span class="pre">register()</span></code></a> maps a type to an encoder or a
+writer on a dumper class and its subclasses, and serves as a decorator. A
+subclass overrides its base’s entries; registering on a shipped dumper applies
+process-wide and warns with
+<a class="reference internal" href="../dictdumper.utilities.warnings.html#dictdumper.utilities.warnings.RegistryWarning" title="dictdumper.utilities.warnings.RegistryWarning"><code class="xref py py-class docutils literal notranslate"><span class="pre">RegistryWarning</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/165">#165</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/187">#187</a>).</p></li>
+<li><p><a class="reference internal" href="../dictdumper.formats.html#dictdumper.formats.get_dumper" title="dictdumper.formats.get_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_dumper()</span></code></a> finds a dumper by its format’s name, in
+any letter case, and raises <a class="reference internal" href="../dictdumper.utilities.exceptions.html#dictdumper.utilities.exceptions.FormatError" title="dictdumper.utilities.exceptions.FormatError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">FormatError</span></code></a>,
+a <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#LookupError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">LookupError</span></code></a>, for an unknown or doubly advertised name, and
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a> for a name that is no <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>. It looks up the built-in
+names and those registered with a <code class="docutils literal notranslate"><span class="pre">format</span></code> class keyword, as in
+<code class="docutils literal notranslate"><span class="pre">class</span> <span class="pre">HTML(Dumper,</span> <span class="pre">format='html')</span></code>, or with
+<a class="reference internal" href="../dictdumper.formats.html#dictdumper.formats.register_dumper" title="dictdumper.formats.register_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">register_dumper()</span></code></a>, then those another distribution
+advertises under the <code class="docutils literal notranslate"><span class="pre">dictdumper.formats</span></code> entry-point group. Registering a name
+another dumper holds, a built-in one included, replaces it and warns with
+<a class="reference internal" href="../dictdumper.utilities.warnings.html#dictdumper.utilities.warnings.RegistryWarning" title="dictdumper.utilities.warnings.RegistryWarning"><code class="xref py py-class docutils literal notranslate"><span class="pre">RegistryWarning</span></code></a>, but registering a
+built-in name’s own dumper restores it silently (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/165">#165</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/187">#187</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/348">#348</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/350">#350</a>).</p></li>
+<li><p>Every format writes the built-in and common standard library types 0.8.5 could
+not, such as <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#range" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">range</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.timedelta" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">timedelta</span></code></a>,
+<a class="reference external" href="https://docs.python.org/3/library/decimal.html#decimal.Decimal" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decimal</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/uuid.html#uuid.UUID" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">UUID</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.PurePath" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">PurePath</span></code></a>, the
+<a class="reference external" href="https://docs.python.org/3/library/ipaddress.html#module-ipaddress" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ipaddress</span></code></a> objects and <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.Enum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Enum</span></code></a> members, including one that
+mixes in another of these types. JSON and PLIST write each as a record of its
+<code class="docutils literal notranslate"><span class="pre">type</span></code> and <code class="docutils literal notranslate"><span class="pre">value</span></code> and the fields its text does not carry, and Tree writes
+most as their <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>. The encoders are public in
+<a class="reference internal" href="../dictdumper.toolkit.html#module-dictdumper.toolkit" title="dictdumper.toolkit"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.toolkit</span></code></a>, and the record builder is
+<a class="reference internal" href="../dictdumper.utilities.encoding.html#dictdumper.utilities.encoding.make_object" title="dictdumper.utilities.encoding.make_object"><code class="xref py py-func docutils literal notranslate"><span class="pre">make_object()</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/151">#151</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/241">#241</a>).</p></li>
+<li><p>The package is annotated and ships <code class="docutils literal notranslate"><span class="pre">py.typed</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/133">#133</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/166">#166</a>).</p></li>
+<li><p><a class="reference internal" href="../dictdumper.formats.tree.html#dictdumper.formats.tree.Tree" title="dictdumper.formats.tree.Tree"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tree</span></code></a> takes a keyword-only <code class="docutils literal notranslate"><span class="pre">width</span></code>, 40 by
+default: the characters a string’s row holds, escapes included, and past which a
+string goes on rows of its own; bytes keep 16 to a row, and
+<a class="reference internal" href="../dictdumper.formats.tree.html#dictdumper.formats.tree.Tree.check_newline" title="dictdumper.formats.tree.Tree.check_newline"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Tree.check_newline</span></code></a> takes a
+<code class="docutils literal notranslate"><span class="pre">width</span></code> too. A <code class="docutils literal notranslate"><span class="pre">width</span></code> that is no <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>, or is a <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a>,
+raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a>, and one below 1 <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">ValueError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/355">#355</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/361">#361</a>).</p></li>
+</ul>
+</section>
+<section id="fixed">
+<h2>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>JSON and Tree write an <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a> too large for a float by its digits, where
+they raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OverflowError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/140">#140</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/255">#255</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/263">#263</a>).</p></li>
+<li><p>PLIST writes a lone surrogate as <code class="docutils literal notranslate"><span class="pre">&lt;data&gt;</span></code> in a string value, and as a
+<code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> escape, warning with <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeWarning" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeWarning</span></code></a>, in a key or block name,
+where it raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeEncodeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeEncodeError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/172">#172</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/178">#178</a>).</p></li>
+<li><p>Tree writes a block name that is not a string, as JSON and PLIST do, so an
+unnamed block is titled <code class="docutils literal notranslate"><span class="pre">None</span></code>, where it raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a>, and writes a
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a>, where it raised as well (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/139">#139</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/140">#140</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>). It writes a string of whitespace alone longer than 40 characters,
+where it raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#IndexError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">IndexError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/141">#141</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>), and a lone surrogate
+as its <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> escape, where writing one raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeEncodeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeEncodeError</span></code></a>
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/251">#251</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/262">#262</a>).</p></li>
+<li><p>A block that raises leaves the file as the last block that succeeded left it,
+and the dumper able to take the next block; a write failing partway, as on a
+full disk, is cut back off the file (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/144">#144</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/174">#174</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/224">#224</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/229">#229</a>).</p></li>
+<li><p><a class="reference internal" href="../dictdumper.utilities.textwrap.html#dictdumper.utilities.textwrap.indent" title="dictdumper.utilities.textwrap.indent"><code class="xref py py-func docutils literal notranslate"><span class="pre">indent()</span></code></a> pops its template off the context
+when the body raises, where it left it pushed; Tree’s output is unaffected, as
+each block starts a fresh context (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/402">#402</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/404">#404</a>).</p></li>
+<li><p>Tree writes a value of a type a subclass registers to its string writer by its
+text, where 0.8.5 raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a> for a true one with no <code class="docutils literal notranslate"><span class="pre">len()</span></code>, such
+as <code class="docutils literal notranslate"><span class="pre">Decimal('1.5')</span></code>, and, for one with a <code class="docutils literal notranslate"><span class="pre">len()</span></code> over 40,
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#AttributeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">AttributeError</span></code></a> where it had no <code class="docutils literal notranslate"><span class="pre">expandtabs()</span></code>, <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#IndexError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">IndexError</span></code></a> where
+its <code class="docutils literal notranslate"><span class="pre">expandtabs()</span></code> returned empty text or whitespace alone, and
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a> for a <a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.UserString" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">UserString</span></code></a>, whose <code class="docutils literal notranslate"><span class="pre">expandtabs()</span></code>
+returns no <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> (<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/528">#528</a>).</p></li>
+<li><p>Tree writes a value of a type a subclass registers to its number writer that
+<a class="reference external" href="https://docs.python.org/3/library/math.html#math.isnan" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">math.isnan()</span></code></a> refuses by its text, as <code class="docutils literal notranslate"><span class="pre">-&gt;</span> <span class="pre">{'a':</span> <span class="pre">1}</span></code> for a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>
+subclass or <code class="docutils literal notranslate"><span class="pre">-&gt;</span> <span class="pre">sNaN</span></code> for <code class="docutils literal notranslate"><span class="pre">Decimal('sNaN')</span></code>, where 0.8.5 raised what
+<a class="reference external" href="https://docs.python.org/3/library/math.html#math.isnan" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">math.isnan()</span></code></a> raised: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a> for the <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> and
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">ValueError</span></code></a> for <code class="docutils literal notranslate"><span class="pre">Decimal('sNaN')</span></code> (<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/171">#171</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/507">#507</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/508">#508</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/511">#511</a>). It writes one whose text is empty as <code class="docutils literal notranslate"><span class="pre">NIL</span></code>, even
+where <a class="reference external" href="https://docs.python.org/3/library/math.html#math.isnan" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">math.isnan()</span></code></a> refuses it or its <code class="docutils literal notranslate"><span class="pre">__float__</span></code> raises, where 0.8.5
+raised what <a class="reference external" href="https://docs.python.org/3/library/math.html#math.isnan" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">math.isnan()</span></code></a> raised: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">ValueError</span></code></a> or
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OverflowError</span></code></a> where it refuses the value, else what the value’s
+<code class="docutils literal notranslate"><span class="pre">__float__</span></code> raised, such as <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ZeroDivisionError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">ZeroDivisionError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/537">#537</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/539">#539</a>).</p></li>
+<li><p>PLIST and Tree write the bytes of a value of a type a subclass registers to the
+data or bytes writer whose buffer is not contiguous, and in Tree that has no
+<code class="docutils literal notranslate"><span class="pre">hex()</span></code>, such as a <a class="reference external" href="https://docs.python.org/3/library/pickle.html#pickle.PickleBuffer" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">pickle.PickleBuffer</span></code></a> of <code class="docutils literal notranslate"><span class="pre">memoryview(b'abcd')[::2]</span></code>
+or, on CPython 3.12 and later, a value whose <code class="docutils literal notranslate"><span class="pre">__buffer__</span></code> returns that
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#memoryview" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">memoryview</span></code></a>, where 0.8.5 raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#BufferError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">BufferError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/490">#490</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/493">#493</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/497">#497</a>).</p></li>
+<li><p>Tree writes the <code class="docutils literal notranslate"><span class="pre">hex()</span></code> of a value of a type a subclass registers to its bytes
+writer that holds a lone surrogate, as its <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> escape, where writing it
+raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeEncodeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeEncodeError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/489">#489</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/497">#497</a>), and one of 33 or
+more spaces as an empty row, where it raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#IndexError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">IndexError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/494">#494</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/498">#498</a>).</p></li>
+</ul>
+</section>
+<section id="documentation">
+<h2>Documentation<a class="headerlink" href="#documentation" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>The documentation is built with Sphinx from <code class="docutils literal notranslate"><span class="pre">docs/</span></code> and published on GitHub
+Pages and Read the Docs, with a sidebar switch between versions (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/145">#145</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/182">#182</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/159">#159</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/202">#202</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/231">#231</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/236">#236</a>).</p></li>
+<li><p>Guide pages cover usage, the types each format writes and what it loses, and
+extending a dumper or writing one. Each API page lists its members in source
+order, and each documented object names the releases that added or changed it
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/146">#146</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/249">#249</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/250">#250</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/227">#227</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/237">#237</a>).</p></li>
+<li><p>This changelog has a page per release from 0.5.0, with <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code>
+generated from the newest (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/147">#147</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/189">#189</a>), and a contributing guide
+records the project’s conventions (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/148">#148</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/190">#190</a>).</p></li>
+<li><p>Diagrams draw the write cycle on the front page and the class hierarchy on
+<a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a>’s API page, where each class links to its API entry
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/167">#167</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/199">#199</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/228">#228</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/233">#233</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/324">#324</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/331">#331</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/363">#363</a>). The README and Code of Conduct are refreshed, and <code class="docutils literal notranslate"><span class="pre">SECURITY.md</span></code>
+is added (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/132">#132</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/142">#142</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/210">#210</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/223">#223</a>).</p></li>
+</ul>
+</section>
+<section id="packaging">
+<h2>Packaging<a class="headerlink" href="#packaging" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>1.0.0 supports CPython 3.11 to 3.15 and PyPy 3.12, which CI tests.
+<code class="docutils literal notranslate"><span class="pre">requires-python</span></code> is <code class="docutils literal notranslate"><span class="pre">&gt;=3.11</span></code>, with no upper bound, and the classifiers name
+those CPython versions and PyPy (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/149">#149</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/168">#168</a>). They name
+<code class="docutils literal notranslate"><span class="pre">Typing</span> <span class="pre">::</span> <span class="pre">Typed</span></code> too, as the wheel ships <code class="docutils literal notranslate"><span class="pre">py.typed</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/383">#383</a>,
+<a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/387">#387</a>). They also name <code class="docutils literal notranslate"><span class="pre">Programming</span> <span class="pre">Language</span> <span class="pre">::</span> <span class="pre">Python</span> <span class="pre">::</span> <span class="pre">3</span> <span class="pre">::</span> <span class="pre">Only</span></code>, and
+drop the bare <code class="docutils literal notranslate"><span class="pre">Programming</span> <span class="pre">Language</span> <span class="pre">::</span> <span class="pre">Python</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Programming</span> <span class="pre">Language</span> <span class="pre">::</span> <span class="pre">Python</span> <span class="pre">::</span> <span class="pre">Implementation</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">Topic</span> <span class="pre">::</span> <span class="pre">System</span> <span class="pre">::</span> <span class="pre">Networking</span></code>, which is PyPCAPKit’s (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/129">#129</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/153">#153</a>).</p></li>
+<li><p>The package builds from <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> alone, with an SPDX license expression
+in place of the license classifier, its source distribution carries the pytest
+suite with its fixtures, <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code>, <code class="docutils literal notranslate"><span class="pre">CITATION.cff</span></code> and the per-release
+changelog pages, <code class="docutils literal notranslate"><span class="pre">docs/source/changelog/*.rst</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/427">#427</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/441">#441</a>), but no
+other documentation, where 0.8.5’s carried the <code class="docutils literal notranslate"><span class="pre">unittest</span></code> module
+<code class="docutils literal notranslate"><span class="pre">tests/test.py</span></code> and the Sphinx sources and README figure in <code class="docutils literal notranslate"><span class="pre">doc</span></code>, and a new
+<code class="docutils literal notranslate"><span class="pre">test</span></code> extra installs what the suite needs. Its description, and the conda
+recipe’s summary, read <em>DictDumper: stream formatted output dumper</em>, where 0.8.5’s
+were PyPCAPKit’s under DictDumper’s name, <em>DictDumper: comprehensive network
+packet analysis library</em> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/129">#129</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/153">#153</a>). The <code class="docutils literal notranslate"><span class="pre">docs</span></code> extra installs
+the documentation’s theme and Sphinx extensions too, where it held Sphinx alone
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/145">#145</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/182">#182</a>). It requires Sphinx 9.0 or later, where it allowed 6.1.3
+in 0.8.5 and 7.3 in <code class="docutils literal notranslate"><span class="pre">1.0.0a1</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/398">#398</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/399">#399</a>).</p></li>
+<li><p>The licence the source distribution, the wheel and the conda package ship ends
+<code class="docutils literal notranslate"><span class="pre">OF</span> <span class="pre">SUCH</span> <span class="pre">DAMAGE.</span></code>, where every release from 0.8.2.post1 to 0.8.5, and
+<code class="docutils literal notranslate"><span class="pre">1.0.0a1</span></code>, ended it <code class="docutils literal notranslate"><span class="pre">OF</span> <span class="pre">SUCH</span> <span class="pre">DAMAGE.s</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/393">#393</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/392">#392</a>).</p></li>
+<li><p>PyPI’s <em>Changelog</em> link, the README’s release-notes link and the last line of
+<code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> reach the changelog in the documentation, where the <em>Changelog</em>
+link reached the GitHub releases page in 0.8.5, and all three did in <code class="docutils literal notranslate"><span class="pre">1.0.0a1</span></code>
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/400">#400</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/392">#392</a>).</p></li>
+<li><p>The conda package needs Python 3.11 or later, and refuses to install beside a
+<code class="docutils literal notranslate"><span class="pre">pypcapkit</span></code> of 1.11.2 or older, whose vendored copy of DictDumper an installed
+1.0 would shadow (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/259">#259</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/260">#260</a>). It is one <code class="docutils literal notranslate"><span class="pre">noarch:</span> <span class="pre">python</span></code> build for
+every platform, where 0.8.5 had one per Python for <code class="docutils literal notranslate"><span class="pre">linux-64</span></code> and <code class="docutils literal notranslate"><span class="pre">osx-arm64</span></code>
+alone, and Create Release installs it on <code class="docutils literal notranslate"><span class="pre">linux-64</span></code>, <code class="docutils literal notranslate"><span class="pre">linux-aarch64</span></code>,
+<code class="docutils literal notranslate"><span class="pre">osx-64</span></code>, <code class="docutils literal notranslate"><span class="pre">osx-arm64</span></code> and <code class="docutils literal notranslate"><span class="pre">win-64</span></code> under each supported CPython before
+uploading it (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/384">#384</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/387">#387</a>). Its home and documentation links reach the
+documentation, where they were 404s (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/382">#382</a>, <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/387">#387</a>).</p></li>
+</ul>
+</section>
+<section id="project-infrastructure">
+<h2>Project Infrastructure<a class="headerlink" href="#project-infrastructure" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>The workflows, tests and tooling follow PyPCAPKit’s: Unit Tests and Python
+Compatibility, Lint, CodeQL, a 100% coverage floor, Dependabot in place of
+PyUp, per-format pytest modules, and a gated Create Release publishing to PyPI,
+TestPyPI and Anaconda (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/131">#131</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/149">#149</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/150">#150</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/155">#155</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/156">#156</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/160">#160</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/161">#161</a>).</p></li>
+</ul>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="0.8.5.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">0.8.5 – 2026-10-30</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="../changelog.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Changelog</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2018-2026, Jarry Shaw
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/JarryShaw/DictDumper" aria-label="GitHub">
+                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path>
+                </svg>
+            </a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">1.0.0 – 2026-12-24</a><ul>
+<li><a class="reference internal" href="#breaking-changes">Breaking Changes</a></li>
+<li><a class="reference internal" href="#added">Added</a></li>
+<li><a class="reference internal" href="#fixed">Fixed</a></li>
+<li><a class="reference internal" href="#documentation">Documentation</a></li>
+<li><a class="reference internal" href="#packaging">Packaging</a></li>
+<li><a class="reference internal" href="#project-infrastructure">Project Infrastructure</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=4ebf8126"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    </body>
+</html>

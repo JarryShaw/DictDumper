@@ -1,0 +1,23 @@
+0.7.1 -- 2019-08-07
+===================
+
+A fix for the default ``object_hook``, which ``0.7.0.post2`` broke, and ``str()`` in
+place of ``repr()`` for a value a dumper has no writer for. Includes ``0.7.0.post1``
+(2018-12-12) and ``0.7.0.post2`` (2019-03-03).
+
+* **Fixed** -- The default ``object_hook`` returns each value unchanged, so a dumper
+  writes it by its type. In ``0.7.0.post2`` it tested for an instance of the dumper
+  class, and so turned every value, a ``dict`` or a number included, into the string
+  of its ``repr()``.
+
+* **Changed** -- A dumper writes a value of a type it has no writer for as the
+  string of its ``str()``, such as ``1.5`` for ``Decimal('1.5')``, where 0.7.0 wrote
+  the string of its ``repr()``, ``Decimal('1.5')``.
+
+* **Changed** -- A call takes the block's ``name`` positionally too, as
+  ``dumper(value, 'name')`` (``0.7.0.post1``). ``0.7.0.post1``'s wheels for CPython
+  3.4 and 3.5 on macOS carry 0.7.0's code and keep ``name`` keyword-only;
+  ``0.7.0.post2`` has the change in every file (:issue:`457`).
+
+* **Fixed** -- ``setup.py`` reads the README as UTF-8 whatever the locale
+  (``0.7.0.post1``).

@@ -1,33 +1,64 @@
 Base Dumper
 ===========
 
-.. module:: dictdumper.dumpers
+.. module:: dictdumper.dumper
+
+.. versionadded:: 0.5.0
+
+.. versionremoved:: 1.0.0
+
+   ``dictdumper.dumper.deprecated``, which marked a class deprecated
+   (:issue:`134`).
 
 :mod:`~dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper` only,
-which is an abstract base class for all dumpers, eg. :class:`~dictdumper.vuejs.VueJS`,
-:class:`~dictdumper.json.JSON`, :class:`~dictdumper.plist.PLIST`,
-:class:`~dictdumper.tree.Tree`, and :class:`~dictdumper.xml.XML`.
+which is an abstract base class for all dumpers, eg.
+:class:`~dictdumper.formats.json.JSON`, :class:`~dictdumper.formats.plist.PLIST`,
+:class:`~dictdumper.formats.tree.Tree`, and :class:`~dictdumper.formats.xml.XML`.
 
-Dumper class
+Dumper Class
 ------------
 
 .. autoclass:: dictdumper.dumper.Dumper
-   :members:
-   :undoc-members:
+   :no-members:
    :show-inheritance:
 
-   .. autoattribute:: dictdumper.dumper.Dumper.__type__
-   .. autoattribute:: dictdumper.dumper.Dumper._tctr
+   .. rubric:: Properties
 
-   .. autoattribute:: dictdumper.dumper.Dumper._hsrt
-   .. autoattribute:: dictdumper.dumper.Dumper._hend
+   .. autoproperty:: kind
+   .. autoproperty:: filename
 
-Internal utilities
-------------------
+   .. rubric:: Type Registry
 
-.. autofunction:: dictdumper.dumper.deprecated
+   .. autoattribute:: __type__
+      :no-value:
 
-.. autoexception:: dictdumper.dumper.DumperError
-   :members:
-   :undoc-members:
-   :show-inheritance:
+   .. rubric:: Methods
+
+   .. automethod:: register
+   .. automethod:: object_hook
+   .. automethod:: default
+   .. automethod:: make_object
+   .. automethod:: encode
+   .. automethod:: write
+   .. automethod:: write_block
+
+   .. rubric:: Attributes
+
+   .. autoattribute:: _sptr
+   .. autoattribute:: _hsrt
+   .. autoattribute:: _hend
+
+   .. rubric:: Data Models
+
+   .. automethod:: __init_subclass__
+   .. automethod:: __init__
+   .. automethod:: __call__
+
+   .. rubric:: Utilities
+
+   .. automethod:: _dump_header
+   .. automethod:: _append
+   .. automethod:: _restore
+   .. automethod:: _register
+   .. automethod:: _check_entry
+   .. automethod:: _lookup

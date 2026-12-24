@@ -1,0 +1,1156 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta property="og:title" content="Release Process" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://jarryshaw.github.io/DictDumper/contributing/releasing.html" />
+<meta property="og:site_name" content="DictDumper" />
+<meta property="og:description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship fixes to it. A line is planned on its milestone and its scope issue ( Running the Repository). main is the r..." />
+<meta name="description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship fixes to it. A line is planned on its milestone and its scope issue ( Running the Repository). main is the r..." />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="GitHub Actions Workflows" href="workflows.html"><link rel="prev" title="Member Sections" href="conventions/member-sections.html">
+        <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/releasing.html">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>Release Process - DictDumper</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/mermaid.css?v=10b7d883" />
+    <link rel="stylesheet" type="text/css" href="../_static/versions.css?v=325c7cca" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --font-stack: Georgia, serif;
+  --font-stack--monospace: 'Consolas', 'Menlo', 'DejaVu Sans Mono', 'Bitstream Vera Sans Mono', monospace;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">DictDumper</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  
+  <span class="sidebar-brand-text">DictDumper</span>
+  
+</a><nav class="sidebar-versions" aria-label="Documentation versions">
+  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <ul>
+    <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/releasing.html">stable</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/releasing.html">latest (develop)</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/contributing/releasing.html">v1.0.0</a></li>
+    <li><a href="../changelog.html">all releases</a></li>
+  </ul>
+  <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
+</nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../dictdumper.html">DictDumper Package</a><input aria-label="Toggle navigation of DictDumper Package" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../dictdumper.dumper.html">Base Dumper</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.dumper.html">Shared Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.json.html">JSON Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.plist.html">PLIST Records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.toolkit.tree.html">Tree-View Records</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.utilities.html">Shared Utilities</a><input aria-label="Toggle navigation of Shared Utilities" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.exceptions.html">User Defined Exceptions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.warnings.html">User Defined Warnings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.escape.html">Text Escaping</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.encoding.html">Encoding Helpers</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.spelling.html">Value Spelling</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.datetime.html">Property List Dates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.io.html">In-Memory Record</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.textwrap.html">Tree-View Indentation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.utilities.registry.html">Registered Formats</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../usage.html">Usage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats.html">Type Mappings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ext.html">Customisation &amp; Extensions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
+<ul>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.3.html">0.8.3 – 2020-06-01</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.2.html">0.8.2 – 2020-02-15</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.1.html">0.8.1 – 2020-02-01</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.0.html">0.8.0 – 2020-01-31</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.7.1.html">0.7.1 – 2019-08-07</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.7.0.html">0.7.0 – 2018-12-08</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.6.5.html">0.6.5 – 2018-11-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.6.4.html">0.6.4 – 2018-11-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.6.3.html">0.6.3 – 2018-11-19</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.6.2.html">0.6.2 – 2018-09-14</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.6.1.html">0.6.1 – 2018-08-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.6.0.html">0.6.0 – 2018-08-21</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.5.1.html">0.5.1 – 2018-08-20</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/0.5.0.html">0.5.0 – 2018-06-29</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="testing.html">Testing</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="conventions/index.html">House Conventions</a><input aria-label="Toggle navigation of House Conventions" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="conventions/process.html">Running the Repository</a></li>
+<li class="toctree-l2"><a class="reference internal" href="conventions/documentation.html">Writing the Documentation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="conventions/test-coverage.html">Testing a Change</a></li>
+<li class="toctree-l2"><a class="reference internal" href="conventions/public-signatures.html">Public Signatures</a></li>
+<li class="toctree-l2"><a class="reference internal" href="conventions/registry.html">The Type Registry</a></li>
+<li class="toctree-l2"><a class="reference internal" href="conventions/member-sections.html">Member Sections</a></li>
+</ul>
+</li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Release Process</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">GitHub Actions Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="maintenance.html">Maintenance Workflow</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/JarryShaw/DictDumper/blob/main/docs/source/contributing/releasing.rst?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/JarryShaw/DictDumper/edit/main/docs/source/contributing/releasing.rst" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="release-process">
+<h1>Release Process<a class="headerlink" href="#release-process" title="Link to this heading">¶</a></h1>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>The <strong>operational contract</strong> for cutting a release: what a maintainer touches by
+hand, and what Create Release does on its own.</p>
+<p><strong>The manual steps are the central changelog pull request, the docs sweep, the
+version bump, the Conda Dry Run dispatch, the tag, the approval and, at a minor
+or major release, the test-suite audit, merging</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>into</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code>
+<strong>from a</strong> <code class="docutils literal notranslate"><span class="pre">merge/develop-X.Y.0</span></code> <strong>copy, opening the next line’s milestone
+before the release is published and closing its own once it is.</strong> The bump moves
+<code class="docutils literal notranslate"><span class="pre">dictdumper.__version__</span></code>, with <code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code> to match
+(<a class="reference internal" href="#the-version-bump">The Version Bump</a>); Conda Dry Run, dispatched on <code class="docutils literal notranslate"><span class="pre">main</span></code>, must be green before
+the tag (<a class="reference internal" href="#starting-a-release">Starting a Release</a>); pushing the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag starts
+<code class="file docutils literal notranslate"><span class="pre">.github/workflows/create-release.yml</span></code>; and a reviewer of the
+<code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment approves the release once its test gate has passed.
+Everything after that – the GitHub Release, the PyPI, TestPyPI and Anaconda
+uploads, the <code class="docutils literal notranslate"><span class="pre">conda-*</span></code> tag – the workflow produces. It always builds conda
+build <code class="docutils literal notranslate"><span class="pre">0</span></code>, from the <code class="docutils literal notranslate"><span class="pre">DICTDUMPER_BUILD</span></code> its <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> job sets.</p>
+</div>
+<section id="release-lines">
+<span id="id1"></span><h2>Release Lines<a class="headerlink" href="#release-lines" title="Link to this heading">¶</a></h2>
+<p>A minor release, <code class="docutils literal notranslate"><span class="pre">X.Y.0</span></code>, opens a line, and its patch releases, <code class="docutils literal notranslate"><span class="pre">X.Y.Z</span></code>, ship
+fixes to it. A line is planned on its milestone and its scope issue
+(<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>is the released line, and</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>carries the
+next release</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>): a fix merges to <code class="docutils literal notranslate"><span class="pre">main</span></code>, and Sync Develop merges
+<code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
+<p><strong>A major release may bundle several changes.</strong> 1.0.0 carries the fixes, the
+infrastructure ported from PyPCAPKit and the raised Python floor together, as the
+owner ruled on <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>, where PyPCAPKit keeps a major release to one change to its
+core model.</p>
+<p>A final release runs these steps in order (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>):</p>
+<ol class="arabic">
+<li><p><strong>The release’s other issues and pull requests close.</strong></p></li>
+<li><p><strong>One central changelog pull request</strong> carries the release’s entries, in
+<code class="file docutils literal notranslate"><span class="pre">docs/source/changelog/&lt;version&gt;.rst</span></code>, with <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> regenerated
+from the newest by <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">util/changelog_md.py</span></code>: feature pull requests carry
+none (<code class="docutils literal notranslate"><span class="pre">CONTRIBUTING.md</span></code>), and each one’s entry, or each issue’s for a pair, is
+folded into it once it merges (<a class="reference internal" href="maintenance.html"><span class="doc">Maintenance Workflow</span></a>);
+<a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a> may fix a nit in an entry the
+changelog already has, its wording or a claim the entry gets wrong (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/319">#319</a>).</p></li>
+<li><p><strong>A docs sweep</strong> runs once they have closed and before the bump: the documentation
+re-checked against the code and the rules on <a class="reference internal" href="conventions/documentation.html#documentation"><span class="std std-ref">Writing the Documentation</span></a>.</p></li>
+<li><p><strong>At a minor or major release, a test-suite audit</strong> runs beside the docs sweep
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/295">#295</a>). Its changes land in <code class="docutils literal notranslate"><span class="pre">develop</span></code> before <code class="docutils literal notranslate"><span class="pre">develop</span></code> merges into
+<code class="docutils literal notranslate"><span class="pre">main</span></code>: straight to it where <a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a>
+is allowed, and through a pull request otherwise. Each keeps
+the coverage of every <a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a> module it touches, and drops a test only
+when a named mutation shows another still catches what it guarded.</p></li>
+<li><p><strong>At a minor or major release,</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>merges into</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code>, once
+everything the scope issue lists as holding before that merge does. The merge’s
+pull request is opened from <code class="docutils literal notranslate"><span class="pre">merge/develop-X.Y.0</span></code>, a copy of <code class="docutils literal notranslate"><span class="pre">develop</span></code> kept at
+its tip until the merge; Milestone reads that name as <code class="docutils literal notranslate"><span class="pre">develop</span></code>’s own
+(<code class="docutils literal notranslate"><span class="pre">ships_in_released_line</span></code> in <code class="file docutils literal notranslate"><span class="pre">util/milestone.py</span></code>). The repository deletes
+a merged pull request’s head branch, which removes the copy and leaves
+<code class="docutils literal notranslate"><span class="pre">develop</span></code>, so nothing is deleted by hand (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/311">#311</a>).</p></li>
+<li><p><strong>At a minor or major release, the next line’s milestone opens</strong> by hand unless
+it is open already, with that line’s scope issue in it (<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>), before
+the release is published, since on publication the Project Status reconcile counts
+a line as started only once its milestone is open (<code class="docutils literal notranslate"><span class="pre">started_milestones</span></code> in
+<code class="file docutils literal notranslate"><span class="pre">util/project_status.py</span></code>). Milestone creates none: once this line’s closes,
+it gives new items the lowest open one above it (<code class="docutils literal notranslate"><span class="pre">target_milestone</span></code> in
+<code class="file docutils literal notranslate"><span class="pre">util/milestone.py</span></code>).</p></li>
+<li><p><strong>The version-bump push, which dates the release’s changelog entry</strong>
+(<a class="reference internal" href="#the-version-bump">The Version Bump</a>), with the changelog pull request merged no later, <strong>then a
+Conda Dry Run dispatch on</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>and, once its run is green, the owner’s
+tag</strong> (<a class="reference internal" href="#starting-a-release">Starting a Release</a>).</p>
+<p id="release-freeze"><strong>The release freeze</strong> holds <code class="docutils literal notranslate"><span class="pre">main</span></code> from that push until the tag: nothing else
+lands on it. The tag picks the commit Create Release ships, whose Unit Tests,
+Python Compatibility and Conda Dry Run runs must be green (<a class="reference internal" href="#starting-a-release">Starting a Release</a>),
+so a push between the two either ships without the docs sweep or forces a choice of
+commit. If the bump leaves <code class="docutils literal notranslate"><span class="pre">main</span></code> red, its fix goes straight to it where it is
+<a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a> and through a pull request
+otherwise, and the freeze restarts from that fix. After the tag, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves
+freely: a release ships the commit its tag names, however long its approval waits
+(<a class="reference internal" href="#one-commit-per-release">One Commit per Release</a>), so a push after the tag ships in the next one.</p>
+</li>
+<li><p><strong>At a minor or major release, the line’s milestone closes once the release is
+published</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/295">#295</a>, <a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). The published release also dispatches
+the Project Status reconcile, which moves the next line’s issues to <em>Todo</em>
+(<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p></li>
+</ol>
+</section>
+<section id="the-version-bump">
+<h2>The Version Bump<a class="headerlink" href="#the-version-bump" title="Link to this heading">¶</a></h2>
+<p><code class="file docutils literal notranslate"><span class="pre">util/bump_version.py</span></code> bumps <code class="docutils literal notranslate"><span class="pre">dictdumper.__version__</span></code>; its docstring is
+the authority. It reads the current version from <code class="file docutils literal notranslate"><span class="pre">dictdumper/__init__.py</span></code>
+through <a class="reference external" href="https://docs.python.org/3/library/ast.html#module-ast" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ast</span></code></a> rather than by importing <a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a>, works out the next one
+under <span class="target" id="index-0"></span><a class="pep reference external" href="https://peps.python.org/pep-0440/"><strong>PEP 440</strong></a> – a <code class="docutils literal notranslate"><span class="pre">devN</span></code>, pre-release or <code class="docutils literal notranslate"><span class="pre">postN</span></code> counter goes up by one, and a
+final release gains <code class="docutils literal notranslate"><span class="pre">.post1</span></code> – and then:</p>
+<ul class="simple">
+<li><p>rewrites the <code class="docutils literal notranslate"><span class="pre">__version__</span></code> assignment, refusing, before anything is written, a
+rewrite that would not read back as the new version;</p></li>
+<li><p>moves <code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code>’s <code class="docutils literal notranslate"><span class="pre">version</span></code> and <code class="docutils literal notranslate"><span class="pre">date-released</span></code> fields, the latter
+to the bump’s UTC date rather than the later publication date.</p></li>
+</ul>
+<p>The bump moves no conda build number: Create Release always builds conda build
+<code class="docutils literal notranslate"><span class="pre">0</span></code>, from the <code class="docutils literal notranslate"><span class="pre">DICTDUMPER_BUILD</span></code> its <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> job sets and
+<code class="file docutils literal notranslate"><span class="pre">conda/dictdumper/meta.yaml</span></code> reads (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/378">#378</a>).</p>
+<p><strong>A new final release is a hand edit</strong>, since the script takes no target version:
+one commit sets <code class="docutils literal notranslate"><span class="pre">__version__</span></code> and moves <code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code>’s <code class="docutils literal notranslate"><span class="pre">version</span></code> and
+<code class="docutils literal notranslate"><span class="pre">date-released</span></code> to match.
+<code class="file docutils literal notranslate"><span class="pre">tests/project/test_bump_version.py</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">test_the_citation_file_names_the_packaged_version</span></code> fails where the citation names
+another version.</p>
+<p><strong>The same commit dates the release’s changelog entry</strong>, which reads <code class="docutils literal notranslate"><span class="pre">unreleased</span></code>
+until then (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/268">#268</a>), with the commit’s UTC date, as <code class="docutils literal notranslate"><span class="pre">date-released</span></code>:</p>
+<ul class="simple">
+<li><p><code class="file docutils literal notranslate"><span class="pre">docs/source/changelog/&lt;version&gt;.rst</span></code>’s title goes from
+<code class="docutils literal notranslate"><span class="pre">&lt;version&gt;</span> <span class="pre">--</span> <span class="pre">unreleased</span></code> to <code class="docutils literal notranslate"><span class="pre">&lt;version&gt;</span> <span class="pre">--</span> <span class="pre">YYYY-MM-DD</span></code>;</p></li>
+<li><p>the version’s line in <code class="file docutils literal notranslate"><span class="pre">docs/source/changelog.rst</span></code> goes from
+<code class="docutils literal notranslate"><span class="pre">(unreleased)</span></code> to <code class="docutils literal notranslate"><span class="pre">(YYYY-MM-DD)</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">util/changelog_md.py</span></code> regenerates <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> from the entry.</p></li>
+</ul>
+<p><strong>The entry is dated before the tag</strong>, since the release ships the tagged commit
+(<a class="reference internal" href="#one-commit-per-release">One Commit per Release</a>): the source distribution’s <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code>, the tag’s
+Read the Docs build and the entry leading the release body all come from its tree.
+Nothing fails an undated entry: <code class="docutils literal notranslate"><span class="pre">github</span></code>’s “Select release body” step warns, without
+failing, if its heading reads <code class="docutils literal notranslate"><span class="pre">unreleased</span></code>.
+<code class="file docutils literal notranslate"><span class="pre">tests/project/test_changelog_md.py</span></code> fails a half-dated one, where a version’s
+line is out of step with its page’s title or <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> is stale.</p>
+<p><strong>An</strong> <code class="docutils literal notranslate"><span class="pre">X.Y.0</span></code> <strong>release’s commit also moves the supported versions in</strong>
+<code class="file docutils literal notranslate"><span class="pre">SECURITY.md</span></code>: its <code class="docutils literal notranslate"><span class="pre">current</span> <span class="pre">stable</span></code> row names the new <code class="docutils literal notranslate"><span class="pre">X.Y.x</span></code> line, and its
+<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">longer</span> <span class="pre">patched</span></code> row the line before it and older. A patch release leaves the
+table as it is.</p>
+</section>
+<section id="starting-a-release">
+<h2>Starting a Release<a class="headerlink" href="#starting-a-release" title="Link to this heading">¶</a></h2>
+<p><strong>Pushing a</strong> <code class="docutils literal notranslate"><span class="pre">v*</span></code> <strong>tag starts Create Release</strong>, its one trigger. The tag chooses
+<strong>which commit</strong> to release, not which version: <code class="docutils literal notranslate"><span class="pre">version_check</span></code> reads
+<code class="docutils literal notranslate"><span class="pre">__version__</span></code> from the tagged tree, and every tag and release name downstream comes
+from its <code class="docutils literal notranslate"><span class="pre">DICTDUMPER_VERSION</span></code> output. So name the tag <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code>: a run whose
+<code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> tag is missing or names another commit fails in <code class="docutils literal notranslate"><span class="pre">version_check</span></code>,
+before anything publishes.</p>
+<p><strong>A</strong> <code class="docutils literal notranslate"><span class="pre">.devN</span></code> <strong>version releases nothing</strong>: <code class="docutils literal notranslate"><span class="pre">python-versions</span></code>, <code class="docutils literal notranslate"><span class="pre">version_check</span></code>
+and <code class="docutils literal notranslate"><span class="pre">release_status</span></code> run, every other job skips, and <code class="docutils literal notranslate"><span class="pre">release_status</span></code> reports
+<em>Nothing to release</em>.</p>
+<p><strong>The release test gate runs the full suite on</strong> <code class="docutils literal notranslate"><span class="pre">latest</span></code> <strong>alone</strong>, so tag a commit
+whose Unit Tests and Python Compatibility runs on <code class="docutils literal notranslate"><span class="pre">main</span></code> are green. <code class="docutils literal notranslate"><span class="pre">github</span></code> asks
+for its approval only once the gate has passed, and every other publisher waits on
+<code class="docutils literal notranslate"><span class="pre">github</span></code>.</p>
+<p><strong>Once the bump is on</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code>, <strong>dispatch Conda Dry Run there</strong>, as
+<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">workflow</span> <span class="pre">run</span> <span class="pre">conda-dry-run.yml</span> <span class="pre">--ref</span> <span class="pre">main</span></code>, <strong>and tag the commit it ran on only
+once it is green</strong>: Create Release builds and install-tests the conda package only
+after the tag (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
+</section>
+<section id="the-release-pipeline">
+<h2>The Release Pipeline<a class="headerlink" href="#the-release-pipeline" title="Link to this heading">¶</a></h2>
+<pre  class="mermaid">
+        flowchart TD
+    accTitle: Create Release pipeline
+    accDescr: Flowchart: a pushed v* tag runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
+
+    TAG[&quot;push: tag v*&quot;] --&gt; PV[&quot;python-versions&lt;br/&gt;the pypi and conda-test matrices&quot;]
+    PV --&gt; VC[&quot;version_check&lt;br/&gt;reads dictdumper.__version__&quot;]
+    VC --&gt; UT[&quot;unit-tests, the release test gate&lt;br/&gt;Unit Tests with gate-only&quot;]
+    UT --&gt; GH[&quot;github, approved in github-release&lt;br/&gt;the GitHub Release&quot;]
+    GH --&gt; TG[&quot;tag&lt;br/&gt;the conda-&amp;lt;version&amp;gt;+0 tag&quot;]
+    GH --&gt; PY[&quot;pypi, per Python&lt;br/&gt;PyPI, TestPyPI, release assets&quot;]
+    TG --&gt; CB[&quot;conda-build&lt;br/&gt;one noarch package&quot;]
+    CB --&gt; CT[&quot;conda-test, per platform and Python&lt;br/&gt;installs the package&quot;]
+    CT --&gt; CD[&quot;conda&lt;br/&gt;Anaconda, release assets&quot;]
+    PY --&gt; RS[&quot;release_status&lt;br/&gt;why the run did or did not release&quot;]
+    CD --&gt; RS
+    </pre><p>A transitive reduction: each job after <code class="docutils literal notranslate"><span class="pre">unit-tests</span></code> also needs <code class="docutils literal notranslate"><span class="pre">version_check</span></code>
+itself, and each after <code class="docutils literal notranslate"><span class="pre">github</span></code> but <code class="docutils literal notranslate"><span class="pre">conda-test</span></code> needs <code class="docutils literal notranslate"><span class="pre">unit-tests</span></code> and
+<code class="docutils literal notranslate"><span class="pre">github</span></code>; <code class="docutils literal notranslate"><span class="pre">pypi</span></code>, <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> and <code class="docutils literal notranslate"><span class="pre">conda-test</span></code> need <code class="docutils literal notranslate"><span class="pre">python-versions</span></code>,
+<code class="docutils literal notranslate"><span class="pre">conda</span></code> needs <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> and <code class="docutils literal notranslate"><span class="pre">tag</span></code>, and <code class="docutils literal notranslate"><span class="pre">release_status</span></code> needs every job
+but <code class="docutils literal notranslate"><span class="pre">python-versions</span></code>. A <code class="docutils literal notranslate"><span class="pre">.devN</span></code> version skips
+<code class="docutils literal notranslate"><span class="pre">unit-tests</span></code> and <code class="docutils literal notranslate"><span class="pre">github</span></code>, and so every job after them. No job’s <code class="docutils literal notranslate"><span class="pre">if:</span></code> calls a
+status-check function but <code class="docutils literal notranslate"><span class="pre">release_status</span></code>’s <code class="docutils literal notranslate"><span class="pre">!cancelled()</span></code>, so GitHub’s implicit
+<code class="docutils literal notranslate"><span class="pre">success()</span></code> holds each publisher until the gate and the approval have both
+succeeded.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">version_check</span></code> reads <code class="docutils literal notranslate"><span class="pre">__version__</span></code> through <code class="file docutils literal notranslate"><span class="pre">util/bump_version.py</span></code>’s
+<a class="reference external" href="https://docs.python.org/3/library/ast.html#module-ast" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ast</span></code></a> reader, and outputs it with whether it is a pre-release or a <code class="docutils literal notranslate"><span class="pre">.devN</span></code>
+release, and its Anaconda label: <code class="docutils literal notranslate"><span class="pre">dev</span></code> for a pre-release, <code class="docutils literal notranslate"><span class="pre">main</span></code> otherwise.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unit-tests</span></code> calls Unit Tests with <code class="docutils literal notranslate"><span class="pre">gate-only:</span> <span class="pre">true</span></code>, which runs its <code class="docutils literal notranslate"><span class="pre">gate</span></code>
+job alone: the full suite on <code class="docutils literal notranslate"><span class="pre">latest</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">github</span></code> creates the release <code class="docutils literal notranslate"><span class="pre">DictDumper</span> <span class="pre">v&lt;version&gt;</span></code> on the <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code>
+tag, a pre-release where the version is one. Where <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code>’s heading
+names this version, the entry leads the body; GitHub’s generated notes follow,
+filed under <code class="file docutils literal notranslate"><span class="pre">.github/release.yml</span></code>’s categories, and are the whole body
+otherwise, with a warning. An undated entry, headed <code class="docutils literal notranslate"><span class="pre">unreleased</span></code>, warns too.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tag</span></code> runs <code class="file docutils literal notranslate"><span class="pre">util/release_tags.py</span></code> <code class="docutils literal notranslate"><span class="pre">conda</span></code>, which tags the run’s commit
+<code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> and pushes that tag alone through the maintenance deploy
+key. A <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> already naming the commit gets a notice and no push;
+one naming another commit fails the job and is never moved.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pypi</span></code> builds on each Python of the <code class="docutils literal notranslate"><span class="pre">pypi</span></code> matrix, every CPython and PyPy in
+<code class="file docutils literal notranslate"><span class="pre">.github/python-versions.toml</span></code>. <code class="file docutils literal notranslate"><span class="pre">util/wheel_rename.py</span></code> retags each
+wheel for that interpreter through <code class="docutils literal notranslate"><span class="pre">wheel</span> <span class="pre">tags</span></code>, in its <code class="docutils literal notranslate"><span class="pre">WHEEL</span></code> file and
+<code class="docutils literal notranslate"><span class="pre">RECORD</span></code> as well as its name, since PyPI refuses a file whose bytes it already
+holds under another name, and a rename alone can leave two legs’ wheels
+byte-identical (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/230">#230</a>); only the <code class="docutils literal notranslate"><span class="pre">latest</span></code> leg keeps the source
+distribution.
+It publishes to PyPI and TestPyPI by trusted publishing, skipping
+files already there, a TestPyPI failure leaving the leg green, and attaches the
+files to the release through <code class="file docutils literal notranslate"><span class="pre">util/release_upload.py</span></code>. The TestPyPI
+upload has a cap of its own, so a stalled one fails at it rather than cancelling
+the leg before that attachment (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/425">#425</a>). Then, for each
+index, <code class="file docutils literal notranslate"><span class="pre">util/index_listed.py</span></code> reads its simple API, retrying briefly for
+its lag, and fails where it does not list each of the leg’s files by name,
+since skipping a file already there also passes a refused one; TestPyPI’s
+check runs only after an upload that passed, and leaves the leg green too,
+annotating a warning where PyPI’s annotates an error.
+Both checks follow the GitHub upload, so an index the leg cannot read fails
+the leg without holding back that upload (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/406">#406</a>). A read’s timeout
+holds for each address the index resolves to in turn, so a check’s reads and
+waits share one deadline, past which the files are unchecked; each check’s
+step has a cap a minute longer, and both caps fit inside the job’s
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/411">#411</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">conda-build</span></code> builds <code class="file docutils literal notranslate"><span class="pre">conda/dictdumper/</span></code> once, as build <code class="docutils literal notranslate"><span class="pre">0</span></code> of one
+<code class="docutils literal notranslate"><span class="pre">noarch:</span> <span class="pre">python</span></code> package, through <code class="file docutils literal notranslate"><span class="pre">util/release_conda.py</span></code>, on Ubuntu with
+<code class="docutils literal notranslate"><span class="pre">latest</span></code> as the recipe’s host Python (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/384">#384</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">conda-test</span></code> installs that package from a local channel beside conda-forge on
+conda’s <code class="docutils literal notranslate"><span class="pre">linux-64</span></code>, <code class="docutils literal notranslate"><span class="pre">linux-aarch64</span></code>, <code class="docutils literal notranslate"><span class="pre">osx-64</span></code>, <code class="docutils literal notranslate"><span class="pre">osx-arm64</span></code> and <code class="docutils literal notranslate"><span class="pre">win-64</span></code>
+platforms, for each CPython of the <code class="docutils literal notranslate"><span class="pre">conda</span></code> matrix, and checks that
+<code class="docutils literal notranslate"><span class="pre">dictdumper</span></code> imports at the version being released.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">conda</span></code>, once every <code class="docutils literal notranslate"><span class="pre">conda-test</span></code> leg has passed, uploads the package to the
+<code class="docutils literal notranslate"><span class="pre">jarryshaw</span></code> channel under <code class="docutils literal notranslate"><span class="pre">version_check</span></code>’s label, unless Anaconda already
+has it, and attaches it to the release. <code class="file docutils literal notranslate"><span class="pre">util/release_conda.py</span></code> reads
+whether Anaconda has it, retrying a read that fails as <code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">--retry</span> <span class="pre">3</span></code> would,
+within a deadline (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/425">#425</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">release_status</span></code> posts one annotation from those jobs’ results, through
+<code class="file docutils literal notranslate"><span class="pre">util/release_status.py</span></code>: the release complete, blocked before it started,
+blocked by the test gate, not completed, or nothing to release. A skip it cannot
+account for fails the run.</p></li>
+</ul>
+</section>
+<section id="one-commit-per-release">
+<h2>One Commit per Release<a class="headerlink" href="#one-commit-per-release" title="Link to this heading">¶</a></h2>
+<p><strong>Every job releases the commit the run was created for</strong>, however long <code class="docutils literal notranslate"><span class="pre">github</span></code>
+waits on its approval. Each but <code class="docutils literal notranslate"><span class="pre">conda-test</span></code>, which installs <code class="docutils literal notranslate"><span class="pre">conda-build</span></code>’s
+package and checks nothing out, checks out <code class="docutils literal notranslate"><span class="pre">github.sha</span></code> rather than a branch or the
+tag, and each publisher runs <code class="file docutils literal notranslate"><span class="pre">util/release_tags.py</span></code> before it publishes, as
+<code class="docutils literal notranslate"><span class="pre">conda-build</span></code> does before it builds: <code class="docutils literal notranslate"><span class="pre">github</span></code> and <code class="docutils literal notranslate"><span class="pre">pypi</span></code> check <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">conda-build</span></code> and <code class="docutils literal notranslate"><span class="pre">conda</span></code> that and <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">tag</span></code>’s <code class="docutils literal notranslate"><span class="pre">conda</span></code> command checks <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> itself. The check fetches each tag
+from <code class="docutils literal notranslate"><span class="pre">origin</span></code> afresh, so a tag moved while the run waited fails the job rather than
+being published from. <code class="docutils literal notranslate"><span class="pre">github</span></code> checks before it creates the release because
+<code class="docutils literal notranslate"><span class="pre">action-gh-release</span></code> creates it on the existing <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> wherever that tag
+points.</p>
+</section>
+<section id="the-release-app">
+<h2>The Release App<a class="headerlink" href="#the-release-app" title="Link to this heading">¶</a></h2>
+<p><strong>A release made with</strong> <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> <strong>starts no workflow</strong>, so it would not fire
+the <code class="docutils literal notranslate"><span class="pre">release</span></code> event Project Status on Release listens for (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>), and
+<code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> cannot be allowed to modify workflows, which GitHub requires of a
+token creating a release whose target changes a workflow file. So <code class="docutils literal notranslate"><span class="pre">github</span></code>’s “Mint
+the release App’s token” step mints a GitHub App token, with contents and workflows
+write, scoped to this repository and revoked when the job ends, and “Create Release”
+spends it. While <code class="docutils literal notranslate"><span class="pre">vars.RELEASE_APP_CLIENT_ID</span></code> is unset the step skips and
+<code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> is spent instead.</p>
+<p>One-time setup (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/127">#127</a>), which also serves the App’s other jobs, Python
+Versions’, Issue and PR Kinds’ and Sync Develop’s <code class="docutils literal notranslate"><span class="pre">pr</span></code> and Stable Branch’s
+<code class="docutils literal notranslate"><span class="pre">mirror</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>):</p>
+<ol class="arabic simple">
+<li><p>A GitHub App with the <strong>Contents</strong>, <strong>Pull requests</strong> and <strong>Workflows</strong> repository
+permissions at read and write, installed on this repository. Each job mints its
+token with only the scopes it needs: contents and workflows write for <code class="docutils literal notranslate"><span class="pre">github</span></code>
+and <code class="docutils literal notranslate"><span class="pre">mirror</span></code>, contents and pull requests write for Python Versions’ <code class="docutils literal notranslate"><span class="pre">pr</span></code> and
+Issue and PR Kinds’ <code class="docutils literal notranslate"><span class="pre">pr</span></code>, and contents, pull requests and workflows write for
+Sync Develop’s <code class="docutils literal notranslate"><span class="pre">pr</span></code>.</p></li>
+<li><p>The repository variables <code class="docutils literal notranslate"><span class="pre">RELEASE_APP_CLIENT_ID</span></code>, the App’s Client ID, and
+<code class="docutils literal notranslate"><span class="pre">RELEASE_APP_BOT_ID</span></code>, its bot’s user id
+(<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span> <span class="pre">&quot;/users/&lt;app-slug&gt;[bot]&quot;</span> <span class="pre">--jq</span> <span class="pre">.id</span></code>), which Python Versions’ and Issue
+and PR Kinds’ <code class="docutils literal notranslate"><span class="pre">pr</span></code> write into the author email of their commits, and leave out
+while unset.</p></li>
+<li><p>The App’s private key as the <code class="docutils literal notranslate"><span class="pre">RELEASE_APP_PRIVATE_KEY</span></code> secret of each
+environment below, the same value in each, since an environment’s secrets reach
+only the jobs naming it:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">github-release</span></code>, for <code class="docutils literal notranslate"><span class="pre">github</span></code>, which reads it only once the release is
+approved;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">release-app</span></code>, for the other jobs, created with no required reviewer and its
+deployment branches limited to <code class="docutils literal notranslate"><span class="pre">main</span></code>, where they run. Where it holds no key,
+or <code class="docutils literal notranslate"><span class="pre">RELEASE_APP_CLIENT_ID</span></code> is unset, each skips with a warning.</p></li>
+</ul>
+</li>
+</ol>
+<p>A refused release, a 404 or a 403 “Resource not accessible by integration”, is
+explained by “Explain a refused release” according to the token spent. For a final
+release, delete any draft <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> the refused run left before re-running
+<code class="docutils literal notranslate"><span class="pre">github</span></code>: <code class="docutils literal notranslate"><span class="pre">action-gh-release</span></code> creates a final release as a draft and publishes it
+in the same step, and a re-run would reuse the draft.</p>
+</section>
+<section id="environments-and-credentials">
+<h2>Environments and Credentials<a class="headerlink" href="#environments-and-credentials" title="Link to this heading">¶</a></h2>
+<p>Each publisher names an environment, and a credential stored in one reaches only the
+jobs naming it: its publisher alone, but for <code class="docutils literal notranslate"><span class="pre">conda-tag</span></code>, which Sync Develop’s
+<code class="docutils literal notranslate"><span class="pre">merge</span></code> names too, to push <code class="docutils literal notranslate"><span class="pre">develop</span></code> with the same deploy key (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).
+The release’s approval is <code class="docutils literal notranslate"><span class="pre">github-release</span></code>’s required reviewer, and no other
+environment needs one.</p>
+<div class="table-wrapper docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Job</p></th>
+<th class="head"><p>Environment</p></th>
+<th class="head"><p>Credential</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">github</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">github-release</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RELEASE_APP_PRIVATE_KEY</span></code>, or <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> with <code class="docutils literal notranslate"><span class="pre">contents:</span> <span class="pre">write</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tag</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">conda-tag</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">DICTDUMPER_ACTIONS_DEPLOY_KEY</span></code>, the maintenance deploy key, which pushes;
+its <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> only reads</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pypi</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pypi</span></code>, the name PyPI’s and TestPyPI’s trusted publishers match</p></td>
+<td><p>an OIDC token, and <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> with <code class="docutils literal notranslate"><span class="pre">contents:</span> <span class="pre">write</span></code> for the assets</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">conda</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">anaconda</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ANACONDA_TOKEN</span></code>, and <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> with <code class="docutils literal notranslate"><span class="pre">contents:</span> <span class="pre">write</span></code> for the
+assets</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Settings no test can check (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/426">#426</a>):</p>
+<ul class="simple">
+<li><p><strong>Create each environment before the first tag</strong>, <code class="docutils literal notranslate"><span class="pre">github-release</span></code> with its
+required reviewer: an <code class="docutils literal notranslate"><span class="pre">environment:</span></code> naming one that does not exist creates
+it with no protection rules, and its job runs unapproved.</p></li>
+<li><p><strong>Leave each one’s</strong> <em>Deployment branches and tags</em> <strong>at</strong> <em>No restriction</em>:
+these jobs run on the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag, and a policy not listing it fails the job
+rather than holding it for approval. <code class="docutils literal notranslate"><span class="pre">conda-tag</span></code> runs on <code class="docutils literal notranslate"><span class="pre">main</span></code> too, for
+Sync Develop’s <code class="docutils literal notranslate"><span class="pre">merge</span></code>, so it cannot take <code class="docutils literal notranslate"><span class="pre">release-app</span></code>’s <code class="docutils literal notranslate"><span class="pre">main</span></code>-only
+policy (<a class="reference internal" href="#the-release-app">The Release App</a>).</p></li>
+</ul>
+</section>
+<section id="the-release-s-documentation">
+<h2>The Release’s Documentation<a class="headerlink" href="#the-release-s-documentation" title="Link to this heading">¶</a></h2>
+<p>No release job publishes the documentation. GitHub Pages republishes <code class="docutils literal notranslate"><span class="pre">main</span></code>’s
+build once the bump’s push to <code class="docutils literal notranslate"><span class="pre">main</span></code> passes Unit Tests, so its <code class="docutils literal notranslate"><span class="pre">versions.json</span></code>
+may predate the tag, which the next publish lists: the next push to <code class="docutils literal notranslate"><span class="pre">main</span></code> or the
+Saturday schedule. Read the Docs builds <code class="docutils literal notranslate"><span class="pre">stable</span></code> from the <code class="docutils literal notranslate"><span class="pre">stable</span></code> branch, which
+Stable Branch keeps at <code class="docutils literal notranslate"><span class="pre">main</span></code>’s head, and a final or <code class="docutils literal notranslate"><span class="pre">.postN</span></code> release’s tag, once
+it is pushed, as a version of its own. Until that build is done, <code class="docutils literal notranslate"><span class="pre">stable</span></code>’s version
+switch links a page Read the Docs does not have yet; a tag whose build fails is
+listed in <code class="docutils literal notranslate"><span class="pre">UNBUILT</span></code> in <code class="file docutils literal notranslate"><span class="pre">util/pages_versions.py</span></code>
+(<a class="reference internal" href="workflows.html#documentation-hosting"><span class="std std-ref">Documentation Hosting</span></a>). Read the Docs’ automation rule, which
+<code class="docutils literal notranslate"><span class="pre">AUTOMATED_RELEASE</span></code> in <code class="file docutils literal notranslate"><span class="pre">docs/source/conf.py</span></code> mirrors, builds no pre-release
+or <code class="docutils literal notranslate"><span class="pre">.devN</span></code> tag, so one that is pushed joins <code class="docutils literal notranslate"><span class="pre">UNBUILT</span></code> too, or GitHub Pages’
+version switch links it to a page Read the Docs never builds.</p>
+</section>
+<section id="precautions">
+<h2>Precautions<a class="headerlink" href="#precautions" title="Link to this heading">¶</a></h2>
+<p><strong>Recover a failed run by re-running its failed jobs</strong>, not by deleting and
+re-pushing its tag: a push of a tag that already names the commit changes nothing and
+starts no run. Each job is safe to re-run:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">github</span></code> updates the release it made rather than making a second.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tag</span></code> leaves a <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> that already names the commit.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pypi</span></code> skips the files PyPI and TestPyPI have, and <code class="docutils literal notranslate"><span class="pre">conda</span></code> the package
+Anaconda has.</p></li>
+<li><p><code class="file docutils literal notranslate"><span class="pre">util/release_upload.py</span></code> leaves a release asset already <code class="docutils literal notranslate"><span class="pre">uploaded</span></code>, since a
+rebuild is not byte-identical, and replaces one in any other state.</p></li>
+</ul>
+<p><strong>One run per tag at a time</strong>, never cancelled in progress, since a run part-way
+through its uploads has to finish them.</p>
+<p><strong>A release writes one ref.</strong> <code class="docutils literal notranslate"><span class="pre">tag</span></code> pushes <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> alone, and no job
+pushes a branch, so no ruleset needs a bypass for a release.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="workflows.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">GitHub Actions Workflows</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="conventions/member-sections.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Member Sections</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2018-2026, Jarry Shaw
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/JarryShaw/DictDumper" aria-label="GitHub">
+                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path>
+                </svg>
+            </a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Release Process</a><ul>
+<li><a class="reference internal" href="#release-lines">Release Lines</a></li>
+<li><a class="reference internal" href="#the-version-bump">The Version Bump</a></li>
+<li><a class="reference internal" href="#starting-a-release">Starting a Release</a></li>
+<li><a class="reference internal" href="#the-release-pipeline">The Release Pipeline</a></li>
+<li><a class="reference internal" href="#one-commit-per-release">One Commit per Release</a></li>
+<li><a class="reference internal" href="#the-release-app">The Release App</a></li>
+<li><a class="reference internal" href="#environments-and-credentials">Environments and Credentials</a></li>
+<li><a class="reference internal" href="#the-release-s-documentation">The Release’s Documentation</a></li>
+<li><a class="reference internal" href="#precautions">Precautions</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=4ebf8126"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.esm.min.mjs";
+
+
+
+
+
+const initStyles = () => {
+    const defaultStyle = document.createElement('style');
+    defaultStyle.textContent = "pre.mermaid {\n    /* Same as .mermaid-container > pre */\n    display: block;\n    width: fit-content;\n}\n\npre.mermaid > svg {\n    /* Same as .mermaid-container > pre > svg */\n    height: auto;\n    width: 100%;\n    max-width: 100% !important;\n}";
+    document.head.appendChild(defaultStyle);
+
+    const fullscreenStyle = document.createElement('style');
+    fullscreenStyle.textContent = ".mermaid-container {\n    position: relative;\n    display: flex;\n    flex-direction: row;\n    width: 100%;\n}\n\n.mermaid-container > pre {\n    display: block;\n    width: fit-content;\n}\n\n.mermaid-container > pre > svg {\n    height: auto;\n    width: 100%;\n    max-width: 100% !important;\n}\n\n.mermaid-fullscreen-btn {\n    position: absolute;\n    width: 28px;\n    height: 28px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.3);\n    border-radius: 4px;\n    cursor: pointer;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    transition: all 0.2s;\n    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);\n    font-size: 14px;\n    line-height: 1;\n    padding: 0;\n    color: #333;\n}\n\n.mermaid-fullscreen-btn:hover {\n    opacity: 100% !important;\n    background: rgba(255, 255, 255, 1);\n    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-btn.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.3);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-btn.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 3px 10px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal {\n    display: none;\n    position: fixed !important;\n    top: 0 !important;\n    left: 0 !important;\n    width: 95vw;\n    height: 100vh;\n    background: rgba(255, 255, 255, 0.98);\n    z-index: 9999;\n    padding: 20px;\n    overflow: auto;\n}\n\n.mermaid-fullscreen-modal.dark-theme {\n    background: rgba(0, 0, 0, 0.98);\n}\n\n.mermaid-fullscreen-modal.active {\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen {\n    position: relative;\n    width: 95vw;\n    height: 90vh;\n    max-width: 95vw;\n    max-height: 90vh;\n    background: white;\n    border-radius: 8px;\n    padding: 20px;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);\n    overflow: auto;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen.dark-theme {\n    background: #1a1a1a;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);\n}\n\n.mermaid-container-fullscreen pre.mermaid {\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen .mermaid svg {\n    height: 100% !important;\n    width: 100% !important;\n    cursor: grab;\n}\n\n.mermaid-fullscreen-close {\n    position: fixed !important;\n    top: 20px !important;\n    right: 20px !important;\n    width: 40px;\n    height: 40px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.2);\n    border-radius: 50%;\n    cursor: pointer;\n    z-index: 10000;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);\n    transition: all 0.2s;\n    font-size: 24px;\n    line-height: 1;\n    color: #333;\n}\n\n.mermaid-fullscreen-close:hover {\n    background: white;\n    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-close.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.2);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-close.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 6px 16px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal .mermaid-fullscreen-btn {\n    display: none !important;\n}";
+    document.head.appendChild(fullscreenStyle);
+}
+
+// Detect if page has dark background
+const isDarkTheme = () => {
+    // We use a set of heuristics:
+    // 1. Check for common dark mode classes or attributes
+    // 2. Check computed background color brightness
+    if (document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('dark') ||
+        document.body.getAttribute('data-theme') === 'dark') {
+        // console.log("Dark theme detected via class/attribute");
+        return true;
+    }
+    if (document.documentElement.classList.contains('light') ||
+        document.documentElement.getAttribute('data-theme') === 'light' ||
+        document.body.classList.contains('light') ||
+        document.body.getAttribute('data-theme') === 'light') {
+        // console.log("Light theme detected via class/attribute");
+        return false;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        // console.log("Dark theme detected via prefers-color-scheme");
+        return true;
+    }
+    const bgColor = window.getComputedStyle(document.body).backgroundColor;
+    const match = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+        const r = parseInt(match[1]);
+        const g = parseInt(match[2]);
+        const b = parseInt(match[3]);
+        const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+        // console.log("Background color brightness:", brightness);
+        return brightness < 128;
+    }
+    // console.log("No dark or light theme detected, defaulting to light theme");
+    return false;
+};
+
+let darkTheme = isDarkTheme();
+let modal = null;
+let modalContent = null;
+let previousScrollOffset = [window.scrollX, window.scrollY];
+let _lazyObserver = null;
+let _renderQueue = Promise.resolve();
+let closeModal = () => {};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+        closeModal();
+    }
+});
+
+// Apply d3 zoom to each SVG. Idempotent: an SVG already wrapped is skipped,
+// so this is safe to call both for the initial batch and for diagrams that
+// render lazily once they become visible.
+const addZoomToSvgs = (svgs) => {
+    svgs.each(function() {
+        if (this.getAttribute('data-zoom-applied') === 'true') return;
+        var svg = d3.select(this);
+        svg.html("<g class='wrapper'>" + svg.html() + "</g>");
+        var inner = svg.select("g");
+        var zoom = d3.zoom().on("zoom", function(event) {
+            inner.attr("transform", event.transform);
+        });
+        svg.call(zoom);
+        this.setAttribute('data-zoom-applied', 'true');
+    });
+};
+
+const runMermaid = async (rerun) => {
+    console.log("Running mermaid diagrams, rerun =", rerun);
+    // clear all existing mermaid charts
+    let all_mermaids = document.querySelectorAll(".mermaid");
+
+    if (rerun) {
+        // Disconnect any previous lazy rendering observer
+        if (_lazyObserver) {
+            _lazyObserver.disconnect();
+            _lazyObserver = null;
+        }
+
+        all_mermaids.forEach((el) => {
+            el.removeAttribute('data-mermaid-deferred');
+            el.removeAttribute('data-mermaid-render-failed');
+            if(!el.hasAttribute("data-original-code")) {
+                // store original code
+                // console.log(`Storing original code for first run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+            if(el.getAttribute("data-processed") === "true") {
+                // remove and restore original
+                el.removeAttribute("data-processed");
+                // console.log(`Restoring original code for re-run: `, el.getAttribute('data-original-code'));
+                el.innerHTML = el.getAttribute('data-original-code');
+            } else {
+                // store original code
+                // console.log(`Storing original code for re-run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+        });
+
+        // Separate visible and hidden elements. Mermaid's layout engine measures
+        // text dimensions via the DOM, which fails for elements hidden by a parent
+        // (e.g., Reveal.js non-active slides, sphinx-design unopened tabs),
+        // producing broken SVGs. Render visible elements now, defer hidden ones.
+        const visible = [];
+        const hidden = [];
+        all_mermaids.forEach((el) => {
+            // offsetParent is null for display:none ancestors.
+            // getClientRects().length > 0 catches position:fixed elements
+            // (which also have null offsetParent but are still visible).
+            if (el.offsetParent !== null || el.getClientRects().length > 0) {
+                visible.push(el);
+            } else {
+                hidden.push(el);
+                el.setAttribute('data-mermaid-deferred', 'true');
+            }
+        });
+
+        if (visible.length > 0) {
+            try {
+                await mermaid.run({ nodes: visible });
+            } catch (e) {
+                console.error("Mermaid rendering failed:", e);
+            }
+        }
+
+        // Lazily render hidden elements when they become visible.
+        // Uses a promise chain (_renderQueue) to serialize rendering,
+        // since IntersectionObserver may report multiple entries at once
+        // and mermaid.run() is not safe to call concurrently.
+        if (hidden.length > 0) {
+            if (typeof IntersectionObserver === 'undefined') {
+                console.warn("IntersectionObserver not available; hidden mermaid diagrams will not render.");
+            } else {
+                _renderQueue = Promise.resolve();
+                _lazyObserver = new IntersectionObserver((entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting && entry.target.getAttribute("data-processed") !== "true") {
+                            _lazyObserver.unobserve(entry.target);
+                            const el = entry.target;
+                            _renderQueue = _renderQueue.then(async () => {
+                                try {
+                                    await mermaid.run({ nodes: [el] });
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    // Apply zoom to the now-rendered diagram, matching
+                                    // the decoration visible diagrams receive.
+                                    if (false) {
+                                        addZoomToSvgs(d3.selectAll("").select(function() {
+                                            return this.querySelector("svg");
+                                        }));
+                                    }
+                                } catch (e) {
+                                    console.error("Mermaid deferred rendering failed:", e);
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    el.setAttribute('data-mermaid-render-failed', 'true');
+                                }
+                            });
+                        }
+                    }
+                });
+                hidden.forEach((el) => _lazyObserver.observe(el));
+            }
+        }
+    }
+
+    all_mermaids = document.querySelectorAll(".mermaid");
+    // Exclude deferred (hidden) and render-failed elements from completion checks
+    const mermaids_active = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])");
+    const mermaids_processed = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])[data-processed='true']");
+
+    if (false) {
+        const mermaids_to_add_zoom = 0 === -1 ? mermaids_active.length : 0;
+        if(mermaids_to_add_zoom > 0) {
+            var svgs = d3.selectAll("").select(function() {
+                return this.querySelector("svg");
+            });
+            // Wait until every active (visible) diagram has rendered. Deferred
+            // diagrams are excluded, so a fixed d3_node_count that counts a
+            // hidden diagram no longer loops forever waiting for its SVG.
+            if(mermaids_active.length !== mermaids_processed.length) {
+                setTimeout(() => runMermaid(false), 200);
+                return;
+            }
+            addZoomToSvgs(svgs);
+        }
+    } else if(mermaids_active.length !== mermaids_processed.length) {
+        // Wait for mermaid to process all diagrams
+        setTimeout(() => runMermaid(false), 200);
+        return;
+    }
+
+    // Stop here if not adding fullscreen capability
+    if (!true) return;
+
+    if (modal !== null ) {
+        // Destroy existing modal
+        modal.remove();
+        modal = null;
+        modalContent = null;
+    }
+
+    modal = document.createElement('div');
+    modal.className = 'mermaid-fullscreen-modal' + (darkTheme ? ' dark-theme' : '');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Fullscreen diagram viewer');
+    modal.innerHTML = `
+        <button class="mermaid-fullscreen-close${darkTheme ? ' dark-theme' : ''}" aria-label="Close fullscreen">✕</button>
+        <div class="mermaid-container-fullscreen${darkTheme ? ' dark-theme' : ''}"></div>
+    `;
+    document.body.appendChild(modal);
+
+    modalContent = modal.querySelector('.mermaid-container-fullscreen');
+    const closeBtn = modal.querySelector('.mermaid-fullscreen-close');
+
+    closeModal = () => {
+        modal.classList.remove('active');
+        modalContent.innerHTML = '';
+        document.body.style.overflow = ''
+        window.scrollTo({left: previousScrollOffset[0], top: previousScrollOffset[1], behavior: 'instant'});
+    };
+
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.querySelectorAll('.mermaid').forEach((mermaidDiv) => {
+        if (mermaidDiv.parentNode.classList.contains('mermaid-container') ||
+            mermaidDiv.closest('.mermaid-fullscreen-modal')) {
+            // Already processed, adjust button class if needed
+            const existingBtn = mermaidDiv.parentNode.querySelector('.mermaid-fullscreen-btn');
+            if (existingBtn) {
+                existingBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+            }
+            return;
+        }
+
+        const container = document.createElement('div');
+        container.className = 'mermaid-container';
+        mermaidDiv.parentNode.insertBefore(container, mermaidDiv);
+        container.appendChild(mermaidDiv);
+
+        const fullscreenBtn = document.createElement('button');
+        fullscreenBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+        fullscreenBtn.setAttribute('aria-label', 'View diagram in fullscreen');
+        fullscreenBtn.textContent = "\u26f6";
+        fullscreenBtn.style.opacity = "50%";
+
+        // Calculate dynamic position based on diagram's margin and padding
+        const diagramStyle = window.getComputedStyle(mermaidDiv);
+        const marginTop = parseFloat(diagramStyle.marginTop) || 0;
+        const marginRight = parseFloat(diagramStyle.marginRight) || 0;
+        const paddingTop = parseFloat(diagramStyle.paddingTop) || 0;
+        const paddingRight = parseFloat(diagramStyle.paddingRight) || 0;
+        fullscreenBtn.style.top = `${marginTop + paddingTop + 4}px`;
+        fullscreenBtn.style.right = `${marginRight + paddingRight + 4}px`;
+
+        fullscreenBtn.addEventListener('click', () => {
+            previousScrollOffset = [window.scrollX, window.scrollY];
+            const clone = mermaidDiv.cloneNode(true);
+            modalContent.innerHTML = '';
+            modalContent.appendChild(clone);
+
+            const svg = clone.querySelector('svg');
+            if (svg) {
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.height = 'auto';
+                svg.style.maxWidth = '100%';
+                svg.style.display = 'block';
+
+                if (false) {
+                    setTimeout(() => {
+                        const g = svg.querySelector('g');
+                        if (g) {
+                            var svgD3 = d3.select(svg);
+                            svgD3.html("<g class='wrapper'>" + svgD3.html() + "</g>");
+                            var inner = svgD3.select("g");
+                            var zoom = d3.zoom().on("zoom", function(event) {
+                                inner.attr("transform", event.transform);
+                            });
+                            svgD3.call(zoom);
+                        }
+                    }, 100);
+                }
+            }
+
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        });
+        container.appendChild(fullscreenBtn);
+    });
+};
+
+
+
+const load = async () => {
+    initStyles();
+
+
+    await runMermaid(true);
+
+    const reRunIfThemeChanges = async () => {
+        const newDarkTheme = isDarkTheme();
+        if (newDarkTheme !== darkTheme) {
+            darkTheme = newDarkTheme;
+            console.log("Theme change detected, re-running mermaid with", darkTheme ? "dark" : "default", "theme");
+            await mermaid.initialize(
+                {...{"startOnLoad": false, "securityLevel": "strict", "layout": "dagre", "look": "classic", "flowchart": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "state": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "sequence": {"useMaxWidth": false}},
+                ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+                }
+            );
+            await runMermaid(true);
+        }
+    };
+
+    // Update theme classes when theme changes
+    const themeObserver = new MutationObserver(reRunIfThemeChanges);
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+    themeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+};
+
+
+
+
+
+console.log("Initializing mermaid with", darkTheme ? "dark" : "default", "theme");
+mermaid.initialize(
+    {...{"startOnLoad": false, "securityLevel": "strict", "layout": "dagre", "look": "classic", "flowchart": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "state": {"useMaxWidth": false, "wrappingWidth": 200, "minNodeWidth": 0}, "sequence": {"useMaxWidth": false}},
+    ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+    }
+);
+
+window.addEventListener("load", load);
+window.runMermaid = runMermaid;</script>
+    </body>
+</html>

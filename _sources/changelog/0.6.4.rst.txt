@@ -1,0 +1,14 @@
+0.6.4 -- 2018-11-21
+===================
+
+Fixes for the ``Tree`` regressions of 0.6.3.
+
+* **Fixed** -- ``Tree`` no longer prints to standard output, nor raises
+  ``IndexError`` on an empty ``list`` or ``tuple`` value.
+
+* **Changed** -- ``Tree`` writes no ``NIL`` for an empty ``dict``, wherever it sits:
+  nothing after the key of one as a value, or the block name of one as the whole
+  value, where it wrote ``NIL``; nothing after the ``|-->`` of one in a list, where
+  it wrote ``|--> NIL``, or the ``->`` of a ``[[{}]]`` value, where it wrote
+  ``-> NIL``; and an empty row for one alone in a list, where it wrote a bare
+  ``NIL`` row.

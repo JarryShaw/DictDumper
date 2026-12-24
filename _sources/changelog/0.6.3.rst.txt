@@ -1,0 +1,14 @@
+0.6.3 -- 2018-11-19
+===================
+
+A ``Tree`` layout change, which also brings two regressions that 0.6.4 fixes, and an
+install requirement dropped. Includes ``0.6.2.post1`` (2018-11-13).
+
+* **Changed** -- ``Tree`` starts a ``list`` value on a line of its own when it holds
+  more than one item or a ``dict``, as it did a ``tuple`` of more than one item; a
+  ``tuple`` holding one ``dict`` does too. A debugging ``print()`` left in the
+  change writes every other value to standard output, and an empty ``list`` or
+  ``tuple`` value raises ``IndexError``.
+
+* **Changed** -- ``setuptools`` is no longer an install requirement, and
+  ``setup.py`` falls back to ``distutils`` without it (``0.6.2.post1``).
