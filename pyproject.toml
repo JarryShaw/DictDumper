@@ -3,7 +3,7 @@ requires = [
     # The first release on PyPI that reads an SPDX ``license`` string and
     # ``license-files`` (PEP 639, in 77.0.0's NEWS.rst; 77.0.0 is not on PyPI).
     # Measured: 76.1.0 rejects the string, 77.0.1 builds without a warning.
-    "setuptools>=77.0.1",
+    "setuptools>=84.2.1",
 ]
 build-backend = "setuptools.build_meta"
 
