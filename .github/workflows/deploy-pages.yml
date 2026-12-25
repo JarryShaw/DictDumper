@@ -67,14 +67,16 @@ jobs:
   deploy-pages:
     needs: [ gate ]
     # `gate` skips on most paths, so this must not inherit a skip; `!cancelled()`
-    # rather than `always()` so cancelling the run still cancels the build. The
-    # `workflow_run` clause is the gate for a push to main. Its verdict covers
-    # the checkout only when the run tested `github.sha`, main's tip when the
-    # event was raised. Where main has moved on, the newer commit's own Unit
-    # Tests run raises this workflow again. Without `.event == 'push'` and
-    # `.head_branch == 'main'`, a green pull request would publish its own tree.
+    # rather than `always()` so cancelling the run still cancels the build, and a
+    # gate that did not complete, its result anything but `success` or `skipped`,
+    # still blocks it (#567). The `workflow_run` clause is the gate for a push to
+    # main. Its verdict covers the checkout only when the run tested
+    # `github.sha`, main's tip when the event was raised. Where main has moved on,
+    # the newer commit's own Unit Tests run raises this workflow again. Without
+    # `.event == 'push'` and `.head_branch == 'main'`, a green pull request would
+    # publish its own tree.
     if: >-
-      !cancelled() && needs.gate.result != 'failure' &&
+      !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') &&
       (github.event_name != 'workflow_run' || (
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
@@ -228,20 +230,20 @@ jobs:
   # The run's report, the gate's, the build's and the publish's results, to the
   # thread `deploy-pages: documentation build report`. A `workflow_run` follows
   # a push to main, so it posts as a push run; the schedule posts every run. It
-  # runs where `deploy-pages` ran or `gate` failed, so never on a pull request's
-  # run or a verdict for another commit, which skip `deploy-pages` deliberately,
-  # nor on a manual run, which the thread would read as a real one. It reads no
-  # artifact and checks out util/discussion_report.py and the util/_actions.py
-  # it imports, alone. The job and its steps but the checkout's second attempt
-  # are `continue-on-error`, so a checkout that fails twice still fails the job
-  # (#466), and the script warns rather than failing.
+  # runs where `deploy-pages` ran or `gate` did not complete, so never on a pull
+  # request's run or a verdict for another commit, which skip `deploy-pages`
+  # deliberately, nor on a manual run, which the thread would read as a real
+  # one. It reads no artifact and checks out util/discussion_report.py and the
+  # util/_actions.py it imports, alone. The job and its steps but the checkout's
+  # second attempt are `continue-on-error`, so a checkout that fails twice still
+  # fails the job (#466), and the script warns rather than failing.
   discussion:
     name: Post the Pages report
     needs: [ gate, deploy-pages, publish-pages ]
     if: >-
       ${{ always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch' &&
       (needs.deploy-pages.result != 'skipped' ||
-      needs.gate.result == 'failure' || needs.gate.result == 'cancelled') }}
+      (needs.gate.result != 'success' && needs.gate.result != 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
