@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -624,6 +625,298 @@ class DependencyGateScanTests(unittest.TestCase):
                 run = subprocess.run([sys.executable, '-I', '-c', check, str(root)], capture_output=True, check=False,
                                      text=True, timeout=120)
                 self.assertEqual((run.returncode, run.stdout.strip()), (0, str(not replaced)), run.stderr)
+
+    def test_a_probe_the_module_may_redirect_through_sys_or_the_import_machinery_is_refused(self) -> None:
+        """A probe reads nothing where the module may make it miss an installed module through :mod:`sys` or the
+        import machinery, after JarryShaw/PyPCAPKit@ea18afa's refused shapes (#562): ``patch.dict`` of the
+        namespace of :mod:`sys`, given any key or named by a string; :mod:`sys`, a module of the import machinery or
+        the probe used other than as a read, as an argument, a default, a loop or ``with`` target or an item, and
+        changed through; a ``__code__`` stored on anything; a write to the namespace of either, by any method, or
+        through a value out of it, and ``__setattr__``, ``__delattr__`` or ``partial(setattr)`` on either, under an
+        inline gate naming its module as a string too; and each shape of :mod:`sys` spelt ``os.sys``. Each really
+        changes what the probe finds."""
+        header = ('import builtins\nimport contextlib\nimport functools\nimport importlib\nimport importlib.machinery\n'
+                  'import importlib.util\nimport operator\nimport os\nimport sys\nimport types\n'
+                  "from unittest import mock\nN = 'json'\nM = sys.modules[__name__]\n")
+        held = 'from importlib.util import find_spec\n'
+        none = 'lambda n: None'
+        nothing = 'lambda *a, **k: None'
+        code = '(lambda name, package=None: None).__code__'
+        chain = 'importlib.util.find_spec(N) is not None'
+        literal = "importlib.util.find_spec('json') is not None"
+        fallback = f'builtins._find_spec = {nothing}\n'  # what util.find_spec finds once its global is deleted
+        families = {
+            'patch.dict of the namespace of sys': {
+                "a string naming sys's __dict__": ("mock.patch.dict('sys.__dict__', path=[]).start()", chain),
+                "a string naming sys's __dict__, given a dict": (
+                    "mock.patch.dict('sys.__dict__', {'meta_path': []}).start()", chain),
+                "sys's __dict__": ("mock.patch.dict(sys.__dict__, {'meta_path': []}).start()", literal),
+                'vars(sys)': ('mock.patch.dict(vars(sys), path=[]).start()', literal),
+            },
+            'sys, the import machinery or the probe used as a value': {
+                'sys given a def': ('def g(m):\n    m.meta_path.clear()\n\n\ng(sys)', chain),
+                'sys given a def by keyword': ('def g(m=None):\n    m.meta_path.clear()\n\n\ng(m=sys)', chain),
+                'sys a default': ('def g(m=sys):\n    m.meta_path.clear()\n\n\ng()', chain),
+                'sys given a lambda': ('(lambda m: m.meta_path.clear())(sys)', chain),
+                'sys a loop name': ('for m in (sys,):\n    m.meta_path.clear()', chain),
+                'sys a comprehension name': ('[m.meta_path.clear() for m in [sys]]', chain),
+                'sys a with target': ('with contextlib.nullcontext(sys) as m:\n    m.meta_path.clear()', chain),
+                'sys held by a SimpleNamespace': ('ns = types.SimpleNamespace(m=sys)\nns.m.meta_path.clear()', chain),
+                'sys mapped over': ('list(map(lambda m: m.meta_path.clear(), [sys]))', chain),
+                'sys given a def that clears its path': ('def g(m):\n    m.path.clear()\n\n\ng(sys)', chain),
+                'sys stored as an attribute': ('os.path.m = sys\nos.path.m.meta_path.clear()', chain),
+                'importlib.util given a def': (
+                    f'def g(m):\n    m._find_spec = {nothing}\n\n\ng(importlib.util)', chain),
+                'importlib.util a loop name': (f'for m in (importlib.util,):\n    m._find_spec = {nothing}', chain),
+                'importlib given a def': (f'def g(m):\n    m.util._find_spec = {nothing}\n\n\ng(importlib)', chain),
+                'importlib.machinery given a def': (
+                    'def g(m):\n    m.PathFinder._get_spec = classmethod(lambda cls, *a: None)\n\n\n'
+                    'g(importlib.machinery)', chain),
+                'the probe given a def': (
+                    f"def g(f):\n    f.__globals__['_find_spec'] = {nothing}\n\n\ng(importlib.util.find_spec)",
+                    literal),
+                'the probe a loop name': (
+                    f"for f in (importlib.util.find_spec,):\n    f.__globals__['find_spec'] = {none}", literal),
+            },
+            'a __code__ stored on anything': {
+                'the probe a loop name': (f'for f in (importlib.util.find_spec,):\n    f.__code__ = {code}', chain),
+                'the probe given a def': (f'def g(f):\n    f.__code__ = {code}\n\n\ng(importlib.util.find_spec)',
+                                          chain),
+                'the probe held by a SimpleNamespace': (
+                    f'ns = types.SimpleNamespace(f=importlib.util.find_spec)\nns.f.__code__ = {code}', chain),
+                'the probe an item': (f'F = [importlib.util.find_spec]\nF[0].__code__ = {code}', chain),
+                'the probe set in a comprehension': (
+                    f"[setattr(f, '__code__', {code}) for f in [importlib.util.find_spec]]", literal),
+                'an imported probe a loop name': (
+                    held + f'for f in (find_spec,):\n    f.__code__ = {code}', 'find_spec(N) is not None'),
+                'import_module a loop name': (f'for f in (importlib.import_module,):\n    f.__code__ = {code}',
+                                              'importlib.import_module(N) is not None'),
+                'the probe eval gives': (f"eval('importlib.util.find_spec').__code__ = {code}", literal),
+            },
+            'a write to the namespace of sys or importlib under an inline literal gate': {
+                "sys.modules through the __dict__'s get": ("sys.__dict__.get('modules')['json'] = None", literal),
+                "sys's __dict__ updated": ('sys.__dict__.update(meta_path=[])', literal),
+                "a name bound to importlib.util's __dict__ updated": (
+                    f'd = importlib.util.__dict__\nd.update(find_spec={none})', literal),
+                "importlib.util's __dict__ given dict.update": (
+                    f'dict.update(importlib.util.__dict__, find_spec={none})', literal),
+                'vars(importlib.util) given operator.ior': (
+                    f"operator.ior(vars(importlib.util), {{'find_spec': {none}}})", literal),
+                "importlib.util's __dict__ given operator.setitem": (
+                    f"operator.setitem(importlib.util.__dict__, 'find_spec', {none})", literal),
+                'vars(importlib.util) given dict.__setitem__': (
+                    f"dict.__setitem__(vars(importlib.util), 'find_spec', {none})", literal),
+                "importlib.util's __dict__ given dict.__ior__": (
+                    f"dict.__ior__(importlib.util.__dict__, {{'find_spec': {none}}})", literal),
+                "a value of sys's namespace cleared in a loop": (
+                    "for k, v in vars(sys).items():\n    if k == 'meta_path':\n        v.clear()", literal),
+                "a value of a copy of sys's namespace cleared": (
+                    "copied = dict(vars(sys))\ncopied['meta_path'].clear()", literal),
+                "a value of sys's namespace held in a list": ("L = [vars(sys)['meta_path']]\nL[0].clear()", literal),
+                "a value of sys's namespace given a def": (
+                    "def g(v):\n    v.clear()\n\n\ng(vars(sys)['meta_path'])", literal),
+                "a method got off a value of sys's namespace": ("getattr(vars(sys)['meta_path'], 'clear')()", literal),
+                "a value of sys's namespace returned by a def": (
+                    "def r():\n    return vars(sys)['meta_path']\n\n\nr().clear()", literal),
+                "a value of sys's namespace held in a dict": (
+                    "T = {'k': vars(sys)['meta_path']}\nT['k'].clear()", literal),
+                "a method got off a name bound to a value of sys's namespace": (
+                    "v = vars(sys)['meta_path']\ngetattr(v, 'clear')()", literal),
+                "a value of sys's namespace an element of a comprehension": (
+                    "[v.clear() for v in [vars(sys)['meta_path']]]", literal),
+                "a value of sys's namespace a class attribute": (
+                    "class K:\n    v = vars(sys)['meta_path']\n\n\nK.v.clear()", literal),
+                "a value of sys's namespace a with item": (
+                    "with contextlib.nullcontext(vars(sys)['meta_path']) as v:\n    v.clear()", literal),
+                "a value of sys's namespace augmented": ("v = vars(sys)['meta_path']\nv += []\nv.clear()", literal),
+                'object.__setattr__ on importlib.util': (
+                    f"object.__setattr__(importlib.util, 'find_spec', {none})", literal),
+                "the __setattr__ of importlib.util's type": (
+                    f"type(importlib.util).__setattr__(importlib.util, 'find_spec', {none})", literal),
+                'a bound __setattr__ of importlib.util': (f"importlib.util.__setattr__('find_spec', {none})", literal),
+                'setattr on importlib.util through functools.partial': (
+                    f"functools.partial(setattr, importlib.util, 'find_spec', {none})()", literal),
+                'a bound __setattr__ of sys': ("sys.__setattr__('path', [])", literal),
+                'object.__setattr__ on sys': ("object.__setattr__(sys, 'path', [])", literal),
+                'setattr on sys through functools.partial': ("functools.partial(setattr, sys, 'path', [])()", literal),
+                'a bound __delattr__ of importlib.util': (
+                    fallback + "importlib.util.__delattr__('_find_spec')", literal),
+                'object.__delattr__ on importlib.util': (
+                    fallback + "object.__delattr__(importlib.util, '_find_spec')", literal),
+                'delattr on importlib.util through functools.partial': (
+                    fallback + "functools.partial(delattr, importlib.util, '_find_spec')()", literal),
+            },
+        }
+        spelt = {}  # type: dict[str, tuple[str, str]]
+        for family, cases in families.items():
+            for label, (body, condition) in cases.items():
+                if re.search(r'\bsys\b', body):
+                    spelt[f'{family}: {label}'] = (re.sub(r"(?<![\w.'])sys\b", 'os.sys', body).replace(
+                        "'sys.", "'os.sys."), condition)
+        families['each of them spelt os.sys'] = spelt
+        check = ('import importlib.util\nimport sys\nsys.path.insert(0, sys.argv[1])\n'
+                 "real = importlib.util.find_spec('json') is not None\nimport tests.test_read as m\n"
+                 'print(real, m.HAS_X is real)\n')
+        for family, cases in families.items():
+            for label, (body, condition) in cases.items():
+                with self.subTest(family=family, case=label):
+                    root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=condition)})
+                    module = root / 'tests' / 'test_read.py'
+                    self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                      _dependency_gates.module_inline_requirements(module)),
+                                     ({'HAS_X': frozenset()}, {condition: frozenset()}))
+                    (root / 'tests' / '__init__.py').write_text('', encoding='utf-8')
+                    run = subprocess.run([sys.executable, '-I', '-c', check, str(root)], capture_output=True,
+                                         check=False, text=True, timeout=120)
+                    self.assertEqual((run.returncode, run.stdout.strip()), (0, 'True False'), run.stderr)
+
+    def test_a_read_of_sys_or_the_import_machinery_still_reads(self) -> None:
+        """JarryShaw/PyPCAPKit@ea18afa's and @d37cbec's controls, uses that only read :mod:`sys`, the import
+        machinery, a namespace of either or a value out of it, still read as requiring the module (#562), ``os.sys``
+        too; under an inline
+        gate naming it as a string, so do those reaching a namespace, where the flag reads nothing, as
+        :func:`~tests._dependency_gates._namespace_written` states."""
+        header = ('import importlib\nimport importlib.util\nimport os\nimport sys\nfrom unittest import mock\n'
+                  "N = 'json'\nM = sys.modules[__name__]\n")
+        held = 'from importlib.util import find_spec\n'
+        chain = 'importlib.util.find_spec(N) is not None'
+        literal = "importlib.util.find_spec('json') is not None"
+        whole = {
+            'an import': (held, 'find_spec(N) is not None'),
+            'a name bound once to one': (held + 'probe = find_spec', 'probe(N) is not None'),
+            'a chain off importlib': ('', chain),
+            'a getattr off importlib.util': ('', "getattr(importlib.util, 'find_spec')(N) is not None"),
+            'a chain off a name bound to importlib.util': ('u = importlib.util', 'u.find_spec(N) is not None'),
+            'a store of another name on the module': (held + 'M.other = 1', 'find_spec(N) is not None'),
+            'patch.object of another name on the module': (
+                held + "mock.patch.object(M, 'other', 1, create=True).start()", 'find_spec(N) is not None'),
+            'a string patch of another module': (
+                held + "mock.patch('os.sep', '/').start()", 'find_spec(N) is not None'),
+            'a getattr of sys.modules read': ("found = getattr(sys, 'modules').get('json')", chain),
+            'an entry of sys.modules got and compared with None': ('gone = sys.modules.get(N) is None', chain),
+            'sys.version_info compared': ('new = sys.version_info >= (3, 8)', chain),
+            'sys.executable in a list': ('argv = [sys.executable, os.sys.executable]', chain),
+            'an attribute of _frozen_importlib read': (
+                'import _frozen_importlib\nname = _frozen_importlib.__name__', chain),
+        }
+        spaced = {
+            "importlib.util's __dict__ tested by in": "found = 'find_spec' in importlib.util.__dict__",
+            'the length of vars(importlib.util)': 'size = len(vars(importlib.util))',
+            "a dict() copy of importlib.util's __dict__ updated": (
+                'copied = dict(importlib.util.__dict__)\ncopied.update(find_spec=lambda n: None)'),
+            'sys and importlib given the readers': (
+                "ns = vars(sys)\nfound = getattr(importlib.util, 'find_spec')\nhas = hasattr(sys, 'meta_path')\n"
+                'kind = isinstance(importlib, type)\nkey = id(sys)\nshown = repr(importlib.util)\n'
+                'made = type(sys)\nnames = dir(importlib.util)'),
+            "a value of sys's namespace only compared": (
+                "for k, v in vars(sys).items():\n    if k == 'meta_path' and v is not None:\n        pass"),
+            "the keys of sys's namespace listed and counted": (
+                'names = list(vars(sys))\ncount = len(importlib.util.__dict__)'),
+            'object.__setattr__ on another object': (
+                "class K:\n    pass\n\n\nk = K()\nobject.__setattr__(k, 'x', 1)"),
+        }
+        cases = {label: (body, condition, frozenset({'json'})) for label, (body, condition) in whole.items()}
+        cases.update((f'{label}, literal', (body, literal, frozenset())) for label, body in spaced.items())
+        cases.update((f'{label}, os.sys', (re.sub(r"(?<![\w.'])sys\b", 'os.sys', body), condition, flag))
+                     for label, (body, condition, flag) in list(cases.items()) if re.search(r'\bsys\b', body))
+        for label, (body, condition, flag) in cases.items():
+            with self.subTest(case=label):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=condition)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': flag}, {condition: frozenset({'json'})}))
+
+    def test_sys_off_another_module_or_the_frozen_import_machinery_changed_refuses_a_probe(self) -> None:
+        """JarryShaw/PyPCAPKit@d37cbec's rows (#562): :mod:`sys` reached as an attribute of another module, as
+        ``os.sys`` or off what ``import_module`` or ``__import__`` returns, changed by a store, a method, a string
+        ``patch`` or ``patch.dict``, or given a function; a store, ``setattr`` or a string ``patch`` on
+        ``_frozen_importlib`` or ``_frozen_importlib_external``; and ``setattr`` or ``patch.object`` of what an
+        import searches on :mod:`sys`, ``os.sys`` too, each refuse a probe, as a flag and inline."""
+        header = ('import builtins\nimport contextlib\nimport importlib\nimport importlib.util\nimport sys\n'
+                  "import types\nfrom unittest import mock\nN = 'json'\nM = sys.modules[__name__]\n")
+        rows = {
+            'sys.path replaced through os.sys': 'import os\nos.sys.path = []',
+            'sys.meta_path cleared through os.sys': 'import os\nos.sys.meta_path.clear()',
+            'sys.path inserted into through os.sys': "import os\nos.sys.path.insert(0, '/x')",
+            'sys.path replaced through import_module of os': "importlib.import_module('os').sys.path = []",
+            'sys.path replaced through __import__ of os': "__import__('os').sys.path = []",
+            "a dict mock of os.sys's __dict__ a string names": "mock.patch.dict('os.sys.__dict__', path=[]).start()",
+            'sys.path replaced through a from import of os.sys': 'from os import sys as s\ns.path = []',
+            'a string patch of sys.path through os.sys': "mock.patch('os.sys.path', []).start()",
+            'a store on _frozen_importlib': 'import _frozen_importlib\n_frozen_importlib._find_spec = None',
+            'setattr on _frozen_importlib': "import _frozen_importlib\nsetattr(_frozen_importlib, '_find_spec', None)",
+            'a string patch of _frozen_importlib': "mock.patch('_frozen_importlib._find_spec', None).start()",
+            'a store on _frozen_importlib_external': (
+                'import _frozen_importlib_external\n_frozen_importlib_external.PathFinder = None'),
+            'setattr on _frozen_importlib_external': (
+                "import _frozen_importlib_external\nsetattr(_frozen_importlib_external, 'PathFinder', None)"),
+            'a string patch of _frozen_importlib_external': (
+                "mock.patch('_frozen_importlib_external.PathFinder', None).start()"),
+            'os.sys given a function': 'import os\nprint(os.sys)',
+            'setattr of path on sys': "setattr(sys, 'path', [])",
+            'patch.object of path on sys': "mock.patch.object(sys, 'path', []).start()",
+            'patch.object of path on os.sys': "import os\nmock.patch.object(os.sys, 'path', []).start()",
+        }
+        condition = 'importlib.util.find_spec(N) is not None'
+        for label, body in rows.items():
+            with self.subTest(case=label):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=condition)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': frozenset()}, {condition: frozenset()}))
+
+    def test_a_use_of_the_import_machinery_reads_or_refuses_by_where_it_flows(self) -> None:
+        """Each way :func:`~tests._dependency_gates._read_only` follows a use reads or refuses as pinned (#562): a
+        module of the import machinery compared, a bare expression, a test, given ``getattr`` with a default; a copy
+        of its namespace by ``dict(**)``; the probe negated, an arm of a conditional or an operand of ``or``; and,
+        refusing as a real redirection, the probe's module bound with ``:=``, an imported probe in a loop,
+        ``sys.meta_path`` got by ``getattr`` with a default in a loop, and :mod:`sys` held by a class attribute,
+        each changing what the probe finds. Under an inline gate naming the module as a string, a use reaching a
+        namespace leaves the flag reading nothing."""
+        header = ('import importlib\nimport importlib.util\nimport sys\n'
+                  "N = 'json'\nM = sys.modules[__name__]\n")
+        nothing = 'lambda *a, **k: None'
+        chain = 'importlib.util.find_spec(N) is not None'
+        literal = "importlib.util.find_spec('json') is not None"
+        read, unread = frozenset({'json'}), frozenset()
+        rows = {
+            'importlib.util compared': ('same = importlib.util is not None', chain, read, read),
+            'importlib.util a bare expression': ('importlib.util', chain, read, read),
+            'importlib.util a test': ('ok = 1 if importlib.util else 0', chain, read, read),
+            'getattr of sys given a default': ("found = getattr(sys, 'path', None) is not None", chain, read, read),
+            "a dict(**) copy of importlib.util's namespace updated": (
+                'copied = dict(**vars(importlib.util))\ncopied.update(find_spec=None)', literal, unread, read),
+            'the probe negated': ('missing = not importlib.util.find_spec', chain, read, read),
+            'the probe an arm of a conditional': ('probe = importlib.util.find_spec if N else None', chain, read, read),
+            'the probe an operand of or': ('probe = importlib.util.find_spec or None', chain, read, read),
+            "the probe's module bound with :=, a redirection": (
+                f"(m := importlib.util).find_spec.__globals__['_find_spec'] = {nothing}", literal, unread, unread),
+            'an imported probe a loop name, a redirection': (
+                'from importlib.util import find_spec as fs\n'
+                f"for f in (fs,):\n    f.__globals__['_find_spec'] = {nothing}",
+                literal, unread, unread),
+            'sys held by a class attribute, a redirection': (
+                'class K:\n    m = sys\n\n\nvars(K)[chr(109)].meta_path.clear()', literal, unread, unread),
+            'getattr of sys given a default, cleared in a loop, a redirection': (
+                "for p in (getattr(sys, 'meta_path', None),):\n    p.clear()", chain, unread, unread),
+        }
+        check = ('import importlib.util\nimport sys\nsys.path.insert(0, sys.argv[1])\n'
+                 "real = importlib.util.find_spec('json') is not None\nimport tests.test_read as m\n"
+                 'print(real, m.HAS_X is real)\n')
+        for label, (body, condition, flag, inline) in rows.items():
+            with self.subTest(case=label):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=condition)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': flag}, {condition: inline}))
+                (root / 'tests' / '__init__.py').write_text('', encoding='utf-8')
+                run = subprocess.run([sys.executable, '-I', '-c', check, str(root)], capture_output=True,
+                                     check=False, text=True, timeout=120)
+                self.assertEqual((run.returncode, run.stdout.strip()),
+                                 (0, 'True ' + str(inline == read)), run.stderr)
 
     def test_a_helper_reads_its_free_names_and_helpers_in_the_module_never_in_its_caller(self) -> None:
         """Python resolves a callee's free names in the module, so a ``def`` or ``lambda`` probing a module-level
@@ -2904,7 +3197,8 @@ class DependencyGateScanTests(unittest.TestCase):
         another attribute of ``sys`` or of ``builtins`` or ``pkgutil``, one whose target's last part is not
         ``modules``, ``patch.object`` of ``os`` given a parameter, and ``patch.dict`` of a string naming another dict,
         of a dict off a module, by values it cannot read and through another name there too, of a name bound only
-        to a new dict (#547), or setting another key, set none (#319)."""
+        to a new dict (#547), or setting another key of ``builtins``, set none (#319); one of the namespace of
+        :mod:`sys` given any key refuses every probe (#562)."""
         probe = ("import builtins\nimport importlib\nimport os\nimport pkgutil\nimport sys\nfrom unittest import mock\n"
                  "from importlib.util import find_spec\nN = 'furo'\n")
         new = "{'fake': sys.modules[__name__]}"
@@ -2972,7 +3266,7 @@ class DependencyGateScanTests(unittest.TestCase):
             'patch of another attribute': f"mock.patch('sys.argv', []).start()\n{string}",
             'patch.multiple of another attribute': f"mock.patch.multiple(sys, argv=[]).start()\n{string}",
             'patch of a target parted by a colon': f"mock.patch('sys:modules', {new}).start()\n{string}",
-            'patch.dict of a string setting another key': f"mock.patch.dict('sys.__dict__', path=[]).start()\n{string}",
+            'patch.dict of a string setting another key': "mock.patch.dict('builtins.__dict__', print=print).start()",
             'patch.dict of a string naming another dict': "mock.patch.dict('os.environ', modules='x').start()",
             'patch of another builtin': "mock.patch('builtins.print', print).start()",
             'patch.dict of a name bound only to a new dict': "d = {}\nmock.patch.dict(d, modules='x').start()",
@@ -3289,7 +3583,7 @@ class DependencyGateScanTests(unittest.TestCase):
                 self.assertEqual(readings(self, probe + body, 'find_spec(N) is not None'), (frozenset(),) * 2)
         read = {
             'a plain value stored by patch.object': f"mock.patch.object(os.path, 'm', 1, create=True)\n{owner}",
-            'another module stored': f"os.path.m = sys\n{owner}",
+            'another module stored': f"os.path.m = types\n{owner}",
             'an attribute set on self': ("class K:\n    def __init__(self):\n        self.tmp = 1\n\n\nK()\n"
                                          "mock.patch.object(os.path, 'N', 1)"),
             "a def of this repository's whose name holds patch": (
