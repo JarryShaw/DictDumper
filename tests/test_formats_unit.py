@@ -84,7 +84,8 @@ class TestBuiltInFormats(unittest.TestCase):
     """The formats ``dictdumper`` ships."""
 
     def test_names(self) -> None:
-        for name, dumper_cls in (('json', dictdumper.JSON), ('plist', dictdumper.PLIST), ('tree', dictdumper.Tree)):
+        for name, dumper_cls in (('json', dictdumper.JSON), ('jsonl', dictdumper.JSONL), ('plist', dictdumper.PLIST),
+                                 ('tree', dictdumper.Tree), ('yaml', dictdumper.YAML)):
             with self.subTest(name=name):
                 self.assertIs(dictdumper.get_dumper(name), dumper_cls)
 
@@ -391,9 +392,9 @@ class TestRegisterDumper(unittest.TestCase):
 
         with warnings.catch_warnings():
             warnings.simplefilter('error')
-            register_dumper(KeepsCase('YAML'), PriceJSON)
-        self.assertEqual(held_as(self.formats, PriceJSON), {'yaml': str})
-        self.assertIs(dictdumper.get_dumper('yaml'), PriceJSON)
+            register_dumper(KeepsCase('PRICE'), PriceJSON)
+        self.assertEqual(held_as(self.formats, PriceJSON), {'price': str})
+        self.assertIs(dictdumper.get_dumper('price'), PriceJSON)
 
         with self.assertWarns(RegistryWarning) as context:
             register_dumper(KeepsCase('JSON'), PriceJSON)

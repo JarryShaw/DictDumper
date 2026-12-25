@@ -43,9 +43,11 @@ class TestLayout(unittest.TestCase):
     HOMES = {
         'dictdumper.dumper': ('Dumper',),
         'dictdumper.formats.json': ('JSON',),
+        'dictdumper.formats.jsonl': ('JSONL',),
         'dictdumper.formats.plist': ('PLIST',),
         'dictdumper.formats.tree': ('Tree',),
         'dictdumper.formats.xml': ('XML',),
+        'dictdumper.formats.yaml': ('YAML',),
         'dictdumper.toolkit.dumper': ('encode_array', 'encode_complex', 'encode_deque', 'encode_enum', 'encode_items',
                                       'encode_namespace', 'encode_span', 'encode_text', 'encode_timedelta',
                                       'encode_timezone', 'encode_zone'),
@@ -148,8 +150,8 @@ class TestImport(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), dictdumper.__file__)
 
     def test_exports(self) -> None:
-        self.assertEqual(dictdumper.__all__, ['JSON', 'PLIST', 'Tree'])
-        for name in ('Dumper', 'XML', 'JSON', 'PLIST', 'Tree', 'get_dumper', 'register_dumper'):
+        self.assertEqual(dictdumper.__all__, ['JSON', 'JSONL', 'PLIST', 'Tree', 'YAML'])
+        for name in ('Dumper', 'XML', 'JSON', 'JSONL', 'PLIST', 'Tree', 'YAML', 'get_dumper', 'register_dumper'):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(dictdumper, name))
 
@@ -170,7 +172,8 @@ class TestImport(unittest.TestCase):
 class TestSignatures(unittest.TestCase):
     """Each public signature takes its input positionally and a closed keyword set after it (#136)."""
 
-    CLASSES = (dictdumper.Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree)
+    CLASSES = (dictdumper.Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.Tree,
+               dictdumper.YAML)
 
     @staticmethod
     def params(func: Callable[..., Any], skip: int = 1) -> list[tuple[str, object]]:

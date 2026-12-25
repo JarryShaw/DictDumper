@@ -1,0 +1,222 @@
+# -*- coding: utf-8 -*-
+"""``YAML`` output: a document per block, read back with PyYAML's ``safe_load_all`` (#220).
+
+The layout is pinned by ``test_layout``; every other case compares what PyYAML reads back, a value of each type
+the registry takes against its own type and ``repr``, and a key or a block name against the text ``JSON`` spells
+it as.
+
+"""
+
+import datetime
+import math
+import os
+import unittest
+from collections.abc import Iterator
+
+import dictdumper
+from dictdumper.dumper import Dumper
+from dictdumper.utilities.exceptions import DumperError
+from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS,
+                            golden_blocks, load_json, make_tempdir, read_bytes, read_text, rebuild)
+from tests.test_json_unit import DATE_TEXTS, JSON_STRINGS, dated
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    yaml = None  # type: ignore[assignment]
+
+#: Strings a plain scalar would turn into another type or break, each read back as itself.
+LOOKALIKES = ['yes', 'No', 'on', 'OFF', 'y', 'n', 'true', 'False', 'null', '~', 'Null', '', ' ', '1e3', '0x1F',
+              '0o17', '017', '0b1', '1_000', '12:30', '190:20:30', '.inf', '-.Inf', '.NaN', '2020-01-31',
+              '2020-01-31 20:15:10', '=', '<<', ' lead', 'trail ', 'a: b', 'a #b', '#c', '- x', '? x', '[1]', '{a}',
+              '!tag', '&a', '*a', '|', '>', '%YAML', '@', '`', '---', '...', 'a\nb', 'a\r\nb', 'a\x85b',
+              'a\u2028b', 'a\u2029b', 'a\tb', '\ufeffbom', 'a\\nb', 'q"q', "s's", 'a\u00a0b']
+
+#: Values YAML has a form for, beyond ``ROUND_TRIP``, each read back equal and of its own type.
+NATIVE = {
+    'none': None,
+    'nan': math.nan,
+    'inf': math.inf,
+    'negative_inf': -math.inf,
+    'exponent': 1e-07,
+    'large_exponent': 1e+100,
+    'huge_int': 10 ** 400,
+    'bytes': b'\x00\xff',
+    'empty_bytes': b'',
+    'date': datetime.date(2020, 1, 31),
+    'datetime': datetime.datetime(2020, 1, 31, 20, 15, 10),
+    'microseconds': datetime.datetime(2020, 1, 31, 20, 15, 10, 5),
+    'aware': datetime.datetime(2020, 1, 31, 20, 15, 10, tzinfo=datetime.timezone(datetime.timedelta(hours=-3.5))),
+    'utc': datetime.datetime(2020, 1, 31, 20, 15, 10, tzinfo=datetime.timezone.utc),
+    'early': datetime.datetime(1, 1, 1),
+    'nested': [[{'a': [[], {}]}], {}, []],
+}
+
+
+def documents(path: str) -> list[object]:
+    """The documents of ``path``, read with ``yaml.safe_load_all``."""
+    return list(yaml.safe_load_all(read_text(path)))
+
+
+def same(back: object, value: object) -> bool:
+    """Whether ``back`` is ``value``'s type and ``repr``, a NaN's included."""
+    return type(back) is type(value) and (repr(back) == repr(value) or back == value)
+
+
+@unittest.skipIf(yaml is None, 'needs PyYAML, from the test extra')
+class TestYAMLFile(unittest.TestCase):
+    """The stream a ``YAML`` dumper writes, call by call."""
+
+    def setUp(self) -> None:
+        self.tmpdir = make_tempdir(self)
+        self.path = os.path.join(self.tmpdir, 'out.yaml')
+
+    def dump(self, value: object) -> object:
+        """Dump ``{'v': value}`` to a fresh file and return what PyYAML reads back as ``v``."""
+        dictdumper.YAML(self.path)({'v': value}, name='block')
+        (document,) = documents(self.path)
+        return document['value']['v']
+
+    def test_kind_and_filename(self) -> None:
+        dumper = dictdumper.YAML(self.path)
+        self.assertEqual((dumper.kind, dumper.filename), ('yaml', self.path))
+        self.assertIs(dictdumper.get_dumper('yaml'), dictdumper.YAML)
+
+    def test_new_file_is_empty(self) -> None:
+        dictdumper.YAML(self.path)
+        self.assertEqual(read_bytes(self.path), b'')
+        self.assertEqual(documents(self.path), [])
+
+    def test_layout(self) -> None:
+        """A key or an item to a row, indented by two spaces, and a mapping or sequence in a sequence from its
+        ``-``."""
+        dictdumper.YAML(self.path)({'a': [{'b': 1, 'c': []}, [2, [3]], {}], 'd': {'e': None}, 'f': {}}, name='x')
+        self.assertEqual(read_text(self.path), '---\nname: "x"\nvalue:\n  "a":\n    - "b": 1\n      "c": []\n'
+                                               '    - - 2\n      - - 3\n    - {}\n  "d":\n    "e": null\n  "f": {}\n')
+
+    def test_each_call_appends_a_document(self) -> None:
+        """A call leaves every byte before it as it was, and the stream reads back a document per block."""
+        dumper = dictdumper.YAML(self.path)
+        written, names = b'', []
+        for name, value in golden_blocks():
+            dumper(value, name=name)
+            names.append(name)
+            with self.subTest(name=name):
+                text = read_bytes(self.path)
+                self.assertTrue(text.startswith(written))
+                self.assertEqual([document['name'] for document in documents(self.path)], names)
+                written = text
+
+    def test_a_torn_document_loads_as_other_data(self) -> None:
+        """A stream cut inside its last document can still load, as data no block held."""
+        dumper = dictdumper.YAML(self.path)
+        dumper({'a': 1}, name='first')
+        dumper({'b': [1, 2], 'c': 'text'}, name='second')
+        text = read_text(self.path)
+        torn = list(yaml.safe_load_all(text[:text.rindex('\n  "c"')]))
+        self.assertEqual(torn[-1], {'name': 'second', 'value': {'b': [1, 2]}})
+
+    def test_round_trip(self) -> None:
+        """Every value YAML has a form for reads back equal and of its own type."""
+        for case, value in {**ROUND_TRIP, **JSON_STRINGS, **NATIVE}.items():
+            with self.subTest(case=case):
+                self.assertTrue(same(back := self.dump(value), value), f'{back!r} != {value!r}')
+
+    def test_strings_read_back_as_strings(self) -> None:
+        """A string is quoted, so one a plain scalar would read as another type, or break, reads back as itself, as
+        a value, a key and a block name alike."""
+        block = {text: [text, {text: text}] for text in LOOKALIKES}
+        dictdumper.YAML(self.path)(block, name='lookalikes')
+        self.assertEqual(documents(self.path), [{'name': 'lookalikes', 'value': block}])
+        for text in LOOKALIKES:
+            dictdumper.YAML(self.path)({text: text}, name=text)
+            with self.subTest(text=text):
+                self.assertEqual(documents(self.path), [{'name': text, 'value': {text: text}}])
+
+    def test_every_registered_type_reads_back(self) -> None:
+        """A value of each type an entry takes, on ``YAML`` or ``Dumper``, reads back as itself or as the record
+        rebuilding it."""
+        corpus = {**ROUND_TRIP, **NATIVE, **ATOMS, **CONTAINERS, 'time': datetime.time(20, 15, 10, 5),
+                  'bytearray': bytearray(b'\x00\xff'), 'memoryview': memoryview(b'\x00\xff')}
+        registered = {type_ for cls in dictdumper.YAML.__mro__ if issubclass(cls, Dumper) for type_ in cls.__type__}
+        covered = {type_ for value in corpus.values() for type_ in type(value).__mro__}
+        self.assertEqual(registered - covered, set())
+        for case, value in corpus.items():
+            with self.subTest(case=case):
+                back = self.dump(value)
+                if isinstance(value, (bytearray, memoryview)):
+                    back = type(value)(back['value']) if back['type'] == type(value).__name__ else back
+                    self.assertEqual(bytes(back), bytes(value))
+                else:
+                    back = rebuild(back)
+                self.assertIs(type(back), type(value))
+                self.assertTrue(repr(back) == repr(value) or back == value, f'{back!r} != {value!r}')
+
+    def test_keys_and_names_as_json_spells_them(self) -> None:
+        """A key at any depth or a block name that is no ``str`` reads back as the text ``JSON`` gives it."""
+        keys = [1, 2.5, None, True, math.nan, *MIXIN_MEMBERS.values(),
+                *(key for key, _ in {**TYPE_MIXIN_MEMBERS, **OWN_TEXT_KEYS}.values())]
+        for key in keys:
+            with self.subTest(key=key):
+                plain = os.path.join(self.tmpdir, 'out.json')
+                dictdumper.JSON(plain)({key: {key: 0}}, name=key)
+                dictdumper.YAML(self.path)({key: {key: 0}}, name=key)
+                ((text, value),) = load_json(plain).items()
+                self.assertEqual(documents(self.path), [{'name': text, 'value': value}])
+
+    def test_mixin_values(self) -> None:
+        """A str- or number-mixin member reads back as its value."""
+        for case, member in MIXIN_MEMBERS.items():
+            with self.subTest(case=case):
+                self.assertTrue(same(self.dump(member), member.value))
+
+    def test_date_text_quoted(self) -> None:
+        """A date, a datetime or a time of a subclass whose ``isoformat()`` is no timestamp reads back as its text,
+        and so does an aware datetime whose offset holds seconds."""
+        offset = datetime.timezone(datetime.timedelta(hours=1, seconds=1))
+        seconds = datetime.datetime(2020, 1, 31, tzinfo=offset)
+        self.assertEqual(self.dump(seconds), seconds.isoformat())
+
+        class Registered(dictdumper.YAML):
+            __type__ = {datetime.time: '_append_date'}
+
+        for case, text in DATE_TEXTS.items():
+            for value in dated(text):
+                with self.subTest(case=case, type=type(value).__mro__[1].__name__):
+                    Registered(self.path)({'v': value, text: [value]}, name='block')
+                    self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': text, text: [text]}}])
+
+    def test_binary_by_its_bytes(self) -> None:
+        """A ``bytes`` subclass is written by its bytes, whatever methods it overrides."""
+        class Overriding(bytes):
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
+            def __iter__(self) -> Iterator[int]:
+                return iter(b'zz')
+
+        self.assertEqual(self.dump(Overriding(b'ab')), b'ab')
+
+    def test_binary_by_its_buffer(self) -> None:
+        """A ``bytearray`` or ``memoryview`` a subclass registers to the binary writer is written by its bytes."""
+        class Registered(dictdumper.YAML):
+            __type__ = {bytearray: '_append_binary', memoryview: '_append_binary'}
+
+        class Overriding(bytearray):
+            def __iter__(self) -> Iterator[int]:
+                return iter(b'zz')
+
+        for value in (bytearray(b'\x00\xff'), Overriding(b'ab'), memoryview(b'\x00\xff')):
+            with self.subTest(type=type(value).__name__):
+                Registered(self.path)({'v': value}, name='block')
+                self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': bytes(value)}}])
+
+    def test_unsupported_types(self) -> None:
+        for value in (object(), int):
+            with self.subTest(type=type(value).__name__):
+                with self.assertRaisesRegex(DumperError, type(value).__name__):
+                    self.dump(value)
+
+
+if __name__ == '__main__':
+    unittest.main()

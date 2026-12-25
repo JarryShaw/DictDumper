@@ -6,8 +6,8 @@ DictDumper - Stream Formatted Output Dumper
 ===========================================
 
 DictDumper is an open source Python library that writes :class:`dict` contents
-to a file as a stream of named blocks, in JSON, Apple property list or tree-view
-text. The file is a complete document after every block.
+to a file as a stream of named blocks, in JSON, JSON Lines, Apple property list,
+tree-view text or YAML. The file is a complete document after every block.
 
 .. important::
 
@@ -66,10 +66,14 @@ class:
      - Writes
    * - :class:`~dictdumper.formats.json.JSON`
      - JSON
+   * - :class:`~dictdumper.formats.jsonl.JSONL`
+     - JSON Lines, a block to a line
    * - :class:`~dictdumper.formats.plist.PLIST`
      - Apple property list, in its XML form
    * - :class:`~dictdumper.formats.tree.Tree`
      - tree-view text
+   * - :class:`~dictdumper.formats.yaml.YAML`
+     - a YAML stream, a block to a document
    * - :class:`~dictdumper.formats.xml.XML`
      - nothing itself: the base class of :class:`~dictdumper.formats.plist.PLIST`, for
        XML-based formats
