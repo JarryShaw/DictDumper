@@ -8,6 +8,7 @@ blocks, in these formats:
 - :class:`~dictdumper.formats.jsonl.JSONL` writes JSON Lines, a block to a line;
 - :class:`~dictdumper.formats.plist.PLIST` writes an Apple property list, in its
   XML form;
+- :class:`~dictdumper.formats.toml.TOML` writes TOML, a block to a table;
 - :class:`~dictdumper.formats.tree.Tree` writes tree-view text;
 - :class:`~dictdumper.formats.yaml.YAML` writes a YAML stream, a block to a
   document.
@@ -33,6 +34,7 @@ from dictdumper.formats.xml import XML as XML  # pylint: disable=unused-import,u
 # Utility Classes
 from dictdumper.formats.json import JSON
 from dictdumper.formats.jsonl import JSONL
+from dictdumper.formats.toml import TOML
 from dictdumper.formats.plist import PLIST
 from dictdumper.formats.tree import Tree
 from dictdumper.formats.yaml import YAML
@@ -41,7 +43,7 @@ from dictdumper.formats.yaml import YAML
 from dictdumper.formats import get_dumper as get_dumper  # pylint: disable=unused-import,useless-import-alias
 from dictdumper.formats import register_dumper as register_dumper  # pylint: disable=unused-import,useless-import-alias
 
-__all__ = ['JSON', 'JSONL', 'PLIST', 'Tree', 'YAML']
+__all__ = ['JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'YAML']
 
 # version string
 __version__ = '1.0.0'

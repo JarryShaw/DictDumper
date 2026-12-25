@@ -85,7 +85,7 @@ class TestBuiltInFormats(unittest.TestCase):
 
     def test_names(self) -> None:
         for name, dumper_cls in (('json', dictdumper.JSON), ('jsonl', dictdumper.JSONL), ('plist', dictdumper.PLIST),
-                                 ('tree', dictdumper.Tree), ('yaml', dictdumper.YAML)):
+                                 ('toml', dictdumper.TOML), ('tree', dictdumper.Tree), ('yaml', dictdumper.YAML)):
             with self.subTest(name=name):
                 self.assertIs(dictdumper.get_dumper(name), dumper_cls)
 

@@ -49,11 +49,15 @@ DictDumper writes whatever the caller passes it, and those values often come fro
 untrusted source: a parsed packet, a request, another program's output. Vulnerabilities
 in how they are written are in scope, in particular:
 
-- a block name, key or value that changes the structure of a `JSON` or `PLIST`
-  document -- ending its string or element early, or adding a key or element the input
-  did not have -- rather than reading back as the text it was. Both formats escape
-  all three for this reason ([#121](https://github.com/JarryShaw/DictDumper/issues/121),
-  [#125](https://github.com/JarryShaw/DictDumper/issues/125)),
+- a block name, key or value that changes the structure of a `JSON`, `JSONL`,
+  `PLIST`, `TOML` or `YAML` document -- ending its string or element early, or adding
+  a key, element, line, table or document the input did not have -- rather than
+  reading back as the text it was, save a lone surrogate in `TOML`, which is written
+  as the text of its `\uXXXX` escape with a `UnicodeWarning`. Each of these formats
+  escapes all three for this reason
+  ([#121](https://github.com/JarryShaw/DictDumper/issues/121),
+  [#125](https://github.com/JarryShaw/DictDumper/issues/125)), a line break included,
+  so a `JSONL` block stays on its line,
 - anything that executes code, or reads or writes a file other than the one the dumper
   was given, as a result of the *contents* of a value.
 
@@ -64,16 +68,17 @@ Out of scope:
   caller's job,
 - `Tree` output, which writes values as a view for people to read rather than a format
   to parse back, so a value that imitates the lines around it is not a vulnerability,
-- output that is wrong, or that a standard reader such as `json` or `plistlib` rejects,
-  without the input choosing its structure; that is an ordinary bug and belongs in a
-  public issue.
+- output that is wrong, or that a standard reader such as `json`, `plistlib`, `tomllib`
+  or a YAML safe loader rejects, without the input choosing its structure; that is an
+  ordinary bug and belongs in a public issue.
 
 ## Handling Untrusted Values
 
 - **Keep untrusted input out of the path.** Creating a dumper truncates the file it
   names, so a path built from input can overwrite any file the process can write.
-- **Read the output with the format's own reader**, such as `json` or `plistlib`,
-  rather than by matching its text.
+- **Read the output with the format's own reader**, such as `json` (a line at a time
+  for `JSONL`), `plistlib`, `tomllib` or a YAML safe loader such as PyYAML's
+  `safe_load_all`, rather than by matching its text.
 - **Expect failure.** A value of an unsupported type raises
   `dictdumper.utilities.exceptions.DumperError`, and deeply nested input can raise
   `RecursionError`. Either is raised before the file is opened, so the file stays as

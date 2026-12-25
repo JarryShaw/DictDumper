@@ -44,6 +44,7 @@ Built-in Formats
    dictdumper.formats.json
    dictdumper.formats.jsonl
    dictdumper.formats.plist
+   dictdumper.formats.toml
    dictdumper.formats.tree
    dictdumper.formats.xml
    dictdumper.formats.yaml

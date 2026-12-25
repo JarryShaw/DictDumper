@@ -63,6 +63,7 @@ changelog = "https://jarryshaw.github.io/DictDumper/changelog.html"
 json = "dictdumper.formats.json:JSON"
 jsonl = "dictdumper.formats.jsonl:JSONL"
 plist = "dictdumper.formats.plist:PLIST"
+toml = "dictdumper.formats.toml:TOML"
 tree = "dictdumper.formats.tree:Tree"
 yaml = "dictdumper.formats.yaml:YAML"
 

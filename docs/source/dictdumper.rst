@@ -37,12 +37,13 @@ to its API entry:
 
    flowchart TD
        accTitle: DictDumper class hierarchy
-       accDescr: Flowchart: the abstract Dumper is the base of JSON, Tree, YAML and the abstract XML, JSON is the base of JSONL, and XML is the base of PLIST.
+       accDescr: Flowchart: the abstract Dumper is the base of JSON, TOML, Tree, YAML and the abstract XML, JSON is the base of JSONL, and XML is the base of PLIST.
 
        Dumper["Dumper<br/>(abstract)"]
        XML["XML<br/>(abstract)"]
 
        Dumper --> JSON
+       Dumper --> TOML
        Dumper --> Tree
        Dumper --> XML
        Dumper --> YAML
@@ -55,6 +56,7 @@ to its API entry:
        click Dumper href "dictdumper.dumper.html#dictdumper.dumper.Dumper"
        click JSON href "dictdumper.formats.json.html#dictdumper.formats.json.JSON"
        click JSONL href "dictdumper.formats.jsonl.html#dictdumper.formats.jsonl.JSONL"
+       click TOML href "dictdumper.formats.toml.html#dictdumper.formats.toml.TOML"
        click Tree href "dictdumper.formats.tree.html#dictdumper.formats.tree.Tree"
        click XML href "dictdumper.formats.xml.html#dictdumper.formats.xml.XML"
        click PLIST href "dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST"

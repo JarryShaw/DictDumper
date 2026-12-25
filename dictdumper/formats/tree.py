@@ -386,14 +386,14 @@ def _write_rows(dumper: 'Tree', value: str, file: TextIO) -> None:
 class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
-    Tree writes for reading, where JSON and PLIST keep the data. Each character
-    :meth:`str.isprintable` rejects is escaped, in a key, a block name and a
-    value, but a line feed starts a row in a value the string or date writer
-    writes; the number writer escapes it as ``\\n``, as the bytes writer does,
-    and keeps the value on one row (:issue:`354`, :issue:`362`, :issue:`370`,
-    :issue:`538`). A string whose escaped text passes the dumper's ``width``
-    goes on rows of that width (:issue:`343`, :issue:`346`, :issue:`354`,
-    :issue:`355`, :issue:`370`):
+    Tree writes for reading, where the other formats write data to parse back.
+    Each character :meth:`str.isprintable` rejects is escaped, in a key, a block
+    name and a value, but a line feed starts a row in a value the string or date
+    writer writes; the number writer escapes it as ``\\n``, as the bytes writer
+    does, and keeps the value on one row (:issue:`354`, :issue:`362`,
+    :issue:`370`, :issue:`538`). A string whose escaped text passes the dumper's
+    ``width`` goes on rows of that width (:issue:`343`, :issue:`346`,
+    :issue:`354`, :issue:`355`, :issue:`370`):
 
     * A row's width counts the characters written, escapes included.
     * Each row drops the spaces it ends in, and keeps an escape it ends in,

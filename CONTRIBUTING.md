@@ -104,9 +104,9 @@ body and footer abridged:
 ```
 fix(formats)!: drop the whitespace each row of a Tree string ends in (#346) (#351)
 
-Tree writes for reading, where JSON and PLIST keep the data, yet a string
-on rows of its own kept each line's trailing whitespace (#334), a CRLF
-line's CR included, though no reader sees it. [...]
+Tree writes for reading [...], yet a string on rows of its own kept each
+line's trailing whitespace (#334), a CRLF line's CR included, though no
+reader sees it. [...]
 
 Closes #346
 
