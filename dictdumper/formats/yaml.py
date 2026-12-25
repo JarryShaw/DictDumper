@@ -1,0 +1,288 @@
+"""YAML Dumper
+=================
+
+:mod:`dictdumper.formats.yaml` contains :class:`~dictdumper.formats.yaml.YAML`
+only, which dumps a YAML stream, a document per block. Usage sample is described
+as below.
+
+.. code:: python
+
+    >>> dumper = YAML(file_name)
+    >>> dumper(content_dict_1, name=content_name_1)
+    >>> dumper(content_dict_2, name=content_name_2)
+    ............
+
+"""
+import base64
+import datetime
+import math
+import re
+from typing import Any, Literal, TextIO
+
+from dictdumper.dumper import Dumper
+from dictdumper.toolkit.plist import encode_buffer
+from dictdumper.utilities.escape import ESCAPE_DCT
+from dictdumper.utilities.spelling import spell
+
+__all__ = ['YAML']
+
+#: An ``isoformat()`` YAML 1.1 reads as a timestamp of the same value: a date,
+#: or a date and a time, with a fraction and a UTC offset or without.
+_TIMESTAMP = re.compile(r'\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:\d\d)?)?', re.ASCII)
+
+
+def _quote(value: object) -> str:
+    """``value`` as a double-quoted scalar, which YAML reads as a string whatever its text.
+
+    Args:
+        value: object to quote, converted to :obj:`str` beforehand should it not
+            be one already; a subclass of :obj:`str`, as ``value`` or as the text
+            its ``str()`` returns, is read by its characters, whatever methods it
+            overrides
+
+    Returns:
+        The text in quotes, a backslash, a quote and each character
+        :meth:`str.isprintable` rejects escaped: by its
+        :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as ``\\t``,
+        else ``\\uXXXX`` in the BMP, a lone surrogate's included, or
+        ``\\UXXXXXXXX`` past it.
+
+    """
+    text = str.__str__(value if isinstance(value, str) else str(value))
+    return '"' + ''.join([ESCAPE_DCT.get(char) or (char if char.isprintable() else
+                                                   f'\\u{ord(char):04x}' if ord(char) <= 0xFFFF else
+                                                   f'\\U{ord(char):08x}') for char in text]) + '"'
+
+
+class YAML(Dumper):
+    """Dump YAML format file.
+
+    .. code:: python
+
+        >>> dumper = YAML(file_name)
+        >>> dumper(content_dict_1, name=content_name_1)
+        >>> dumper(content_dict_2, name=content_name_2)
+        ............
+
+    Each block is a document of its own, ``---`` and then a mapping of its
+    ``name`` and its ``value``. The stream has no head or tail, so a block never
+    rewrites the documents before it, but a document cut short can still load,
+    as other data than the block written.
+
+    Every string, key and block name is double-quoted, so YAML reads it back as
+    a string, whatever its text; a key or a block name of another type is written
+    as the text :func:`~dictdumper.utilities.spelling.spell` gives it.
+
+    .. versionadded:: 1.1.0
+
+    """
+
+    ##########################################################################
+    # Properties.
+    ##########################################################################
+
+    @property
+    def kind(self) -> Literal['yaml']:
+        """File format of current dumper."""
+        return 'yaml'
+
+    ##########################################################################
+    # Type registry.
+    ##########################################################################
+
+    #: Entries this class registers, by type.
+    __type__ = {
+        # string
+        str: '_append_string',
+
+        # timestamp
+        datetime.date: '_append_date',
+
+        # bool, its own entry so that an int one never takes it
+        bool: '_append_bool',
+
+        # number
+        int: '_append_number',
+        float: '_append_number',
+
+        # mapping
+        dict: '_append_mapping',
+
+        # sequence
+        list: '_append_sequence',
+
+        # null
+        type(None): '_append_null',
+
+        # binary
+        bytes: '_append_binary',
+
+        # records, of their data as bytes, as PLIST records them
+        bytearray: encode_buffer,
+        memoryview: encode_buffer,
+    }
+
+    ##########################################################################
+    # Methods.
+    ##########################################################################
+
+    def write_block(self, value: dict[Any, Any], file: TextIO, *, name: object) -> None:
+        """Write a block.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to, positioned where it starts;
+                it supports ``write``, ``seek`` and ``tell``
+            name: name of current content block
+
+        """
+        file.write(f'---\nname: {_quote(spell(name))}\nvalue:')
+        self._append_mapping(value, file)
+        file.write('\n')
+
+    ##########################################################################
+    # Attributes.
+    ##########################################################################
+
+    #: Whether the next mapping or sequence starts on the row of the ``-`` it
+    #: is an item of.
+    _hang: bool = False
+
+    ##########################################################################
+    # Functions.
+    ##########################################################################
+
+    def _append_mapping(self, value: dict[Any, Any], file: TextIO) -> None:
+        """Call this function to write mapping contents, a key to a row.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        """
+        hang, self._hang = self._hang, False
+        rows = 0
+        for item, text in value.items():
+            file.write(' ' if hang and not rows else f'\n{"  " * self._tctr}')
+            file.write(f'{_quote(spell(item))}:')
+            rows += 1
+            self._tctr += 1
+            self.write(text, file)
+            self._tctr -= 1
+        if not rows:
+            file.write(' {}')
+
+    def _append_sequence(self, value: list[Any], file: TextIO) -> None:
+        """Call this function to write sequence contents, an item to a row.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        """
+        hang, self._hang = self._hang, False
+        rows = 0
+        for item in value:
+            file.write(' -' if hang and not rows else f'\n{"  " * self._tctr}-')
+            rows += 1
+            self._tctr += 1
+            self._hang = True
+            self.write(item, file)
+            self._hang = False
+            self._tctr -= 1
+        if not rows:
+            file.write(' []')
+
+    def _append_string(self, value: str, file: TextIO) -> None:
+        """Call this function to write string contents.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        """
+        file.write(f' {_quote(value)}')
+
+    def _append_date(self, value: datetime.date, file: TextIO) -> None:
+        """Call this function to write timestamp contents.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        Notes:
+            The ``isoformat()`` is written as it is where YAML reads it as a
+            timestamp, and quoted as a string where it does not, as for an
+            offset of a fraction of a minute.
+
+        """
+        text = value.isoformat()
+        text = str.__str__(text if isinstance(text, str) else str(text))
+        file.write(f' {text}' if _TIMESTAMP.fullmatch(text) else f' {_quote(text)}')
+
+    def _append_number(self, value: int | float, file: TextIO) -> None:
+        """Call this function to write number contents.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        Notes:
+            A NaN or infinite :obj:`float` is ``.nan``, ``.inf`` or ``-.inf``,
+            and a finite one in an exponent's form gains a ``.0``, as ``1.0e-07``,
+            which YAML 1.1 needs to read it as a number.
+
+        """
+        text = spell(value)
+        if isinstance(value, int):
+            pass
+        elif math.isnan(value):
+            text = '.nan'
+        elif math.isinf(value):
+            text = text.replace('inf', '.inf')
+        elif 'e' in text and '.' not in text:
+            text = text.replace('e', '.0e')
+        file.write(f' {text}')
+
+    def _append_bool(self, value: bool, file: TextIO) -> None:
+        """Call this function to write bool contents.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        """
+        file.write(' true' if value else ' false')
+
+    def _append_null(self, value: None, file: TextIO) -> None:  # pylint: disable=unused-argument
+        """Call this function to write null contents.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        """
+        file.write(' null')
+
+    def _append_binary(self, value: bytes, file: TextIO) -> None:
+        """Call this function to write binary contents, as Base64.
+
+        Args:
+            value: content to be dumped
+            file: text stream the block goes to
+
+        Notes:
+            A :obj:`bytes` or :obj:`bytearray` is written by its bytes, whatever
+            methods a subclass of one overrides, and a value of another type a
+            subclass registers here by its buffer.
+
+        """
+        # NOTE: a bytes or bytearray subclass is written by its bytes, never through a hook it overrides, as PLIST
+        # writes one (#478, #490).
+        if isinstance(value, bytes):
+            value = bytes.__bytes__(value)
+        elif isinstance(value, bytearray):
+            value = bytes(bytearray.copy(value))
+        else:
+            value = bytes(memoryview(value))
+        file.write(f' !!binary "{base64.b64encode(value).decode()}"')

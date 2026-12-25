@@ -9,15 +9,15 @@ adds, then among those an installed distribution advertises under the
 
 .. code:: python
 
-    class YAML(Dumper, format='yaml'):
+    class HTML(Dumper, format='html'):
         ...
 
-    register_dumper('yml', YAML)
+    register_dumper('htm', HTML)
 
 .. code:: toml
 
     [project.entry-points."dictdumper.formats"]
-    yaml = "dictdumper_yaml:YAML"
+    html = "dictdumper_html:HTML"
 
 Each name is lowercased where it is registered or looked up, an entry point's
 included, so ``get_dumper('JSON')`` finds JSON and a name in another case is the
@@ -32,8 +32,10 @@ import importlib.metadata
 
 from dictdumper.dumper import Dumper
 from dictdumper.formats.json import JSON
+from dictdumper.formats.jsonl import JSONL
 from dictdumper.formats.plist import PLIST
 from dictdumper.formats.tree import Tree
+from dictdumper.formats.yaml import YAML
 from dictdumper.utilities.exceptions import FormatError
 from dictdumper.utilities.registry import FORMATS, hold
 
@@ -47,8 +49,10 @@ GROUP = 'dictdumper.formats'
 #: resolves without reading any distribution's metadata.
 BUILTIN: dict[str, type[Dumper]] = {
     'json': JSON,
+    'jsonl': JSONL,
     'plist': PLIST,
     'tree': Tree,
+    'yaml': YAML,
 }
 FORMATS.update(BUILTIN)
 

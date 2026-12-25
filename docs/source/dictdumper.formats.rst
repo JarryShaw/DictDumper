@@ -13,20 +13,20 @@ adds, then among those an installed distribution advertises under the
 
 .. code:: python
 
-   class YAML(Dumper, format='yaml'):
+   class HTML(Dumper, format='html'):
        ...
 
-   register_dumper('yml', YAML)
+   register_dumper('htm', HTML)
 
 .. code:: toml
 
    [project.entry-points."dictdumper.formats"]
-   yaml = "dictdumper_yaml:YAML"
+   html = "dictdumper_html:HTML"
 
 .. code:: python
 
    >>> from dictdumper import get_dumper
-   >>> dumper = get_dumper('yaml')(file_name)
+   >>> dumper = get_dumper('html')(file_name)
 
 Each name is lowercased where it is registered or looked up, an entry point's
 included, so ``get_dumper('JSON')`` finds JSON and a name in another case is the
@@ -42,9 +42,11 @@ Built-in Formats
 .. toctree::
 
    dictdumper.formats.json
+   dictdumper.formats.jsonl
    dictdumper.formats.plist
    dictdumper.formats.tree
    dictdumper.formats.xml
+   dictdumper.formats.yaml
 
 Lookup and Registration
 -----------------------

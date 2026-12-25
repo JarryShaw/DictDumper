@@ -4,7 +4,8 @@
 Each row of the table names Python types, and :data:`ROWS` gives an example of
 each. :func:`cell` dumps an example and reads it back -- JSON with :mod:`json`,
 PLIST with :mod:`plistlib` -- marking ✅ where it comes back an equal value of its
-own type, and ❌ with what the file holds where it does not. Tree has no reader, so
+own type, and ❌ with what the file holds where it does not -- YAML with PyYAML's
+``safe_load`` (#220), where PyYAML is installed. Tree has no reader, so
 its cells come from :meth:`~dictdumper.dumper.Dumper.encode`: ✅ where a Tree
 writer takes the value as it is, ❌ where an encoder converts it first, or the
 writer writes it as another type or escapes it or its keys.
@@ -44,8 +45,14 @@ from typing import TYPE_CHECKING
 from dictdumper.formats.json import JSON
 from dictdumper.formats.plist import PLIST
 from dictdumper.formats.tree import Tree
+from dictdumper.formats.yaml import YAML
 from dictdumper.utilities.exceptions import DumperError
 from tests.project.test_docs_diagram_sources_unit import SOURCE_DIR, docs
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    yaml = None  # type: ignore[assignment]
 
 if TYPE_CHECKING:
     from typing import Any
@@ -54,7 +61,7 @@ PAGE = SOURCE_DIR / 'formats.rst'
 #: A directive option, as ``   :header: ...``; a row may open with a role instead.
 OPTION = re.compile(r'^   :[\w-]+:(?:\s|$)')
 #: The table's columns, by the dumper each is.
-FORMATS = {'JSON': JSON, 'PLIST': PLIST, 'Tree': Tree}
+FORMATS = {'JSON': JSON, 'PLIST': PLIST, 'Tree': Tree, 'YAML': YAML}
 
 
 Color = enum.Enum('Color', {'RED': 1})
@@ -124,6 +131,14 @@ JSON_FORMS = {str: 'string', bool: 'boolean', int: 'number', float: 'number', ty
               dict: 'object'}
 PLIST_FORMS = {str: 'string', bytes: 'data', bool: 'boolean', int: 'integer', float: 'real',
                datetime.datetime: 'date', list: 'array', dict: 'dict'}
+YAML_FORMS = {str: 'string', bytes: 'binary', bool: 'boolean', int: 'integer', float: 'float', type(None): 'null',
+              datetime.date: 'timestamp', datetime.datetime: 'timestamp', list: 'sequence', dict: 'mapping'}
+#: Each reader, the block's value it reads back and its names for what it reads, by the dumper's column.
+READERS = {
+    'JSON': (lambda text: json.loads(text)['block']['value'], JSON_FORMS),
+    'PLIST': (lambda text: plistlib.loads(text.encode('utf-8'))['block']['value'], PLIST_FORMS),
+    'YAML': (lambda text: yaml.safe_load(text)['value']['value'], YAML_FORMS),
+}
 #: What each Tree writer writes, by its name.
 TREE_FORMS = {'_append_string': 'text', '_append_bytes': 'hex', '_append_bool': 'boolean', '_append_number': 'number',
               '_append_none': 'NIL', '_append_date': 'ISO 8601', '_append_branch': 'branch', '_append_array': 'list'}
@@ -213,8 +228,8 @@ def cell(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
     except DumperError:
         return '❌ raises'
     if name != 'Tree':
-        back = json.loads(text) if name == 'JSON' else plistlib.loads(text.encode('utf-8'))
-        back, forms = back['block']['value'], JSON_FORMS if name == 'JSON' else PLIST_FORMS
+        read, forms = READERS[name]
+        back = read(text)
         form = forms.get(type(back), type(back).__name__)
         return f'✅ {form}' if same(back, value) else f'❌ {lossy(back, value, form)}'
     encoded, writer = Tree(str(root / 'encode.txt')).encode(value)
@@ -261,6 +276,8 @@ class TableTests(unittest.TestCase):
 
     def setUp(self) -> None:
         docs()
+        if yaml is None:  # pragma: no cover
+            self.skipTest('needs PyYAML, from the test extra')
         self.assertTrue(PAGE.is_file(), f'{PAGE.relative_to(SOURCE_DIR.parent.parent)} is missing')
         self.rows = page_table(PAGE.read_text(encoding='utf-8'))
         tmp = tempfile.TemporaryDirectory(prefix='dictdumper-146-')  # pylint: disable=consider-using-with

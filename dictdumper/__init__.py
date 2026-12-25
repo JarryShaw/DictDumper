@@ -5,9 +5,12 @@
 blocks, in these formats:
 
 - :class:`~dictdumper.formats.json.JSON` writes JSON;
+- :class:`~dictdumper.formats.jsonl.JSONL` writes JSON Lines, a block to a line;
 - :class:`~dictdumper.formats.plist.PLIST` writes an Apple property list, in its
   XML form;
-- :class:`~dictdumper.formats.tree.Tree` writes tree-view text.
+- :class:`~dictdumper.formats.tree.Tree` writes tree-view text;
+- :class:`~dictdumper.formats.yaml.YAML` writes a YAML stream, a block to a
+  document.
 
 The abstract base classes write nothing themselves:
 
@@ -29,14 +32,16 @@ from dictdumper.formats.xml import XML as XML  # pylint: disable=unused-import,u
 
 # Utility Classes
 from dictdumper.formats.json import JSON
+from dictdumper.formats.jsonl import JSONL
 from dictdumper.formats.plist import PLIST
 from dictdumper.formats.tree import Tree
+from dictdumper.formats.yaml import YAML
 
 # Format Registry
 from dictdumper.formats import get_dumper as get_dumper  # pylint: disable=unused-import,useless-import-alias
 from dictdumper.formats import register_dumper as register_dumper  # pylint: disable=unused-import,useless-import-alias
 
-__all__ = ['JSON', 'PLIST', 'Tree']
+__all__ = ['JSON', 'JSONL', 'PLIST', 'Tree', 'YAML']
 
 # version string
 __version__ = '1.0.0'

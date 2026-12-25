@@ -4,8 +4,8 @@
 > **[Official Documentation](https://jarryshaw.github.io/DictDumper/)**.
 
 DictDumper is an open-source Python library that writes `dict` contents to a file as a
-stream of named blocks, in JSON, Apple property list or tree-view text. The file is a
-complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/PyPCAPKit)
+stream of named blocks, in JSON, JSON Lines, Apple property list, tree-view text or YAML.
+The file is a complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/PyPCAPKit)
 uses it as its output dumper.
 
 Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
@@ -14,7 +14,7 @@ Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 
 | Feature | What it does |
 |---|---|
-| 📝 **Streaming output** | A dumper [appends each `dict`](https://jarryshaw.github.io/DictDumper/usage.html#appending-blocks) to its JSON, PLIST or Tree file as a named block, and a block that raises leaves the file as it was. |
+| 📝 **Streaming output** | A dumper [appends each `dict`](https://jarryshaw.github.io/DictDumper/usage.html#appending-blocks) to its JSON, JSON Lines, PLIST, Tree or YAML file as a named block, and a block that raises leaves the file as it was. |
 | 🔄 **Type mappings** | Each format writes [the common built-in and standard library types](https://jarryshaw.github.io/DictDumper/formats.html), `bytes`, `datetime` and `Decimal` among them, in a form of its own, as a record naming the type, as its `repr` or as its ISO 8601 text, and an `IntEnum`, `IntFlag` or `StrEnum` member, or one of an enumeration mixing in `str`, as its value. |
 | 🔧 **Type registry** | A subclass [registers how it writes a type](https://jarryshaw.github.io/DictDumper/ext.html#customising-a-type), leaving the shipped dumper as it is, and overrides `object_hook` or `default` to convert values per instance. |
 | 🧰 **Encoders** | The shipped encoders are public in [`dictdumper.toolkit`](https://jarryshaw.github.io/DictDumper/dictdumper.toolkit.html), so a subclass can register one for a type of its own. |
@@ -134,8 +134,10 @@ The [official documentation](https://jarryshaw.github.io/DictDumper/) covers
 | Dumper | Writes |
 |---|---|
 | [`JSON`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.json.html) | JSON |
+| [`JSONL`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.jsonl.html) | JSON Lines, a block to a line |
 | [`PLIST`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.plist.html) | Apple property list, in its XML form |
 | [`Tree`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.tree.html) | Tree-view text |
+| [`YAML`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.yaml.html) | A YAML stream, a block to a document |
 | [`XML`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.xml.html) | Nothing itself: the base class of `PLIST`, for XML-based formats |
 | [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper.dumper.html) | Nothing itself: the base class a new format subclasses |
 

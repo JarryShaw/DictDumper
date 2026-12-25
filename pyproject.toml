@@ -61,8 +61,10 @@ changelog = "https://jarryshaw.github.io/DictDumper/changelog.html"
 # these names without reading the group.
 [project.entry-points."dictdumper.formats"]
 json = "dictdumper.formats.json:JSON"
+jsonl = "dictdumper.formats.jsonl:JSONL"
 plist = "dictdumper.formats.plist:PLIST"
 tree = "dictdumper.formats.tree:Tree"
+yaml = "dictdumper.formats.yaml:YAML"
 
 [project.optional-dependencies]
 docs = [
