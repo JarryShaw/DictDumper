@@ -316,11 +316,13 @@ A change to which exception a call raises is recorded too, where both releases r
 the call, though it is not breaking (:ref:`process`): a ``versionchanged`` on the object
 and a clause on the release's changelog page, as the owner ruled on :issue:`533`.
 
-**A directive names a final or post release**, not a pre-release, which is a test
-release pip skips unless asked for it: a release with a page under
-:file:`docs/source/changelog/`, a post-release such a page names with its date, or the
-release in progress, and :file:`tests/project/test_docs_version_directives_unit.py` fails
-on any other (:issue:`227`). **An object keeps the first such release that shipped it,
+**A directive names a release**: a changelog page's, a post-release such a page names
+with its date, the release ``__version__`` leads up to or the patch, minor or major one
+after it, since a directive may name the release in progress before its page exists;
+never a pre-release, a development release or a version that never shipped
+(:issue:`227`, :issue:`564`). :file:`tests/project/test_docs_version_directives_unit.py`
+fails on any other in a :mod:`dictdumper` module or on a page under
+:file:`docs/source/`. **An object keeps the first such release that shipped it,
 wherever it has moved since**, and each move is recorded once, on the page of the module
 it moved to, which carries no other ``versionadded`` for that release. **A name shipped
 with a leading underscore and made public without it counts as new in the release that

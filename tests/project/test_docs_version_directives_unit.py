@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#227: every version directive names a final or post release.
+"""#227, #564: every version directive names a final or post release.
 
 A ``versionadded``, ``versionchanged``, ``versionremoved`` or ``deprecated``
 directive, or its alias ``version-added``, ``version-changed``, ``version-removed``
@@ -14,7 +14,9 @@ releases come from the changelog under :file:`docs/source/changelog/`:
 * each post-release a page's lead names with its date, as in ``0.5.0.post1``
   (2018-06-29); one named without a date was never published, and a pre-release
   it dates is left out;
-* the release ``dictdumper.__version__`` leads up to.
+* the release ``dictdumper.__version__`` leads up to, or the patch, minor or major release
+  after it, since a directive may name the release in progress before its page exists
+  (#564).
 
 A directive is read where reST runs one: opening its line, past any indent and any
 bullet, enumerator, field marker, option or footnote's or citation's label, so not in
@@ -88,7 +90,8 @@ before an assignment by its text after the marker, as
 an assignment keeps its tabs, as Sphinx does, though napoleon strips its first line,
 so a tab opening it indents nothing.
 
-* :class:`ReleaseTests` -- how a page's lead gives its pre- and post-releases.
+* :class:`ReleaseTests` -- how a page's lead gives its pre- and post-releases, and
+  ``__version__`` the release in progress and the three after it.
 * :class:`ReadingTests` -- which lines are read as directives.
 * :class:`DirectiveTests` -- every directive names one of the releases.
 
@@ -252,14 +255,17 @@ def dated(text: 'str') -> 'set[str]':
 
 
 def releases() -> 'set[str]':
-    """Every final and post release the changelog records, and the release in progress."""
+    """Every final and post release the changelog records, and the base version of ``__version__`` with the patch,
+    minor and major release after it, since a directive may name the release in progress before its page exists."""
     found = set()  # type: set[str]
     for page in CHANGELOG.glob('*.rst'):
         found.add(page.stem)
         found.update(dated(lead(page.read_text(encoding='utf-8'))))
     match = DUNDER.search((PACKAGE / '__init__.py').read_text(encoding='utf-8'))
     if match is not None:
-        found.add(Version(match['version']).base_version)
+        version = Version(Version(match['version']).base_version)
+        major, minor, micro = (*version.release, 0, 0)[:3]
+        found.update((str(version), f'{major}.{minor}.{micro + 1}', f'{major}.{minor + 1}.0', f'{major + 1}.0.0'))
     return {version for version in found if not Version(version).is_prerelease}
 
 
@@ -863,21 +869,57 @@ class ReleaseTests(unittest.TestCase):
         assert version is not None
         self.assertIn(Version(version['version']).base_version, known)
 
-    def test_the_release_in_progress_counts_before_its_page(self) -> 'None':
-        """The release a pre-release ``__version__`` leads up to counts before the changelog has its page, and the
-        pre-release does not; without the assignment, that release is unknown. Its page, which the tree may hold,
-        would hide a parse missing ``__version__``."""
+    def releases_of(self, init: 'str') -> 'set[str]':
+        """:func:`releases` over a tree whose changelog holds a page for 1.0.0 and whose package's
+        :file:`__init__.py` holds ``init``."""
         with tempfile.TemporaryDirectory() as scratch:
             changelog, package = pathlib.Path(scratch) / 'changelog', pathlib.Path(scratch) / 'dictdumper'
             changelog.mkdir()
             package.mkdir()
-            (changelog / '0.1.0.rst').write_text('0.1.0 -- 2020-01-01\n===================\n\n'
+            (changelog / '1.0.0.rst').write_text('1.0.0 -- 2020-01-01\n===================\n\n'
                                                  '* **Added** -- A dumper.\n', encoding='utf-8')
+            (package / '__init__.py').write_text(f"__all__ = ['JSON']\n{init}", encoding='utf-8')
             with mock.patch.dict(globals(), CHANGELOG=changelog, PACKAGE=package):
-                (package / '__init__.py').write_text("__all__ = ['JSON']\n__version__ = '0.2.0a1'\n", encoding='utf-8')
-                self.assertEqual(releases(), {'0.1.0', '0.2.0'})
-                (package / '__init__.py').write_text("__all__ = ['JSON']\n", encoding='utf-8')
-                self.assertEqual(releases(), {'0.1.0'})
+                return releases()
+
+    def test_the_release_in_progress_and_the_next_ones_count_before_their_pages(self) -> 'None':
+        """The base version of a pre-release ``__version__`` counts before the changelog has its page, and so do
+        the patch, minor and major release after it, but not the pre-release; without the assignment, none of them
+        do. A page for the base version, which the tree may hold, would hide a parse missing ``__version__``."""
+        self.assertEqual(self.releases_of("__version__ = '1.1.0a1'\n"), {'1.0.0', '1.1.0', '1.1.1', '1.2.0', '2.0.0'})
+        self.assertEqual(self.releases_of(''), {'1.0.0'})
+
+    def test_a_directive_may_name_the_next_release_but_not_one_past_it(self) -> 'None':
+        """For ``__version__ = '1.0.0'``, a directive naming the patch, minor or major release after it passes, and
+        one naming a release two out of any of them is refused."""
+        known = self.releases_of("__version__ = '1.0.0'\n")
+        self.assertEqual(known, {'1.0.0', '1.0.1', '1.1.0', '2.0.0'})
+        with tempfile.TemporaryDirectory() as scratch:
+            path = pathlib.Path(scratch) / 'module.py'
+            path.write_text('"""Doc.\n'
+                            '\n'
+                            '.. versionadded:: 1.0.1\n'
+                            '.. versionadded:: 1.1.0\n'
+                            '.. versionadded:: 2.0.0\n'
+                            '.. versionadded:: 1.0.2\n'
+                            '.. versionadded:: 1.2.0\n'
+                            '.. versionadded:: 3.0.0\n'
+                            '\n'
+                            '"""\n', encoding='utf-8')
+            self.assertEqual(unreleased([path], known), [
+                'module.py:6: versionadded names 1.0.2, which is no final or post release',
+                'module.py:7: versionadded names 1.2.0, which is no final or post release',
+                'module.py:8: versionadded names 3.0.0, which is no final or post release',
+            ])
+
+    def test_a_pre_or_dev_release_version_counts_as_its_base_version(self) -> 'None':
+        """A development or pre-release ``__version__`` gives the releases its base version does, itself not among
+        them."""
+        final = self.releases_of("__version__ = '1.1.0'\n")
+        self.assertEqual(final, {'1.0.0', '1.1.0', '1.1.1', '1.2.0', '2.0.0'})
+        for version in ('1.1.0.dev0', '1.1.0rc1'):
+            with self.subTest(version=version):
+                self.assertEqual(self.releases_of(f"__version__ = '{version}'\n"), final)
 
 
 class ReadingTests(unittest.TestCase):
