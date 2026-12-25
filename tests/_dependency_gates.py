@@ -38,8 +38,9 @@ fails instead, from a chain derived link by link:
    module sets none of the parts of the dotted name it holds, nor any
    ``__class__``, as an attribute of anything, nor that name, nor any attribute
    of ``importlib``, a module under it or what one holds, as ``__code__`` of the
-   probe, by a store, ``setattr``, a patch or through a namespace, sets no entry
-   of ``sys.modules``, replaces no ``__import__`` and changes no ``sys.path``,
+   probe, or of ``_frozen_importlib``, by a store, ``setattr``, a patch or through a
+   namespace, sets no entry of ``sys.modules``, replaces no ``__import__`` and
+   changes no ``sys.path``,
    ``sys.meta_path``, ``sys.path_hooks`` or ``sys.path_importer_cache``,
    wherever in the module. Any other call of one, as after
    ``importlib.util.find_spec = ...`` or ``importlib.util = ...``, or of
@@ -114,35 +115,24 @@ a ``skipUnless`` step 1 reads.
 Environment markers are not evaluated: an extra counts as installing everything it
 lists.
 
+A store or patch another module of this repository makes on this one, at import or
+in a function, is read where this one runs it, by an absolute import, through one it
+imports, or by a string naming it, and its text spells this one's last name, as
+JarryShaw/PyPCAPKit@0974204 reads it; a call here of what a module of this repository
+binds, given this module or its name, sets any name. ``patch.dict`` of a name bound
+only to a new dict sets no entry (#547). An entry for any module refuses every
+probe, since the probed module may import it, as ``sphinx`` imports ``docutils``.
 A :mod:`unittest.mock` patch of the module that this scan does not see reads as
-patching nothing, and these are known (#319):
+patching nothing, and these are known (#319, #547):
 
 - a patch or store another module makes on this one, or on the locals of a frame
-  of it, as through ``sys._getframe(1).f_locals``, run by an import of it, as
-  ``t.N = ...`` after ``import tests.test_read as t`` in a module of ``tests``,
-  or by a call of a function of one, whatever its name, as one that rebinds a
-  name a ``for`` loop binds over strings, which is read here as each of them;
-  and a patcher such a function returns, as ``def mk(): return
-  mock.patch.object`` does, or one off a module it returns, as ``get().q`` and
-  ``m = get()`` then ``m.q`` read here where ``def get(): return
-  importlib.import_module('tests.o')`` is there, or that a name of one holds
-  only as what a call there returns, but a call getting what it is given the
-  name of, as ``pydoc.locate`` and ``inspect.getattr_static`` do, and a patch
-  that may patch a module of this repository, as ``P =
-  mock.patch('tests.test_read.N', 'yaml')`` is, an attribute of which is called
-  here; and a patcher, or a module of this
-  repository binding one, that a method of a class here returns, as
-  ``K().get().q`` reads, since only a function called by a name a ``def`` or an
-  assignment of a ``lambda`` binds here is read as what it returns; so what
-  ``patch`` makes that a function or a method of a class of another module
-  returns, started here, as ``o.pat().start()`` and ``o.K().get().start()``,
-  is not read either. A patch started here runs what it is given and the
-  owner's ``getattr`` and ``setattr``: it calls ``new_callable``, reads
-  ``spec``, by ``dir()`` too, and imports the module of a string target, which
-  runs that module as an import of it does, so a function of another module
-  run so, as ``new_callable=o.f`` or a metaclass ``__dir__`` through
-  ``spec=o.K``, is this limit's, though a module ``__getattr__`` of the owner
-  is read;
+  of it, as through ``sys._getframe(1).f_locals``, where this one does not run
+  it, as another module of ``tests`` pytest collects does, or where its text
+  does not spell this one's last name, as one finding it through
+  ``sys.modules.items()`` or a name built of pieces; one a module an extended
+  ``__path__`` finds runs, in place of the file read here; and a patcher another
+  module's ``pkgutil.resolve_name`` or ``pydoc.locate`` returns, of a name it
+  cannot spell, as JarryShaw/PyPCAPKit@2c9c7fc states them;
 - a name of a module of this repository imported here and reached any way but
   called, as passed to a function that calls it;
 - a store another module makes on a third, as ``os.path.m = ...`` in a module of
@@ -197,6 +187,7 @@ import itertools
 import keyword
 import re
 import string
+import unicodedata
 import weakref
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -665,9 +656,16 @@ def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled:
         found.update(more)
 
 
+#: The top-level modules of the import machinery, an attribute of any of which a probe may call, as
+#: ``importlib._bootstrap``, which is ``_frozen_importlib``, holds ``_gcd_import``.
+_MACHINERY = frozenset({'importlib', '_frozen_importlib', '_frozen_importlib_external', '_imp', 'zipimport'})
+
+
 def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
     """Whether ``tree``, the module ``own`` is the last part of the name of, may set or delete an attribute of
-    :mod:`importlib`, of a module under it, as ``importlib.util._find_spec = ...`` does, or of what one holds, as
+    :mod:`importlib`, of a module under it, as ``importlib.util._find_spec = ...`` does, of another module of
+    :data:`_MACHINERY`, as ``_frozen_importlib._gcd_import = ...``, which is ``importlib._bootstrap``'s, does, or of
+    what one holds, as
     ``importlib.util.find_spec.__code__ = ...`` does: off a chain of a name bound only by imports, or once by an
     assignment of such a chain, as ``f = importlib.util.find_spec`` is, by a store, a ``del``, ``setattr``,
     ``delattr``, a patch of any kind or through its ``__dict__`` or ``vars()``; by a string target naming one; or
@@ -683,11 +681,11 @@ def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
             node = node.args[0]
         dotted = _dotted(node) if node is not None else None
         paths = _paths_of(dotted.partition('.')[0], tree) if dotted else None
-        return bool(paths) and any(path.partition('.')[0] == 'importlib' for path in paths)  # type: ignore[union-attr]
+        return bool(paths) and any(path.partition('.')[0] in _MACHINERY for path in paths)  # type: ignore[union-attr]
 
     def naming(node: 'Optional[ast.AST]') -> 'bool':
         spelt = _spelt(node, own)
-        return spelt is not None and spelt.replace(':', '.').partition('.')[0] == 'importlib'
+        return spelt is not None and spelt.replace(':', '.').partition('.')[0] in _MACHINERY
 
     for node in ast.walk(tree):
         if isinstance(node, (ast.Attribute, ast.Subscript)) and not isinstance(node.ctx, ast.Load) and under(
@@ -1340,6 +1338,8 @@ class _Owners(NamedTuple):
     written: 'frozenset[str]'
     #: The objects the module may change, as :func:`_mutated` names them.
     mutated: 'frozenset[str]'
+    #: The names bound only to a new dict, as :func:`_new_dicts` reads them.
+    dicts: 'frozenset[str]' = frozenset()
 
 
 #: The builtin that sets an attribute of what it is given.
@@ -1539,7 +1539,8 @@ def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, 
     """The entries ``tree`` may set in ``sys.modules``, reached as an attribute ``modules``, through ``getattr``
     (:func:`_member`) or a name of ``tables``, or as the target ``patch.dict`` is given: a string naming an attribute
     ``modules``, spelt in place or bound once to a name, or anything it cannot spell but what is plainly a mapping
-    (:func:`_mapping`), ``*`` standing for any: the key, as :func:`_spelt` spells it, of an item set or of
+    (:func:`_mapping`), a name bound only to a new dict too (:func:`_new_dicts`), ``*`` standing for any: the key,
+    as :func:`_spelt` spells it, of an item set or of
     ``setdefault``, the keys of ``update`` (:func:`_mapping_keys`), and those ``patch.dict`` sets
     (:func:`_dict_keys`); and every entry where a patch may replace an attribute of :data:`_FINDERS` itself
     (:func:`_replaces_finder`), or a store or ``del`` reaches one but ``modules``, as ``builtins.__import__ = f``
@@ -1555,6 +1556,7 @@ def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, 
     bound = _name_bindings(tree)
     held_by, defs = _sys_names(tree, paths) if strict else (frozenset(), {})
     stored = _stored(tree, patch, patchers, own)
+    dicts = _new_dicts(tree, stored)
     keys = set()  # type: set[str]
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and _replaces_finder(node, patch, patchers, own, bound, paths, tables, stored)
@@ -1567,7 +1569,7 @@ def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, 
                 target = bound[target.id][0] if isinstance(bound[target.id][0], ast.Constant) else target
             named = _spelt(target, own)
             if (named is not None and named.rpartition('.')[2] == 'modules'
-                    or named is None and not _mapping(target, paths, tables, stored)):
+                    or named is None and not _mapping(target, paths, tables, stored, dicts)):
                 keys.update(_dict_keys(node))
         held = (isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load)
                 and _dotted(node) in foreign)
@@ -1718,11 +1720,25 @@ def _outside(name: 'str', paths: 'dict[str, tuple[str, ...]]') -> 'bool':
                                  for path in paths[name])
 
 
+def _new_dicts(tree: 'ast.Module', stored: 'frozenset[str]') -> 'frozenset[str]':
+    """The names every binding of which, in any scope of ``tree``, binds a new dict: a dict display or
+    comprehension, or a call of the builtin ``dict``, which ``tree`` binds no other way; none where ``tree`` imports
+    ``*`` or may rebind a name with no binding of it written (:func:`_namespace_written`), nor one of ``stored``,
+    the attributes it sets (:func:`_stored`), which a patch or a store of the module may rebind."""
+    bound = _name_bindings(tree)
+    if '*' in bound or _namespace_written(tree):
+        return frozenset()
+    return frozenset(name for name, values in bound.items() if values and name not in stored and all(
+        isinstance(value, (ast.Dict, ast.DictComp)) or isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+        and value.func.id == 'dict' and 'dict' not in bound for value in values))
+
+
 def _mapping(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', tables: 'frozenset[str]',
-             stored: 'frozenset[str]') -> 'bool':
+             stored: 'frozenset[str]', dicts: 'frozenset[str]' = frozenset()) -> 'bool':
     """Whether ``node``, given ``patch.dict`` as its target, is plainly a mapping rather than a string that may name
     ``sys.modules``: a dict display or comprehension, a call of ``globals``, ``vars``, ``locals`` or ``dict``, a
-    name of ``tables``, a chain of attributes off a name only imports of what is no module of this repository
+    name of ``tables`` or of ``dicts`` (:func:`_new_dicts`), a chain of attributes off a name only imports of what is
+    no module of this repository
     bind (:func:`_outside`), as ``os.environ`` is, or off a name only absolute imports bind, ending in a name a
     module of this repository binds to a dict display or a call of ``dict`` only (:func:`_held`), no attribute of
     the chain one the module sets by a name of ``stored`` (:func:`_stored`)."""
@@ -1730,7 +1746,7 @@ def _mapping(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', tab
         return True
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
         return node.func.id in ('globals', 'vars', 'locals', 'dict')
-    if isinstance(node, ast.Name) and node.id in tables:
+    if isinstance(node, ast.Name) and node.id in tables | dicts:
         return True
     head, _, rest = (_dotted(node) or '').partition('.')
     if not rest or head not in paths:
@@ -2151,7 +2167,8 @@ def _owners(tree: 'ast.Module', bound: 'dict[str, tuple[Optional[ast.expr], ...]
     written = _written(tree, tables, patchers, own, paths, foreign=_foreign_tables(tree, paths))
     return _Owners(modules, tables, importers, frozenset(bound), paths, defined, helpers, values,
                    _loose(tree, own, paths, values, helpers, patchers, written), written,
-                   _mutated(tree, paths, helpers))
+                   _mutated(tree, paths, helpers),
+                   _new_dicts(tree, _stored(tree, frozenset({'patch'}), patchers, own)))
 
 
 def _foreign_tables(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]') -> 'frozenset[str]':
@@ -3009,32 +3026,50 @@ def _resolving(named: 'Optional[str]') -> 'bool':
         part in _RESOLVING or 'patch' in part for part in named.replace(':', '.').split('.'))
 
 
-#: The sources :func:`_self_set` is reading, one through another.
-_SELF_READING = set()  # type: set[pathlib.Path]
+#: The sources :func:`_set_on` is reading, one through another, each with the module it reads for.
+_SELF_READING = set()  # type: set[tuple[pathlib.Path, str]]
 
 
 @functools.lru_cache(maxsize=None)
 def _self_set(source: 'pathlib.Path') -> 'frozenset[str]':
-    """The names the module of this repository at ``source`` may set on itself, ``*`` standing for any: an attribute
+    """The names the module of this repository at ``source`` may set on itself, as :func:`_set_on` reads them."""
+    return _set_on(source, _own_name(source))
+
+
+@functools.lru_cache(maxsize=None)
+def _set_on(source: 'pathlib.Path', own: 'str') -> 'frozenset[str]':
+    """The names the module of this repository at ``source`` may set on the module ``own`` is the last part of the
+    name of, itself or another, ``*`` standing for any: an attribute
     it stores or deletes on what :func:`_the_module` reads as the module, one ``patch.object`` given the module
     patches, by a name it spells, and each keyword ``patch.multiple`` given it is, and the last part of a string
     target of ``patch`` naming an attribute of the module, as ``sys.modules[__name__].q = mock.patch`` and
-    ``mock.patch('tests.o.q', ...)`` in ``tests.o`` set ``q``. Any, where it cannot be read, is read on the way to
-    reading itself, or gives one of those its target through ``*`` or ``**``, ``patch.object`` the module and a
-    name it cannot spell or may give through them, ``patch.multiple`` the module and ``*`` or ``**``, or ``patch``
-    a target it cannot spell."""
+    ``mock.patch('tests.o.q', ...)`` in ``tests.o`` set ``q``, and the name ``setattr`` or ``delattr`` is given with
+    the module, wherever in the module. Any, where it reaches the module's namespace, cannot be read,
+    is read on the way to reading itself, or gives one of those its target through ``*`` or ``**``,
+    ``patch.object`` the module and a name it cannot spell or may give through them, ``patch.multiple`` the module
+    and ``*`` or ``**``, or ``patch`` a target it cannot spell. Read for another module, ``__name__`` reads as that
+    module's name, so what it sets on itself so is read as set on that one too."""
     parsed = _parse(source)
-    if parsed is None or source in _SELF_READING:
+    if parsed is None or (source, own) in _SELF_READING:
         return frozenset({'*'})
-    _SELF_READING.add(source)
+    _SELF_READING.add((source, own))
     try:
-        own, tree, patch = _own_name(source), parsed[1], frozenset({'patch'})
+        tree, patch = parsed[1], frozenset({'patch'})
         owners, patchers = _context(tree, own)
+        setters = _call_aliases(tree, frozenset({'setattr', 'delattr'}))
+
+        def module(value: 'Optional[ast.AST]') -> 'bool':
+            return _the_module(value, owners.modules, owners.tables, owners.importers, own)
+
         found = set()  # type: set[str]
         for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load) and _the_module(
-                    node.value, owners.modules, owners.tables, owners.importers, own):
+            if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load) and module(node.value):
                 found.add(node.attr)
+            if isinstance(node, (ast.Attribute, ast.Call)) and module(_namespace_owner(node)):
+                found.add('*')  # its namespace, written any way
+            if (isinstance(node, ast.Call) and _pins.referenced(node.func, frozenset({'setattr', 'delattr'}), setters)
+                    and module(_argument(node, 0, 'obj'))):
+                found.add(_spelt(_argument(node, 1, 'name'), own) or '*')
             method = _method(node, patch, patchers) if isinstance(node, ast.Call) else None
             if method not in ('object', 'multiple', ''):
                 continue
@@ -3059,7 +3094,89 @@ def _self_set(source: 'pathlib.Path') -> 'frozenset[str]':
                     found.add(name)
         return frozenset(found)
     finally:
-        _SELF_READING.discard(source)
+        _SELF_READING.discard((source, own))
+
+
+@functools.lru_cache(maxsize=None)
+def _spellings(root: 'pathlib.Path') -> 'dict[str, frozenset[pathlib.Path]]':
+    """Each word, as Python reads an identifier, the text of a module under ``root`` an import may run spells, with
+    the modules spelling it; ``*`` for one that cannot be read. An import runs no module under a directory whose
+    name starts with a dot."""
+    index = {}  # type: dict[str, set[pathlib.Path]]
+    for entry in sorted(root.iterdir()):
+        if entry.name.startswith('.'):
+            continue
+        for file in sorted(entry.rglob('*.py')) if entry.is_dir() else [entry] if entry.suffix == '.py' else []:
+            if any(part.startswith('.') for part in file.relative_to(root).parts):
+                continue
+            try:
+                text = file.read_text(encoding='utf-8')
+            except (OSError, UnicodeDecodeError):
+                words = {'*'}
+            else:
+                words = set(re.findall(r'\w+', text if text.isascii() else unicodedata.normalize('NFKC', text)))
+            for word in words:
+                index.setdefault(word, set()).add(file)
+    return {word: frozenset(files) for word, files in index.items()}
+
+
+def _repository_bound(name: 'str', paths: 'dict[str, tuple[str, ...]]') -> 'bool':
+    """Whether an import of a module of this repository binds ``name``, ``paths`` holding each name imports bind,
+    or a relative one, whose package is not read here."""
+    return any(path.startswith('.') or _repository(tuple(path.split('.'))) is not None for path in paths.get(name, ()))
+
+
+def _others_set(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
+    """The names of the module ``tree`` is, ``own`` the last part of its name, that another module of this
+    repository it may run may set on it (:func:`_set_on`), ``*`` standing for any (#547): one that an absolute
+    import runs, or a string naming a module of this repository, as a ``patch`` target or what
+    ``importlib.import_module`` is given, and one those import in turn (:func:`_imported_sources`), counted only
+    where its text spells ``own`` (:func:`_spellings`), as JarryShaw/PyPCAPKit@0974204 counts them, every one
+    spelling it where a relative import or an import on the way cannot be read. So what it patches or stores on
+    the module at import, in a function this one calls, or in what such a function returns, as ``o.pat().start()``
+    is, and what ``new_callable`` or ``spec`` runs of it, are read. A call of a name an import of a module of this
+    repository binds (:func:`_repository_bound`) given the module or its name, anywhere in its arguments, sets any,
+    as ``o.mark(sys.modules[__name__])`` may."""
+    spelling = _spellings(ROOT)
+    spelt = spelling.get(own, frozenset()) | spelling.get('*', frozenset())
+    roots, unread = set(), False  # type: set[pathlib.Path], bool
+    owners = _context(tree, own)[0]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                roots |= _module_sources(tuple(alias.name.split('.')))
+        elif isinstance(node, ast.ImportFrom) and node.level:
+            unread = True  # its package is not known here
+        elif isinstance(node, ast.Call) and _repository_bound((_dotted(node.func) or '').partition('.')[0],
+                                                              owners.paths) and any(
+                isinstance(sub, ast.Name) and sub.id == '__name__'
+                or _the_module(sub, owners.modules, owners.tables, owners.importers, own)
+                for arg in (*node.args, *(keyword.value for keyword in node.keywords)) for sub in ast.walk(arg)):
+            return frozenset({'*'})  # what it calls is handed the module or its name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            base = tuple(node.module.split('.'))
+            roots |= _module_sources(base)
+            for alias in node.names:
+                roots |= _module_sources((*base, alias.name))
+        elif (isinstance(node, ast.Constant) and isinstance(node.value, str)
+              and re.fullmatch(r'\w+(?:[.:]\w+)*', node.value)):
+            roots |= _module_sources(tuple(node.value.replace(':', '.').split('.')))
+    if not spelt:
+        return frozenset()  # most modules no other module names
+    todo, seen = list(roots), set(roots)
+    while todo:
+        found = _imported_sources(todo.pop())
+        if found is None:
+            unread = True
+            continue
+        todo.extend(found - seen)
+        seen |= found
+    names = set()  # type: set[str]
+    for source in sorted(spelt):
+        parsed = _parse(source)
+        if (unread or source in seen) and not (parsed is not None and parsed[1] is tree):
+            names |= _set_on(source, own)
+    return frozenset(names)
 
 
 @functools.lru_cache(maxsize=None)
@@ -3838,16 +3955,16 @@ def _dict_reaches(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners',
                   bound: 'dict[str, tuple[Optional[ast.expr], ...]]') -> 'bool':
     """Whether the ``in_dict`` ``node`` given ``patch.dict`` may be the namespace of the module itself.
     ``globals()`` and ``locals()`` are, and a ``__dict__``, or what ``vars`` gives, of what is not :func:`foreign
-    <_foreign>`. ``sys.modules`` itself is not, nor a string :func:`spelt <_spelt>` from constants, or a name every
-    binding of which binds one, that names what :func:`_target` tells from the module. Anything else is unless it
-    is foreign."""
+    <_foreign>`. ``sys.modules`` itself is not, nor a name bound only to a new dict (:attr:`_Owners.dicts`), nor a
+    string :func:`spelt <_spelt>` from constants, or a name every binding of which binds one, that names what
+    :func:`_target` tells from the module. Anything else is unless it is foreign."""
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _NAMESPACE_WRITERS:
         return not node.args or not _foreign(node.args[0], own, owners)
     if isinstance(node, ast.Attribute) and node.attr == '__dict__':
         return not _foreign(node.value, own, owners)
     if (isinstance(node, ast.Attribute) and node.attr == 'modules' and isinstance(node.value, ast.Name)
             and set(owners.paths.get(node.value.id, ())) == {'sys'}
-            or isinstance(node, ast.Name) and node.id in owners.tables):
+            or isinstance(node, ast.Name) and node.id in owners.tables | owners.dicts):
         return False
     strings = list(bound.get(node.id, ())) if isinstance(node, ast.Name) else [node]
     if strings and all(isinstance(value, ast.Constant) and isinstance(value.value, str)
@@ -4081,13 +4198,14 @@ def _scanned(tree: 'ast.Module', own: 'str') -> '_Module':
     bindings = _bindings(tree.body)
     rebound = {node.attr for node in ast.walk(tree)
                if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load)}
-    patched = _patched(tree, own)
+    others = _others_set(tree, own)
+    patched = _patched(tree, own) | others
     whole = '*' in bindings or _namespace_written(tree)
     if '*' in patched and not whole:
         copies, spelt = _unrolled(tree)
         if spelt:
             readings = [(_patched(copied, own), _namespace_written(copied)) for copied in copies]
-            patched = frozenset().union(*(found for found, _ in readings))
+            patched = frozenset().union(others, *(found for found, _ in readings))
             whole = any(written for _, written in readings) or bool(spelt & patched)
     reset = {*rebound, *patched, *(bindings if '*' in patched else ())}  # but what only a namespace may rebind
     stuck = frozenset(name for name, bound in bindings.items() if len(bound) == 1 and name not in reset)
