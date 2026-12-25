@@ -1,0 +1,4 @@
+1.1.0 -- unreleased
+===================
+
+A minor release, with no changes recorded yet.
