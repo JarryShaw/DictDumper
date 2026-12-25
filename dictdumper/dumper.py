@@ -4,8 +4,8 @@
 :mod:`dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper`, the
 abstract base class of every dumper: :class:`~dictdumper.formats.json.JSON`,
 :class:`~dictdumper.formats.jsonl.JSONL`, :class:`~dictdumper.formats.plist.PLIST`,
-:class:`~dictdumper.formats.tree.Tree`, :class:`~dictdumper.formats.xml.XML` and
-:class:`~dictdumper.formats.yaml.YAML`.
+:class:`~dictdumper.formats.toml.TOML`, :class:`~dictdumper.formats.tree.Tree`,
+:class:`~dictdumper.formats.xml.XML` and :class:`~dictdumper.formats.yaml.YAML`.
 
 """
 import abc

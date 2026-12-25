@@ -157,7 +157,7 @@ class DiagramTests(unittest.TestCase):
 
     def test_the_hierarchy_holds_each_dumper(self) -> 'None':
         """A walk that missed a module would leave the check below passing on a short list."""
-        self.assertTrue({'Dumper', 'JSON', 'JSONL', 'PLIST', 'Tree', 'XML', 'YAML'}
+        self.assertTrue({'Dumper', 'JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'XML', 'YAML'}
                         <= {cls.__qualname__ for cls in hierarchy()})
 
     def test_the_diagram_is_each_class_as_the_code_defines_it(self) -> 'None':

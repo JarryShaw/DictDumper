@@ -3,9 +3,9 @@
 
 Each row of the table names Python types, and :data:`ROWS` gives an example of
 each. :func:`cell` dumps an example and reads it back -- JSON with :mod:`json`,
-PLIST with :mod:`plistlib` -- marking ✅ where it comes back an equal value of its
-own type, and ❌ with what the file holds where it does not -- YAML with PyYAML's
-``safe_load`` (#220), where PyYAML is installed. Tree has no reader, so
+PLIST with :mod:`plistlib`, TOML with :mod:`tomllib` (#221) -- marking ✅ where it
+comes back an equal value of its own type, and ❌ with what the file holds where it
+does not -- YAML with PyYAML's ``safe_load`` (#220), where PyYAML is installed. Tree has no reader, so
 its cells come from :meth:`~dictdumper.dumper.Dumper.encode`: ✅ where a Tree
 writer takes the value as it is, ❌ where an encoder converts it first, or the
 writer writes it as another type or escapes it or its keys.
@@ -35,6 +35,7 @@ import pathlib
 import plistlib
 import re
 import tempfile
+import tomllib
 import types
 import unittest
 import uuid
@@ -44,6 +45,7 @@ from typing import TYPE_CHECKING
 
 from dictdumper.formats.json import JSON
 from dictdumper.formats.plist import PLIST
+from dictdumper.formats.toml import TOML
 from dictdumper.formats.tree import Tree
 from dictdumper.formats.yaml import YAML
 from dictdumper.utilities.exceptions import DumperError
@@ -61,7 +63,7 @@ PAGE = SOURCE_DIR / 'formats.rst'
 #: A directive option, as ``   :header: ...``; a row may open with a role instead.
 OPTION = re.compile(r'^   :[\w-]+:(?:\s|$)')
 #: The table's columns, by the dumper each is.
-FORMATS = {'JSON': JSON, 'PLIST': PLIST, 'Tree': Tree, 'YAML': YAML}
+FORMATS = {'JSON': JSON, 'PLIST': PLIST, 'TOML': TOML, 'Tree': Tree, 'YAML': YAML}
 
 
 Color = enum.Enum('Color', {'RED': 1})
@@ -112,7 +114,8 @@ ROWS = {
     ':class:`datetime.datetime`, naive, in whole seconds': [datetime.datetime(2020, 1, 31, 20, 15, 10)],
     ':class:`datetime.datetime` with microseconds': [datetime.datetime(2020, 1, 31, 20, 15, 10, 5)],
     ':class:`datetime.datetime`, aware': [datetime.datetime(2020, 1, 31, 20, 15, 10, tzinfo=EAST)],
-    ':class:`datetime.time`': [datetime.time(20, 15)],
+    ':class:`datetime.time`, naive': [datetime.time(20, 15)],
+    ':class:`datetime.time`, aware': [datetime.time(20, 15, tzinfo=EAST)],
     ':class:`datetime.timedelta`, :class:`datetime.timezone`, :class:`zoneinfo.ZoneInfo`': [
         datetime.timedelta(days=1), EAST, zoneinfo.ZoneInfo('UTC')],
     ':class:`decimal.Decimal`, :class:`fractions.Fraction`': [decimal.Decimal('9.99'), fractions.Fraction(1, 3)],
@@ -131,12 +134,17 @@ JSON_FORMS = {str: 'string', bool: 'boolean', int: 'number', float: 'number', ty
               dict: 'object'}
 PLIST_FORMS = {str: 'string', bytes: 'data', bool: 'boolean', int: 'integer', float: 'real',
                datetime.datetime: 'date', list: 'array', dict: 'dict'}
+TOML_FORMS = {str: 'string', bool: 'boolean', int: 'integer', float: 'float', datetime.date: 'local date',
+              datetime.datetime: 'date-time', datetime.time: 'local time', list: 'array', dict: 'table'}
 YAML_FORMS = {str: 'string', bytes: 'binary', bool: 'boolean', int: 'integer', float: 'float', type(None): 'null',
               datetime.date: 'timestamp', datetime.datetime: 'timestamp', list: 'sequence', dict: 'mapping'}
+#: What TOML's reader gives back for a value TOML leaves out, :obj:`None`.
+LEFT_OUT = object()
 #: Each reader, the block's value it reads back and its names for what it reads, by the dumper's column.
 READERS = {
     'JSON': (lambda text: json.loads(text)['block']['value'], JSON_FORMS),
     'PLIST': (lambda text: plistlib.loads(text.encode('utf-8'))['block']['value'], PLIST_FORMS),
+    'TOML': (lambda text: tomllib.loads(text)['block'].get('value', LEFT_OUT), TOML_FORMS),
     'YAML': (lambda text: yaml.safe_load(text)['value']['value'], YAML_FORMS),
 }
 #: What each Tree writer writes, by its name.
@@ -145,11 +153,18 @@ TREE_FORMS = {'_append_string': 'text', '_append_bytes': 'hex', '_append_bool': 
 
 #: A code point outside the ``Char`` production of XML 1.0, section 2.2.
 NOT_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+#: A surrogate, which no TOML string holds.
+SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
 def plist_escaped(text: 'str') -> 'str':
     """``text`` with each code point XML 1.0 forbids as its ``\\uXXXX`` escape, as PLIST writes a key."""
     return NOT_XML.sub(lambda match: f'\\u{ord(match[0]):04x}', text)
+
+
+def toml_escaped(text: 'str') -> 'str':
+    """``text`` with each surrogate as its ``\\uXXXX`` escape, as TOML writes a string and a key."""
+    return SURROGATE.sub(lambda match: f'\\u{ord(match[0]):04x}', text)
 
 
 def tree_escaped(text: 'str') -> 'str':
@@ -178,6 +193,8 @@ def is_record(back: 'Any', value: 'Any') -> 'bool':
 
 def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
     """What a reader that gave ``back`` for ``value`` read, ``form`` being its own name for ``back``."""
+    if back is LEFT_OUT:
+        return 'left out'
     if is_record(back, value):
         return 'record'
     if isinstance(value, enum.Enum) and back == value.value:
@@ -197,6 +214,8 @@ def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
             return 'date, in UTC'
     if isinstance(value, datetime.date) and back == datetime.datetime.combine(value, datetime.time()):
         return 'date, at midnight'
+    if isinstance(value, str) and back == toml_escaped(value):
+        return f'{form}, escaped'
     if isinstance(value, str) and back == paired(value):
         return f'{form}, paired'
     if isinstance(value, str) and back == value.encode('utf-8', 'surrogatepass'):

@@ -173,7 +173,8 @@ class TestDumperIsAbstract(unittest.TestCase):
                 self.assertFalse(os.path.exists(self.path))
 
     def test_built_in_dumpers_are_concrete(self) -> None:
-        for dumper_cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree, Lines):
+        for dumper_cls in (dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
+                           dictdumper.YAML, Lines):
             with self.subTest(dumper=dumper_cls.__name__):
                 self.assertEqual(dumper_cls.__abstractmethods__, frozenset())
 
@@ -195,16 +196,19 @@ class TestDumperHelpers(unittest.TestCase):
         self.assertEqual(Dumper.make_object((), []), {'type': 'tuple', 'value': []})
 
     def test_every_dumper_is_a_dumper(self) -> None:
-        for dumper_cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree):
+        for dumper_cls in (dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
+                           dictdumper.YAML):
             with self.subTest(dumper=dumper_cls.__name__):
                 self.assertTrue(issubclass(dumper_cls, Dumper))
 
 
 #: Every concrete dumper here, with an extension for its output file.
-DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.PLIST, 'plist'), (dictdumper.Tree, 'txt'), (Lines, 'lines'))
+DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.JSONL, 'jsonl'), (dictdumper.PLIST, 'plist'), (dictdumper.TOML, 'toml'),
+           (dictdumper.Tree, 'txt'), (dictdumper.YAML, 'yaml'), (Lines, 'lines'))
 
 #: Every dumper dictdumper ships, abstract ones included.
-SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree)
+SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
+           dictdumper.YAML)
 
 
 class TestClosedKeywords(unittest.TestCase):
@@ -533,7 +537,8 @@ class TestLineEndings(unittest.TestCase):
     """A file's lines end in LF on every platform (#460)."""
 
     #: How each dumper spells the carriage return in ``'c\rd'``.
-    ESCAPED_CR = {dictdumper.JSON: b'c\\rd', dictdumper.PLIST: b'c&#13;d', dictdumper.Tree: b'c\\rd', Lines: b'c\\rd'}
+    ESCAPED_CR = {dictdumper.JSON: b'c\\rd', dictdumper.JSONL: b'c\\rd', dictdumper.PLIST: b'c&#13;d',
+                  dictdumper.TOML: b'c\\rd', dictdumper.Tree: b'c\\rd', dictdumper.YAML: b'c\\rd', Lines: b'c\\rd'}
 
     def dump(self, dumper_cls: type, path: str) -> bytes:
         """Dump a head, two blocks, a block holding a line feed and a carriage return, and a block that fails in the
@@ -1032,7 +1037,7 @@ class TestBooleans(unittest.TestCase):
         return path
 
     def test_each_format_registers_bool(self) -> None:
-        for cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree):
+        for cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree, dictdumper.YAML):
             with self.subTest(cls=cls.__name__):
                 self.assertIn(bool, vars(cls)['__type__'])
 

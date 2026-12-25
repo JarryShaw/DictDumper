@@ -34,6 +34,7 @@ from dictdumper.dumper import Dumper
 from dictdumper.formats.json import JSON
 from dictdumper.formats.jsonl import JSONL
 from dictdumper.formats.plist import PLIST
+from dictdumper.formats.toml import TOML
 from dictdumper.formats.tree import Tree
 from dictdumper.formats.yaml import YAML
 from dictdumper.utilities.exceptions import FormatError
@@ -51,6 +52,7 @@ BUILTIN: dict[str, type[Dumper]] = {
     'json': JSON,
     'jsonl': JSONL,
     'plist': PLIST,
+    'toml': TOML,
     'tree': Tree,
     'yaml': YAML,
 }

@@ -1,13 +1,13 @@
 Type Mappings
 =============
 
-What each dumper writes a Python value as. A JSON, PLIST or YAML cell is ✅ where
-the format's reader, :func:`json.load`, :func:`plistlib.load` or PyYAML's
-``safe_load``, reads the value back equal and of its own type, and ❌ where it does
-not, naming what the file holds instead. JSON Lines writes each value as JSON does.
-Tree has no reader, so a Tree cell is ✅ where Tree writes the value in a
-form of its own, and ❌ where it writes it as a record, its :func:`repr` or another
-type's form, or escapes it.
+What each dumper writes a Python value as. A JSON, PLIST, TOML or YAML cell is ✅
+where the format's reader, :func:`json.load`, :func:`plistlib.load`,
+:func:`tomllib.load` or PyYAML's ``safe_load``, reads the value back equal and of
+its own type, and ❌ where it does not, naming what the file holds instead. JSON
+Lines writes each value as JSON does. Tree has no reader, so a Tree cell is ✅
+where Tree writes the value in a form of its own, and ❌ where it writes it as a
+record, its :func:`repr` or another type's form, or escapes it.
 
 A subclass the table does not name is written as its nearest base in the table is,
 since a value takes the entry of the first type in its MRO that has one
@@ -16,49 +16,50 @@ since a value takes the entry of the first type in its MRO that has one
 .. _type-table:
 
 .. csv-table::
-   :header: Type, JSON, PLIST, Tree, YAML
-   :widths: 40, 15, 15, 15, 15
+   :header: Type, JSON, PLIST, TOML, Tree, YAML
+   :widths: 35, 13, 13, 13, 13, 13
 
-   :class:`str`, ✅ string, ✅ string, ✅ text, ✅ string
-   :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ text, escaped", ✅ string
-   :class:`str` holding a high surrogate directly before a low one, "❌ string, paired", "❌ data, surrogatepass", "❌ text, escaped", ✅ string
-   :class:`str` holding a control character XML forbids, ✅ string, "❌ data, UTF-8", "❌ text, escaped", ✅ string
-   :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", "❌ text, escaped", ✅ string
-   :class:`str` holding another character Tree escapes, ✅ string, ✅ string, "❌ text, escaped", ✅ string
-   :class:`bytes`, ❌ record, ✅ data, ✅ hex, ✅ binary
-   ":class:`bytearray`, :class:`memoryview`", ❌ record, ❌ record, ❌ record, ❌ record
-   :class:`bool`, ✅ boolean, ✅ boolean, ✅ boolean, ✅ boolean
-   :class:`int`, ✅ number, ✅ integer, ✅ number, ✅ integer
-   :class:`float`, ✅ number, ✅ real, ✅ number, ✅ float
-   ":class:`float`, NaN or infinite", ❌ record, ✅ real, ✅ number, ✅ float
-   :class:`complex`, ❌ record, ❌ record, ✅ number, ❌ record
-   :obj:`None`, ✅ null, ❌ record, ✅ NIL, ✅ null
-   :class:`list`, ✅ array, ✅ array, ✅ list, ✅ sequence
-   :class:`dict` keyed by :class:`str`, ✅ object, ✅ dict, ✅ branch, ✅ mapping
-   :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped", ✅ mapping
-   :class:`dict` keyed by :class:`str` holding a high surrogate directly before a low one, "❌ object, keys paired", "❌ dict, keys escaped", "❌ branch, keys escaped", ✅ mapping
-   :class:`dict` keyed by :class:`str` holding a control character XML forbids, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped", ✅ mapping
-   :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", "❌ branch, keys escaped", ✅ mapping
-   :class:`dict` keyed by :class:`str` holding another character Tree escapes, ✅ object, ✅ dict, "❌ branch, keys escaped", ✅ mapping
-   :class:`dict` keyed by another type, "❌ object, keys as text", "❌ dict, keys as text", "❌ branch, keys as text", "❌ mapping, keys as text"
-   ":class:`tuple`, :class:`set`, :class:`frozenset`", ❌ record, ❌ record, ❌ record, ❌ record
-   ":class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`", ❌ record, ❌ record, ❌ record, ❌ record
-   ":class:`range`, :class:`slice`", ❌ record, ❌ record, ❌ repr, ❌ record
-   ":data:`Ellipsis`, :data:`NotImplemented`", ❌ record, ❌ record, ❌ repr, ❌ record
-   :class:`datetime.date`, "❌ string, ISO 8601", "❌ date, at midnight", ✅ ISO 8601, ✅ timestamp
-   ":class:`datetime.datetime`, naive, in whole seconds", "❌ string, ISO 8601", ✅ date, ✅ ISO 8601, ✅ timestamp
-   :class:`datetime.datetime` with microseconds, "❌ string, ISO 8601", "❌ date, whole seconds", ✅ ISO 8601, ✅ timestamp
-   ":class:`datetime.datetime`, aware", "❌ string, ISO 8601", "❌ date, in UTC", ✅ ISO 8601, ✅ timestamp
-   :class:`datetime.time`, "❌ string, ISO 8601", ❌ record, ✅ ISO 8601, ❌ record
-   ":class:`datetime.timedelta`, :class:`datetime.timezone`, :class:`zoneinfo.ZoneInfo`", ❌ record, ❌ record, ❌ repr, ❌ record
-   ":class:`decimal.Decimal`, :class:`fractions.Fraction`", ❌ record, ❌ record, ❌ repr, ❌ record
-   ":class:`uuid.UUID`, :class:`pathlib.PurePath`", ❌ record, ❌ record, ❌ repr, ❌ record
-   "an :mod:`ipaddress` address, interface or network", ❌ record, ❌ record, ❌ repr, ❌ record
-   ":class:`enum.Enum`, :class:`enum.Flag`", ❌ record, ❌ record, ❌ repr, ❌ record
-   ":class:`enum.IntEnum`, :class:`enum.IntFlag`", "❌ number, its value", "❌ integer, its value", "❌ number, its value", "❌ integer, its value"
-   :class:`enum.StrEnum`, "❌ string, its value", "❌ string, its value", "❌ text, its value", "❌ string, its value"
-   another enumeration mixing in :class:`str`, "❌ string, its value", "❌ string, its value", "❌ text, its value", "❌ string, its value"
-   any other type, ❌ raises, ❌ raises, ❌ raises, ❌ raises
+   :class:`str`, ✅ string, ✅ string, ✅ string, ✅ text, ✅ string
+   :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ string, escaped", "❌ text, escaped", ✅ string
+   :class:`str` holding a high surrogate directly before a low one, "❌ string, paired", "❌ data, surrogatepass", "❌ string, escaped", "❌ text, escaped", ✅ string
+   :class:`str` holding a control character XML forbids, ✅ string, "❌ data, UTF-8", ✅ string, "❌ text, escaped", ✅ string
+   :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", ✅ string, "❌ text, escaped", ✅ string
+   :class:`str` holding another character Tree escapes, ✅ string, ✅ string, ✅ string, "❌ text, escaped", ✅ string
+   :class:`bytes`, ❌ record, ✅ data, ❌ record, ✅ hex, ✅ binary
+   ":class:`bytearray`, :class:`memoryview`", ❌ record, ❌ record, ❌ record, ❌ record, ❌ record
+   :class:`bool`, ✅ boolean, ✅ boolean, ✅ boolean, ✅ boolean, ✅ boolean
+   :class:`int`, ✅ number, ✅ integer, ✅ integer, ✅ number, ✅ integer
+   :class:`float`, ✅ number, ✅ real, ✅ float, ✅ number, ✅ float
+   ":class:`float`, NaN or infinite", ❌ record, ✅ real, ✅ float, ✅ number, ✅ float
+   :class:`complex`, ❌ record, ❌ record, ❌ record, ✅ number, ❌ record
+   :obj:`None`, ✅ null, ❌ record, ❌ left out, ✅ NIL, ✅ null
+   :class:`list`, ✅ array, ✅ array, ✅ array, ✅ list, ✅ sequence
+   :class:`dict` keyed by :class:`str`, ✅ object, ✅ dict, ✅ table, ✅ branch, ✅ mapping
+   :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ table, keys escaped", "❌ branch, keys escaped", ✅ mapping
+   :class:`dict` keyed by :class:`str` holding a high surrogate directly before a low one, "❌ object, keys paired", "❌ dict, keys escaped", "❌ table, keys escaped", "❌ branch, keys escaped", ✅ mapping
+   :class:`dict` keyed by :class:`str` holding a control character XML forbids, ✅ object, "❌ dict, keys escaped", ✅ table, "❌ branch, keys escaped", ✅ mapping
+   :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", ✅ table, "❌ branch, keys escaped", ✅ mapping
+   :class:`dict` keyed by :class:`str` holding another character Tree escapes, ✅ object, ✅ dict, ✅ table, "❌ branch, keys escaped", ✅ mapping
+   :class:`dict` keyed by another type, "❌ object, keys as text", "❌ dict, keys as text", "❌ table, keys as text", "❌ branch, keys as text", "❌ mapping, keys as text"
+   ":class:`tuple`, :class:`set`, :class:`frozenset`", ❌ record, ❌ record, ❌ record, ❌ record, ❌ record
+   ":class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`", ❌ record, ❌ record, ❌ record, ❌ record, ❌ record
+   ":class:`range`, :class:`slice`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   ":data:`Ellipsis`, :data:`NotImplemented`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   :class:`datetime.date`, "❌ string, ISO 8601", "❌ date, at midnight", ✅ local date, ✅ ISO 8601, ✅ timestamp
+   ":class:`datetime.datetime`, naive, in whole seconds", "❌ string, ISO 8601", ✅ date, ✅ date-time, ✅ ISO 8601, ✅ timestamp
+   :class:`datetime.datetime` with microseconds, "❌ string, ISO 8601", "❌ date, whole seconds", ✅ date-time, ✅ ISO 8601, ✅ timestamp
+   ":class:`datetime.datetime`, aware", "❌ string, ISO 8601", "❌ date, in UTC", ✅ date-time, ✅ ISO 8601, ✅ timestamp
+   ":class:`datetime.time`, naive", "❌ string, ISO 8601", ❌ record, ✅ local time, ✅ ISO 8601, ❌ record
+   ":class:`datetime.time`, aware", "❌ string, ISO 8601", ❌ record, "❌ string, ISO 8601", ✅ ISO 8601, ❌ record
+   ":class:`datetime.timedelta`, :class:`datetime.timezone`, :class:`zoneinfo.ZoneInfo`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   ":class:`decimal.Decimal`, :class:`fractions.Fraction`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   ":class:`uuid.UUID`, :class:`pathlib.PurePath`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   "an :mod:`ipaddress` address, interface or network", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   ":class:`enum.Enum`, :class:`enum.Flag`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   ":class:`enum.IntEnum`, :class:`enum.IntFlag`", "❌ number, its value", "❌ integer, its value", "❌ integer, its value", "❌ number, its value", "❌ integer, its value"
+   :class:`enum.StrEnum`, "❌ string, its value", "❌ string, its value", "❌ string, its value", "❌ text, its value", "❌ string, its value"
+   another enumeration mixing in :class:`str`, "❌ string, its value", "❌ string, its value", "❌ string, its value", "❌ text, its value", "❌ string, its value"
+   any other type, ❌ raises, ❌ raises, ❌ raises, ❌ raises, ❌ raises
 
 :file:`tests/project/test_docs_formats_table_unit.py` derives every cell by dumping an
 example of each type and reading it back.
@@ -78,11 +79,15 @@ What a ❌ cell's words mean:
    ``value`` null and its number in ``number``, as ``NaN``, ``Infinity`` or
    ``-Infinity``. Each dumper writes a record as it writes a :class:`dict` of the
    same fields, Tree as a branch, so the two are written alike, as ``(1, 2)`` and
-   ``{'type': 'tuple', 'value': [1, 2]}``. In a JSON array, a NaN or infinite
-   float's record keeps the items inline, where a :class:`dict` of its fields puts
-   each on a row of its own, though :func:`json.load` reads the two back as the
-   same data.
+   ``{'type': 'tuple', 'value': [1, 2]}``. TOML leaves out a record's field that is
+   :obj:`None`, as **left out** says, such as an open slice's ``start``. In a JSON
+   array, a NaN or infinite float's record keeps the items inline, where a
+   :class:`dict` of its fields puts each on a row of its own, though
+   :func:`json.load` reads the two back as the same data.
 *  **repr** -- the value's :func:`repr`, written as text.
+*  **left out** -- TOML has no null, so a key whose value is :obj:`None` is not
+   written, at any depth, and neither is :obj:`None` in an array: ``{'a': None,
+   'b': [None, 1]}`` reads back as ``{'b': [1]}``.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
 *  **keys as text** -- each key written as the text
    :func:`~dictdumper.utilities.spelling.spell` gives it, so a reader gets a string:
@@ -90,14 +95,18 @@ What a ❌ cell's words mean:
    by its mixed-in type's ``__str__`` where that type has one of its own, and any
    other key's by its ``str()``. Two keys of one spelling, such as ``1`` and ``'1'``,
    are both written, and :func:`json.load`, :func:`plistlib.load` and PyYAML keep the
-   last.
+   last; TOML refuses the block with :exc:`ValueError`, since a table defines a key
+   once.
 *  **keys escaped** -- each key holding a code point the format escapes written
    with that code point's escape, so a reader gets the escape: in PLIST any code
-   point XML 1.0 forbids, as ``\uXXXX``, warning with :exc:`UnicodeWarning`, and
-   in Tree what **escaped** names, a line feed included. Two keys of one spelling,
-   such as ``'a\x00'`` and ``'a\\u0000'``, are both written, and
-   :func:`plistlib.load` keeps the last.
-*  **ISO 8601** -- the value's ``isoformat()``.
+   point XML 1.0 forbids, as ``\uXXXX``, warning with :exc:`UnicodeWarning`, in
+   TOML a surrogate, as **escaped** says, and in Tree what **escaped** names, a line
+   feed included. Two keys of one spelling, such as ``'a\x00'`` and ``'a\\u0000'``
+   in PLIST, are both written, and :func:`plistlib.load` keeps the last; TOML
+   refuses a block holding two, such as ``'a\ud800'`` and ``'a\\ud800'``, with
+   :exc:`ValueError`.
+*  **ISO 8601** -- the value's ``isoformat()``, a string where TOML has no form for
+   it, as for an aware time.
 *  **at midnight**, **whole seconds**, **in UTC** -- a ``<date>`` holds a UTC time
    to the second (:func:`~dictdumper.utilities.datetime.format_date`), so a date
    reads back as a :class:`~datetime.datetime` at midnight, microseconds are dropped,
@@ -113,7 +122,10 @@ What a ❌ cell's words mean:
    character above U+FFFF they encode in UTF-16, so :func:`json.load` reads back that
    character. Two keys of one spelling, such as ``'\ud83d\ude00'`` and
    ``'\U0001f600'``, are both written, and :func:`json.load` keeps the last.
-*  **escaped** -- in Tree, each character :meth:`str.isprintable` rejects but a line
+*  **escaped** -- in TOML, each surrogate in a string or a key, which no TOML
+   string holds, written as the text of its ``\uXXXX`` escape, warning with
+   :exc:`UnicodeWarning`, so a high surrogate directly before a low one is two
+   escapes. In Tree, each character :meth:`str.isprintable` rejects but a line
    feed in a value Tree writes as a string or a date, which starts a row, written as
    its escape: a control, a format character, a separator but U+0020, a private-use
    or unassigned code point or a lone surrogate, by the running Python's Unicode
