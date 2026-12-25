@@ -618,6 +618,7 @@ STATUS_CASES = (
      'notice', 'Nothing to release', 0),
     ({'DICTDUMPER_UNIT_TESTS': 'failure', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
     ({'DICTDUMPER_UNIT_TESTS': 'cancelled', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
+    ({'DICTDUMPER_UNIT_TESTS': 'abandoned', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
     ({**SKIPPED, 'DICTDUMPER_GITHUB_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
     ({'DICTDUMPER_PYPI_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
     ({'DICTDUMPER_TAG_JOB': 'cancelled', **CONDA_SKIPPED}, 'warning', 'Release did not complete', 0),
@@ -642,6 +643,21 @@ class TestReleaseStatus(Scratch):
                 self.assertEqual(result.returncode, status, result.stdout + result.stderr)
                 self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
                 self.assertTrue(result.stdout.startswith(f'::{level} title={title}::'), result.stdout)
+
+    def test_a_job_no_runner_acquired_did_not_complete(self) -> None:
+        """Create Release run 51703280274's ``env:``: a ``conda-test`` leg no runner acquired left it
+        ``abandoned``, which GitHub does not document, and ``conda`` skipped after it. Any result but ``success``
+        or ``skipped`` reads so, a value GitHub adds later included."""
+        for result in ('abandoned', 'a-result-github-adds-later'):
+            with self.subTest(result=result):
+                proc = self.script('release_status', **{**COMPLETE, 'DICTDUMPER_CONDA_TEST_JOB': result,
+                                                        'DICTDUMPER_CONDA_JOB': 'skipped'})
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(proc.stdout.splitlines(), [
+                    '::warning title=Release did not complete::github=success tag=success pypi=success '
+                    f'conda-build=success conda-test={result} conda=skipped for 1.0.0. A release job did not '
+                    'complete: it failed, was cancelled, got no runner or had its approval rejected, so the jobs '
+                    "after it skipped; see its log or annotations, then re-run this run's failed jobs."])
 
     def test_the_complete_notice_names_every_job(self) -> None:
         result = self.script('release_status', **COMPLETE)

@@ -12,10 +12,10 @@ applies:
    included: a warning.
 2. The version is a ``.devN``, which skips the gate and every publisher on
    purpose: a notice.
-3. The release test gate failed or was cancelled: a warning.
+3. The release test gate did not complete (:func:`incomplete`): a warning.
 4. Every job of :data:`JOBS` succeeded: a notice.
-5. A release job failed or was cancelled, or ``github``'s approval was
-   rejected: a warning naming each job's result.
+5. A release job did not complete, ``github``'s rejected approval included: a
+   warning naming each job's result.
 6. Otherwise a release job skipped with nothing upstream to explain it: an
    ``::error``, and status 1, the one outcome that fails the job, since every
    release job runs whenever the gate and ``github`` succeed.
@@ -42,7 +42,7 @@ except ImportError:  # imported as util.release_status, or loaded by path
 if TYPE_CHECKING:
     from typing import Optional
 
-__all__ = ['JOBS', 'Unbound', 'var', 'report', 'main']
+__all__ = ['JOBS', 'Unbound', 'var', 'incomplete', 'report', 'main']
 
 #: Each release job, by the variable carrying its ``needs.<job>.result``: the
 #: publishers, with the build and the install test ``conda`` publishes after (#384).
@@ -68,6 +68,16 @@ def var(name: 'str') -> 'str':
         raise Unbound(name) from None
 
 
+def incomplete(result: 'str') -> 'bool':
+    """Whether a job's ``result`` says it did not complete: any but ``success`` or ``skipped``.
+
+    Besides ``failure`` and ``cancelled``, that covers ``abandoned``, which GitHub
+    gives a job no runner acquired and does not document, and any result it adds.
+
+    """
+    return result not in ('success', 'skipped')
+
+
 def say(level: 'str', title: 'str', message: 'str') -> 'None':
     """Print the ``::level`` annotation unescaped, as a shell's ``echo`` writes it."""
     _actions.say(_actions.annotation(level, message, title=title, escape=False))
@@ -85,7 +95,7 @@ def report() -> 'int':
         say('notice', 'Nothing to release',
             f'{version} is a development release (.devN), so the gate and every publisher skipped on purpose.')
         return 0
-    if var('DICTDUMPER_UNIT_TESTS') in ('failure', 'cancelled'):
+    if incomplete(var('DICTDUMPER_UNIT_TESTS')):
         say('warning', 'Release blocked by the test gate',
             f"the release test gate concluded '{var('DICTDUMPER_UNIT_TESTS')}', so no release job ran for "
             f'{version}.')
@@ -95,10 +105,11 @@ def report() -> 'int':
     if all(result == 'success' for result in results.values()):
         say('notice', 'Release complete', f'dictdumper {version} is released: {jobs}.')
         return 0
-    if any(result in ('failure', 'cancelled') for result in results.values()):
+    if any(incomplete(result) for result in results.values()):
         say('warning', 'Release did not complete',
-            f"{jobs} for {version}. A release job failed, was cancelled or had its approval rejected, so the jobs "
-            "after it skipped; see its log, then re-run this run's failed jobs.")
+            f"{jobs} for {version}. A release job did not complete: it failed, was cancelled, got no runner or had "
+            "its approval rejected, so the jobs after it skipped; see its log or annotations, then re-run this run's "
+            "failed jobs.")
         return 0
     say('error', 'Release skipped without a cause',
         f"{jobs} for {version}, with the gate '{var('DICTDUMPER_UNIT_TESTS')}': a release job skipped though nothing "

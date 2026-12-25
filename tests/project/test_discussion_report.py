@@ -319,6 +319,19 @@ class TestTheModes(_FakeGitHub):
                 self.assertNotIn('node(id', self.calls())
         self.assertEqual(self.statuses(), [['warning'], ['failure'], ['cancelled'], ['skipped'], ['failure']])
 
+    def test_a_status_outside_the_known_ones_posts_as_failure(self) -> None:
+        """A job's undocumented result, as the ``abandoned`` of a job no runner acquired, or one GitHub adds."""
+        for status in ('abandoned', 'a-result-github-adds-later'):
+            with self.subTest(status=status):
+                result = self.script(mode='push', status=status)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn('::warning', result.stdout)
+                self.assertIn('addDiscussionComment', self.calls())
+                self.assertIn('which ended `failure`.', self.thread()['comments'][-1])
+        # Its marker reads back, so the next green push run posts once.
+        self.assertEqual(self.script(mode='push').returncode, 0)
+        self.assertEqual(self.statuses(), [['failure'], ['failure'], ['success']])
+
     def test_one_back_to_green_post_then_silence(self) -> None:
         sequence = (('success', False), ('failure', True), ('success', True), ('success', False),
                     ('warning', True), ('warning', True), ('success', True), ('success', False))
@@ -426,10 +439,10 @@ class TestTheFailuresWarn(_FakeGitHub):
                 self.assertEqual(self.calls(), [])
 
     def test_a_bad_command_line_exits_2(self) -> None:
-        """A missing or unknown mode or status."""
+        """A missing mode or status, or an unknown mode."""
         base = [sys.executable, str(SCRIPT), '--category', CATEGORY, '--title', TITLE, '--report', str(self.report)]
-        for args in ((), ('--mode', 'scheduled'), ('--status', 'success'), ('--mode', 'nightly', '--status', 'success'),
-                     ('--mode', 'push', '--status', 'passed')):
+        for args in ((), ('--mode', 'scheduled'), ('--status', 'success'),
+                     ('--mode', 'nightly', '--status', 'success')):
             with self.subTest(args=args):
                 if self.log_path.exists():
                     self.log_path.unlink()
