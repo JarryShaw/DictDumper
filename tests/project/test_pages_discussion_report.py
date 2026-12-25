@@ -6,9 +6,10 @@
   artifact, and posts to ``deploy-pages: documentation build report``, as
   ``push`` after a ``workflow_run`` and as ``scheduled`` on the schedule. Its
   ``if:`` is evaluated, with ``deploy-pages``' own, by
-  :func:`~tests.project.test_pages_versions.holds`: it posts where the build ran
-  or the gate failed, and never on a pull request, a manual run or a verdict for
-  another commit.
+  :func:`~tests.project.test_pages_versions.holds`: the build runs only on a gate
+  that passed or skipped (#567), and the report posts where the build ran or the
+  gate did not complete, and never on a pull request, a manual run or a verdict
+  for another commit.
 * :class:`TestThePostStep` runs ``Post the report to Discussions`` with a
   stand-in ``python3``: the status it passes and the report it writes.
 
@@ -94,7 +95,7 @@ class TestTheJob(unittest.TestCase):
         self.assertEqual(post['name'], POST)
         self.assertIs(post['continue-on-error'], True)
 
-    def test_it_posts_where_the_build_ran_or_the_gate_failed(self) -> None:
+    def test_it_posts_where_the_build_ran_or_the_gate_did_not_complete(self) -> None:
         for event, gate, build in (('schedule', 'success', 'success'), ('schedule', 'success', 'failure'),
                                    ('schedule', 'success', 'cancelled'), ('schedule', 'failure', 'skipped'),
                                    ('schedule', 'cancelled', 'skipped'), ('workflow_run', 'skipped', 'success'),
@@ -103,6 +104,21 @@ class TestTheJob(unittest.TestCase):
                 self.assertTrue(runs(event, gate, build))
         # A build that never started after a green gate: the run was cancelled.
         self.assertFalse(runs('schedule', 'success', 'skipped'))
+
+    def test_only_a_gate_that_passed_or_skipped_lets_the_build_run(self) -> None:
+        """#567: per gate result on the schedule, whether ``deploy-pages`` runs, and whether ``discussion`` posts
+        a line of its own where it skipped.
+
+        ``abandoned`` is the undocumented result GitHub gives a job no runner acquired, and the last one stands for a
+        result it adds later: neither completed, so each blocks the build as a failure does.
+        """
+        build = workflow()['jobs']['deploy-pages']['if']
+        for gate, builds in (('success', True), ('skipped', True), ('failure', False), ('cancelled', False),
+                             ('abandoned', False), ('a-result-github-adds-later', False)):
+            with self.subTest(gate=gate):
+                context = {'github': github('schedule'), 'needs': {'gate': {'result': gate}}}
+                self.assertIs(holds(build, context), builds)
+                self.assertIs(runs('schedule', gate, 'skipped'), not builds)
 
     def test_never_on_a_pull_request_or_a_manual_run(self) -> None:
         """A pull request's checks are its report, and the thread would read a manual run as a real one."""

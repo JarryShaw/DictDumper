@@ -497,7 +497,8 @@ CI Reports
 *  **GitHub Pages**' ``discussion`` job posts the gate's, the build's and the
    publish's results to ``deploy-pages: documentation build report``: as ``push`` on
    a ``workflow_run`` whose build ran, as ``scheduled`` on the schedule, and never on
-   a pull request or a dispatch (:issue:`203`).
+   a pull request or a dispatch (:issue:`203`). A gate that did not complete, which
+   holds the build, gives the report its status (:issue:`567`).
 
 **The report ends in each job's summary**, one ``<details>`` block a job, in the check
 suite's order (:issue:`436`). GitHub serves no job summary through its API, so a step
@@ -819,7 +820,10 @@ from the ``gh-pages`` branch. :file:`deploy-pages.yml` builds it with
 (`The Graph`_), on a pull request into ``main`` or ``develop`` that changes more than
 :file:`tests/`, on the Saturday schedule and on a dispatch. ``publish-pages``
 deploys every build but a pull request's and a dispatch's; a dispatch keeps its site
-as the ``pages-html-<attempt>`` artifact.
+as the ``pages-html-<attempt>`` artifact. ``deploy-pages`` builds only on a result of
+``success`` or ``skipped`` from ``gate``, the call to Unit Tests that runs only on the
+schedule and a dispatch (`Project Pins`_): any other, the undocumented ``abandoned``
+of a gate no runner acquired among them, holds the build (:issue:`567`).
 
 **Read the Docs** builds each version from the :file:`.readthedocs.yaml` in its own
 tree, installing as the Pages build does, and its ``stable`` from the ``stable``
