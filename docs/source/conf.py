@@ -222,7 +222,7 @@ html_theme_options = {
     },
 }
 html_title = 'DictDumper'
-# The logo, one image for both modes, in the sidebar and as the favicon (#579).
+# The logo: the SVG in the sidebar for both modes, its PNG export as the favicon (#579).
 html_logo = '../DictDumper.svg'
 html_favicon = '../DictDumper.png'
 # furo's own sidebar list, from its ``theme.conf``, with the switch between the
