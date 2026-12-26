@@ -18,6 +18,11 @@ __all__ = ['FORMATS', 'hold']
 #: Dumpers by the name of their format, in lowercase. :mod:`dictdumper.formats`
 #: adds the built-in ones, and :func:`hold` each one that a class's ``format``
 #: keyword or :func:`~dictdumper.formats.register_dumper` registers.
+#:
+#: .. versionchanged:: 1.1.0
+#:
+#:    Holds ``'jsonl'``, ``'toml'`` and ``'yaml'`` (:issue:`219`, :issue:`220`,
+#:    :issue:`221`).
 FORMATS: dict[str, type[Any]] = {}
 
 
@@ -33,6 +38,13 @@ def hold(format: str, dumper: type[Any], *, stacklevel: int = 1) -> None:  # pyl
 
     Warns:
         RegistryWarning: another dumper held the name
+
+    .. versionchanged:: 1.1.0
+
+       ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so registering
+       another dumper under one replaces the built-in one and warns with
+       :exc:`~dictdumper.utilities.warnings.RegistryWarning`, where it was silent
+       (:issue:`219`, :issue:`220`, :issue:`221`).
 
     """
     # NOTE: a str subclass is lowercased by str.lower(), never through a lower() it overrides, so the key is a
