@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""``YAML`` output: a document per block, read back with PyYAML's ``safe_load_all`` (#220).
+"""``YAML`` output: a document per block, read back with PyYAML's ``SafeLoader`` (#220), and with libyaml's
+``CSafeLoader`` too where PyYAML is built with it, the two reading the same.
 
 The layout is pinned by ``test_layout``; every other case compares what PyYAML reads back, a value of each type
 the registry takes against its own type and ``repr``, and a key or a block name against the text ``JSON`` spells
@@ -11,6 +12,7 @@ import datetime
 import math
 import os
 import unittest
+import warnings
 from collections.abc import Iterator
 
 import dictdumper
@@ -53,9 +55,19 @@ NATIVE = {
 }
 
 
+def load_all(text: str) -> list[object]:
+    """The documents of ``text``, read with ``yaml.SafeLoader`` and, where PyYAML has libyaml, ``yaml.CSafeLoader``,
+    which must read the same."""
+    loaders = [yaml.SafeLoader, *([yaml.CSafeLoader] if yaml.__with_libyaml__ else [])]
+    (back, *others) = [list(yaml.load_all(text, Loader=loader)) for loader in loaders]  # nosec: B506 - safe loaders
+    for other in others:
+        assert repr(other) == repr(back), f'{other!r} != {back!r}'
+    return back
+
+
 def documents(path: str) -> list[object]:
-    """The documents of ``path``, read with ``yaml.safe_load_all``."""
-    return list(yaml.safe_load_all(read_text(path)))
+    """The documents of ``path``, read with :func:`load_all`."""
+    return load_all(read_text(path))
 
 
 def same(back: object, value: object) -> bool:
@@ -113,12 +125,13 @@ class TestYAMLFile(unittest.TestCase):
         dumper({'a': 1}, name='first')
         dumper({'b': [1, 2], 'c': 'text'}, name='second')
         text = read_text(self.path)
-        torn = list(yaml.safe_load_all(text[:text.rindex('\n  "c"')]))
+        torn = load_all(text[:text.rindex('\n  "c"')])
         self.assertEqual(torn[-1], {'name': 'second', 'value': {'b': [1, 2]}})
 
     def test_round_trip(self) -> None:
         """Every value YAML has a form for reads back equal and of its own type."""
-        for case, value in {**ROUND_TRIP, **JSON_STRINGS, **NATIVE}.items():
+        strings = {case: text for case, text in JSON_STRINGS.items() if case != 'lone_surrogates'}
+        for case, value in {**ROUND_TRIP, **strings, **NATIVE}.items():
             with self.subTest(case=case):
                 self.assertTrue(same(back := self.dump(value), value), f'{back!r} != {value!r}')
 
@@ -132,6 +145,23 @@ class TestYAMLFile(unittest.TestCase):
             dictdumper.YAML(self.path)({text: text}, name=text)
             with self.subTest(text=text):
                 self.assertEqual(documents(self.path), [{'name': text, 'value': {text: text}}])
+
+    def test_lone_surrogates_written_as_escapes(self) -> None:
+        """A lone surrogate, whose escape libyaml refuses, is written as the text of its escape, a high surrogate
+        directly before a low one as two, with a warning for each value, key and block name holding one (#577)."""
+        text = JSON_STRINGS['lone_surrogates'] + ' pair\ud83d\ude00'
+        safe = text.encode('ascii', 'backslashreplace').decode()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            dictdumper.YAML(self.path)({text: [text]}, name=text)
+        self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
+        self.assertEqual({str(item.message) for item in caught},
+                         {f'YAML text {text!r} holds a lone surrogate, written as {safe!r}'})
+        self.assertEqual(documents(self.path), [{'name': safe, 'value': {safe: [safe]}}])
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            dictdumper.YAML(self.path)({safe: safe}, name='plain')
+        self.assertEqual(documents(self.path), [{'name': 'plain', 'value': {safe: safe}}])
 
     def test_every_registered_type_reads_back(self) -> None:
         """A value of each type an entry takes, on ``YAML`` or ``Dumper``, reads back as itself or as the record
@@ -164,6 +194,33 @@ class TestYAMLFile(unittest.TestCase):
                 ((text, value),) = load_json(plain).items()
                 self.assertEqual(documents(self.path), [{'name': text, 'value': value}])
 
+    def test_long_keys_written_explicit(self) -> None:
+        """A key whose quoted text is longer than 1024 characters, the most YAML reads as an implicit key, is an
+        explicit key at the top, nested and in a sequence, and the documents after it load (#576)."""
+        for key in ('k' * 1023, '\x00' * 171):
+            block = {key: 1, 'a': {key: {key: [1]}}, 'b': [{key: {}}, [{key: 'x', 'c': 2}]]}
+            with self.subTest(key=key[0]):
+                dumper = dictdumper.YAML(self.path)
+                dumper({'x': 1}, name='before')
+                dumper(block, name=key)
+                dumper({'y': 2}, name='after')
+                self.assertEqual(documents(self.path), [{'name': 'before', 'value': {'x': 1}},
+                                                        {'name': key, 'value': block},
+                                                        {'name': 'after', 'value': {'y': 2}}])
+        quoted = '"' + 'k' * 1023 + '"'
+        dictdumper.YAML(self.path)({'k' * 1023: 1, 'a': [{'k' * 1023: {}}]}, name='x')
+        self.assertEqual(read_text(self.path), f'---\nname: "x"\nvalue:\n  ? {quoted}\n  : 1\n  "a":\n'
+                                               f'    - ? {quoted}\n      : {{}}\n')
+
+    def test_keys_up_to_1024_characters_implicit(self) -> None:
+        """A key whose quoted text is up to 1024 characters stays an implicit key (#576)."""
+        for key in ('k' * 1022, '\x00' * 170):
+            with self.subTest(key=key[0]):
+                dictdumper.YAML(self.path)({key: [{key: 1}]}, name='x')
+                quoted = '"' + key.replace('\x00', '\\u0000') + '"'
+                self.assertEqual(read_text(self.path), f'---\nname: "x"\nvalue:\n  {quoted}:\n    - {quoted}: 1\n')
+                self.assertEqual(documents(self.path), [{'name': 'x', 'value': {key: [{key: 1}]}}])
+
     def test_mixin_values(self) -> None:
         """A str- or number-mixin member reads back as its value."""
         for case, member in MIXIN_MEMBERS.items():
@@ -172,7 +229,7 @@ class TestYAMLFile(unittest.TestCase):
 
     def test_date_text_quoted(self) -> None:
         """A date, a datetime or a time of a subclass whose ``isoformat()`` is no timestamp reads back as its text,
-        and so does an aware datetime whose offset holds seconds."""
+        a timestamp followed by more text among them, and so does an aware datetime whose offset holds seconds."""
         offset = datetime.timezone(datetime.timedelta(hours=1, seconds=1))
         seconds = datetime.datetime(2020, 1, 31, tzinfo=offset)
         self.assertEqual(self.dump(seconds), seconds.isoformat())
@@ -180,11 +237,25 @@ class TestYAMLFile(unittest.TestCase):
         class Registered(dictdumper.YAML):
             __type__ = {datetime.time: '_append_date'}
 
-        for case, text in DATE_TEXTS.items():
+        for case, text in {**DATE_TEXTS, 'timestamp_first': '2020-01-31 #c'}.items():
             for value in dated(text):
                 with self.subTest(case=case, type=type(value).__mro__[1].__name__):
                     Registered(self.path)({'v': value, text: [value]}, name='block')
                     self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': text, text: [text]}}])
+
+    def test_date_isoformat_not_a_str(self) -> None:
+        """A date whose ``isoformat()`` is no ``str`` is written by its ``str()``, as a timestamp where YAML reads it
+        so."""
+        class Day(datetime.date):
+            def isoformat(self) -> object:  # type: ignore[override]
+                return datetime.date(2020, 12, 31)
+
+        class Text(datetime.date):
+            def isoformat(self) -> object:  # type: ignore[override]
+                return 31
+
+        self.assertEqual(self.dump(Day(2020, 1, 1)), datetime.date(2020, 12, 31))
+        self.assertEqual(self.dump(Text(2020, 1, 1)), '31')
 
     def test_binary_by_its_bytes(self) -> None:
         """A ``bytes`` subclass is written by its bytes, whatever methods it overrides."""
@@ -198,7 +269,9 @@ class TestYAMLFile(unittest.TestCase):
         self.assertEqual(self.dump(Overriding(b'ab')), b'ab')
 
     def test_binary_by_its_buffer(self) -> None:
-        """A ``bytearray`` or ``memoryview`` a subclass registers to the binary writer is written by its bytes."""
+        """A ``bytearray`` or ``memoryview`` a subclass registers to the binary writer is written by its bytes, a
+        ``bytearray`` subclass's never those of its own ``__iter__`` or ``__buffer__``, which CPython reads from 3.12
+        (PEP 688): on 3.11 the ``__buffer__`` pins nothing."""
         class Registered(dictdumper.YAML):
             __type__ = {bytearray: '_append_binary', memoryview: '_append_binary'}
 
@@ -206,10 +279,13 @@ class TestYAMLFile(unittest.TestCase):
             def __iter__(self) -> Iterator[int]:
                 return iter(b'zz')
 
-        for value in (bytearray(b'\x00\xff'), Overriding(b'ab'), memoryview(b'\x00\xff')):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        for value in (bytearray(b'\x00\xff'), Overriding(b'\x00\xff'), memoryview(b'\x00\xff')):
             with self.subTest(type=type(value).__name__):
                 Registered(self.path)({'v': value}, name='block')
-                self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': bytes(value)}}])
+                self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': b'\x00\xff'}}])
 
     def test_unsupported_types(self) -> None:
         for value in (object(), int):

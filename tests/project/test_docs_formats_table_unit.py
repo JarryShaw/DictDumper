@@ -3,12 +3,12 @@
 
 Each row of the table names Python types, and :data:`ROWS` gives an example of
 each. :func:`cell` dumps an example and reads it back -- JSON with :mod:`json`,
-PLIST with :mod:`plistlib`, TOML with :mod:`tomllib` (#221) -- marking ✅ where it
-comes back an equal value of its own type, and ❌ with what the file holds where it
-does not -- YAML with PyYAML's ``safe_load`` (#220), where PyYAML is installed. Tree has no reader, so
-its cells come from :meth:`~dictdumper.dumper.Dumper.encode`: ✅ where a Tree
-writer takes the value as it is, ❌ where an encoder converts it first, or the
-writer writes it as another type or escapes it or its keys.
+PLIST with :mod:`plistlib`, TOML with :mod:`tomllib` (#221) and YAML with PyYAML's
+``safe_load`` (#220), where PyYAML is installed -- marking ✅ where it comes back
+an equal value of its own type, and ❌ with what the file holds where it does not.
+Tree has no reader, so its cells come from :meth:`~dictdumper.dumper.Dumper.encode`:
+✅ where a Tree writer takes the value as it is, ❌ where an encoder converts it
+first, or the writer writes it as another type or escapes it or its keys.
 
 * :class:`TableTests` -- the page's table is the one :func:`cell` derives, row for
   row, every example of a row giving its cells.
@@ -153,7 +153,7 @@ TREE_FORMS = {'_append_string': 'text', '_append_bytes': 'hex', '_append_bool': 
 
 #: A code point outside the ``Char`` production of XML 1.0, section 2.2.
 NOT_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
-#: A surrogate, which no TOML string holds.
+#: A surrogate, which no TOML string holds and whose YAML escape libyaml refuses.
 SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
@@ -163,7 +163,7 @@ def plist_escaped(text: 'str') -> 'str':
 
 
 def toml_escaped(text: 'str') -> 'str':
-    """``text`` with each surrogate as its ``\\uXXXX`` escape, as TOML writes a string and a key."""
+    """``text`` with each surrogate as its ``\\uXXXX`` escape, as TOML and YAML write a string and a key."""
     return SURROGATE.sub(lambda match: f'\\u{ord(match[0]):04x}', text)
 
 
@@ -234,7 +234,7 @@ def dump(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
     """The file the dumper ``name`` writes for one block holding ``value``, a carriage return kept as written."""
     path = root / f'out.{name.lower()}'
     with warnings.catch_warnings():
-        warnings.simplefilter('ignore', UnicodeWarning)  # PLIST escaping a key (#172)
+        warnings.simplefilter('ignore', UnicodeWarning)  # PLIST escaping a key (#172), TOML and YAML a surrogate
         FORMATS[name](str(path))({'value': value}, name='block')
     # NOTE: decoded as written, since universal newlines would read a carriage return as a line feed (#316).
     return path.read_bytes().decode('utf-8')

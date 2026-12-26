@@ -34,8 +34,8 @@ from dictdumper.formats.xml import XML as XML  # pylint: disable=unused-import,u
 # Utility Classes
 from dictdumper.formats.json import JSON
 from dictdumper.formats.jsonl import JSONL
-from dictdumper.formats.toml import TOML
 from dictdumper.formats.plist import PLIST
+from dictdumper.formats.toml import TOML
 from dictdumper.formats.tree import Tree
 from dictdumper.formats.yaml import YAML
 

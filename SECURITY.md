@@ -52,9 +52,9 @@ in how they are written are in scope, in particular:
 - a block name, key or value that changes the structure of a `JSON`, `JSONL`,
   `PLIST`, `TOML` or `YAML` document -- ending its string or element early, or adding
   a key, element, line, table or document the input did not have -- rather than
-  reading back as the text it was, save a lone surrogate in `TOML`, which is written
-  as the text of its `\uXXXX` escape with a `UnicodeWarning`. Each of these formats
-  escapes all three for this reason
+  reading back as the text it was, save a lone surrogate in `TOML` or `YAML`, which
+  is written as the text of its `\uXXXX` escape with a `UnicodeWarning`. Each of
+  these formats escapes all three for this reason
   ([#121](https://github.com/JarryShaw/DictDumper/issues/121),
   [#125](https://github.com/JarryShaw/DictDumper/issues/125)), a line break included,
   so a `JSONL` block stays on its line,

@@ -23,12 +23,19 @@ from dictdumper.dumper import Dumper
 from dictdumper.toolkit.plist import encode_buffer
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
+from dictdumper.utilities.warnings import warn
 
 __all__ = ['YAML']
 
 #: An ``isoformat()`` YAML 1.1 reads as a timestamp of the same value: a date,
 #: or a date and a time, with a fraction and a UTC offset or without.
 _TIMESTAMP = re.compile(r'\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:\d\d)?)?', re.ASCII)
+#: The most characters YAML reads as an implicit key, its quotes and escapes
+#: included.
+_IMPLICIT = 1024
+#: A lone surrogate, which YAML's character set leaves out, so libyaml refuses
+#: its escape.
+_SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
 def _quote(value: object) -> str:
@@ -44,14 +51,21 @@ def _quote(value: object) -> str:
         The text in quotes, a backslash, a quote and each character
         :meth:`str.isprintable` rejects escaped: by its
         :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as ``\\t``,
-        else ``\\uXXXX`` in the BMP, a lone surrogate's included, or
-        ``\\UXXXXXXXX`` past it.
+        else ``\\uXXXX`` in the BMP or ``\\UXXXXXXXX`` past it.
+
+    Warns:
+        UnicodeWarning: ``value`` holds a lone surrogate, which is written as
+            the text of its ``\\uXXXX`` escape; the warning names ``value`` and
+            what it is written as.
 
     """
     text = str.__str__(value if isinstance(value, str) else str(value))
+    safe, count = _SURROGATE.subn(lambda match: f'\\u{ord(match[0]):04x}', text)
+    if count:
+        warn(f'YAML text {text!r} holds a lone surrogate, written as {safe!r}')
     return '"' + ''.join([ESCAPE_DCT.get(char) or (char if char.isprintable() else
                                                    f'\\u{ord(char):04x}' if ord(char) <= 0xFFFF else
-                                                   f'\\U{ord(char):08x}') for char in text]) + '"'
+                                                   f'\\U{ord(char):08x}') for char in safe]) + '"'
 
 
 class YAML(Dumper):
@@ -71,7 +85,12 @@ class YAML(Dumper):
 
     Every string, key and block name is double-quoted, so YAML reads it back as
     a string, whatever its text; a key or a block name of another type is written
-    as the text :func:`~dictdumper.utilities.spelling.spell` gives it.
+    as the text :func:`~dictdumper.utilities.spelling.spell` gives it. A key
+    whose quoted text is longer than 1024 characters, the most YAML reads as an
+    implicit key, is written as an explicit key, ``? "key"`` and then ``: value``
+    on the next row, as PyYAML's emitter writes a long key. A lone surrogate,
+    whose escape libyaml refuses, is written as the text of its ``\\uXXXX``
+    escape, warning with :exc:`UnicodeWarning`.
 
     .. versionadded:: 1.1.0
 
@@ -159,12 +178,21 @@ class YAML(Dumper):
             value: content to be dumped
             file: text stream the block goes to
 
+        Notes:
+            A key whose quoted text is longer than 1024 characters is an
+            explicit key: ``? "key"``, then ``:`` and the value on the next
+            row, at the same indent.
+
         """
         hang, self._hang = self._hang, False
         rows = 0
         for item, text in value.items():
-            file.write(' ' if hang and not rows else f'\n{"  " * self._tctr}')
-            file.write(f'{_quote(spell(item))}:')
+            indent = f'\n{"  " * self._tctr}'
+            key = _quote(spell(item))
+            file.write(' ' if hang and not rows else indent)
+            # NOTE: YAML reads no implicit key past 1024 characters, so a longer one is explicit, as PyYAML's emitter
+            # writes one past 128 (#576).
+            file.write(f'{key}:' if len(key) <= _IMPLICIT else f'? {key}{indent}:')
             rows += 1
             self._tctr += 1
             self.write(text, file)
