@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1280" width="1280" height="1280" role="img" aria-labelledby="title">
+  <title id="title">DictDumper</title>
+  <path id="python" fill="#00588C" fill-rule="evenodd" d="
+    M178 1098 V409 Q178 371 211 356
+    C282 393 372 375 420 321
+    C364 368 278 375 207 339 Q139 305 178 246
+    C229 168 325 132 431 132
+    C800 132 1080 353 1080 654
+    C1080 955 842 1164 530 1164 H244 Q178 1164 178 1098 Z
+    M351 397 V1014 H513 C743 1014 890 863 890 655
+    C890 447 726 324 505 324 H447 Q400 377 351 397 Z
+    M338 235 a22 22 0 1 0 -44 0 a22 22 0 1 0 44 0 Z"/>
+  <g id="dictionary" fill="#FFB000">
+    <path id="brace" d="M540 467 C474 467 442 505 442 567 V602
+      Q442 639 400 667 Q442 695 442 732 V767
+      C442 829 474 867 540 867 A33 33 0 0 0 540 801
+      Q510 801 510 766 V732 Q510 689 480 667
+      Q510 645 510 602 V568 Q510 533 540 533
+      A33 33 0 0 0 540 467 Z"/>
+    <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#brace" transform="translate(1204 0) scale(-1 1)"/>
+  </g>
+</svg>
