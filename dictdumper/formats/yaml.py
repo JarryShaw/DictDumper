@@ -51,9 +51,7 @@ def _quote(value: object) -> str:
         The text in quotes, a backslash, a quote and each character
         :meth:`str.isprintable` rejects escaped: by its
         :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as ``\\t``,
-        else ``\\uXXXX`` in the BMP or ``\\UXXXXXXXX`` past it. A key whose
-        text this is longer than 1024 characters, the most YAML reads as an
-        implicit key, is written as an explicit key, ``? "key"``.
+        else ``\\uXXXX`` in the BMP or ``\\UXXXXXXXX`` past it.
 
     Warns:
         UnicodeWarning: ``value`` holds a lone surrogate, which is written as

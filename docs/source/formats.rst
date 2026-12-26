@@ -126,13 +126,13 @@ What a ❌ cell's words mean:
 *  **escaped** -- in TOML and YAML, each surrogate in a string or a key, which no
    TOML string holds and whose YAML escape libyaml refuses, written as the text of
    its ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`, so a high surrogate
-   directly before a low one is two escapes. In Tree, each character :meth:`str.isprintable` rejects but a line
-   feed in a value Tree writes as a string or a date, which starts a row, written as
-   its escape: a control, a format character, a separator but U+0020, a private-use
-   or unassigned code point or a lone surrogate, by the running Python's Unicode
-   database. A backspace, tab, line feed, form feed or carriage return is ``\b``,
-   ``\t``, ``\n``, ``\f`` or ``\r``, as
-   :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells it, another character
+   directly before a low one is two escapes. In Tree, each character
+   :meth:`str.isprintable` rejects but a line feed in a value Tree writes as a
+   string or a date, which starts a row, written as its escape: a control, a format
+   character, a separator but U+0020, a private-use or unassigned code point or a
+   lone surrogate, by the running Python's Unicode database. A backspace, tab, line
+   feed, form feed or carriage return is ``\b``, ``\t``, ``\n``, ``\f`` or ``\r``,
+   as :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells it, another character
    ``\uXXXX`` in the BMP and ``\UXXXXXXXX`` past it. A backslash is not escaped.
 *  **raises** -- :exc:`~dictdumper.utilities.exceptions.DumperError`, unless the
    dumper's :meth:`~dictdumper.dumper.Dumper.default` converts the value.
