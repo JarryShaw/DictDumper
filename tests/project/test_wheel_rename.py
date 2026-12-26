@@ -109,10 +109,8 @@ class Scratch(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.temp = tempfile.TemporaryDirectory(prefix='dictdumper-230-')  # pylint: disable=consider-using-with
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temp.cleanup()
+        # Runs even when a subclass's setUpClass raises after this, as tearDownClass would not.
+        cls.addClassCleanup(cls.temp.cleanup)
 
     def dist(self) -> 'pathlib.Path':
         """A fresh ``dist`` directory."""

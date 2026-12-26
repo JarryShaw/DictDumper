@@ -25,6 +25,7 @@ import shutil
 import sys
 import tempfile
 import textwrap
+import tomllib
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -662,11 +663,11 @@ class RepositoryStateTests(unittest.TestCase):
 
     def test_docs_url_matches_the_pyproject_changelog_url(self) -> None:
         # The trailer is the generated file's one route to the rest of the history.
-        pyproject = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
-        declared = re.search(r'(?m)^changelog\s*=\s*"([^"]+)"', pyproject)
+        pyproject = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
+        declared = pyproject.get('project', {}).get('urls', {}).get('changelog')
 
         assert declared is not None, 'pyproject.toml declares no [project.urls].changelog'
-        self.assertEqual(changelog_md.DOCS_URL, declared.group(1))
+        self.assertEqual(changelog_md.DOCS_URL, declared)
 
     def test_docs_url_matches_the_readme_release_notes_link(self) -> None:
         # README.md is PyPI's project description, so its link is read away from the repository too.
