@@ -99,7 +99,9 @@ class TOML(Dumper):
     TOML has no null, so a key whose value is :obj:`None` is left out, and so is
     :obj:`None` in an array. Nor does it define a table or a key twice, so a block
     named as an earlier one is refused, and so is one holding two keys of one
-    spelling in a table, such as ``1`` and ``'1'``.
+    spelling in a table, such as ``1`` and ``'1'``. A lone surrogate, which no
+    TOML string holds, is written as the text of its ``\\uXXXX`` escape, warning
+    with :exc:`UnicodeWarning`.
 
     .. versionadded:: 1.1.0
 

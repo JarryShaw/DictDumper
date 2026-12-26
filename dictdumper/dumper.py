@@ -464,6 +464,13 @@ class Dumper(abc.ABC):
 
         .. versionadded:: 1.0.0
 
+        .. versionchanged:: 1.1.0
+
+           ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so a
+           ``format`` of one replaces the built-in dumper and warns with
+           :exc:`~dictdumper.utilities.warnings.RegistryWarning`, where it was
+           silent (:issue:`219`, :issue:`220`, :issue:`221`).
+
         """
         if not isinstance(format, str | None):
             raise TypeError(f'{cls.__name__} takes its format name as a str, not {format!r}')
