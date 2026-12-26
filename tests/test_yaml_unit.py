@@ -12,6 +12,7 @@ import datetime
 import math
 import os
 import unittest
+import warnings
 from collections.abc import Iterator
 
 import dictdumper
@@ -128,7 +129,7 @@ class TestYAMLFile(unittest.TestCase):
         self.assertEqual(torn[-1], {'name': 'second', 'value': {'b': [1, 2]}})
 
     def test_round_trip(self) -> None:
-        """Every value YAML has a form for reads back equal and of its own type, a lone surrogate aside (#577)."""
+        """Every value YAML has a form for reads back equal and of its own type."""
         strings = {case: text for case, text in JSON_STRINGS.items() if case != 'lone_surrogates'}
         for case, value in {**ROUND_TRIP, **strings, **NATIVE}.items():
             with self.subTest(case=case):
@@ -144,6 +145,23 @@ class TestYAMLFile(unittest.TestCase):
             dictdumper.YAML(self.path)({text: text}, name=text)
             with self.subTest(text=text):
                 self.assertEqual(documents(self.path), [{'name': text, 'value': {text: text}}])
+
+    def test_lone_surrogates_written_as_escapes(self) -> None:
+        """A lone surrogate, whose escape libyaml refuses, is written as the text of its escape, a high surrogate
+        directly before a low one as two, with a warning for each value, key and block name holding one (#577)."""
+        text = JSON_STRINGS['lone_surrogates'] + ' pair\ud83d\ude00'
+        safe = text.encode('ascii', 'backslashreplace').decode()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            dictdumper.YAML(self.path)({text: [text]}, name=text)
+        self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
+        self.assertEqual({str(item.message) for item in caught},
+                         {f'YAML text {text!r} holds a lone surrogate, written as {safe!r}'})
+        self.assertEqual(documents(self.path), [{'name': safe, 'value': {safe: [safe]}}])
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            dictdumper.YAML(self.path)({safe: safe}, name='plain')
+        self.assertEqual(documents(self.path), [{'name': 'plain', 'value': {safe: safe}}])
 
     def test_every_registered_type_reads_back(self) -> None:
         """A value of each type an entry takes, on ``YAML`` or ``Dumper``, reads back as itself or as the record

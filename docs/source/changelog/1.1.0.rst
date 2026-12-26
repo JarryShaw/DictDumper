@@ -34,8 +34,10 @@ Added
   ``? "key"`` and then ``: value``; :class:`bytes` are ``!!binary``, a date or a
   datetime a timestamp, save a datetime whose UTC offset holds seconds, a string, a
   NaN or infinite float ``.nan``, ``.inf`` or ``-.inf``, and ``None`` ``null``. A
-  document cut short can load, as data the block did not hold (:issue:`220`,
-  :pr:`563`, :issue:`576`).
+  lone surrogate is written as the text of its ``\uXXXX`` escape, warning with
+  :exc:`UnicodeWarning`, since libyaml refuses the escape. A document cut short can
+  load, as data the block did not hold (:issue:`220`, :pr:`563`, :issue:`576`,
+  :issue:`577`).
 
 * :class:`~dictdumper.formats.toml.TOML` writes each block as a table of its own,
   ``["Frame 1"]``, which :func:`tomllib.load` reads. In a table, a :class:`dict` is

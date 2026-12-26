@@ -20,8 +20,8 @@ since a value takes the entry of the first type in its MRO that has one
    :widths: 35, 13, 13, 13, 13, 13
 
    :class:`str`, ✅ string, ✅ string, ✅ string, ✅ text, ✅ string
-   :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ string, escaped", "❌ text, escaped", ✅ string
-   :class:`str` holding a high surrogate directly before a low one, "❌ string, paired", "❌ data, surrogatepass", "❌ string, escaped", "❌ text, escaped", ✅ string
+   :class:`str` holding a lone surrogate, ✅ string, "❌ data, surrogatepass", "❌ string, escaped", "❌ text, escaped", "❌ string, escaped"
+   :class:`str` holding a high surrogate directly before a low one, "❌ string, paired", "❌ data, surrogatepass", "❌ string, escaped", "❌ text, escaped", "❌ string, escaped"
    :class:`str` holding a control character XML forbids, ✅ string, "❌ data, UTF-8", ✅ string, "❌ text, escaped", ✅ string
    :class:`str` holding another code point XML forbids, ✅ string, "❌ data, UTF-8", ✅ string, "❌ text, escaped", ✅ string
    :class:`str` holding another character Tree escapes, ✅ string, ✅ string, ✅ string, "❌ text, escaped", ✅ string
@@ -35,8 +35,8 @@ since a value takes the entry of the first type in its MRO that has one
    :obj:`None`, ✅ null, ❌ record, ❌ left out, ✅ NIL, ✅ null
    :class:`list`, ✅ array, ✅ array, ✅ array, ✅ list, ✅ sequence
    :class:`dict` keyed by :class:`str`, ✅ object, ✅ dict, ✅ table, ✅ branch, ✅ mapping
-   :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ table, keys escaped", "❌ branch, keys escaped", ✅ mapping
-   :class:`dict` keyed by :class:`str` holding a high surrogate directly before a low one, "❌ object, keys paired", "❌ dict, keys escaped", "❌ table, keys escaped", "❌ branch, keys escaped", ✅ mapping
+   :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ table, keys escaped", "❌ branch, keys escaped", "❌ mapping, keys escaped"
+   :class:`dict` keyed by :class:`str` holding a high surrogate directly before a low one, "❌ object, keys paired", "❌ dict, keys escaped", "❌ table, keys escaped", "❌ branch, keys escaped", "❌ mapping, keys escaped"
    :class:`dict` keyed by :class:`str` holding a control character XML forbids, ✅ object, "❌ dict, keys escaped", ✅ table, "❌ branch, keys escaped", ✅ mapping
    :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", ✅ table, "❌ branch, keys escaped", ✅ mapping
    :class:`dict` keyed by :class:`str` holding another character Tree escapes, ✅ object, ✅ dict, ✅ table, "❌ branch, keys escaped", ✅ mapping
@@ -100,11 +100,11 @@ What a ❌ cell's words mean:
 *  **keys escaped** -- each key holding a code point the format escapes written
    with that code point's escape, so a reader gets the escape: in PLIST any code
    point XML 1.0 forbids, as ``\uXXXX``, warning with :exc:`UnicodeWarning`, in
-   TOML a surrogate, as **escaped** says, and in Tree what **escaped** names, a line
-   feed included. Two keys of one spelling, such as ``'a\x00'`` and ``'a\\u0000'``
-   in PLIST, are both written, and :func:`plistlib.load` keeps the last; TOML
-   refuses a block holding two, such as ``'a\ud800'`` and ``'a\\ud800'``, with
-   :exc:`ValueError`.
+   TOML and YAML a surrogate, as **escaped** says, and in Tree what **escaped**
+   names, a line feed included. Two keys of one spelling, such as ``'a\x00'`` and
+   ``'a\\u0000'`` in PLIST or ``'a\ud800'`` and ``'a\\ud800'`` in YAML, are both
+   written, and :func:`plistlib.load` and PyYAML keep the last; TOML refuses a block
+   holding the second pair with :exc:`ValueError`.
 *  **ISO 8601** -- the value's ``isoformat()``, a string where TOML or YAML has no
    form for it, as for an aware time in TOML, or in either an aware datetime whose
    UTC offset holds seconds, which reads back as a string.
@@ -123,10 +123,10 @@ What a ❌ cell's words mean:
    character above U+FFFF they encode in UTF-16, so :func:`json.load` reads back that
    character. Two keys of one spelling, such as ``'\ud83d\ude00'`` and
    ``'\U0001f600'``, are both written, and :func:`json.load` keeps the last.
-*  **escaped** -- in TOML, each surrogate in a string or a key, which no TOML
-   string holds, written as the text of its ``\uXXXX`` escape, warning with
-   :exc:`UnicodeWarning`, so a high surrogate directly before a low one is two
-   escapes. In Tree, each character :meth:`str.isprintable` rejects but a line
+*  **escaped** -- in TOML and YAML, each surrogate in a string or a key, which no
+   TOML string holds and whose YAML escape libyaml refuses, written as the text of
+   its ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`, so a high surrogate
+   directly before a low one is two escapes. In Tree, each character :meth:`str.isprintable` rejects but a line
    feed in a value Tree writes as a string or a date, which starts a row, written as
    its escape: a control, a format character, a separator but U+0020, a private-use
    or unassigned code point or a lone surrogate, by the running Python's Unicode
