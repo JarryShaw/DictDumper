@@ -154,7 +154,7 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_lone_surrogates_written_as_escapes(self) -> None:
         """A lone surrogate, which no TOML string holds, is written as the text of its escape, with a warning,
-        in a value, a key and a block name alike."""
+        in a value, a key and a block name alike, a value of a single surrogate included."""
         text = JSON_STRINGS['lone_surrogates']
         safe = text.encode('ascii', 'backslashreplace').decode()
         with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate') as caught:
@@ -164,6 +164,8 @@ class TestTOMLFile(unittest.TestCase):
         with warnings.catch_warnings():
             warnings.simplefilter('error')
             dictdumper.TOML(self.path)({safe: safe}, name='plain')
+        with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate'):
+            dictdumper.TOML(self.path)({'v': '\ud800'}, name='one')
 
     def test_every_registered_type_reads_back(self) -> None:
         """A value of each type an entry takes, on ``TOML`` or ``Dumper``, reads back as itself, as the record

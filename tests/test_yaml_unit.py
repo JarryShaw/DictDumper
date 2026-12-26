@@ -148,7 +148,8 @@ class TestYAMLFile(unittest.TestCase):
 
     def test_lone_surrogates_written_as_escapes(self) -> None:
         """A lone surrogate, whose escape libyaml refuses, is written as the text of its escape, a high surrogate
-        directly before a low one as two, with a warning for each value, key and block name holding one (#577)."""
+        directly before a low one as two, with a warning for each value, key and block name holding one, a value
+        of a single surrogate included (#577)."""
         text = JSON_STRINGS['lone_surrogates'] + ' pair\ud83d\ude00'
         safe = text.encode('ascii', 'backslashreplace').decode()
         with warnings.catch_warnings(record=True) as caught:
@@ -162,6 +163,8 @@ class TestYAMLFile(unittest.TestCase):
             warnings.simplefilter('error')
             dictdumper.YAML(self.path)({safe: safe}, name='plain')
         self.assertEqual(documents(self.path), [{'name': 'plain', 'value': {safe: safe}}])
+        with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate'):
+            dictdumper.YAML(self.path)({'v': '\ud800'}, name='one')
 
     def test_every_registered_type_reads_back(self) -> None:
         """A value of each type an entry takes, on ``YAML`` or ``Dumper``, reads back as itself or as the record
@@ -214,7 +217,7 @@ class TestYAMLFile(unittest.TestCase):
 
     def test_keys_up_to_1024_characters_implicit(self) -> None:
         """A key whose quoted text is up to 1024 characters stays an implicit key (#576)."""
-        for key in ('k' * 1022, '\x00' * 170):
+        for key in ('k' * 1022, '\x00' * 170, '\U0001f600' * 1022):
             with self.subTest(key=key[0]):
                 dictdumper.YAML(self.path)({key: [{key: 1}]}, name='x')
                 quoted = '"' + key.replace('\x00', '\\u0000') + '"'
