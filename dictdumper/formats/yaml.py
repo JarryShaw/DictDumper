@@ -29,6 +29,9 @@ __all__ = ['YAML']
 #: An ``isoformat()`` YAML 1.1 reads as a timestamp of the same value: a date,
 #: or a date and a time, with a fraction and a UTC offset or without.
 _TIMESTAMP = re.compile(r'\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:\d\d)?)?', re.ASCII)
+#: The most characters YAML reads as an implicit key, its quotes and escapes
+#: included.
+_IMPLICIT = 1024
 
 
 def _quote(value: object) -> str:
@@ -45,7 +48,9 @@ def _quote(value: object) -> str:
         :meth:`str.isprintable` rejects escaped: by its
         :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as ``\\t``,
         else ``\\uXXXX`` in the BMP, a lone surrogate's included, or
-        ``\\UXXXXXXXX`` past it.
+        ``\\UXXXXXXXX`` past it. A key whose text this is longer than 1024
+        characters, the most YAML reads as an implicit key, is written as an
+        explicit key, ``? "key"``.
 
     """
     text = str.__str__(value if isinstance(value, str) else str(value))
@@ -71,7 +76,10 @@ class YAML(Dumper):
 
     Every string, key and block name is double-quoted, so YAML reads it back as
     a string, whatever its text; a key or a block name of another type is written
-    as the text :func:`~dictdumper.utilities.spelling.spell` gives it.
+    as the text :func:`~dictdumper.utilities.spelling.spell` gives it. A key
+    whose quoted text is longer than 1024 characters, the most YAML reads as an
+    implicit key, is written as an explicit key, ``? "key"`` and then ``: value``
+    on the next row, as PyYAML's emitter writes a long key.
 
     .. versionadded:: 1.1.0
 
@@ -159,12 +167,21 @@ class YAML(Dumper):
             value: content to be dumped
             file: text stream the block goes to
 
+        Notes:
+            A key whose quoted text is longer than 1024 characters is an
+            explicit key: ``? "key"``, then ``:`` and the value on the next
+            row, at the same indent.
+
         """
         hang, self._hang = self._hang, False
         rows = 0
         for item, text in value.items():
-            file.write(' ' if hang and not rows else f'\n{"  " * self._tctr}')
-            file.write(f'{_quote(spell(item))}:')
+            indent = f'\n{"  " * self._tctr}'
+            key = _quote(spell(item))
+            file.write(' ' if hang and not rows else indent)
+            # NOTE: YAML reads no implicit key past 1024 characters, so a longer one is explicit, as PyYAML's emitter
+            # writes one past 128 (#576).
+            file.write(f'{key}:' if len(key) <= _IMPLICIT else f'? {key}{indent}:')
             rows += 1
             self._tctr += 1
             self.write(text, file)

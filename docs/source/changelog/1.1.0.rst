@@ -29,22 +29,26 @@ Added
 * :class:`~dictdumper.formats.yaml.YAML` writes a YAML stream, which PyYAML's
   ``safe_load_all`` reads, each block a document of its own: ``---``, then a mapping
   of its ``name`` and ``value``. Each string, key and block name is double-quoted,
-  so it reads back as a string; :class:`bytes` are ``!!binary``, a date or a
-  datetime a timestamp, a NaN or infinite float ``.nan``, ``.inf`` or ``-.inf``, and
-  ``None`` ``null``. A document cut short can load, as data the block did not hold
-  (:issue:`220`, :pr:`563`).
+  so it reads back as a string, and a key whose quoted text is longer than 1024
+  characters, the most YAML reads as an implicit key, is written as an explicit key,
+  ``? "key"`` and then ``: value``; :class:`bytes` are ``!!binary``, a date or a
+  datetime a timestamp, save a datetime whose UTC offset holds seconds, a string, a
+  NaN or infinite float ``.nan``, ``.inf`` or ``-.inf``, and ``None`` ``null``. A
+  document cut short can load, as data the block did not hold (:issue:`220`,
+  :pr:`563`, :issue:`576`).
 
 * :class:`~dictdumper.formats.toml.TOML` writes each block as a table of its own,
   ``["Frame 1"]``, which :func:`tomllib.load` reads. In a table, a :class:`dict` is
-  a sub-table and a :class:`list` of them an array of tables, each after the
-  table's other keys, and a :class:`dict` in an array is an inline table. A date, a
-  datetime and a naive time are TOML's own, and an aware time a string. TOML has no
-  null, so a key whose value is ``None`` is left out, and so is ``None`` in an
-  array. A block named as an earlier one, a second unnamed one included, or holding
-  two keys of one spelling in a table, such as ``1`` and ``'1'``, raises
-  :exc:`ValueError` and leaves the file as it was, since TOML defines a table or a
-  key once. A lone surrogate is written as the text of its ``\uXXXX`` escape,
-  warning with :exc:`UnicodeWarning` (:issue:`221`, :pr:`565`).
+  a sub-table and a :class:`list` of them an array of tables, each after the table's
+  other keys, and a :class:`dict` in an array is an inline table. A date, a datetime
+  and a naive time are TOML's own, and an aware time, or a datetime whose UTC offset
+  holds seconds, a string. TOML has no null, so a key whose value is ``None`` is
+  left out, and so is ``None`` in an array. A block named as an earlier one, a
+  second unnamed one included, or holding two keys of one spelling in a table, such
+  as ``1`` and ``'1'``, raises :exc:`ValueError` and leaves the file as it was,
+  since TOML defines a table or a key once. A lone surrogate is written as the text
+  of its ``\uXXXX`` escape, warning with :exc:`UnicodeWarning` (:issue:`221`,
+  :pr:`565`).
 
 Documentation
 -------------

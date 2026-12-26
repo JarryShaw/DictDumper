@@ -3,12 +3,12 @@
 
 Each row of the table names Python types, and :data:`ROWS` gives an example of
 each. :func:`cell` dumps an example and reads it back -- JSON with :mod:`json`,
-PLIST with :mod:`plistlib`, TOML with :mod:`tomllib` (#221) -- marking ✅ where it
-comes back an equal value of its own type, and ❌ with what the file holds where it
-does not -- YAML with PyYAML's ``safe_load`` (#220), where PyYAML is installed. Tree has no reader, so
-its cells come from :meth:`~dictdumper.dumper.Dumper.encode`: ✅ where a Tree
-writer takes the value as it is, ❌ where an encoder converts it first, or the
-writer writes it as another type or escapes it or its keys.
+PLIST with :mod:`plistlib`, TOML with :mod:`tomllib` (#221) and YAML with PyYAML's
+``safe_load`` (#220), where PyYAML is installed -- marking ✅ where it comes back
+an equal value of its own type, and ❌ with what the file holds where it does not.
+Tree has no reader, so its cells come from :meth:`~dictdumper.dumper.Dumper.encode`:
+✅ where a Tree writer takes the value as it is, ❌ where an encoder converts it
+first, or the writer writes it as another type or escapes it or its keys.
 
 * :class:`TableTests` -- the page's table is the one :func:`cell` derives, row for
   row, every example of a row giving its cells.

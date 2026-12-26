@@ -105,8 +105,9 @@ What a ❌ cell's words mean:
    in PLIST, are both written, and :func:`plistlib.load` keeps the last; TOML
    refuses a block holding two, such as ``'a\ud800'`` and ``'a\\ud800'``, with
    :exc:`ValueError`.
-*  **ISO 8601** -- the value's ``isoformat()``, a string where TOML has no form for
-   it, as for an aware time.
+*  **ISO 8601** -- the value's ``isoformat()``, a string where TOML or YAML has no
+   form for it, as for an aware time in TOML, or in either an aware datetime whose
+   UTC offset holds seconds, which reads back as a string.
 *  **at midnight**, **whole seconds**, **in UTC** -- a ``<date>`` holds a UTC time
    to the second (:func:`~dictdumper.utilities.datetime.format_date`), so a date
    reads back as a :class:`~datetime.datetime` at midnight, microseconds are dropped,
