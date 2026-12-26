@@ -119,6 +119,10 @@ draw.io optional rather than required. What each does well:
    :file:`tests/project/test_docs_diagram_sources_unit.py` fails on a relative link,
    one off ``main`` and one naming no file (:issue:`272`, :issue:`291`).
 
+**The logo is the owner's artwork, not a diagram**: :file:`docs/DictDumper.svg` and its
+PNG, :file:`docs/DictDumper.png`, sit outside the draw.io, source and dark-twin rules
+above (:issue:`579`).
+
 **Every diagram is vertical**, of either kind, because a horizontal one renders too
 small to read. Vertical means the flow runs top to bottom. Where a vertical layout
 runs wide or piles up its labels, regroup it, break its long labels or split it --

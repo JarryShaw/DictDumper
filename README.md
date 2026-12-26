@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/JarryShaw/DictDumper/main/docs/DictDumper.svg" alt="DictDumper logo" width="160"></p>
+
 # DictDumper -- Stream Formatted Output Dumper
 
 > For technical and maintenance information, see the

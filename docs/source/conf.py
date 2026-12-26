@@ -222,6 +222,9 @@ html_theme_options = {
     },
 }
 html_title = 'DictDumper'
+# The logo, one image for both modes, in the sidebar and as the favicon (#579).
+html_logo = '../DictDumper.svg'
+html_favicon = '../DictDumper.png'
 # furo's own sidebar list, from its ``theme.conf``, with the switch between the
 # documentation's versions under the brand (#231).
 # Read the Docs' flyout, which it injects only into the pages it serves, is the switch
