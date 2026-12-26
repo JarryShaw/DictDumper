@@ -152,7 +152,8 @@ class TestImport(unittest.TestCase):
 
     def test_exports(self) -> None:
         self.assertEqual(dictdumper.__all__, ['JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'YAML'])
-        for name in ('Dumper', 'XML', 'JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'YAML', 'get_dumper', 'register_dumper'):
+        for name in ('Dumper', 'XML', 'JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'YAML', 'get_dumper',
+                     'register_dumper'):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(dictdumper, name))
 

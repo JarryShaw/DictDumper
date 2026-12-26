@@ -203,12 +203,12 @@ class TestDumperHelpers(unittest.TestCase):
 
 
 #: Every concrete dumper here, with an extension for its output file.
-DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.JSONL, 'jsonl'), (dictdumper.PLIST, 'plist'), (dictdumper.TOML, 'toml'),
-           (dictdumper.Tree, 'txt'), (dictdumper.YAML, 'yaml'), (Lines, 'lines'))
+DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.JSONL, 'jsonl'), (dictdumper.PLIST, 'plist'),
+           (dictdumper.TOML, 'toml'), (dictdumper.Tree, 'txt'), (dictdumper.YAML, 'yaml'), (Lines, 'lines'))
 
 #: Every dumper dictdumper ships, abstract ones included.
-SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
-           dictdumper.YAML)
+SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML,
+           dictdumper.Tree, dictdumper.YAML)
 
 
 class TestClosedKeywords(unittest.TestCase):
