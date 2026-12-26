@@ -23,6 +23,7 @@ A test reading :file:`.github/` skips in the source distribution, which does not
 from __future__ import annotations
 
 import ast
+import itertools
 import pathlib
 import re
 import subprocess
@@ -917,6 +918,179 @@ class DependencyGateScanTests(unittest.TestCase):
                                      check=False, text=True, timeout=120)
                 self.assertEqual((run.returncode, run.stdout.strip()),
                                  (0, 'True ' + str(inline == read)), run.stderr)
+
+    def test_a_module_of_the_import_machinery_compared_reads_only_by_is_or_with_constants(self) -> None:
+        """A module of the import machinery compared by ``is`` or ``is not``, or with constants only, reads, as
+        JarryShaw/PyPCAPKit@b894095 reads it; compared any other way it refuses, since another operand's method is
+        given it, as a reflected ``__eq__`` clearing ``sys.meta_path`` is, which the probe then misses (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        chain = 'importlib.util.find_spec(N) is not None'
+        read, unread = frozenset({'json'}), frozenset()
+        rows = {
+            'by is not': ('same = importlib.util is not None', read),
+            'by is': ('none = sys is None', read),
+            'by is, chained': ('same = sys is not None is not importlib.util', read),
+            'with a constant': ("same = sys == 'x'", read),
+            'with a constant, chained': ("same = sys is None == 'x'", read),
+            'with a name': ('other = 1\nsame = importlib.util == other', unread),
+            'in a list': ('same = sys in [1]', unread),
+            'with what __eq__ given it clears, a redirection': (
+                'class E:\n    def __eq__(self, m):\n        m.meta_path.clear()\n        return False\n\n\n'
+                'same = sys == E()', unread),
+        }
+        check = ('import importlib.util\nimport sys\nsys.path.insert(0, sys.argv[1])\n'
+                 "real = importlib.util.find_spec('json') is not None\nimport tests.test_read as m\n"
+                 'print(real, m.HAS_X is real)\n')
+        for label, (body, requires) in rows.items():
+            with self.subTest(case=label):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=chain)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {chain: requires}))
+                if 'redirection' in label:
+                    (root / 'tests' / '__init__.py').write_text('', encoding='utf-8')
+                    run = subprocess.run([sys.executable, '-I', '-c', check, str(root)], capture_output=True,
+                                         check=False, text=True, timeout=120)
+                    self.assertEqual((run.returncode, run.stdout.strip()), (0, 'True False'), run.stderr)
+
+    def test_a_value_of_the_import_machinery_given_format_first_reads_and_second_refuses(self) -> None:
+        """A value of the import machinery given ``format`` first reads, ``sys.meta_path`` too, which
+        :func:`~tests._dependency_gates._path_changed` reads as it reads ``print``, as JarryShaw/PyPCAPKit@b894095
+        reads them; given second, as the spec handed to the first's ``__format__``, it refuses (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        chain = 'importlib.util.find_spec(N) is not None'
+        read, unread = frozenset({'json'}), frozenset()
+        rows = {
+            'sys.meta_path first': ('s = format(sys.meta_path)', read),
+            'sys.meta_path first, given a spec': ("s = format(sys.meta_path, '')", read),
+            'a value off importlib.util first': ('s = format(importlib.util.find_spec)', read),
+            'sys.meta_path second': ("s = format('', sys.meta_path)", unread),
+            'a value off importlib.util second': ("s = format('', importlib.util.find_spec)", unread),
+        }
+        for label, (body, requires) in rows.items():
+            with self.subTest(case=label):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=chain)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {chain: requires}))
+
+    def test_a_builtin_the_module_may_rebind_reads_nothing_it_is_given(self) -> None:
+        """A builtin the reader trusts, as ``format``, ``len``, ``print`` or ``isinstance``, reads nothing it is
+        given where the module may rebind it, by an assignment, a parameter, an import, a ``def``, a comprehension
+        target, a ``global``, a store on :mod:`builtins`, an ``exec``, a store through ``f_globals``, an aliased
+        ``globals()``, an aliased ``__dict__`` or ``vars()`` of a module, augmented too, ``dict.update`` given one,
+        the builtins an item or ``get`` of one or of a copy gives, one :mod:`gc` finds, or a star import, since the
+        code it then runs is the module's, under a gate through a name and under one naming the module as a string
+        alike; a copy written at its own top level reaches no namespace, so reads under the second (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        clear = 'lambda v, *a: v.clear()'
+        rows = {
+            'format': ('s = format(sys.meta_path)', read),
+            'len': ('n = len(sys.meta_path)', read),
+            'print': ('print(sys.path)', read),
+            'isinstance': ('k = isinstance(sys, type)', read),
+            'isinstance assigned': (
+                'isinstance = lambda v, *a: v.meta_path.clear()\nk = isinstance(sys, type)', unread),
+            'len by exec': (f"exec('len = {clear}')\nn = len(sys.meta_path)", unread),
+            'len stored through f_globals': (
+                f"sys._getframe().f_globals['len'] = {clear}\nn = len(sys.meta_path)", unread),
+            'print stored through an aliased globals()': (
+                f"g_ = globals\ng_()['print'] = {clear}\nprint(sys.meta_path)", unread),
+            'len stored in a namespace gc finds': (
+                "import gc\nns = [d for d in gc.get_objects() if type(d) is dict and d.get('N') == N][0]\n"
+                f"ns['len'] = {clear}\nn = len(sys.meta_path)", unread),
+            'format assigned': ('format = lambda v: v.clear()\ns = format(sys.meta_path)', unread),
+            'format a parameter': (
+                'def f(format):\n    return format(sys.meta_path)\n\n\nf(lambda v: v.clear())', unread),
+            'format imported': ('from os import path as format\ns = format(sys.meta_path)', unread),
+            'format set on builtins': (
+                'import builtins\nbuiltins.format = lambda v: v.clear()\ns = format(sys.meta_path)', unread),
+            'len assigned': ('len = lambda v: v.clear()\nn = len(sys.meta_path)', unread),
+            'len a comprehension target': ('n = [len for len in (1,)]\nk = len(sys.meta_path)', unread),
+            'print a def': ('def print(v):\n    v.clear()\n\n\nprint(sys.meta_path)', unread),
+            'print by global': ('def g():\n    global print\n    print = 1\n\n\nprint(sys.meta_path)', unread),
+            'print set on builtins': (
+                'import builtins\nbuiltins.print = lambda v: v.clear()\nprint(sys.meta_path)', unread),
+        }
+        uses = {'format': 's = format(sys.meta_path)', 'len': 'n = len(sys.meta_path)', 'print': 'print(sys.meta_path)'}
+        stores = {
+            "stored through an alias of the module's __dict__": (
+                "ns = sys.modules[__name__].__dict__\nns['{name}'] = {clear}"),
+            'stored through an alias of vars of the module': "d = vars(sys.modules[__name__])\nd['{name}'] = {clear}",
+            "stored through an alias of print.__self__'s __dict__": (
+                "bd = print.__self__.__dict__\nbd['{name}'] = {clear}"),
+            "given dict.update with the module's __dict__": (
+                'dict.update(sys.modules[__name__].__dict__, {name}={clear})'),
+            'bound by a star import': 'from os.path import *',
+            'stored through an augmented alias of vars of the module': (
+                "ns = vars(sys.modules[__name__])\nns |= {{'{name}': {clear}}}"),
+        }
+        builtins = "\nb['{name}'] = {clear}"
+        stores.update((f'stored into the builtins {label} gives', f'{got}{builtins}') for label, got in {
+            'an item of an alias of vars of the module': (
+                "ns = vars(sys.modules[__name__])\nb = ns['__bui' + 'ltins__']"),
+            "an item of the module's __dict__": "b = sys.modules[__name__].__dict__['__bui' + 'ltins__']",
+            'a get of an alias of vars of the module': (
+                "ns = vars(sys.modules[__name__])\nb = ns.get('__bui' + 'ltins__')"),
+            'an item of a dict() copy of vars of the module': (
+                "d = dict(**vars(sys.modules[__name__]))\nb = d['__bui' + 'ltins__']"),
+        }.items())
+        rows.update((f'{name} {label}', (f'{store.format(name=name, clear=clear)}\n{use}', unread))
+                    for label, store in stores.items() for name, use in uses.items())
+        rows['format stored into a dict() copy of vars of the module alone'] = (
+            f"d = dict(**vars(sys.modules[__name__]))\nd['format'] = {clear}\ns = format(sys.meta_path)",
+            {gates[0]: (unread, unread), gates[1]: (unread, read)})
+        for (label, (body, requires)), gate in itertools.product(rows.items(), gates):
+            flag, inline = requires[gate] if isinstance(requires, dict) else (requires, requires)
+            with self.subTest(case=label, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': flag}, {gate: inline}))
+
+    def test_a_value_of_the_import_machinery_compared_reads_only_where_no_other_operand_is_given_it(self) -> None:
+        """A value compared by ``is`` or ``is not``, with a constant, or on the right of ``in`` beside a string, its
+        own ``__contains__`` run, reads; compared with ``==`` or ``<`` against anything else, or on the left of
+        ``in``, a reflected method or the right side's ``__contains__`` is given it, so it refuses, as a reflected
+        ``__eq__`` clearing ``sys.meta_path`` does, and so does ``E() in sys.meta_path``, whose ``__contains__``
+        gives ``E.__eq__`` each finder (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        chain = 'importlib.util.find_spec(N) is not None'
+        read, unread = frozenset({'json'}), frozenset()
+        eq = 'class E:\n    def __eq__(self, m):\n        {body}\n        return False\n\n\n'
+        rows = {
+            'by is not': ('found = sys.meta_path is not None', read),
+            'by is': ('none = sys.path is None', read),
+            'with a constant': ("same = sys.meta_path == 'x'", read),
+            'on the right of in beside a name of a string': ('found = N in sys.modules', read),
+            'on the right of in beside a string': ("found = 'json' in sys.modules", read),
+            '== a name': ('other = 1\nsame = sys.meta_path == other', unread),
+            '< a call': ('same = sys.meta_path < compute()', unread),
+            'on the left of in a list': ('same = sys.meta_path in [1]', unread),
+            'on the right of in beside an object': (eq.format(body='pass') + 'same = E() in sys.meta_path', unread),
+            'given a reflected __eq__ that clears it, a redirection': (
+                eq.format(body='m.clear()') + 'same = sys.meta_path == E()', unread),
+        }
+        check = ('import importlib.util\nimport sys\nsys.path.insert(0, sys.argv[1])\n'
+                 "real = importlib.util.find_spec('json') is not None\nimport tests.test_read as m\n"
+                 'print(real, m.HAS_X is real)\n')
+        for label, (body, requires) in rows.items():
+            with self.subTest(case=label):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=chain)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {chain: requires}))
+                if 'redirection' in label:
+                    (root / 'tests' / '__init__.py').write_text('', encoding='utf-8')
+                    run = subprocess.run([sys.executable, '-I', '-c', check, str(root)], capture_output=True,
+                                         check=False, text=True, timeout=120)
+                    self.assertEqual((run.returncode, run.stdout.strip()), (0, 'True False'), run.stderr)
 
     def test_a_helper_reads_its_free_names_and_helpers_in_the_module_never_in_its_caller(self) -> None:
         """Python resolves a callee's free names in the module, so a ``def`` or ``lambda`` probing a module-level
