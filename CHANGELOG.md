@@ -6,6 +6,8 @@ A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency
 
 - `jsonl`, `toml` and `yaml` are built-in format names, so `get_dumper()` returns the built-in dumper for one, where 1.0.0 returned the dumper an installed distribution advertised under it in the `dictdumper.formats` entry-point group. Registering another dumper under one, by a `format` class keyword or `register_dumper()`, replaces the built-in one and warns with `RegistryWarning`, where it was silent ([#219](https://github.com/JarryShaw/DictDumper/issues/219), [#220](https://github.com/JarryShaw/DictDumper/issues/220), [#563](https://github.com/JarryShaw/DictDumper/pull/563), [#221](https://github.com/JarryShaw/DictDumper/issues/221), [#565](https://github.com/JarryShaw/DictDumper/pull/565)).
 
+- On Python 3.15, a `frozendict` or a `sentinel` no longer reaches a subclass's `default()` or a catch-all entry for `object`, since every format has an entry for each. To keep custom output for one, register it on a subclass or convert it in `object_hook()` ([#584](https://github.com/JarryShaw/DictDumper/issues/584), [#589](https://github.com/JarryShaw/DictDumper/pull/589)).
+
 ### Added
 
 - `JSONL`, a `JSON` subclass, writes JSON Lines: each block is one line, `{"name": <name>, "value": <block>}`, its value written as JSON writes it. The file has no head or tail, so a block never rewrites the lines before it, and the file can be followed as it grows ([#219](https://github.com/JarryShaw/DictDumper/issues/219), [#563](https://github.com/JarryShaw/DictDumper/pull/563)).
@@ -26,7 +28,7 @@ A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency
 
 - Building the package, from its source distribution or its conda recipe, needs setuptools 84.1.0 or later, the first release past every advisory the GitHub Advisory Database lists for setuptools, where 1.0.0 needed 77.0.1 ([#557](https://github.com/JarryShaw/DictDumper/issues/557), [#558](https://github.com/JarryShaw/DictDumper/pull/558)).
 
-- Importing `dictdumper` loads neither `xml.sax.saxutils` nor `urllib.request`, and on Python 3.15 it imports `inspect` at the first call to `warn()`, and `importlib.metadata` at the first `get_dumper()` call given a name no dumper is registered under ([#583](https://github.com/JarryShaw/DictDumper/issues/583), [#582](https://github.com/JarryShaw/DictDumper/pull/582)).
+- Importing `dictdumper` loads neither `xml.sax.saxutils` nor `urllib.request`, and on Python 3.15 it imports `inspect` at the first call to `warn()`, and `importlib.metadata` at the first `get_dumper()` call given a name no dumper is registered under, where 1.0.0 imported all four with `dictdumper` ([#583](https://github.com/JarryShaw/DictDumper/issues/583), [#582](https://github.com/JarryShaw/DictDumper/pull/582)).
 
 ---
 

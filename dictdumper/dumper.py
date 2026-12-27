@@ -340,6 +340,11 @@ class Dumper(abc.ABC):
            :class:`decimal.Decimal`: register one on a subclass, or convert it
            in :meth:`object_hook`, instead (:issue:`151`).
 
+        .. versionchanged:: 1.1.0
+
+           On Python 3.15 and later, it no longer sees a :class:`frozendict` or
+           a :class:`sentinel` (:issue:`584`).
+
         """
         raise DumperError(f'unsupported content type: {type(o).__name__}')
 
