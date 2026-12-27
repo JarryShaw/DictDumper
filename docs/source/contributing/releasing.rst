@@ -10,10 +10,11 @@ Release Process
    version bump, the Conda Dry Run dispatch, the tag, the approval and, at a minor
    or major release, the test-suite audit, merging** ``develop`` **into** ``main``
    **from a** ``merge/develop-X.Y.0`` **copy, opening the next line's milestone
-   before the release is published and closing its own once it is.** The bump moves
-   ``dictdumper.__version__``, with :file:`CITATION.cff` to match
-   (`The Version Bump`_); Conda Dry Run, dispatched on ``main``, must be green before
-   the tag (`Starting a Release`_); pushing the ``v*`` tag starts
+   before the release is published and closing its own once it is.** A patch release
+   adds turning ``PATCH_PLANNED`` off once it is published, unless another is
+   planned. The bump moves ``dictdumper.__version__``, with :file:`CITATION.cff` to
+   match (`The Version Bump`_); Conda Dry Run, dispatched on ``main``, must be green
+   before the tag (`Starting a Release`_); pushing the ``v*`` tag starts
    :file:`.github/workflows/create-release.yml`; and a reviewer of the
    ``github-release`` environment approves the release once its test gate has passed.
    Everything after that -- the GitHub Release, the PyPI, TestPyPI and Anaconda
@@ -88,6 +89,12 @@ A final release runs these steps in order (:issue:`126`):
    published** (:issue:`295`, :ref:`process`). The published release also dispatches
    the Project Status reconcile, which moves the next line's issues to *Todo*
    (:doc:`workflows`).
+#. **At a patch release,** ``PATCH_PLANNED`` **in** :file:`util/milestone.py` **turns
+   off once the release is published**, by a one-line commit to ``main``, unless
+   another patch of the line is planned: ``main``'s next pull requests then take the
+   next release's milestone, as their work ships there (PyPCAPKit's `issue 4265
+   <https://github.com/JarryShaw/PyPCAPKit/issues/4265>`__, :ref:`process`). It was
+   turned on as the patch's scope issue was filed.
 
 The Version Bump
 ----------------

@@ -210,13 +210,21 @@ Milestones and the Project Board
 ``DictDumper v1.0``). A milestone collects the work of its line, its ``X.Y.0`` and
 the patch releases after it. Milestone sets each item's as it opens, reopens and
 closes, by the rule in :file:`util/milestone.py`'s docstring (:issue:`157`,
-:doc:`../workflows`). A manual run is a dry run, reporting what a backfill would
-change, unless its ``dry_run`` input is unticked. A backfill takes the items without
-one above the bound that file's ``backfill_bound`` draws at the previous release, and
-none where no release precedes; a pull request into ``main`` among them brings the
-issues it closes, as a run on it does, even one at or below the bound or holding a
-milestone. The workflow never creates a milestone: opening the next line's is a
-release step done by hand.
+:doc:`../workflows`). **While a patch release of the released line is planned, a
+pull request into** ``main`` **and the issues it closes take that line's milestone**,
+the one ``main``'s ``__version__`` names; **while none is, they take the one every
+other item takes**, since their work ships in the next release through Sync Develop
+(PyPCAPKit's `issue 4265 <https://github.com/JarryShaw/PyPCAPKit/issues/4265>`__).
+``PATCH_PLANNED`` in :file:`util/milestone.py` records which: a one-line commit to
+``main`` turns it on as the patch's scope issue is filed, and :ref:`the release
+steps <release-lines>` turn it off once that patch is published, unless another is
+planned. A manual run is a dry run, reporting what a backfill would change, unless
+its ``dry_run`` input is unticked. A backfill takes the items without one above the
+bound that file's ``backfill_bound`` draws at the previous release, and none where
+no release precedes; a pull request into ``main`` among them brings the issues it
+closes, as a run on it does while a patch is planned, even one at or below the bound
+or holding a milestone. The workflow never creates a milestone: opening the next
+line's is a release step done by hand.
 
 **The scope issue is the line's plan**: ``release: X.Y.0 scope``, in the milestone,
 listing the owner's rulings for the line and its closing steps. 1.0.0's is

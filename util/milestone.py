@@ -8,21 +8,24 @@ and :func:`changes_for` are the only places the rule is written in code:
   open milestone titled after the checked-out ``dictdumper.__version__``,
   ``DictDumper v<major>.<minor>`` (:func:`milestone_title`), or, where that one is
   closed, the open release milestone lowest above it (:func:`target_milestone`);
-* a pull request into :data:`RELEASED`, other than :data:`NEXT`'s own or one from
-  a copy of it (:func:`ships_in_released_line`), gets the milestone with that title,
-  open or closed (:func:`line_milestone`), and each issue it closes that the rule
-  above gives a milestone moves there with it;
+* while a patch release of the line that version names is planned
+  (:data:`PATCH_PLANNED`), a pull request into :data:`RELEASED`, other than
+  :data:`NEXT`'s own or one from a copy of it (:func:`ships_in_released_line`), gets
+  the milestone with that title, open or closed (:func:`line_milestone`), and each
+  issue it closes that the rule above gives a milestone moves there with it; while
+  none is, it and its issues take the rule above, since their work ships in the
+  next release (PyPCAPKit#4265);
 * a pull request closed unmerged, or an issue closed as not planned or as a
-  duplicate, loses any milestone it has, whichever that is; one into
-  :data:`RELEASED` also hands each open issue it closes that holds the line's
+  duplicate, loses any milestone it has, whichever that is; one the rule above
+  moved issues for also hands each open issue it closes that holds the line's
   milestone back to the rule for an open item, unless another open pull request
   into :data:`RELEASED` closes it too (:func:`handed_back`);
 * an issue closed with no reason recorded is left as it is.
 
 A milestone is given only to an item that has none (:func:`apply`), so one already
 holding another, such as a later release set by hand, keeps it. The exceptions are
-a pull request into :data:`RELEASED` and the issues it closes, which take its line's
-milestone over any other, since merging there ships them in that line. A pull request
+a pull request that takes its line's milestone and the issues it closes, which take
+it over any other, since merging there ships them in that line. A pull request
 from a fork moves its issues only once merged, and hands none back, since anyone can
 open one.
 
@@ -44,9 +47,10 @@ It runs in one of these modes:
   numbered above its highest-numbered item (:func:`backfill_bound`), for
   ``workflow_dispatch``. Items at or below that bound belong to releases already
   made, and the ones among them without a milestone were left without one on
-  purpose. A pull request into :data:`RELEASED` that a backfill lists brings the
-  issues it closes, as ``--item`` does. One closed unmerged hands none back, since
-  its own run did, and a milestone an issue was given after that was set by hand.
+  purpose. While :data:`PATCH_PLANNED`, a pull request into :data:`RELEASED` that
+  a backfill lists brings the issues it closes, as ``--item`` does. One closed
+  unmerged hands none back, since its own run did, and a milestone an issue was
+  given after that was set by hand.
 
 Updates are sent :data:`WRITE_INTERVAL` apart, under GitHub's secondary rate
 limit on content-creating requests, and a request refused for a rate limit is
@@ -115,8 +119,13 @@ REMOVE = 'remove'
 #: The issue closing reasons that remove a milestone.
 NOT_PLANNED = frozenset({'not_planned', 'duplicate'})
 
-#: The released line's branch; a pull request into it ships in the line ``__version__`` names.
+#: The released line's branch; a pull request into it ships in the line ``__version__`` names
+#: while :data:`PATCH_PLANNED`, and in the next release otherwise.
 RELEASED = 'main'
+#: Whether a patch release of the line ``__version__`` names is planned (PyPCAPKit#4265).
+#: A one-line commit turns it on as that patch's scope issue is filed, and off once the
+#: patch is published, unless another is planned.
+PATCH_PLANNED = False
 #: The next release's branch; its own pull request into :data:`RELEASED`, or one from
 #: a copy of it (:data:`NEXT_COPY`), is a minor or major release's merge, which ships
 #: in the next line.
@@ -339,8 +348,9 @@ def target_milestone(found: 'list[dict[str, Any]]', version: 'str') -> 'Optional
 def line_milestone(found: 'list[dict[str, Any]]', version: 'str') -> 'Optional[dict[str, Any]]':
     """The milestone among ``found`` that :func:`milestone_title` names, open or closed.
 
-    A pull request into :data:`RELEASED` gets it: ``__version__`` there names the
-    line the next patch release ships in, whether or not its ``X.Y.0`` is out.
+    A pull request into :data:`RELEASED` gets it while :data:`PATCH_PLANNED`:
+    ``__version__`` there names the line the patch ships in, whether or not its
+    ``X.Y.0`` is out.
 
     """
     title = milestone_title(version)
@@ -375,12 +385,12 @@ def from_here(pull: 'dict[str, Any]', repo: 'str') -> 'bool':
 def ships_in_released_line(pull: 'dict[str, Any]', repo: 'str') -> 'bool':
     """Whether a pull request, as :func:`read_pull` reads it, ships in the released line.
 
-    One into :data:`RELEASED` does, except one from ``repo``'s own :data:`NEXT` or a
-    copy of it (:data:`NEXT_COPY`): that is a minor or major release's merge,
-    carrying the next line's work.
+    One into :data:`RELEASED` does while :data:`PATCH_PLANNED`, except one from
+    ``repo``'s own :data:`NEXT` or a copy of it (:data:`NEXT_COPY`): that is a minor
+    or major release's merge, carrying the next line's work.
 
     """
-    if pull['baseRefName'] != RELEASED:
+    if not PATCH_PLANNED or pull['baseRefName'] != RELEASED:
         return False
     head = pull['headRefName']
     return not ((head == NEXT or head.startswith(NEXT_COPY)) and from_here(pull, repo))
@@ -591,9 +601,10 @@ def main(argv: 'Optional[list[str]]' = None, rest: 'Rest' = gh_rest,
                               'backfill; no item was changed.', title=ANNOTATION)
             return 0
         print(f'backfilling items {bound.describe()} without a milestone')
-        # A pull request into RELEASED replaces the change an issue it closes would
-        # get on its own, whichever of the two is listed first. One closed unmerged
-        # is listed again by every backfill; its own run handed its issues back.
+        # While PATCH_PLANNED, a pull request into RELEASED replaces the change an
+        # issue it closes would get on its own, whichever of the two is listed
+        # first. One closed unmerged is listed again by every backfill; its own run
+        # handed its issues back.
         by_number = {}  # type: dict[int, Change]
         for item in unmilestoned(rest, args.repo, bound):
             for change in changes_for(rest, args.repo, item, version, found, hand_back=False):
