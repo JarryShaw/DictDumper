@@ -11,7 +11,8 @@ record, its :func:`repr` or another type's form, or escapes it.
 
 A subclass the table does not name is written as its nearest base in the table is,
 since a value takes the entry of the first type in its MRO that has one
-(:ref:`registry`).
+(:ref:`registry`). The :class:`frozendict` and :class:`sentinel` rows hold from Python
+3.15, which builds the two types in.
 
 .. _type-table:
 
@@ -41,10 +42,11 @@ since a value takes the entry of the first type in its MRO that has one
    :class:`dict` keyed by :class:`str` holding another code point XML forbids, ✅ object, "❌ dict, keys escaped", ✅ table, "❌ branch, keys escaped", ✅ mapping
    :class:`dict` keyed by :class:`str` holding another character Tree escapes, ✅ object, ✅ dict, ✅ table, "❌ branch, keys escaped", ✅ mapping
    :class:`dict` keyed by another type, "❌ object, keys as text", "❌ dict, keys as text", "❌ table, keys as text", "❌ branch, keys as text", "❌ mapping, keys as text"
+   :class:`frozendict`, "❌ object, its items", "❌ dict, its items", "❌ table, its items", ✅ branch, "❌ mapping, its items"
    ":class:`tuple`, :class:`set`, :class:`frozenset`", ❌ record, ❌ record, ❌ record, ❌ record, ❌ record
    ":class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`", ❌ record, ❌ record, ❌ record, ❌ record, ❌ record
    ":class:`range`, :class:`slice`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
-   ":data:`Ellipsis`, :data:`NotImplemented`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
+   ":data:`Ellipsis`, :data:`NotImplemented`, a :class:`sentinel`", ❌ record, ❌ record, ❌ record, ❌ repr, ❌ record
    :class:`datetime.date`, "❌ string, ISO 8601", "❌ date, at midnight", ✅ local date, ✅ ISO 8601, ✅ timestamp
    ":class:`datetime.datetime`, naive, in whole seconds", "❌ string, ISO 8601", ✅ date, ✅ date-time, ✅ ISO 8601, ✅ timestamp
    :class:`datetime.datetime` with microseconds, "❌ string, ISO 8601", "❌ date, whole seconds", ✅ date-time, ✅ ISO 8601, ✅ timestamp
@@ -71,7 +73,9 @@ What a ❌ cell's words mean:
 
 *  **record** -- a :func:`~dictdumper.utilities.encoding.make_object` record: the
    value's type name as ``type``, then its ``value``, then the fields that rebuild
-   it, from the type's encoder in :mod:`dictdumper.toolkit`. JSON's record of bytes,
+   it, from the type's encoder in :mod:`dictdumper.toolkit`. The ``value`` of
+   :data:`Ellipsis`, :data:`NotImplemented` or a :class:`sentinel`, which no text
+   builds, is its :func:`repr`, which names it. JSON's record of bytes,
    for one, keeps their ``hex`` beside their text, which has U+FFFD for what does
    not decode as UTF-8. Tree's record of a :class:`bytearray` or :class:`memoryview`
    holds that text too, as ``text`` after the bytes in its ``value``, a field that
@@ -89,6 +93,8 @@ What a ❌ cell's words mean:
    written, at any depth, and neither is :obj:`None` in an array: ``{'a': None,
    'b': [None, 1]}`` reads back as ``{'b': [1]}``.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
+*  **its items** -- a :class:`frozendict` written as the :class:`dict` of its items is,
+   which is what a reader reads back.
 *  **keys as text** -- each key written as the text
    :func:`~dictdumper.utilities.spelling.spell` gives it, so a reader gets a string:
    a string's by its characters, a number's by its type, a mixin enumeration member's

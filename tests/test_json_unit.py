@@ -14,7 +14,9 @@ the pair around it:
   ``json.dumps`` writes them (#248, #255);
 * ``test_date_text_escaped``: a date's ``isoformat()`` escaped as a string's,
   which ``json`` reads raw for a C1 or a bidi control (#444);
-* ``test_array_of_arrays_is_inline``: the whole file, tabs included.
+* ``test_array_of_arrays_is_inline``: the whole file, tabs included;
+* ``test_frozendict_written_as_a_dict``: the file a frozendict gives, against
+  the same dict's (#584).
 
 """
 
@@ -31,9 +33,10 @@ from collections.abc import Iterator
 import dictdumper
 from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount,
-                            Odd, OddPair, Pair, Part, Place, Real, Span, Whole, check_golden, keyless_zone, load_json,
-                            make_tempdir, read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, NO_SENTINEL,
+                            OWN_TEXT_KEYS, ROUND_TRIP, SENTINEL, TYPE_MIXIN_MEMBERS, Amount, Odd, OddPair, Pair, Part,
+                            Place, Real, Span, Whole, check_golden, keyless_zone, load_json, make_tempdir, read_text,
+                            rebuild, written_alike)
 
 #: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.
 JSON_STRINGS = {
@@ -576,6 +579,20 @@ class TestJSONValues(unittest.TestCase):
     def test_keyless_zone(self) -> None:
         """A zone read from a file has no key to record (#151)."""
         self.assertEqual(self.dump(keyless_zone()), {'type': 'ZoneInfo', 'value': None})
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth, in an array, which puts it on a row
+        of its own, and as a block (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.JSON, self.tmpdir, value))
+
+    @unittest.skipIf(SENTINEL is None, NO_SENTINEL)
+    def test_sentinel_record(self) -> None:
+        """A sentinel is a record of its text, its repr, which is its name unless it was given a repr (#584)."""
+        self.assertEqual(self.dump(ATOMS['sentinel']), {'type': 'sentinel', 'value': 'MISSING'})
+        self.assertEqual(self.dump(ATOMS['sentinel_of_its_own_repr']), {'type': 'sentinel', 'value': '<unset>'})
 
     def test_unsupported_types(self) -> None:
         """A type no entry takes raises, naming it."""

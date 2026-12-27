@@ -19,6 +19,7 @@ import fractions
 import ipaddress
 import os
 import pathlib
+import sys
 import types
 import uuid
 import warnings
@@ -51,6 +52,13 @@ _Writer: TypeAlias = Callable[[Any, TextIO], None]
 #: Steps of the encoders and :meth:`Dumper.default` a value may take before it
 #: is refused, so that a cycle among them ends.
 _MAX_STEPS = 100
+
+#: A tuple of :class:`frozendict` (:pep:`814`), built in from Python 3.15, and
+#: empty before it, so that a registry names the type only where it exists.
+_FROZENDICT: tuple[type, ...] = (frozendict,) if sys.version_info >= (3, 15) else ()
+#: A tuple of :class:`sentinel` (:pep:`661`), built in from Python 3.15, and
+#: empty before it, so that a registry names the type only where it exists.
+_SENTINEL: tuple[type, ...] = (sentinel,) if sys.version_info >= (3, 15) else ()
 
 
 class Dumper(abc.ABC):
@@ -168,6 +176,11 @@ class Dumper(abc.ABC):
     #:    and common standard library types a format may have no native form for;
     #:    a format with one overrides the record, and neither :meth:`default` nor
     #:    an ``object`` entry sees them (:issue:`151`).
+    #:
+    #: .. versionchanged:: 1.1.0
+    #:
+    #:    Holds the record of a :class:`sentinel`, its text, on Python 3.15 and
+    #:    later, where the type is built in (:issue:`584`).
     __type__: ClassVar[dict[type, _Entry]] = {
         # records of items
         tuple: encode_items,
@@ -189,6 +202,7 @@ class Dumper(abc.ABC):
         # records of text
         types.EllipsisType: encode_text,
         types.NotImplementedType: encode_text,
+        **dict.fromkeys(_SENTINEL, encode_text),
         datetime.time: encode_text,
         decimal.Decimal: encode_text,
         fractions.Fraction: encode_text,

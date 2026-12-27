@@ -6,6 +6,8 @@ each. :func:`cell` dumps an example and reads it back -- JSON with :mod:`json`,
 PLIST with :mod:`plistlib`, TOML with :mod:`tomllib` (#221) and YAML with PyYAML's
 ``safe_load`` (#220), where PyYAML is installed -- marking ✅ where it comes back
 an equal value of its own type, and ❌ with what the file holds where it does not.
+A row of a type the interpreter lacks, as :class:`frozendict` before Python 3.15, has no
+example there, and its cells skip (#584).
 Tree has no reader, so its cells come from :meth:`~dictdumper.dumper.Dumper.encode`:
 ✅ where a Tree writer takes the value as it is, ❌ where an encoder converts it
 first, or the writer writes it as another type or escapes it or its keys.
@@ -21,6 +23,7 @@ the changelog pages of :file:`docs/`, so there these skip.
 from __future__ import annotations
 
 import array
+import builtins
 import collections
 import csv
 import datetime
@@ -75,6 +78,9 @@ Name = enum.StrEnum('Name', {'ALICE': 'alice'})
 Mixed = enum.Enum('Mixed', {'BOB': 'bob'}, type=str)
 
 EAST = datetime.timezone(datetime.timedelta(hours=8))
+#: Python 3.15's built-ins frozendict (PEP 814) and sentinel (PEP 661), each None where the interpreter lacks it.
+FROZENDICT = vars(builtins).get('frozendict')
+SENTINEL = vars(builtins).get('sentinel')
 
 #: Each row's label as the page writes it, and an example of each type it names.
 ROWS = {
@@ -105,11 +111,13 @@ ROWS = {
         {'a\tb': 1}, {'a\rb': 1}, {'a\nb': 1}, {'a\x85b': 1}, {'a\u200bb': 1}, {'a\u200eb': 1}, {'a\u3000b': 1},
         {'a\U000e0041b': 1}],
     ':class:`dict` keyed by another type': [{1: 'a'}, {None: 'a'}],
+    ':class:`frozendict`': [FROZENDICT({'a': 1}), FROZENDICT()] if FROZENDICT else [],
     ':class:`tuple`, :class:`set`, :class:`frozenset`': [(1, 2), {1}, frozenset({1})],
     ':class:`collections.deque`, :class:`array.array`, :class:`types.SimpleNamespace`': [
         collections.deque([1], maxlen=2), array.array('i', [1]), types.SimpleNamespace(a=1)],
     ':class:`range`, :class:`slice`': [range(3), slice(1, 3)],
-    ':data:`Ellipsis`, :data:`NotImplemented`': [Ellipsis, NotImplemented],
+    ':data:`Ellipsis`, :data:`NotImplemented`, a :class:`sentinel`': [
+        Ellipsis, NotImplemented, *([SENTINEL('MISSING'), SENTINEL('Unset', repr='<unset>')] if SENTINEL else [])],
     ':class:`datetime.date`': [datetime.date(2020, 1, 31)],
     ':class:`datetime.datetime`, naive, in whole seconds': [datetime.datetime(2020, 1, 31, 20, 15, 10)],
     ':class:`datetime.datetime` with microseconds': [datetime.datetime(2020, 1, 31, 20, 15, 10, 5)],
@@ -199,6 +207,8 @@ def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
         return 'record'
     if isinstance(value, enum.Enum) and back == value.value:
         return f'{form}, its value'
+    if FROZENDICT is not None and isinstance(value, FROZENDICT) and back == dict(value):
+        return f'{form}, its items'
     if isinstance(value, dict) and back == {str(key): item for key, item in value.items()}:
         return f'{form}, keys as text'
     if isinstance(value, dict) and back == {plist_escaped(str(key)): item for key, item in value.items()}:
@@ -312,6 +322,8 @@ class TableTests(unittest.TestCase):
     def test_each_cell_is_what_its_dumper_writes(self) -> None:
         for label, cells in ((row[0], row[1:]) for row in self.rows[1:]):
             with self.subTest(row=label):
+                if not ROWS[label]:
+                    self.skipTest(f'no example of {label} on this interpreter')
                 derived = [{cell(name, value, self.root) for value in ROWS[label]} for name in FORMATS]
                 self.assertEqual([found.pop() if len(found) == 1 else found for found in derived], cells)
 
