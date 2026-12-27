@@ -18,7 +18,7 @@ import re
 import types
 from typing import Any, Literal, TextIO
 
-from dictdumper.dumper import Dumper, _Writer
+from dictdumper.dumper import _FROZENDICT, Dumper, _Writer
 from dictdumper.toolkit.json import encode_bytes
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
@@ -121,7 +121,8 @@ class TOML(Dumper):
     # Type registry.
     ##########################################################################
 
-    #: Entries this class registers, by type.
+    #: Entries this class registers, by type. :class:`frozendict` takes the
+    #: :obj:`dict` writer on Python 3.15 and later, where the type is built in.
     __type__ = {
         # string
         str: '_append_string',
@@ -139,6 +140,7 @@ class TOML(Dumper):
 
         # table
         dict: '_append_table',
+        **dict.fromkeys(_FROZENDICT, '_append_table'),
 
         # array
         list: '_append_array',

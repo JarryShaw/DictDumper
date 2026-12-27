@@ -2,9 +2,9 @@
 """``YAML`` output: a document per block, read back with PyYAML's ``SafeLoader`` (#220), and with libyaml's
 ``CSafeLoader`` too where PyYAML is built with it, the two reading the same.
 
-The layout is pinned by ``test_layout``; every other case compares what PyYAML reads back, a value of each type
-the registry takes against its own type and ``repr``, and a key or a block name against the text ``JSON`` spells
-it as.
+The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` compares the file a frozendict
+gives against the same dict's (#584); every other case compares what PyYAML reads back, a value of each type the
+registry takes against its own type and ``repr``, and a key or a block name against the text ``JSON`` spells it as.
 
 """
 
@@ -18,8 +18,9 @@ from collections.abc import Iterator
 import dictdumper
 from dictdumper.dumper import Dumper
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS,
-                            golden_blocks, load_json, make_tempdir, read_bytes, read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, frozen, golden_blocks, load_json, make_tempdir, read_bytes,
+                            read_text, rebuild, thawed, written_alike)
 from tests.test_json_unit import DATE_TEXTS, JSON_STRINGS, dated
 
 try:
@@ -167,10 +168,12 @@ class TestYAMLFile(unittest.TestCase):
             dictdumper.YAML(self.path)({'v': '\ud800'}, name='one')
 
     def test_every_registered_type_reads_back(self) -> None:
-        """A value of each type an entry takes, on ``YAML`` or ``Dumper``, reads back as itself or as the record
-        rebuilding it."""
+        """A value of each type an entry takes, on ``YAML`` or ``Dumper``, reads back as itself, as the record
+        rebuilding it, or, a frozendict, as the same dict."""
         corpus = {**ROUND_TRIP, **NATIVE, **ATOMS, **CONTAINERS, 'time': datetime.time(20, 15, 10, 5),
                   'bytearray': bytearray(b'\x00\xff'), 'memoryview': memoryview(b'\x00\xff')}
+        if FROZENDICT is not None:
+            corpus['frozendict'] = frozen(NATIVE['nested'][0][0])
         registered = {type_ for cls in dictdumper.YAML.__mro__ if issubclass(cls, Dumper) for type_ in cls.__type__}
         covered = {type_ for value in corpus.values() for type_ in type(value).__mro__}
         self.assertEqual(registered - covered, set())
@@ -181,7 +184,7 @@ class TestYAMLFile(unittest.TestCase):
                     back = type(value)(back['value']) if back['type'] == type(value).__name__ else back
                     self.assertEqual(bytes(back), bytes(value))
                 else:
-                    back = rebuild(back)
+                    back, value = rebuild(back), thawed(value)
                 self.assertIs(type(back), type(value))
                 self.assertTrue(repr(back) == repr(value) or back == value, f'{back!r} != {value!r}')
 
@@ -289,6 +292,13 @@ class TestYAMLFile(unittest.TestCase):
             with self.subTest(type=type(value).__name__):
                 Registered(self.path)({'v': value}, name='block')
                 self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': b'\x00\xff'}}])
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth and as a block (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.YAML, self.tmpdir, value))
 
     def test_unsupported_types(self) -> None:
         for value in (object(), int):

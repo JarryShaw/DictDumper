@@ -32,7 +32,7 @@ from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.io import Record
 from dictdumper.utilities.warnings import RegistryWarning
 from tests import _support
-from tests._support import ATOMS, CONTAINERS, load_json, load_plist, make_tempdir, read_text
+from tests._support import ATOMS, CONTAINERS, FROZENDICT, SENTINEL, load_json, load_plist, make_tempdir, read_text
 
 
 class Lines(Dumper):
@@ -1074,6 +1074,17 @@ class TestRecords(unittest.TestCase):
         tree = vars(dictdumper.Tree)['__type__']
         self.assertEqual({type_ for type_ in vars(Dumper)['__type__'] if type_ not in tree},
                          {tuple, set, frozenset, collections.deque, array.array, types.SimpleNamespace})
+
+    def test_new_built_ins_only_where_the_interpreter_has_them(self) -> None:
+        """Each shipped dumper has an entry for frozendict and one for sentinel, Python 3.15's built-ins, where the
+        interpreter has the type, and none naming it where it does not (#584)."""
+        for cls in (dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
+                    dictdumper.YAML):
+            names = {type_.__name__ for klass in cls.__mro__ if issubclass(klass, Dumper)
+                     for type_ in vars(klass)['__type__']}
+            with self.subTest(cls=cls.__name__):
+                self.assertEqual('frozendict' in names, FROZENDICT is not None)
+                self.assertEqual('sentinel' in names, SENTINEL is not None)
 
 
 @contextlib.contextmanager

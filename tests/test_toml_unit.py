@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """``TOML`` output: a table per block, read back with ``tomllib`` (#221).
 
-The layout is pinned by ``test_layout``; every other case compares what ``tomllib`` reads back, a value of each type
+The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` compares the file a frozendict
+gives against the same dict's (#584); every other case compares what ``tomllib`` reads back, a value of each type
 the registry takes against its own type and ``repr``, or against what ``JSON`` writes with each ``None`` dropped,
 and a key or a block name against the text ``JSON`` spells it as.
 
@@ -18,8 +19,9 @@ from typing import Any
 import dictdumper
 from dictdumper.dumper import Dumper
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS,
-                            golden_blocks, load_json, make_tempdir, read_bytes, read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, frozen, golden_blocks, load_json, make_tempdir, read_bytes,
+                            read_text, rebuild, thawed, written_alike)
 from tests.test_json_unit import DATE_TEXTS, JSON_STRINGS, dated
 
 #: Strings TOML would read as another type, or not at all, written bare, each read back as itself.
@@ -169,9 +171,12 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_every_registered_type_reads_back(self) -> None:
         """A value of each type an entry takes, on ``TOML`` or ``Dumper``, reads back as itself, as the record
-        rebuilding it, or, where the record holds ``None``, as what ``JSON`` writes with each ``None`` dropped."""
+        rebuilding it, a frozendict as the same dict, or, where the record holds ``None``, as what ``JSON`` writes
+        with each ``None`` dropped."""
         corpus = {**ROUND_TRIP, **NATIVE, **ATOMS, **CONTAINERS, 'none': [None], 'bytes': b'\x00\xff',
                   'empty_bytes': b'', 'bytearray': bytearray(b'\x00\xff'), 'memoryview': memoryview(b'\x00\xff')}
+        if FROZENDICT is not None:
+            corpus['frozendict'] = frozen(NATIVE['tables_in_tables'][0])
         registered = {type_ for cls in dictdumper.TOML.__mro__ if issubclass(cls, Dumper) for type_ in cls.__type__}
         covered = {type_ for value in corpus.values() for type_ in type(value).__mro__}
         covered.add(type(None))
@@ -184,7 +189,7 @@ class TestTOMLFile(unittest.TestCase):
                     self.assertEqual(back, {'type': type(value).__name__,
                                             'value': bytes(value).decode(errors='replace'), 'hex': bytes(value).hex()})
                     continue
-                if same(again := rebuilt(back), value):
+                if same(again := rebuilt(back), thawed(value)):
                     continue
                 dictdumper.JSON(plain)({'v': value}, name='block')
                 written = load_json(plain)['block']['v']  # type: ignore[index]
@@ -263,6 +268,14 @@ class TestTOMLFile(unittest.TestCase):
 
         Hooked(self.path)({'a': 'drop', 'b': [1j, 'drop'], 'c': {'d': 'drop'}}, name='block')
         self.assertEqual(load(self.path), {'block': {'b': [[0.0, 1.0]], 'c': {}}})
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth, as a sub-table, an inline table and
+        an array of tables, and as a block (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.TOML, self.tmpdir, value))
 
     def test_unsupported_types(self) -> None:
         for value in (object(), int):

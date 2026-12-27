@@ -30,7 +30,7 @@ import uuid
 import zoneinfo
 from typing import Any, Literal, Self, TextIO
 
-from dictdumper.dumper import Dumper, _Writer
+from dictdumper.dumper import _FROZENDICT, _SENTINEL, Dumper, _Writer
 from dictdumper.toolkit.tree import encode_buffer
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
@@ -934,6 +934,13 @@ class Tree(Dumper):
        registers to the date writer has no ``isoformat()``; it raised
        :exc:`NotImplementedError` (:issue:`533`).
 
+    .. versionchanged:: 1.1.0
+
+       Writes a :class:`frozendict` in a block as a :obj:`dict`, and a
+       :class:`sentinel` by its :func:`repr`, as a string, on Python 3.15 and
+       later, where the types are built in; each raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError` (:issue:`584`).
+
     """
 
     ##########################################################################
@@ -973,6 +980,12 @@ class Tree(Dumper):
     #:    A subclass's entry for :obj:`bytearray`, :obj:`memoryview`,
     #:    :obj:`tuple`, :obj:`set` or :obj:`frozenset` takes effect, where such a
     #:    value was made a record before any entry was read (:issue:`495`).
+    #:
+    #: .. versionchanged:: 1.1.0
+    #:
+    #:    Holds :class:`frozendict`, written as a :obj:`dict`, and
+    #:    :class:`sentinel`, by its :func:`repr`, on Python 3.15 and later, where
+    #:    the types are built in (:issue:`584`).
     __type__ = {
         # string
         str: '_append_string',
@@ -982,6 +995,7 @@ class Tree(Dumper):
 
         # branch
         dict: '_append_branch',
+        **dict.fromkeys(_FROZENDICT, '_append_branch'),
 
         # none
         types.NoneType: '_append_none',
@@ -1014,6 +1028,7 @@ class Tree(Dumper):
         enum.Enum: repr,
         types.EllipsisType: repr,
         types.NotImplementedType: repr,
+        **dict.fromkeys(_SENTINEL, repr),
         decimal.Decimal: repr,
         fractions.Fraction: repr,
         uuid.UUID: repr,
@@ -1047,8 +1062,8 @@ class Tree(Dumper):
         Notes:
             Newline is needed if
 
-            1. ``value`` is a :obj:`dict` or :obj:`list` that is true, as a
-               non-empty one is
+            1. ``value`` is a :obj:`dict`, a :class:`frozendict` or a
+               :obj:`list` that is true, as a non-empty one is
             2. ``value`` is string (:obj:`str`) and its escaped text, as Tree
                writes it, is longer than ``width`` characters, or it holds a
                newline
@@ -1108,8 +1123,13 @@ class Tree(Dumper):
            subclass by its bytes, where it went through their own ``len()`` and
            ``hex()`` (:issue:`474`, :issue:`478`).
 
+        .. versionchanged:: 1.1.0
+
+           A :class:`frozendict` that is true needs one, as a :obj:`dict` does,
+           on Python 3.15 and later, where the type is built in (:issue:`584`).
+
         """
-        if isinstance(value, (dict, list)):
+        if isinstance(value, (dict, list, *_FROZENDICT)):
             return bool(value)
         if isinstance(value, str):
             # NOTE: a str subclass is measured by its characters, never by a method it overrides (#474); escaping only

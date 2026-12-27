@@ -3,7 +3,7 @@
 
 A line is laid out as ``json.dumps`` lays out ``{"name": <name>, "value": <block>}``, and holds each value as
 ``JSON`` writes it, so the values are checked against what ``json`` reads back from a ``JSON`` file of the same
-block.
+block. ``test_frozendict_written_as_a_dict`` compares the file a frozendict gives against the same dict's (#584).
 
 """
 
@@ -14,8 +14,9 @@ import unittest
 
 import dictdumper
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS,
-                            golden_blocks, load_json, make_tempdir, read_bytes, read_text)
+from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, golden_blocks, load_json, make_tempdir, read_bytes,
+                            read_text, written_alike)
 from tests.test_json_unit import JSON_STRINGS
 
 
@@ -110,6 +111,13 @@ class TestJSONLFile(unittest.TestCase):
 
         Hooked(self.path)({'n': 1, 'c': [1j]}, name='h')
         self.assertEqual(lines(self.path), [{'name': 'h', 'value': {'n': '1', 'c': [[0.0, 1.0]]}}])
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth and as a block (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.JSONL, self.tmpdir, value))
 
 
 if __name__ == '__main__':

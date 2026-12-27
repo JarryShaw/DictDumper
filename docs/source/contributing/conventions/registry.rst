@@ -44,6 +44,15 @@ entry overrides. A mixin enumeration takes its mixin's entry first, since an
 its MRO (`Lookup`_). :meth:`~dictdumper.dumper.Dumper.default` sees only what no entry
 takes, so a type that gains a base record stops reaching it.
 
+**A type a later Python builds in has entries only where the interpreter has it**, so
+the floor stays where it is (:issue:`584`). :mod:`dictdumper.dumper` holds the type in
+a tuple behind a :data:`sys.version_info` gate, as PyPCAPKit gates a name a version
+adds rather than probing for it with :func:`getattr`, and the tuple is empty before
+that release, so a registry spreads it with :meth:`dict.fromkeys` and names no missing
+type. :class:`frozendict`, from Python 3.15, takes each format's :obj:`dict` writer, the
+owner's choice on :issue:`581` over sending any mapping there, so
+:class:`types.MappingProxyType` and :class:`collections.ChainMap` stay refused.
+
 **A mixin enumeration member that is a** :class:`str` **is spelt by its characters, one
 that is an** :class:`int`, :class:`float` **or** :class:`complex` **by that type's**
 :func:`repr`, **and any other by its mixed-in type's own** ``__str__`` **where it has one,

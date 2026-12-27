@@ -19,6 +19,7 @@ import os
 import types
 from typing import Any, Literal, TextIO
 
+from dictdumper.dumper import _FROZENDICT
 from dictdumper.formats.xml import XML
 from dictdumper.toolkit.plist import encode_buffer, encode_none
 from dictdumper.utilities.datetime import format_date
@@ -238,6 +239,13 @@ class PLIST(XML):
        as ``format(value, '')`` gives it, its ``str()`` unless its type's
        ``__format__`` gives other text (:issue:`523`).
 
+    .. versionchanged:: 1.1.0
+
+       Writes a :class:`frozendict` in a block as a :obj:`dict`, and a
+       :class:`sentinel` as a record of its text, on Python 3.15 and later,
+       where the types are built in; each raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError` (:issue:`584`).
+
     """
 
     ##########################################################################
@@ -278,6 +286,11 @@ class PLIST(XML):
     #:    :obj:`memoryview`, :obj:`tuple`, :obj:`set` or :obj:`frozenset` takes
     #:    effect, where ``None`` was dropped, and a value of another of these
     #:    types made a record, before any entry was read (:issue:`495`).
+    #:
+    #: .. versionchanged:: 1.1.0
+    #:
+    #:    Holds :class:`frozendict`, written as a :obj:`dict`, on Python 3.15 and
+    #:    later, where the type is built in (:issue:`584`).
     __type__ = {
         # string
         str: '_append_string',
@@ -287,6 +300,7 @@ class PLIST(XML):
 
         # dict
         dict: '_append_dict',
+        **dict.fromkeys(_FROZENDICT, '_append_dict'),
 
         # date
         datetime.date: '_append_date',

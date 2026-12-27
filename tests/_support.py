@@ -10,6 +10,7 @@ current dumpers; review the diff before committing it. ``BASH_STARTUP`` and
 """
 
 import array
+import builtins
 import collections
 import datetime
 import decimal
@@ -273,6 +274,28 @@ ATOMS = {
     'ipv6_interface': ipaddress.IPv6Interface('2001:db8::1/64'),
 }
 
+#: Python 3.15's built-ins frozendict (PEP 814) and sentinel (PEP 661), each None where the interpreter lacks it.
+FROZENDICT = vars(builtins).get('frozendict')
+SENTINEL = vars(builtins).get('sentinel')
+#: Why a case of either skips where the interpreter lacks it.
+NO_FROZENDICT = 'needs frozendict, a built-in from Python 3.15 (PEP 814)'
+NO_SENTINEL = 'needs sentinel, a built-in from Python 3.15 (PEP 661)'
+#: The sentinels ATOMS holds where the interpreter has the type, by their repr, which their record holds (#584).
+SENTINELS: 'dict[str, Any]' = {}
+if SENTINEL is not None:
+    SENTINELS.update((repr(item), item) for item in (SENTINEL('MISSING'), SENTINEL('Unset', repr='<unset>')))
+    ATOMS.update(sentinel=SENTINELS['MISSING'], sentinel_of_its_own_repr=SENTINELS['<unset>'])
+
+#: Values holding a dict where each format lays one out, which :func:`frozen` gives with a frozendict for each (#584).
+DICT_SHAPES = {
+    'flat': {'a': 1, 'b': 'two'},
+    'empty': {},
+    'nested': {'a': {'b': {}}, 'c': [{'d': None}, 1]},
+    'in_a_list': [1, {'a': 1}, [{}]],
+    'list_of_dicts': [{'a': 1}, {'b': [2]}],
+    'keyed_by_other_types': {1: 'a', None: 'b'},
+}
+
 #: Values every format writes as a record of their items (#151).
 CONTAINERS = {
     'deque': collections.deque([1, 'two'], maxlen=3),
@@ -324,10 +347,44 @@ REBUILD: 'dict[str, Callable[[dict], Any]]' = {
     'frozenset': lambda record: frozenset(record['value']),
     'array': lambda record: array.array(record['typecode'], record['value']),
     'SimpleNamespace': lambda record: types.SimpleNamespace(**record['value']),
+    # a reader finds a sentinel by the text its record holds
+    'sentinel': lambda record: SENTINELS[record['value']],
     # JSON's record of a non-finite float, and PLIST's of None
     'float': lambda record: float(record['number']),
     'NoneType': lambda record: None,
 }
+
+
+def frozen(value: object) -> object:
+    """``value`` with each dict in it, at any depth, a frozendict of the same items."""
+    if isinstance(value, dict):
+        return FROZENDICT({key: frozen(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return [frozen(item) for item in value]
+    return value
+
+
+def thawed(value: object) -> object:
+    """``value`` with each frozendict in it, at any depth, a dict of the same items, as a reader reads it back."""
+    if FROZENDICT is not None and isinstance(value, FROZENDICT):
+        return {key: thawed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [thawed(item) for item in value]
+    return value
+
+
+def written_alike(dumper_cls: type, tmpdir: str, value: object) -> 'tuple[bytes, bytes]':
+    """The files ``dumper_cls`` writes for ``value`` with each dict a frozendict and as it is: the value in a block,
+    in a list, and, where it is a dict, as a block of its own."""
+    files = []
+    for kind, item in (('frozen', frozen(value)), ('plain', value)):
+        path = os.path.join(tmpdir, f'{kind}.out')
+        dumper = dumper_cls(path)
+        dumper({'v': item, 'l': [item, item]}, name='x')
+        if isinstance(value, dict):
+            dumper(item, name='y')
+        files.append(read_bytes(path))
+    return files[0], files[1]
 
 
 def keyless_zone() -> zoneinfo.ZoneInfo:

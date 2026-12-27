@@ -31,8 +31,8 @@ from dictdumper.formats.tree import _Wrapper
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
-from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
-                            read_text)
+from tests._support import (ATOMS, DICT_SHAPES, FROZENDICT, NO_FROZENDICT, NO_SENTINEL, OWN_TEXT_KEYS, SENTINEL,
+                            TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir, read_text, written_alike)
 
 #: Characters ``str.isprintable()`` rejects, which Tree escapes but a line feed in a value the string or date writer
 #: writes (#354, #362, #370), of each class: the C0 controls, DEL and the C1 controls, format characters, the bidi
@@ -735,6 +735,32 @@ class TestTreeValues(unittest.TestCase):
         for value in (None, 0, 1.5, True, (1, 2), {1}):
             with self.subTest(value=value):
                 self.assertIs(dictdumper.Tree.check_newline(value, width=0), False)
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth, in a list and as a block, and
+        ``check_newline`` answers for it as for that dict, so a writer of a subclass's own lays the two out alike
+        (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.Tree, self.tmpdir, value))
+
+        class Counting(dictdumper.Tree):
+            __type__ = {dict: '_append_count', FROZENDICT: '_append_count'}
+
+            def _append_count(self, value: dict, file: TextIO) -> None:
+                self._append_string(f'{len(value)} items', file)
+
+        for value in ({'a': 1}, {}):
+            with self.subTest(value=value):
+                self.assertIs(dictdumper.Tree.check_newline(FROZENDICT(value)), dictdumper.Tree.check_newline(value))
+                self.assertEqual(*written_alike(Counting, self.tmpdir, {'k': value}))
+
+    @unittest.skipIf(SENTINEL is None, NO_SENTINEL)
+    def test_sentinel_by_its_repr(self) -> None:
+        """A sentinel is written by its ``repr``, as a string, its name unless it was given a repr (#584)."""
+        self.assertEqual(self.dump({'s': ATOMS['sentinel'], 'r': [ATOMS['sentinel_of_its_own_repr']]}),
+                         'x\n  |-- s -> MISSING\n  |-- r\n        |--> <unset>\n')
 
     def test_registered_to_the_date_writer_laid_out_by_its_isoformat(self) -> None:
         """A type a subclass registers to the date writer goes below its key where its ``isoformat()`` holds a line

@@ -11,7 +11,9 @@ point is the written text, which assert it:
   spelt ``&#13;``, and, as in ``test_carriage_returns_are_kept``, no raw
   carriage return, which reads back as a line feed (#316);
 * ``test_dates`` and the cases calling ``dump_date``: the ``<date>`` text
-  (#122, #206).
+  (#122, #206);
+* ``test_frozendict_written_as_a_dict``: the file a frozendict gives, against
+  the same dict's (#584).
 
 """
 
@@ -36,9 +38,10 @@ from typing import SupportsIndex
 import dictdumper
 import dictdumper.utilities.escape
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount,
-                            Clock, Odd, OddPair, Pair, Part, Place, Real, Span, Whole, check_golden, keyless_zone,
-                            load_plist, make_tempdir, read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount, Clock, Odd, OddPair, Pair, Part, Place, Real, Span,
+                            Whole, check_golden, keyless_zone, load_plist, make_tempdir, read_text, rebuild,
+                            written_alike)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -715,6 +718,13 @@ class TestPLISTValues(unittest.TestCase):
         self.assertTrue(math.isnan(record.pop('real')))
         self.assertEqual(record, {'type': 'complex', 'value': '(nan-infj)', 'imag': float('-inf')})
         self.assertEqual(self.dump(keyless_zone()), {'type': 'ZoneInfo', 'value': NONE_RECORD})
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth and as a block (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.PLIST, self.tmpdir, value))
 
     def test_unsupported_types(self) -> None:
         """A type no entry takes raises, naming it."""
