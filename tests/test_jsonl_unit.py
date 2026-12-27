@@ -3,7 +3,8 @@
 
 A line is laid out as ``json.dumps`` lays out ``{"name": <name>, "value": <block>}``, and holds each value as
 ``JSON`` writes it, so the values are checked against what ``json`` reads back from a ``JSON`` file of the same
-block. ``test_frozendict_written_as_a_dict`` compares the file a frozendict gives against the same dict's (#584).
+block. ``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a
+frozendict gives, on ``JSONL`` and on a subclass replacing the dict entry, against the same dict's (#584).
 
 """
 
@@ -15,8 +16,8 @@ import unittest
 import dictdumper
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
-                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, golden_blocks, load_json, make_tempdir, read_bytes,
-                            read_text, written_alike)
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, dict_entry_replaced, golden_blocks, load_json, make_tempdir,
+                            read_bytes, read_text, written_alike)
 from tests.test_json_unit import JSON_STRINGS
 
 
@@ -118,6 +119,16 @@ class TestJSONLFile(unittest.TestCase):
         for case, value in DICT_SHAPES.items():
             with self.subTest(case=case):
                 self.assertEqual(*written_alike(dictdumper.JSONL, self.tmpdir, value))
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_keeps_the_format_writer(self) -> None:
+        """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
+        byte as ``JSONL`` writes the same dict, which the subclass writes its own way (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.JSONL, self.tmpdir, value)
+                self.assertEqual(frozen_file, base_file)
+                self.assertNotEqual(plain_file, base_file)
 
 
 if __name__ == '__main__':

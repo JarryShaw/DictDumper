@@ -12,8 +12,10 @@ point is the written text, which assert it:
   carriage return, which reads back as a line feed (#316);
 * ``test_dates`` and the cases calling ``dump_date``: the ``<date>`` text
   (#122, #206);
-* ``test_frozendict_written_as_a_dict``: the file a frozendict gives, against
-  the same dict's (#584).
+* ``test_frozendict_written_as_a_dict`` and
+  ``test_frozendict_keeps_the_format_writer``: the file a frozendict gives, on
+  ``PLIST`` and on a subclass replacing the dict entry, against the same dict's
+  (#584).
 
 """
 
@@ -40,8 +42,8 @@ import dictdumper.utilities.escape
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
                             ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount, Clock, Odd, OddPair, Pair, Part, Place, Real, Span,
-                            Whole, check_golden, keyless_zone, load_plist, make_tempdir, read_text, rebuild,
-                            written_alike)
+                            Whole, check_golden, dict_entry_replaced, keyless_zone, load_plist, make_tempdir, read_text,
+                            rebuild, written_alike)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -725,6 +727,17 @@ class TestPLISTValues(unittest.TestCase):
         for case, value in DICT_SHAPES.items():
             with self.subTest(case=case):
                 self.assertEqual(*written_alike(dictdumper.PLIST, self.tmpdir, value))
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_keeps_the_format_writer(self) -> None:
+        """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
+        byte as ``PLIST`` writes the same dict, which the subclass writes its own way (#584)."""
+        # NOTE: PLIST writes None as a record, which is a dict, so the subclass's entry takes it too.
+        for case, value in {**DICT_SHAPES, 'nested': {'a': {'b': {}}, 'c': [{'d': 'e'}, 1]}}.items():
+            with self.subTest(case=case):
+                frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.PLIST, self.tmpdir, value)
+                self.assertEqual(frozen_file, base_file)
+                self.assertNotEqual(plain_file, base_file)
 
     def test_unsupported_types(self) -> None:
         """A type no entry takes raises, naming it."""

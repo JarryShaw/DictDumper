@@ -32,7 +32,8 @@ from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
 from tests._support import (ATOMS, DICT_SHAPES, FROZENDICT, NO_FROZENDICT, NO_SENTINEL, OWN_TEXT_KEYS, SENTINEL,
-                            TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir, read_text, written_alike)
+                            TYPE_MIXIN_MEMBERS, Color, check_golden, dict_entry_replaced, make_tempdir, read_text,
+                            written_alike)
 
 #: Characters ``str.isprintable()`` rejects, which Tree escapes but a line feed in a value the string or date writer
 #: writes (#354, #362, #370), of each class: the C0 controls, DEL and the C1 controls, format characters, the bidi
@@ -755,6 +756,16 @@ class TestTreeValues(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIs(dictdumper.Tree.check_newline(FROZENDICT(value)), dictdumper.Tree.check_newline(value))
                 self.assertEqual(*written_alike(Counting, self.tmpdir, {'k': value}))
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_keeps_the_format_writer(self) -> None:
+        """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
+        byte as ``Tree`` writes the same dict, which the subclass writes its own way (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.Tree, self.tmpdir, value)
+                self.assertEqual(frozen_file, base_file)
+                self.assertNotEqual(plain_file, base_file)
 
     @unittest.skipIf(SENTINEL is None, NO_SENTINEL)
     def test_sentinel_by_its_repr(self) -> None:
@@ -2543,6 +2554,19 @@ class TestTreeValues(unittest.TestCase):
                         registered(path, width=width)({'v': item, 'l': [item]}, name='x')
                         texts.append(read_raw(path))
                     self.assertEqual(*texts)
+        with self.subTest(case='a frozendict'):
+            if FROZENDICT is None:
+                self.skipTest(NO_FROZENDICT)
+            truthy = type('TruthyFrozendict', (FROZENDICT,), {'__bool__': lambda self: True})
+            falsy = type('FalsyFrozendict', (FROZENDICT,), {'__bool__': lambda self: False})
+            falsy_dict = type('FalsyDict', (dict,), {'__bool__': lambda self: False})
+            for width in (1, 2, 10, 40, 200):
+                self.assertEqual(*files(width, [
+                    {'v': FROZENDICT({'a': 'b c', 1: [FROZENDICT()]}), 't': truthy(), 'f': falsy({'a': 1}),
+                     'l': [truthy(), FROZENDICT({'b': 'c'})]},
+                    {'v': {'a': 'b c', 1: [{}]}, 't': TruthyDict(), 'f': falsy_dict({'a': 1}),
+                     'l': [TruthyDict(), {'b': 'c'}]}]))
+            self.assertEqual(*files(40, [truthy(), {}], names=('x -> NIL', 'x')))
         with self.subTest(case='a string spelling an empty block after it'):
             dictdumper.Tree(path)({'k': 'a\nb\n\nc -> NIL'}, name='x')
             spelt = read_raw(path)

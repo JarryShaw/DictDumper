@@ -13,7 +13,8 @@ Tree has no reader, so its cells come from :meth:`~dictdumper.dumper.Dumper.enco
 first, or the writer writes it as another type or escapes it or its keys.
 
 * :class:`TableTests` -- the page's table is the one :func:`cell` derives, row for
-  row, every example of a row giving its cells.
+  row, every example of a row giving its cells, and each ❌ cell's word is a term
+  a bullet under *The Lossy Mappings* opens with.
 
 It imports :mod:`dictdumper` to run the dumpers. The source distribution ships only
 the changelog pages of :file:`docs/`, so there these skip.
@@ -300,6 +301,17 @@ def page_table(text: 'str') -> 'list[list[str]]':
             for row in csv.reader([header[len('   :header: '):], *body], skipinitialspace=True)]
 
 
+def lossy_terms(text: 'str') -> 'set[str]':
+    """The bold terms each bullet under *The Lossy Mappings* opens with, before its ``--``."""
+    _, found, rest = text.partition('\nThe Lossy Mappings\n')
+    if not found:
+        raise AssertionError(f'{PAGE.name} has no section The Lossy Mappings')
+    lines = itertools.takewhile(str.strip, itertools.dropwhile(lambda line: not line.startswith('*  '),
+                                                               rest.splitlines()))
+    bullets = re.split(r'\n(?=\*  )', '\n'.join(lines))
+    return {term for bullet in bullets for term in re.findall(r'\*\*(.+?)\*\*', bullet.partition(' -- ')[0])}
+
+
 class TableTests(unittest.TestCase):
     """The page's table, against what the dumpers write."""
 
@@ -326,6 +338,18 @@ class TableTests(unittest.TestCase):
                     self.skipTest(f'no example of {label} on this interpreter')
                 derived = [{cell(name, value, self.root) for value in ROWS[label]} for name in FORMATS]
                 self.assertEqual([found.pop() if len(found) == 1 else found for found in derived], cells)
+
+    def test_each_lossy_word_is_a_bullet(self) -> None:
+        """Each ❌ cell's word, the whole text after the mark where a bullet names it, else the text after the form's
+        comma, is a bold term a bullet under *The Lossy Mappings* opens with, so the page says what it means."""
+        terms = lossy_terms(PAGE.read_text(encoding='utf-8'))
+        for label, cells in ((row[0], row[1:]) for row in self.rows[1:]):
+            for name, found in zip(FORMATS, cells):
+                if not found.startswith('❌ '):
+                    continue
+                body = found.removeprefix('❌ ')
+                with self.subTest(row=label, column=name):
+                    self.assertIn(body if body in terms else body.partition(', ')[2], terms)
 
 
 if __name__ == '__main__':

@@ -15,8 +15,10 @@ the pair around it:
 * ``test_date_text_escaped``: a date's ``isoformat()`` escaped as a string's,
   which ``json`` reads raw for a C1 or a bidi control (#444);
 * ``test_array_of_arrays_is_inline``: the whole file, tabs included;
-* ``test_frozendict_written_as_a_dict``: the file a frozendict gives, against
-  the same dict's (#584).
+* ``test_frozendict_written_as_a_dict`` and
+  ``test_frozendict_keeps_the_format_writer``: the file a frozendict gives, on
+  ``JSON`` and on a subclass replacing the dict entry, against the same dict's
+  (#584).
 
 """
 
@@ -35,8 +37,8 @@ from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, NO_SENTINEL,
                             OWN_TEXT_KEYS, ROUND_TRIP, SENTINEL, TYPE_MIXIN_MEMBERS, Amount, Odd, OddPair, Pair, Part,
-                            Place, Real, Span, Whole, check_golden, keyless_zone, load_json, make_tempdir, read_text,
-                            rebuild, written_alike)
+                            Place, Real, Span, Whole, check_golden, dict_entry_replaced, keyless_zone, load_json,
+                            make_tempdir, read_text, rebuild, written_alike)
 
 #: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.
 JSON_STRINGS = {
@@ -587,6 +589,16 @@ class TestJSONValues(unittest.TestCase):
         for case, value in DICT_SHAPES.items():
             with self.subTest(case=case):
                 self.assertEqual(*written_alike(dictdumper.JSON, self.tmpdir, value))
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_keeps_the_format_writer(self) -> None:
+        """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
+        byte as ``JSON`` writes the same dict, which the subclass writes its own way (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.JSON, self.tmpdir, value)
+                self.assertEqual(frozen_file, base_file)
+                self.assertNotEqual(plain_file, base_file)
 
     @unittest.skipIf(SENTINEL is None, NO_SENTINEL)
     def test_sentinel_record(self) -> None:

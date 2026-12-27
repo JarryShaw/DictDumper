@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """``TOML`` output: a table per block, read back with ``tomllib`` (#221).
 
-The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` compares the file a frozendict
-gives against the same dict's (#584); every other case compares what ``tomllib`` reads back, a value of each type
-the registry takes against its own type and ``repr``, or against what ``JSON`` writes with each ``None`` dropped,
+The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` and
+``test_frozendict_keeps_the_format_writer`` compare the file a frozendict gives, on ``TOML`` and on a subclass replacing
+the dict entry, against the same dict's (#584); every other case compares what ``tomllib`` reads back, a value of each
+type the registry takes against its own type and ``repr``, or against what ``JSON`` writes with each ``None`` dropped,
 and a key or a block name against the text ``JSON`` spells it as.
 
 """
@@ -20,8 +21,8 @@ import dictdumper
 from dictdumper.dumper import Dumper
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
-                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, frozen, golden_blocks, load_json, make_tempdir, read_bytes,
-                            read_text, rebuild, thawed, written_alike)
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, dict_entry_replaced, frozen, golden_blocks, load_json,
+                            make_tempdir, read_bytes, read_text, rebuild, thawed, written_alike)
 from tests.test_json_unit import DATE_TEXTS, JSON_STRINGS, dated
 
 #: Strings TOML would read as another type, or not at all, written bare, each read back as itself.
@@ -276,6 +277,16 @@ class TestTOMLFile(unittest.TestCase):
         for case, value in DICT_SHAPES.items():
             with self.subTest(case=case):
                 self.assertEqual(*written_alike(dictdumper.TOML, self.tmpdir, value))
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_keeps_the_format_writer(self) -> None:
+        """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
+        byte as ``TOML`` writes the same dict, which the subclass writes its own way (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.TOML, self.tmpdir, value)
+                self.assertEqual(frozen_file, base_file)
+                self.assertNotEqual(plain_file, base_file)
 
     def test_unsupported_types(self) -> None:
         for value in (object(), int):

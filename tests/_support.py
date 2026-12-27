@@ -373,18 +373,33 @@ def thawed(value: object) -> object:
     return value
 
 
+def _laid_out(dumper_cls: type, path: str, item: object, *, block: bool) -> bytes:
+    """The file ``dumper_cls`` writes for ``item`` in a block, in a list, and, where ``block``, as a block of its
+    own."""
+    dumper = dumper_cls(path)
+    dumper({'v': item, 'l': [item, item]}, name='x')
+    if block:
+        dumper(item, name='y')
+    return read_bytes(path)
+
+
 def written_alike(dumper_cls: type, tmpdir: str, value: object) -> 'tuple[bytes, bytes]':
     """The files ``dumper_cls`` writes for ``value`` with each dict a frozendict and as it is: the value in a block,
     in a list, and, where it is a dict, as a block of its own."""
-    files = []
-    for kind, item in (('frozen', frozen(value)), ('plain', value)):
-        path = os.path.join(tmpdir, f'{kind}.out')
-        dumper = dumper_cls(path)
-        dumper({'v': item, 'l': [item, item]}, name='x')
-        if isinstance(value, dict):
-            dumper(item, name='y')
-        files.append(read_bytes(path))
-    return files[0], files[1]
+    block = isinstance(value, dict)
+    return (_laid_out(dumper_cls, os.path.join(tmpdir, 'frozen.out'), frozen(value), block=block),
+            _laid_out(dumper_cls, os.path.join(tmpdir, 'plain.out'), value, block=block))
+
+
+def dict_entry_replaced(dumper_cls: type, tmpdir: str, value: object) -> 'tuple[bytes, bytes, bytes]':
+    """The files a subclass of ``dumper_cls`` registering only :class:`dict`, as the text of its count of items,
+    writes for ``value`` with each dict a frozendict and as it is, then the file ``dumper_cls`` writes for ``value``,
+    each laid out as :func:`written_alike` lays out its files (#584)."""
+    counting = type('Counting', (dumper_cls,), {'__type__': {dict: lambda item: f'{len(item)} items'}})
+    block = isinstance(value, dict)
+    return (_laid_out(counting, os.path.join(tmpdir, 'frozen.out'), frozen(value), block=block),
+            _laid_out(counting, os.path.join(tmpdir, 'plain.out'), value, block=block),
+            _laid_out(dumper_cls, os.path.join(tmpdir, 'base.out'), value, block=block))
 
 
 def keyless_zone() -> zoneinfo.ZoneInfo:
