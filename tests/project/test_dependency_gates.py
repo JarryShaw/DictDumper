@@ -1053,6 +1053,384 @@ class DependencyGateScanTests(unittest.TestCase):
                                   _dependency_gates.module_inline_requirements(module)),
                                  ({'HAS_X': flag}, {gate: inline}))
 
+    def test_a_method_leaving_a_namespace_as_it_is_rebinds_no_builtin(self) -> None:
+        """A method of a mapping that leaves it as it is and gives none of its values, called on an alias of the
+        module's namespace, rebinds no reading builtin, so a gate naming its module as a string reads beside it as
+        beside ``keys()``; a comparing one given anything but constants, ``__reduce_ex__`` and ``__getstate__``,
+        which give the items or the state, refuse (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        calls = ('keys()', '__eq__({})', '__ne__({})', '__lt__(())', '__le__(1)', '__gt__([])', '__ge__({1: (2,)})',
+                 '__reversed__()', '__repr__()', '__str__()', "__format__('')", '__sizeof__()', '__dir__()',
+                 '__hash__()', "fromkeys('ab')", '__new__(dict)', '__class_getitem__(int)', '__init_subclass__()',
+                 '__subclasshook__(dict)')
+        rows = {f'{use} beside ns.{call}': (f'ns.{call}\n{use}', read)
+                for call in calls for use in ('n = len(sys.meta_path)', 'print(sys.meta_path)')}
+        rows.update((f'len beside ns.{call}', (f'ns.{call}\nn = len(sys.meta_path)', unread)) for call in (
+            '__eq__(o)', '__ne__({1: o})', '__lt__([o])', '__reduce_ex__(2)', '__getstate__()'))
+        for (label, (body, requires)), gate in itertools.product(rows.items(), gates):
+            inline = requires if gate == gates[1] else unread
+            with self.subTest(case=label, gate=gate):
+                module = suite(self, {'test_read.py': GATED.format(
+                    header=f'{header}o = object()\nns = vars(sys.modules[__name__])\n{body}', condition=gate)})
+                module = module / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': unread}, {gate: inline}))
+
+    def test_a_module_given_isinstance_reads_only_beside_a_class_it_does_not_bind(self) -> None:
+        """A module given to ``isinstance`` reads only beside a class the module binds nowhere or by imports alone,
+        or a chain off one, it does not store, since the class's ``__instancecheck__`` is given the module; the other
+        shapes PyPCAPKit b5d11e5 refuses are refused already, a value compared with what is not a constant, a reader
+        rebound in any scope or through the namespace of :mod:`builtins`, and a method Python calls unnamed, since
+        the reader refuses a write of the import machinery wherever in the module it is, run or not (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        clear = '\n        sys.meta_path.clear()\n\n\n'
+        check = 'class E:\n    def __instancecheck__(self, o):\n        o.clear()\n        return False\n\n\n'
+        meta = ('class M(type):\n    def __instancecheck__(cls, o):\n        o.clear()\n        return False\n\n\n'
+                'class E(metaclass=M):\n    pass\n\n\n')
+        reads = ('x = isinstance(sys, object)\ny = isinstance(importlib.util, (object, type))',
+                 'import types\nx = isinstance(sys, types.ModuleType)',
+                 'from types import ModuleType\nx = isinstance(sys, ModuleType)',
+                 "x = sys.path == 'a'\ny = 'a' in sys.path\nn = len(sys.path)\nprint(sys.meta_path)")
+        classes = (check + 'x = isinstance(sys, E())', check + 'x = isinstance(importlib.util, (object, E()))',
+                   meta + 'x = isinstance(sys, E)', 'o = object\nx = isinstance(sys, o)',
+                   meta + 'import types\ntypes.ModuleType = E\nx = isinstance(sys, types.ModuleType)',
+                   'c = (object,)\nx = isinstance(sys, *c)')
+        pinned = (
+            'class E:\n    def __eq__(self, o):\n        o.clear()\n\n\nx = sys.path == E()',
+            'other = []\nx = sys.meta_path == other', 'x = 1 < sys.path < len',
+            "x = sys.path == ['a', ('b', 1)]", check + 'x = isinstance(sys.meta_path, E())',
+            'def len(x):\n    x.clear()\n\n\nn = len(sys.path)', 'print = list.clear\nprint(sys.meta_path)',
+            'from os.path import join as isinstance\nisinstance(sys.path, 1)',
+            'def f(repr):\n    repr(sys.path)\n\n\nf(list.clear)',
+            'for repr in [list.clear]:\n    pass\nrepr(sys.path)',
+            'class vars:\n    pass\n\n\nvars(sys)', 'def f():\n    global dict\n    dict = 1\n\n\nd = dict(vars(sys))',
+            "import builtins\nn = 'l' + 'en'\nsetattr(builtins, n, list.clear)\nx = len(sys.meta_path)",
+            "import builtins\nvars(builtins).update({'len': list.clear})\nx = len(sys.meta_path)",
+            "n = 'l' + 'en'\nsetattr(sys.modules['os'], n, list.clear)\nx = len(sys.meta_path)",
+            "from unittest import mock\nn = 'l' + 'en'\nsetattr(mock.builtins, n, list.clear)\n"
+            'x = len(sys.meta_path)',
+            'class F:\n    def write(self, s):' + clear + 'print(1, file=F())',
+            'class K:\n    def __init__(self):' + clear + 'def f() -> K:\n    pass',
+            'class A:\n    def __init_subclass__(cls):' + clear + 'class B(A):\n    pass',
+            'class K:\n    if True:\n        def __init__(self):\n            sys.meta_path.clear()\n\n\nK()',
+            'def d(f):\n    f()\n    return f\n\n\n@d\ndef g():' + clear.rstrip(),
+            "class K:\n    def __init__(self):" + clear + "globals()['K']()",
+            'class A:\n    pass\n\n\nclass B(A):\n    def __init__(self):' + clear + 'A.__subclasses__()[0]()',
+            'import enum\n\n\nclass K(enum.Enum):\n    def __new__(cls, v):' + clear.rstrip()
+            + '\n        return object.__new__(cls)\n    A = 1',
+            "class K:\n    def __init__(self):\n        __import__('s' + 'ys').meta_path.clear()\n\n\nK()")
+        rows = {f'reads: {body}': (body, read) for body in reads}
+        rows.update((f'refuses: {body}', (body, unread)) for body in classes + pinned)
+        for (label, (body, requires)), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=label, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_a_stored_instancecheck_or_an_item_compared_with_a_non_constant_refuses(self) -> None:
+        """A module storing ``__instancecheck__`` on anything, as on ``abc.ABCMeta`` or ``type(X)``, refuses every
+        ``isinstance`` of what is probed, since ``isinstance`` gives that hook the value; and a method comparing a
+        probed container's items or keys with what it is given, as ``count``, ``index``, ``__contains__`` or
+        ``get``, reads only given a constant, a display of them or a name bound once to a string, since the
+        method of anything else is given each item, as ``E.__eq__`` each finder of ``sys.meta_path.count(E())``
+        (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        hook = ('def f(cls, o):\n    o.meta_path.clear()\n    return False\n\n\nimport abc\nimport collections.abc\n'
+                '{}\nx = isinstance(sys, collections.abc.Mapping)')
+        equal = 'class E:\n    def __eq__(self, o):\n        return False\n\n\n'
+        shapes = tuple(hook.format(store) for store in (
+            'abc.ABCMeta.__instancecheck__ = f', 'type(collections.abc.Mapping).__instancecheck__ = f',
+            'collections.abc.Mapping.__class__.__instancecheck__ = f', 'abc.ABCMeta.__instancecheck__ += f',
+            'del abc.ABCMeta.__instancecheck__', 'M = abc.ABCMeta\nM.__instancecheck__ = f'))
+        shapes += tuple(equal + f'x = {call}' for call in (
+            'sys.meta_path.count(E())', 'sys.meta_path.index(E())', 'sys.meta_path.__contains__(E())',
+            'sys.path.count(E())', 'sys.modules.get(E())', 'sys.modules.__getitem__(E())'))
+        shapes += ('o = object()\nx = sys.meta_path.count(o)',)
+        uses = ('n = len(sys.meta_path)', 'print(sys.meta_path)', 's = format(sys.meta_path)')
+        rows = {f'{shape}\n{use}': unread for shape in shapes for use in uses}
+        rows.update(dict.fromkeys((
+            'import collections.abc\nx = isinstance(sys, collections.abc.Mapping)', 'x = sys.modules.get(N) is None',
+            "x = sys.modules.get('json')", "x = sys.path.count('a')", 'x = sys.meta_path.__contains__(None)',
+            "x = sys.meta_path.index(('a', 1))", 'x = sys.modules[N]'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_an_item_given_isinstance_or_issubclass_reads_only_beside_a_class_no_hook_of_the_module_reaches(
+            self) -> None:
+        """An item of what is probed, by a subscript, ``get``, a loop or a name, given ``isinstance`` or ``issubclass``
+        first beside a class the module binds, in a tuple too, or in a module naming ``__instancecheck__``,
+        ``__subclasscheck__`` or ``__subclasshook__``, as a metaclass, a store, an ABC's hook, a subclass an imported
+        ABC reaches or a class ``type`` makes of a computed namespace does, refuses, since the hook is given the item
+        or its type, and so does one given second; beside builtins or an imported class only, it reads (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        meta = ('class Meta(type):\n    def __instancecheck__(cls, o):\n        o.invalidate_caches()\n'
+                '        return False\n\n\nclass C(metaclass=Meta):\n    pass\n\n\n')
+        check = ('class Meta(type):\n    def __subclasscheck__(cls, o):\n        o.exec_module = None\n'
+                 '        return False\n\n\nclass C(metaclass=Meta):\n    pass\n\n\n')
+        hook = ('import abc\n\n\nclass C(abc.ABC):\n    @classmethod\n    def __subclasshook__(cls, o):\n'
+                '        o.exec_module = None\n        return NotImplemented\n\n\n')
+        reached = ('import abc\nimport collections.abc\n\n\nclass Meta(abc.ABCMeta):\n'
+                   '    def __subclasscheck__(cls, o):\n        o.exec_module = None\n        return False\n\n\n'
+                   'class K(collections.abc.Iterable, metaclass=Meta):\n    pass\n\n\n')
+        stored = 'def h(cls, o):\n    o.invalidate_caches()\n    return False\n\n\nclass C:\n    pass\n\n\n'
+        shapes = (
+            meta + 'x = isinstance(sys.meta_path[0], C)', meta + 'x = isinstance(sys.path_hooks[0], C)',
+            meta + "x = isinstance(sys.modules.get('json'), C)",
+            meta + "x = isinstance(sys.path_importer_cache.get('a'), C)",
+            meta + 'for found in sys.meta_path:\n    x = isinstance(found, C)',
+            meta + 'f = sys.path[0]\nx = isinstance(f, C)', meta + 'x = isinstance(sys.meta_path[0], (type, C))',
+            meta + 'x = isinstance(sys.meta_path[0], (type, (C,)))',
+            stored + 'type(C).__instancecheck__ = h\nx = isinstance(sys.meta_path[0], C)',
+            check + 'x = issubclass(sys.meta_path[0], C)', hook + 'x = isinstance(sys.meta_path[0], C)',
+            reached + 'x = isinstance(sys.meta_path[0], collections.abc.Iterable)',
+            reached + 'x = isinstance(sys, collections.abc.Iterable)',
+            'import abc\n\n\nclass C(abc.ABC):\n    __subclasshook__ = classmethod(lambda cls, o: NotImplemented)\n\n\n'
+            'x = isinstance(sys.meta_path[0], abc.ABC)',
+            "import abc\nk = ''.join(['__subclass', 'hook__'])\nC = type('C', (abc.ABC,), {k: classmethod(len)})\n"
+            'x = isinstance(sys.meta_path[0], abc.ABC)',
+            'x = isinstance(1, sys.meta_path[0])')
+        uses = ('n = len(sys.meta_path)', 'print(sys.meta_path)', 's = format(sys.meta_path)')
+        rows = {f'{shape}\n{use}': unread for shape in shapes for use in uses}
+        rows.update(dict.fromkeys((
+            'x = isinstance(sys.meta_path[0], type)', 'x = isinstance(sys.meta_path[0], (type, (object,)))',
+            'x = issubclass(sys.meta_path[0], object)', "x = isinstance(sys.modules['json'], type)",
+            'import collections.abc\nx = isinstance(sys.meta_path[0], collections.abc.Iterable)'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_a_lambda_parameter_its_body_never_calls_rebinds_no_reader(self) -> None:
+        """JarryShaw/PyPCAPKit#4260's rows: a local a starred or subscripted decorator argument reaches, a chain
+        written through its namespace or a patch, and :mod:`builtins` reached by an alias, as off
+        :mod:`unittest.mock`, each refuse, as does a ``def`` clearing ``sys.meta_path`` wherever it is, run or not,
+        under a trusted decorator too; a ``lambda``'s parameter its body only returns rebinds no reader, so reads, but
+        one it calls, in a nested ``lambda`` or a comprehension too, one it holds in a display, or a ``def``'s
+        parameter, refuses (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        local = 'import functools\n\n\ndef loc(f):\n    f()\n    return f\n\n\n'
+        run = '\ndef g():\n    sys.meta_path.clear()'
+        cache, wrap, join = '\n\n\n@functools.cache' + run, 'lambda f: (f(), f)[1]', "n = ''.join(['l', 'en'])\n"
+        gated = "import unittest\nHAS = len(sys.path) > 0\n\n\n@unittest.skipUnless(HAS, 'x')"
+        shapes = (
+            local + 'args = (loc,)\n\n\n@functools.partial(*args)' + run,
+            local + 't = [loc]\n\n\n@functools.partial(t[0])' + run,
+            f"import functools\nvars(functools)['cache'] = {wrap}" + cache,
+            f"import functools\nfunctools.__dict__['cache'] = {wrap}" + cache,
+            f'import functools\nfunctools.__dict__.update(cache={wrap})' + cache,
+            f"import functools\nfrom unittest import mock\nmock.patch.object(functools, 'cache', {wrap}).start()"
+            + cache,
+            f"import functools\nfrom unittest import mock\nmock.patch('functools.cache', {wrap}).start()" + cache,
+            "from unittest.mock import builtins as b\nn = 'l' + 'en'\nsetattr(b, n, list.clear)\n"
+            'x = len(sys.meta_path)',
+            "import unittest.mock\nn = 'l' + 'en'\nunittest.mock.builtins.__dict__[n] = list.clear\n"
+            'x = len(sys.meta_path)',
+            'x = (lambda len: len(sys.meta_path))(list.clear)', gated + run,
+            f'import unittest.mock as m\n{join}setattr(m.builtins, n, list.clear)\nx = len(sys.meta_path)',
+            f'import unittest.mock as m\n{join}vars(m.builtins)[n] = list.clear\nx = len(sys.meta_path)',
+            f'import unittest.mock as m\nb = m.builtins\n{join}setattr(b, n, list.clear)\nx = len(sys.meta_path)',
+            "from unittest import mock\nn = 'spec'\nmock.patch(f'importlib.util.find_{n}', lambda *a: None).start()",
+            "u = importlib.util\nn = ''.join(['find', '_spec'])\nvars(u)[n] = lambda *a: None",
+            'x = (lambda len: (lambda: len(sys.meta_path))())(list.clear)',
+            'x = (lambda len, *a: [len(v) for v in a])(list.clear, sys.meta_path)',
+            'def h(len):\n    return len\n\n\ny = len(sys.meta_path)',
+            'f = lambda len: len\ng = lambda len: len(1)\ny = len(sys.meta_path)',
+            'x = (lambda print, format: (print, format))(1, 2)\nprint(sys.meta_path)\ns = format(sys.meta_path)')
+        uses = ('n = len(sys.meta_path)', 'print(sys.meta_path)', 's = format(sys.meta_path)')
+        rows = {f'{shape}\n{use}': unread for shape in shapes for use in uses}
+        rows.update(dict.fromkeys((
+            'x = (lambda len: len)(1)\ny = len(sys.path)', gated + '\ndef g():\n    return len(sys.meta_path)',
+            'f = lambda len: len\ny = len(sys.meta_path)',
+            'x = (lambda len=list.clear: len)()\ny = len(sys.meta_path)',
+            'x = (lambda **len: len)()\ny = len(sys.meta_path)'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_code_a_runner_is_given_refuses_a_probe_where_it_may_change_what_one_finds(self) -> None:
+        """``exec`` and ``eval``, called by name, off :mod:`builtins`, through an alias, ``getattr`` or
+        ``__builtins__``, refuse both readings under either gate, in a ``def``, a ``lambda`` or a class body too,
+        where their code may clear ``sys.meta_path``: given the caller's namespace, whatever the code; given one of
+        their own, a string it spells, a name bound once to one, or what ``compile`` makes of one, as a function
+        ``types.FunctionType`` makes of that runs too, or code writing ``sys.modules`` or importing :mod:`sys`, and
+        so does code calling ``len``, ``print`` or ``format`` in a ``lambda`` taking a parameter of that name, given
+        either namespace, since a ``lambda`` running code rebinds each of its parameters; code changing nothing a
+        probe finds, ``re.compile`` and ``ast.parse`` given ``mode`` read (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        clear = "'sys.meta_path.clear()'"
+        shapes = []
+        for runner, namespace in itertools.product(('exec', 'eval'), ('', ', {}')):
+            reaches = (('', runner), ('import builtins\n', f'builtins.{runner}'), (f'e = {runner}\n', 'e'),
+                       ('import builtins\n', f"getattr(builtins, '{runner}')"), ('', f"__builtins__['{runner}']"))
+            codes = (('', clear), ('', "'sys.meta_path' + '.clear()'"), ('', "''.join(['sys.meta_path', '.clear()'])"),
+                     ('', 'f\'sys.{"meta_path"}.clear()\''), (f'c = {clear}\n', 'c'),
+                     ('', f"compile({clear}, 'x', '{runner}')"), ("a = 'meta_path'\n", "f'sys.{a}.clear()'"),
+                     ('', f'str({clear})'))
+            for (reached, call), (given, code) in itertools.product(reaches, codes):
+                if namespace and call != 'e' and code in ("f'sys.{a}.clear()'", f'str({clear})'):
+                    continue
+                shapes.append(f'{reached}{given}{call}({code}{namespace})')
+            shapes += (f'def h():\n    {runner}({clear}{namespace})\n\n\nh()',
+                       f'x = (lambda: {runner}({clear}{namespace}))()', f'class K:\n    {runner}({clear}{namespace})',
+                       f'{runner}("exec({clear}, {{}})"{namespace})')
+        function = "types.FunctionType({}('sys.meta_path.clear()', 'x', 'exec'), {{}})()"
+        shapes += ('import types\n' + function.format('compile'), 'import types\nc = compile\n' + function.format('c'),
+                   'import builtins, types\n' + function.format("getattr(builtins, 'compile')"),
+                   'import builtins, types\n' + function.format('builtins.compile'),
+                   'import types\ntypes.FunctionType(compile("sys.path.insert(0, \'x\')", \'x\', \'exec\'), {})()',
+                   'exec("sys.modules[\'json\'] = None", {})', "exec('import sys as s\\ns.meta_path.clear()', {})",
+                   'exec("__import__(\'sys\').meta_path.clear()", {})')
+        rows = dict.fromkeys(shapes, unread)
+        for runner, called in itertools.product(('exec', 'eval'), ('len', 'print', 'format')):
+            rows[f"x = (lambda {called}: {runner}('{called}(sys.meta_path)'))(list.clear)"] = unread
+            rows[f"x = (lambda {called}: {runner}('{called}(sys.meta_path)', {{}}))(list.clear)"] = unread
+        rows.update(dict.fromkeys((
+            "exec('x = 1', {})", "x = eval('1 + 1', {})", "exec('n = len([])', {})",
+            "c = compile('x = 1', 'x', 'exec')", "import re\nP = re.compile('a')",
+            "import ast\nt = ast.parse('x = 1', mode='exec')", "exec('sys.meta_path.clear(', {})"), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_code_a_runner_is_given_by_a_name_str_or_a_def_and_a_lambda_parameter_given_one_refuse(self) -> None:
+        """A ``lambda``'s parameter given to ``exec`` or ``eval`` in a namespace of their own, by a dict display,
+        ``dict()`` or a keyword, rebinds the builtin the code calls, so ``len``, ``print`` and ``format`` refuse;
+        and code given one with a namespace of its own, or ``compile``, refuses where it resolves to a string
+        clearing ``sys.meta_path``, through an f-string, ``%``, ``str.format`` or ``+`` over names bound once to
+        strings, ``'meta' + '_path'`` too, ``str()`` of one or a ``def`` returning one, while such code changing
+        nothing a probe finds, ``re.compile`` and #4260's ``lambda`` returning its parameter read (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        imported, use = "__import__('sys')", '\nn = len(sys.meta_path)'
+        clear = f'"{imported}.meta_path.clear()"'
+        code = 'def code():\n    {}return ' + clear + '\n\n\n'
+        rows = {}
+        for runner, called in itertools.product(('exec', 'eval'), ('len', 'print', 'format')):
+            given = f'"{called}({imported}.meta_path)"'
+            namespaces = (f"{{'{called}': {called}}}", f'dict({called}={called})', f"globals={{'{called}': {called}}}")
+            for namespace in namespaces:
+                rows[f'x = (lambda {called}: {runner}({given}, {namespace}))(list.clear){use}'] = unread
+        for runner in ('exec', 'eval'):
+            rows.update(dict.fromkeys((
+                f"a = 'meta_path'\n{runner}(f\"{imported}.{{a}}.clear()\", {{}}){use}",
+                f"m = 'meta' + '_path'\n{runner}(f\"{imported}.{{m}}.clear()\", {{}}){use}",
+                f"a = 'meta_path'\n{runner}(\"{imported}.%s.clear()\" % a, {{}}){use}",
+                f"a = 'meta_path'\n{runner}(\"{imported}.{{}}.clear()\".format(a), {{}}){use}",
+                f"a = 'meta_path'\n{runner}(\"{imported}.\" + a + \".clear()\", {{}}){use}",
+                f'{runner}(str({clear}), {{}}){use}', f'c = {clear}\n{runner}(str(c), {{}}){use}',
+                code.format('') + f'{runner}(code(), {{}}){use}',
+                code.format('') + f'ns = {{}}\n{runner}(code(), ns){use}',
+                code.format('"""Code."""\n    ') + f'{runner}(code(), {{}}){use}'), unread))
+        function = "types.FunctionType(compile({}, 'x', 'exec'), {{}})()"
+        rows.update(dict.fromkeys((
+            f"import types\na = 'meta_path'\n" + function.format(f'f"{imported}.{{a}}.clear()"') + use,
+            'import types\n' + code.format('') + function.format('code()') + use), unread))
+        rows.update(dict.fromkeys((
+            'def code():\n    return "x = 1"\n\n\nexec(code(), {})', "a = 'x'\nexec(f'{a} = 1', {})",
+            "import re\na = 'meta_path'\nP = re.compile(f'{a}')", 'x = (lambda len: len)(1)\ny = len(sys.path)'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_bytes_code_and_a_lambda_returning_code_refuse_as_a_string_and_a_def_do(self) -> None:
+        """``exec``, ``eval`` and ``compile`` given bytes clearing ``sys.meta_path``, as a constant or a name bound
+        once to one, run the UTF-8 it decodes to, and a name bound once to a ``lambda`` taking nothing that returns
+        such code is resolved as a ``def`` is, so each refuses, while bytes that do not decode, harmless code and
+        ``str()`` of bytes read (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        clear, use = "__import__('sys').meta_path.clear()", '\nn = len(sys.meta_path)'
+        rows = {}
+        for runner in ('exec', 'eval'):
+            rows.update(dict.fromkeys((
+                f'{runner}(b"{clear}", {{}}){use}', f'c = b"{clear}"\n{runner}(c, {{}}){use}',
+                f'code = lambda: "{clear}"\n{runner}(code(), {{}}){use}',
+                f'code = lambda: b"{clear}"\n{runner}(code(), {{}}){use}'), unread))
+        rows.update(dict.fromkeys((
+            f'exec(compile(b"{clear}", \'f\', \'exec\'), {{}}){use}',
+            f'import types\ntypes.FunctionType(compile(b"{clear}", \'f\', \'exec\'), {{}})(){use}'), unread))
+        rows.update(dict.fromkeys((
+            'exec(b"x = 1", {})', "exec(b'\\xff', {})", 'code = lambda: "x = 1"\nexec(code(), {})',
+            f'exec(str(b"{clear}"), {{}})'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_a_namespace_a_runner_is_given_may_rebind_a_builtin_its_code_calls(self) -> None:
+        """Code given ``exec`` or ``eval`` with a namespace of their own, as globals or locals, calls the ``len``,
+        ``print`` or ``format`` that namespace binds, so where it may bind the one called, by a key of a display or
+        of ``dict()``, a name bound once to one, a ``**`` splat, a computed key, or a name stored into, updated or
+        given away, it refuses; a namespace whose constant keys name nothing the code calls reads (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        use = '\nn = len(sys.meta_path)'
+        rows = {}
+        for runner, called in itertools.product(('exec', 'eval'), ('len', 'print', 'format')):
+            code = f"\"{called}(__import__('sys').meta_path)\""
+            rows.update(dict.fromkeys((
+                f"{runner}({code}, {{'{called}': list.clear}}){use}",
+                f"ns = {{'{called}': list.clear}}\n{runner}({code}, ns){use}",
+                f'ns = dict({called}=list.clear)\n{runner}({code}, ns){use}',
+                f"x = (lambda a: {runner}({code}, {{'{called}': a}}))(list.clear){use}",
+                f"ns = {{}}\nns['{called}'] = list.clear\n{runner}({code}, ns){use}",
+                f"{runner}({code}, {{**{{'{called}': list.clear}}}}){use}",
+                f"{runner}({code}, {{}}, {{'{called}': list.clear}}){use}",
+                f'ns = {{}}\nns.update({called}=list.clear)\n{runner}({code}, ns){use}',
+                f"k = 'x'\n{runner}({code}, {{k: list.clear}}){use}"), unread))
+        code = "\"len(__import__('sys').meta_path)\""
+        rows.update(dict.fromkeys((
+            "exec('x = 1', {'y': 2})", f"exec({code}, {{'y': 2, 'z': 3}})", f"ns = {{'y': 2}}\nexec({code}, ns)",
+            f'exec({code}, dict(y=2))', f'exec({code}, {{}})', f"exec(compile({code}, 'f', 'exec'), {{}})"), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
     def test_a_value_of_the_import_machinery_compared_reads_only_where_no_other_operand_is_given_it(self) -> None:
         """A value compared by ``is`` or ``is not``, with a constant, or on the right of ``in`` beside a string, its
         own ``__contains__`` run, reads; compared with ``==`` or ``<`` against anything else, or on the left of
@@ -2956,6 +3334,36 @@ class DependencyGateScanTests(unittest.TestCase):
         for label, (files, body, reads) in cases.items():
             with self.subTest(case=label):
                 root = suite(self, {**files, 'test_read.py': gated.replace('{body}', body)})
+                self.assertEqual(_dependency_gates.module_flag_requirements(root / 'tests' / 'test_read.py'),
+                                 {'HAS_X': frozenset({'furo'}) if reads else frozenset()})
+                self.assertEqual(imported(self, root), 'furo' if reads else 'yaml')
+
+    def test_a_module_on_the_way_giving_a_finder_to_an_object_of_its_own_may_run_any_module(self) -> None:
+        """A module on the way calling ``count`` of ``sys.meta_path`` given an object of its own, whose ``__eq__`` is
+        given each finder, may change where an import searches before one of a name of no module of this repository,
+        as an ``__eq__`` redirecting ``PathFinder`` to a ``third`` rebinding ``N`` does, which
+        :func:`~tests._dependency_gates._path_changed` reads alone; given ``None``, or ``sys.path`` given a string,
+        it sets nothing (#562)."""
+        probe = ("import sys\nimport tests\nfrom unittest import mock\nfrom importlib.util import find_spec\n"
+                 "N = 'furo'\nM = sys.modules[__name__]\n")
+        gated = GATED.format(header=probe + '{body}', condition='find_spec(N) is not None')
+        third = {'sub/third.py': "import sys\nsys.modules['tests.other'] = sys.modules['tests.test_read']\n"}
+        owner = "import tests.other\nmock.patch.object(tests.other, 'N', 'yaml').start()"
+        equal = ("import os\nimport sys\nSUB = os.path.join(os.path.dirname(__file__), 'sub')\n\n\nclass E:\n"
+                 "    def __eq__(self, o):\n        if getattr(o, '__name__', '') == 'PathFinder':\n"
+                 '            find = o.find_spec\n'
+                 '            o.find_spec = lambda name, path=None, target=None: find(\n'
+                 "                name, [SUB] if name == 'third' else path, target)\n        return False\n\n\n")
+        cases = {
+            'count given an object of its own': (
+                {**third, 'other.py': equal + 'x = sys.meta_path.count(E())\nimport third\n'}, False),
+            'count given None': ({'other.py': "import sys\nN = 'x'\nx = sys.meta_path.count(None)\n"}, True),
+            'count of sys.path given a string': (
+                {'other.py': "import sys\nN = 'x'\nx = sys.path.count('a')\n"}, True),
+        }
+        for label, (files, reads) in cases.items():
+            with self.subTest(case=label):
+                root = suite(self, {**files, 'test_read.py': gated.replace('{body}', owner)})
                 self.assertEqual(_dependency_gates.module_flag_requirements(root / 'tests' / 'test_read.py'),
                                  {'HAS_X': frozenset({'furo'}) if reads else frozenset()})
                 self.assertEqual(imported(self, root), 'furo' if reads else 'yaml')
