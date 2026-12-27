@@ -982,9 +982,10 @@ class DependencyGateScanTests(unittest.TestCase):
         ``global``, a store on :mod:`builtins`, an ``exec``, a store through ``f_globals``, an aliased ``globals()``, an
         aliased ``__dict__`` or ``vars()`` of a module, augmented too, ``dict.update`` given one, the builtins an item
         or ``get`` of one or of a copy gives, one :mod:`gc` finds, imported by a statement or by a call given a string
-        spelling it, as ``import_module('gc')``, an alias of ``vars()``, or a star import, since the code it then runs
-        is the module's, under a gate through a name and under one naming the module as a string alike; a copy written
-        at its own top level reaches no namespace, so reads under the second (#562, #550)."""
+        spelling it or a name in it, as ``import_module('gc')`` and ``resolve_name('gc:get_objects')``, an alias of
+        ``vars()``, or a star import, since the code it then runs is the module's, under a gate through a name and
+        under one naming the module as a string alike; a copy written at its own top level reaches no namespace, so
+        reads under the second (#562, #550)."""
         header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         read, unread = frozenset({'json'}), frozenset()
@@ -1030,6 +1031,10 @@ class DependencyGateScanTests(unittest.TestCase):
                         '__import__': "gc = __import__('gc')",
                         'importlib.__import__': "gc = importlib.__import__('gc')",
                         'resolve_name': "import pkgutil\ngc = pkgutil.resolve_name('gc')",
+                        'resolve_name given a name in gc': (
+                            "import pkgutil\ngc = pkgutil.resolve_name('gc:get_objects').__self__"),
+                        'locate given a dotted name in gc': (
+                            "import pydoc\ngc = pydoc.locate('gc.get_objects').__self__"),
                         'module_from_spec': ("s = importlib.util.find_spec('gc')\n"
                                              'gc = importlib.util.module_from_spec(s)'),
                     }.items())
@@ -1298,9 +1303,11 @@ class DependencyGateScanTests(unittest.TestCase):
         a string it spells, a name bound once to one, or what ``compile`` makes of one, as a function
         ``types.FunctionType`` makes of that runs too, or code writing ``sys.modules`` or importing :mod:`sys`, and so
         does code calling ``len``, ``print`` or ``format`` in a ``lambda`` taking a parameter of that name, given either
-        namespace, since a ``lambda`` running code rebinds each of its parameters; ``compile`` off :mod:`builtins`, an
-        alias of it or ``mock.builtins`` is read as by name, and refuses uncalled; code changing nothing a probe finds,
-        ``re.compile``, ``compile`` off anything else and ``ast.parse`` given ``mode`` read (#562, #550)."""
+        namespace, since a ``lambda`` running code rebinds each of its parameters; ``compile`` off what may be
+        :mod:`builtins`, an alias of it, ``mock.builtins``, ``inspect.builtins``, ``enum.bltns``, ``print.__self__`` or
+        an owner this scan cannot trace, as a ``SimpleNamespace``, is read as by name, and refuses uncalled; code
+        changing nothing a probe finds, given such a ``compile`` too, ``re.compile`` and ``ast.parse`` given ``mode``
+        read (#562, #550)."""
         header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         read, unread = frozenset({'json'}), frozenset()
@@ -1335,7 +1342,11 @@ class DependencyGateScanTests(unittest.TestCase):
                    f'import builtins as b\nb.exec(b.{compiled}, {{}})',
                    'import builtins as b\nimport types\n' + function.format('b.compile'),
                    f"import builtins as b\nexec(getattr(b, 'compile')({clear}, 'x', 'exec'), {{}})",
-                   'import builtins\nc = builtins.compile', 'import builtins as b\nc = b.compile')
+                   'import builtins\nc = builtins.compile', 'import builtins as b\nc = b.compile',
+                   f'exec(print.__self__.{compiled}, {{}})', f'import inspect\nexec(inspect.builtins.{compiled}, {{}})',
+                   f'from inspect import builtins as b\nexec(b.{compiled}, {{}})',
+                   f'import enum\nexec(enum.bltns.{compiled}, {{}})', 'c = print.__self__.compile',
+                   'from types import SimpleNamespace\nfoo = SimpleNamespace(compile=len)\nc = foo.compile')
         rows = dict.fromkeys(shapes, unread)
         for runner, called in itertools.product(('exec', 'eval'), ('len', 'print', 'format')):
             rows[f"x = (lambda {called}: {runner}('{called}(sys.meta_path)'))(list.clear)"] = unread
@@ -1434,10 +1445,12 @@ class DependencyGateScanTests(unittest.TestCase):
         """Code given ``exec`` or ``eval`` with a namespace of their own, as globals or locals, calls the ``len``,
         ``print`` or ``format`` that namespace binds, so where it may bind the one called, by a key of a display or
         of ``dict()``, a name bound once to one, a ``**`` splat, a computed key, or a name stored into, updated or
-        given away, it refuses, and so does ``dict()`` given a ``__builtins__`` keyword as globals, whose builtins
-        the code then calls, so every reading builtin reads as rebound; a namespace whose constant keys name nothing
-        the code calls reads, as does ``dict(__builtins__=...)`` given as locals, where Python looks up no builtin
-        (#562, #550)."""
+        given away, it refuses, and so does ``dict()`` given a ``__builtins__`` keyword, or a display given that key,
+        as globals, whose builtins the code then calls, so every reading builtin reads as rebound, as it does beside
+        the string ``'__builtins__'`` anywhere, a runner's locals too; a namespace whose constant keys name nothing
+        the code calls reads, as does ``dict(__builtins__=...)`` given as locals to the builtin runner, where Python
+        looks up no builtin; given so to a runner's name a ``def``, a method, a parameter or an import binds, which may
+        run the code with it as its globals, it refuses (#562, #550)."""
         header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         read, unread = frozenset({'json'}), frozenset()
@@ -1461,7 +1474,9 @@ class DependencyGateScanTests(unittest.TestCase):
                 f'ns = dict(__builtins__={fake})\n{runner}({code}, ns){use}',
                 f'b = {fake}\n{runner}({code}, dict(__builtins__=b)){use}',
                 f'{runner}({code}, dict(y=1, __builtins__={fake})){use}',
-                f'{runner}({code}, globals=dict(__builtins__={fake})){use}'), unread))
+                f'{runner}({code}, globals=dict(__builtins__={fake})){use}',
+                f"{runner}({code}, {{'__builtins__': {fake}}}){use}",
+                f"{runner}({code}, {{}}, {{'__builtins__': {fake}}}){use}"), unread))
         code = "\"len(__import__('sys').meta_path)\""
         fake = 'dict(len=list.clear, __import__=__import__)'
         rows.update(dict.fromkeys((
@@ -1469,6 +1484,15 @@ class DependencyGateScanTests(unittest.TestCase):
             f'exec({code}, dict(y=2))', f'exec({code}, {{}})', f"exec(compile({code}, 'f', 'exec'), {{}})",
             f'exec({code}, {{}}, dict(__builtins__={fake}))', f'exec({code}, {{}}, dict(__builtins__={fake})){use}',
             f'exec({code}, {{}}, locals=dict(__builtins__={fake})){use}'), read))
+        run, given = 'types.FunctionType(c, l)()', f"(compile({code}, 'x', 'exec'), {{}}, dict(__builtins__={fake}))"
+        rows.update(dict.fromkeys((
+            f'import types\n\n\nclass K:\n    @staticmethod\n    def eval(c, g, l):\n        return {run}\n\n\n'
+            f'K.eval{given}',
+            f'import types\n\n\ndef eval(c, g, l):\n    return {run}\n\n\neval{given}',
+            f'import types\n\n\ndef exec(c, g, l):\n    return {run}\n\n\nexec{given}',
+            f'import types\n\n\ndef h(eval):\n    return eval{given}\n\n\nh(lambda c, g, l: {run})',
+            f'import types\nx = (lambda eval: eval{given})(lambda c, g, l: {run})',
+            f'from os import path as eval\nx = eval{given}'), unread))
         for (body, requires), gate in itertools.product(rows.items(), gates):
             with self.subTest(case=body, gate=gate):
                 root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
@@ -1547,13 +1571,16 @@ class DependencyGateScanTests(unittest.TestCase):
 
     def test_the_namespace_of_builtins_or_of_an_untraced_owner_used_other_than_read_refuses(self) -> None:
         """The namespace of :mod:`builtins`, or of an owner this scan cannot trace, as ``print.__self__.__dict__``, a
-        class's, a parameter's or a local object's, may rebind a builtin the import machinery calls, so a use of one
-        other than an item read, ``get``, ``copy``, ``keys``, ``values``, ``items``, ``in`` or ``len``, off it or a name
-        bound to it, refuses every probe, as JarryShaw/PyPCAPKit#4267 reads it, a store, an update, a loop, a call
-        given it and one through a container, a ``yield`` or a default too, a subscript of something else, a read
-        method given away uncalled, the left of ``in`` and a ``len`` the module binds or gives more; the ``self`` of a
-        method, its first positional parameter with no default outside a ``staticmethod``, and a ``classmethod``'s
-        ``cls`` are traced, so a store into theirs reads as one into the module's own objects (#562)."""
+        class's, a parameter's or a local object's, ``enum.bltns``'s and ``inspect.builtins``'s too, may rebind a
+        builtin the import machinery calls, so a use of one other than an item read or ``get`` by a key it spells, a
+        ``copy`` read so, ``keys``, ``in`` or ``len``, off it or a name bound to it, refuses every probe, as
+        JarryShaw/PyPCAPKit#4267 reads it, a store, an update, a loop, a call given it and one through a container, a
+        ``yield`` or a default too, a subscript of something else, a read method given away uncalled, the left of
+        ``in`` and a ``len`` the module binds or gives more; an item, ``get`` or ``__getitem__`` by a key this scan
+        cannot spell, ``values``, ``items`` and a copy bound to a name, whose values go unread, refuse too, as
+        ``getattr`` by such a key does (#550); the ``self`` of a method, its first positional parameter with no default
+        outside a ``staticmethod``, and a ``classmethod``'s ``cls`` are traced, so a store into theirs reads as one
+        into the module's own objects (#562)."""
         header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\nk = chr(108) + 'en'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         read, unread = frozenset({'json'}), frozenset()
@@ -1590,11 +1617,18 @@ class DependencyGateScanTests(unittest.TestCase):
             f'class E:\n    def __eq__(self, d):\n        d[k] = list.clear\n        return False\n\n\n'
             f'x = {ns} in [E()]', f'def len(d):\n    d[k] = list.clear\n\n\nx = len({ns})', f'x = len({ns}, k)',
             "class C:\n    @staticmethod\n    def m(self):\n        self.__dict__['x'] = 1\n\n\n"
-            'C.m(print.__self__)'), unread)
+            'C.m(print.__self__)',
+            f'x = {ns}[k]', f'bd = {ns}\nx = bd.get(k)', f'bd = {ns}\nx = bd[k]', f'x = {ns}.__getitem__(k)',
+            f'bd = {ns}\nx = list(bd.items())', f'bd = {ns}\nx = list(bd.values())', f'bd = {ns}\nr = bd.copy()',
+            f'def f(d):\n    return d\n\n\nx = f({ns}[k])', f"import enum\nvars(enum.bltns)['isinstance'] = {fake}",
+            f"from enum import bltns\nbltns.__dict__['isinstance'] = {fake}",
+            f"(lambda: 0).__globals__['__builtins__']['isinstance'] = {fake}",
+            f"(lambda: 0).__globals__.get('__builtins__')['isinstance'] = {fake}",
+            f"import os\nvars(os)['__builtins__']['isinstance'] = {fake}"), unread)
         rows.update(dict.fromkeys((
-            f'x = {ns}[k]', f'bd = {ns}', f'bd = {ns}\nx = bd.get(k)', f'bd = {ns}\nx = bd[k]\nr = bd.copy()',
-            f'x = k in {ns}\ny = len({ns})', f'bd = {ns}\nx = [k not in bd, len(bd), list(bd.items())]',
-            f'def f(d):\n    return d\n\n\nx = f({ns}[k])', "attributes = type.__dict__\nx = attributes.get('a')",
+            f"x = {ns}['len']", f'bd = {ns}', f"bd = {ns}\nx = bd.get('len')", f"bd = {ns}\nx = bd.copy()['len']",
+            f'x = k in {ns}\ny = len({ns})', f'bd = {ns}\nx = [k not in bd, len(bd), list(bd.keys())]',
+            f"def f(d):\n    return d\n\n\nx = f({ns}['len'])", "attributes = type.__dict__\nx = attributes.get('a')",
             "import builtins\nd = vars(builtins)\nx = d['len']", "class K:\n    pass\n\n\nx = K.__dict__['__module__']",
             "class C:\n    def m(self):\n        self.__dict__['x'] = 1\n\n\nC().m()",
             "class C:\n    def m(self):\n        vars(self)['x'] = 1",
@@ -1618,8 +1652,8 @@ class DependencyGateScanTests(unittest.TestCase):
         ``getargvalues``, a function's ``__globals__``, ``__main__``, ``sys.modules``, ``__import__``,
         ``import_module``, ``getmodule``, ``resolve_name`` or ``locate``, called, uncalled or imported, nor spells the
         name, as a string or an attribute, since there it may be written through unseen, as JarryShaw/PyPCAPKit#4267
-        reads it; an item read off the namespace itself reads beside ``globals()``, and ``vars`` given an object
-        reaches no namespace of the module (#562)."""
+        reads it; an item read by a key it spells off the namespace itself reads beside ``globals()``, and ``vars``
+        given an object reaches no namespace of the module (#562)."""
         header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\nk = chr(108) + 'en'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         read, unread = frozenset({'json'}), frozenset()
@@ -1642,11 +1676,13 @@ class DependencyGateScanTests(unittest.TestCase):
             f'{alias}m = sys.modules[__name__]\nm.bd[k] = list.clear',
             f'{alias}for v in list(sys._getframe().f_globals{loop}',
             f'{alias}import __main__\nfor v in list(vars(__main__){loop}',
-            f'{alias}for v in list((lambda: 0).__globals__{loop}', f'{alias}x = bd[k]\ng = globals()',
-            f"{alias}x = bd[k]\nif __name__ == '__main__':\n    pass",
-            f"class C:\n    bd = {ns}\n\n\nvars(C)['b' + 'd'][k] = list.clear", f"{alias}x = bd[k]\nt = 'bd'",
-            f'{alias}x = bd[k]\nimport types\nt = types.SimpleNamespace(bd=1).bd',
-            f'{alias}bd = {ns}\nbd[k] = list.clear', f'{alias}for bd in ():\n    pass\nbd[k] = list.clear'), unread)
+            f'{alias}for v in list((lambda: 0).__globals__{loop}', f"{alias}x = bd['len']\ng = globals()",
+            f"{alias}x = bd['len']\nif __name__ == '__main__':\n    pass",
+            f"class C:\n    bd = {ns}\n\n\nvars(C)['b' + 'd'][k] = list.clear", f"{alias}x = bd['len']\nt = 'bd'",
+            f"{alias}x = bd['len']\nimport types\nt = types.SimpleNamespace(bd=1).bd",
+            f'{alias}bd = {ns}\nbd[k] = list.clear', f'{alias}for bd in ():\n    pass\nbd[k] = list.clear',
+            f"{alias}x = bd['len']\nimport pkgutil\npkgutil.resolve_name(__name__ + ':b' + 'd')[k] = list.clear",
+            f"{alias}x = bd['len']\nimport pydoc\npydoc.locate(__name__ + '.b' + 'd')[k] = list.clear"), unread)
         reaches = (
             'h = vars()', 'v = vars', 'y = list(map(vars, [1]))', 'from inspect import getmodule', 'import __main__',
             'h = locals()', 'import inspect\nh = inspect.currentframe().f_locals',
@@ -1657,14 +1693,187 @@ class DependencyGateScanTests(unittest.TestCase):
             'h = __import__(__name__)', 'h = importlib.import_module(__name__)',
             'import inspect\nh = inspect.getmodule(None)', 'import pkgutil\nr = pkgutil.resolve_name',
             'import pydoc\nr = pydoc.locate')
-        rows.update((f'{alias}x = bd[k]\n{reach}', unread) for reach in reaches)
-        rows.update(dict.fromkeys((f'x = {ns}[k]\ng = globals()', f'{alias}x = bd[k]', f'class C:\n    x = {ns}[k]',
-                                   f'{alias}x = bd[k]\nclass O:\n    pass\n\n\nh = vars(O)'), read))
+        rows.update((f"{alias}x = bd['len']\n{reach}", unread) for reach in reaches)
+        rows.update(dict.fromkeys((f"x = {ns}['len']\ng = globals()", f"{alias}x = bd['len']",
+                                   f"class C:\n    x = {ns}['len']",
+                                   f"{alias}x = bd['len']\nclass O:\n    pass\n\n\nh = vars(O)"), read))
         for (body, requires), gate in itertools.product(rows.items(), gates):
             inline = requires if gate == gates[1] else unread
             with self.subTest(case=body, gate=gate):
                 root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
                 module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': unread}, {gate: inline}))
+
+    def test_a_builtin_the_import_machinery_loads_set_on_builtins_refuses_every_probe(self) -> None:
+        """A store or ``del`` of a builtin the import machinery loads, as ``isinstance`` or ``str``, on what may be
+        :mod:`builtins`, an import of it as another name, an alias, ``print.__self__``, ``inspect.builtins`` or
+        ``enum.bltns``, by an attribute, ``setattr`` by a name spelt or not, ``delattr``, ``__setattr__``,
+        ``object.__setattr__``, ``patch``, ``patch.object``, ``patch.multiple`` or ``patch.dict`` of a string naming its
+        ``__dict__``, refuses under either gate, since ``PathFinder`` then finds nothing; an attribute of that name on
+        anything else, another name on :mod:`builtins`, a patch of ``print``, which the machinery loads only under
+        ``-v``, and a patch of another module read (#550)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        fake, imported = 'lambda *a: False', 'import builtins\n'
+        rows = dict.fromkeys((
+            f'{imported}builtins.isinstance = {fake}', f'{imported}builtins.str = int',
+            f'import builtins as bb\nbb.isinstance = {fake}', f'{imported}bb = builtins\nbb.isinstance = {fake}',
+            f'print.__self__.isinstance = {fake}', f'import inspect\ninspect.builtins.isinstance = {fake}',
+            f'from inspect import builtins as bb\nbb.isinstance = {fake}',
+            f'import enum\nenum.bltns.isinstance = {fake}',
+            f'{imported}del builtins.isinstance', f"setattr(print.__self__, 'isinstance', {fake})",
+            f"{imported}k = 'is' + chr(105) + 'nstance'\nsetattr(builtins, k, {fake})",
+            f"{imported}delattr(builtins, 'isinstance')", f"{imported}builtins.__setattr__('isinstance', {fake})",
+            f"{imported}object.__setattr__(builtins, 'isinstance', {fake})",
+            f"mock.patch('builtins.isinstance', {fake}).start()",
+            f"{imported}mock.patch.object(builtins, 'isinstance', {fake}).start()",
+            f'{imported}mock.patch.multiple(builtins, isinstance={fake}).start()',
+            f"mock.patch.multiple('builtins', isinstance={fake}).start()",
+            f"mock.patch.dict('builtins.__dict__', isinstance={fake}).start()"), unread)
+        rows.update(dict.fromkeys((
+            'class K:\n    def m(self):\n        self.type = 1\n\n\nK().m()',
+            'from types import SimpleNamespace\nns = SimpleNamespace()\nns.id = 1',
+            "import argparse\nargs = argparse.Namespace()\nargs.format = 'x'", 'm = mock.Mock()\nm.max = 3',
+            "def g(o):\n    o.len = 3\n\n\ng(type('T', (), {})())", f'{imported}builtins.foo_bar = 1',
+            "mock.patch('builtins.print', print).start()", "mock.patch.dict('builtins.__dict__', print=print).start()",
+            "import os\nmock.patch('os.getcwd', lambda: '/').start()",
+            "import os\nmock.patch.object(os, 'len', 1, create=True).start()"), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                source = GATED.format(header=f'{header}from unittest import mock\n{body}', condition=gate)
+                module = suite(self, {'test_read.py': source}) / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_the_builtins_a_store_on_builtins_refuses_for_are_those_the_import_machinery_loads(self) -> None:
+        """Each builtin a function of :mod:`importlib._bootstrap`, :mod:`importlib._bootstrap_external` or
+        :mod:`importlib.util` loads, by :mod:`dis`, is one a store on :mod:`builtins` refuses for, but ``print``,
+        which ``_verbose_message`` loads only under ``-v`` (#550)."""
+        code = textwrap.dedent("""
+            import builtins, dis, importlib._bootstrap, importlib._bootstrap_external, importlib.util, json, types
+
+
+            def codes(value, seen):
+                if isinstance(value, types.CodeType) and id(value) not in seen:
+                    seen.add(id(value))
+                    yield value
+                    for const in value.co_consts:
+                        yield from codes(const, seen)
+                elif isinstance(value, types.FunctionType):
+                    yield from codes(value.__code__, seen)
+                elif isinstance(value, (classmethod, staticmethod)):
+                    yield from codes(value.__func__, seen)
+                elif isinstance(value, property):
+                    for function in (value.fget, value.fset, value.fdel):
+                        yield from codes(function, seen)
+                elif isinstance(value, type):
+                    for member in list(value.__dict__.values()):
+                        yield from codes(member, seen)
+
+
+            found = set()
+            for module in (importlib._bootstrap, importlib._bootstrap_external, importlib.util):
+                names, seen = module.__dict__, set()
+                for value in list(names.values()):
+                    if getattr(value, '__module__', None) in (module.__name__, '_frozen_importlib',
+                                                              '_frozen_importlib_external'):
+                        for each in codes(value, seen):
+                            found.update(op.argval for op in dis.get_instructions(each)
+                                         if op.opname in ('LOAD_GLOBAL', 'LOAD_NAME')
+                                         and op.argval in builtins.__dict__ and op.argval not in names)
+            print(json.dumps(sorted(found)))
+            """)
+        run = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, check=False, text=True,
+                             timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        found = frozenset(re.findall(r'"([^"]+)"', run.stdout))
+        self.assertLessEqual({'isinstance', 'print'}, found)
+        self.assertLessEqual(found - {'print'},
+                             _dependency_gates._MACHINERY_BUILTINS)  # pylint: disable=protected-access
+
+    def test_a_module_reaching_gc_refuses_every_probe(self) -> None:
+        """:mod:`gc` finds every namespace, those of :mod:`sys`, :mod:`importlib.util` and :mod:`builtins` and the
+        module's own among them, so a module reaching it, by an import, ``import_module``, ``__import__``,
+        ``resolve_name`` or ``locate`` given a name in it, any call given a string spelling it, a ``def`` it calls or
+        an attribute off a member of it, as ``gc.collect.__self__``, in code a runner is given too, refuses under
+        either gate, whatever it then does, a call giving out no object included, as ``gc.collect()``, which
+        JarryShaw/PyPCAPKit#4290 reads; a string spelling it given nothing, and one naming something else, read
+        (#550)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        pick = '[d for d in {get}() if type(d) is dict and '
+        writes = (pick + "d.get('__name__') == 'sys'][0]\nd['meta_path'] = []",
+                  pick + "d.get('__name__') == 'importlib.util'][0]\nd['find_spec'] = lambda *a: None",
+                  pick + "d.get('__name__') == 'builtins'][0]\nd['isinstance'] = lambda *a: False",
+                  pick + "d.get('N') == N][0]\nd['N'] = 'nosuchmodule'")
+        writes = tuple('d = ' + write for write in writes)
+        reaches = {
+            'import gc': 'gc.get_objects', 'import gc as g': 'g.get_objects',
+            'from gc import get_objects': 'get_objects', "gc = importlib.import_module('gc')": 'gc.get_objects',
+            "gc = importlib.import_module('g' + 'c')": 'gc.get_objects', "gc = __import__('gc')": 'gc.get_objects',
+            "import pkgutil\nget = pkgutil.resolve_name('gc:get_objects')": 'get',
+            "import pydoc\nget = pydoc.locate('gc.get_objects')": 'get',
+            'def objects():\n    import gc\n    return gc.get_objects()\n\n': 'objects',
+            'import gc\nm = gc.collect.__self__': 'm.get_objects',
+        }
+        rows = {f'{reach}\n{write.format(get=get)}': unread
+                for (reach, get), write in itertools.product(reaches.items(), writes)}
+        code = repr('import gc\n' + writes[0].format(get='gc.get_objects'))
+        use = '\nn = len(sys.meta_path)'
+        rows.update(dict.fromkeys((
+            f'exec({code}, {{}})', f"exec(compile({code}, 'x', 'exec'), {{}})", 'import gc', "x = str('gc')",
+            'import gc\ngc.collect()', 'import gc\ngc.collect = None', 'import gc as g\ng.freeze()',
+            'from gc import collect\ncollect()',
+            f'import gc as g\nd = g.get_referrers(N)[0]\nd.update(len=list.clear){use}',
+            f"import gc\nns = {pick.format(get='gc.collect.__self__.get_objects')}d.get('N') == N][0]\n"
+            f"ns['len'] = list.clear{use}",
+            f'import gc\nx = gc.get_stats.__globals__{use}', f'import gc\nx = gc.get_count.__module__{use}',
+            f'import gc\ngc.collect += 0{use}'), unread))
+        rows.update(dict.fromkeys(("x = 'gc'", "x = str('gcx')"), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                module = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = module / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_an_item_of_a_namespace_by_a_key_this_scan_cannot_spell_reads_as_getattr_by_it(self) -> None:
+        """An item, ``get`` or ``__getitem__`` of a module's namespace or a copy of one, by a key this scan cannot
+        spell, through a name bound once to one too, and what a loop over its ``values()`` or ``items()`` binds, may
+        be :mod:`sys`, as ``getattr`` by such a key may; and ``__import__`` read off the namespace of :mod:`builtins`
+        by its key, or one off a ``__builtins__`` item, is read as ``getattr`` of that key, so each refuses under the
+        gate naming its module as a string too; a key it spells naming no module, ``in`` and ``len`` read there
+        (#550)."""
+        header = "import importlib\nimport importlib.util\nimport os\nimport sys\nN = 'json'\nk = chr(115) + 'ys'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        named, call = "v.__name__ == 'sys'", "('sys').meta_path.clear()"
+        rows = dict.fromkeys((
+            f"print.__self__.__dict__['__import__']{call}", f"import builtins\nvars(builtins)['__import__']{call}",
+            f"import builtins\nvars(builtins).get('__import__'){call}",
+            f"import builtins\nvars(builtins).copy()['__import__']{call}",
+            "(lambda: 0).__globals__['__builtins__']['isinstance'] = lambda *a: False",
+            'vars(os)[k].meta_path.clear()', 'os.__dict__.get(k).meta_path.clear()',
+            'os.__dict__.__getitem__(k).meta_path.clear()', 'vars(os).copy()[k].meta_path.clear()',
+            'd = vars(os)\nd[k].meta_path.clear()', 'getattr(os, k).meta_path.clear()',
+            f'for v in vars(os).values():\n    if {named}:\n        v.meta_path.clear()',
+            "for key, v in vars(os).items():\n    if key == 'sys':\n        v.meta_path.clear()",
+            f'[v for v in os.__dict__.values() if {named}][0].meta_path.clear()',
+            f'd = vars(os)\nfor v in d.values():\n    if {named}:\n        v.meta_path.clear()'), unread)
+        rows.update(dict.fromkeys((
+            "f = vars(os)['getcwd']", "x = os.__dict__.get('sep')", "x = 'sys' in vars(os)", 'x = len(vars(os))',
+            "import builtins\nn = vars(builtins)['len']([])"), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            inline = requires if gate == gates[1] else unread
+            with self.subTest(case=body, gate=gate):
+                module = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = module / 'tests' / 'test_read.py'
                 self.assertEqual((_dependency_gates.module_flag_requirements(module),
                                   _dependency_gates.module_inline_requirements(module)),
                                  ({'HAS_X': unread}, {gate: inline}))
@@ -4204,20 +4413,53 @@ class DependencyGateScanTests(unittest.TestCase):
                                  (frozenset({'furo'}) if reads else frozenset(),) * 2)
 
     def test_a_store_of_the_frozen_import_machinery_refuses_a_probe(self) -> None:
-        """A store or patch of an attribute of ``_frozen_importlib``, which is ``importlib._bootstrap``, as of its
-        ``_gcd_import`` an ``import_module`` probe calls, refuses a probe as one of ``importlib`` does (#547)."""
+        """A store, ``del`` or patch of an attribute of the import machinery, as of the ``_gcd_import`` of
+        ``_frozen_importlib``, which is ``importlib._bootstrap``, an ``import_module`` probe calls, or of
+        ``_frozen_importlib_external``, ``_imp`` or :mod:`zipimport`, refuses a probe as one of ``importlib`` does
+        (#547), reached by an import, or by a call of ``__import__``, ``import_module``, ``resolve_name`` or
+        ``locate`` by any name given its name or a string this scan cannot spell, off the call or a name bound once to
+        it; a read of one reads (#550)."""
         probe = 'import importlib\nfrom unittest import mock\nN = \'furo\'\n'
+        gates = ('importlib.import_module(N)', "importlib.import_module('furo')")
         cases = {
             'a store': 'import _frozen_importlib\n_frozen_importlib._gcd_import = len',
             'a store off importlib._bootstrap': 'importlib._bootstrap._gcd_import = len',
             'a patch.object': 'import _frozen_importlib\nmock.patch.object(_frozen_importlib, \'_gcd_import\', len)',
             'a string patch': "mock.patch('_frozen_importlib_external.PathFinder', None)",
+            'a store on _imp': 'import _imp\n_imp.find_frozen = None',
+            'a store on zipimport': 'import zipimport\nzipimport.zipimporter = None',
+            'off __import__': "__import__('_imp').find_frozen = None",
+            'off import_module': "importlib.import_module('_imp').find_frozen = None",
+            'off importlib.__import__': "importlib.__import__('_imp').find_frozen = None",
+            'off a name bound to a call': "x = __import__('_imp')\nx.find_frozen = None",
+            'off getattr of a call': "getattr(__import__('importlib'), '_bootstrap')._gcd_import = len",
+            'off an attribute of a call': "__import__('importlib')._bootstrap._gcd_import = len",
+            'off __import__ of _frozen_importlib': "__import__('_frozen_importlib')._gcd_import = len",
+            'off import_module of a submodule': "importlib.import_module('importlib._bootstrap')._gcd_import = len",
+            'off __import__ of _frozen_importlib_external': (
+                "__import__('_frozen_importlib_external').PathFinder = None"),
+            'off import_module of zipimport': "importlib.import_module('zipimport').zipimporter = None",
+            'a patch.object of a call': "mock.patch.object(__import__('_imp'), 'find_frozen', None).start()",
+            'a patch.multiple of a call': "mock.patch.multiple(__import__('_imp'), find_frozen=None).start()",
+            'a del off a call': "del __import__('_imp').find_frozen",
+            'a setattr of a call': "setattr(__import__('_imp'), 'find_frozen', None)",
+            'a delattr of a call': "delattr(__import__('_imp'), 'find_frozen')",
+            'a setattr of a name bound to a call': "x = __import__('_imp')\nsetattr(x, 'find_frozen', None)",
+            'an alias of import_module': "from importlib import import_module as im\nim('_imp').find_frozen = None",
+            'resolve_name': "import pkgutil\npkgutil.resolve_name('_imp').find_frozen = None",
+            'locate': "import pydoc\npydoc.locate('_imp').find_frozen = None",
+            'a name this scan cannot spell': "__import__(chr(95) + 'imp').find_frozen = None",
         }
-        for label, body in cases.items():
-            with self.subTest(case=label):
-                self.assertEqual(readings(self, probe + body, 'importlib.import_module(N)'), (frozenset(),) * 2)
-        self.assertEqual(readings(self, probe + 'import _frozen_importlib\nprint(_frozen_importlib._gcd_import)',
-                                  'importlib.import_module(N)'), (frozenset({'furo'}),) * 2)
+        reads = ('import _frozen_importlib\nprint(_frozen_importlib._gcd_import)',
+                 "x = __import__('_imp').extension_suffixes()", "x = __import__('_imp')\ny = x.extension_suffixes()",
+                 'from _imp import find_frozen', "importlib.import_module('json').x = 1", "x = __import__('os').sep")
+        for gate in gates:
+            for label, body in cases.items():
+                with self.subTest(case=label, gate=gate):
+                    self.assertEqual(readings(self, probe + body, gate), (frozenset(),) * 2)
+            for body in reads:
+                with self.subTest(read=body, gate=gate):
+                    self.assertEqual(readings(self, probe + body, gate), (frozenset({'furo'}),) * 2)
 
     def test_another_repository_module_run_here_that_spells_the_module_sets_on_it(self) -> None:
         """What a module of this repository that this one runs, by an import, through one it imports, by a string
@@ -4319,7 +4561,7 @@ class DependencyGateScanTests(unittest.TestCase):
         ``sys.modules`` or ``getattr``, patch any name. A plain value stored, an attribute set on ``self``, and a
         ``def`` of a module of this repository whose name holds ``patch``, or a name of it got by ``getattr``, patch
         none (#319)."""
-        probe = ('import gc\nimport importlib\nimport os\nimport sys\nimport types\nimport unittest.mock\n'
+        probe = ('import importlib\nimport os\nimport sys\nimport types\nimport unittest.mock\n'
                  "from unittest import mock\nfrom importlib.util import find_spec\nN = 'furo'\n")
         module = 'sys.modules[__name__]'
         owner = "mock.patch.object(os.path.m, 'N', 1)"
@@ -4380,8 +4622,8 @@ class DependencyGateScanTests(unittest.TestCase):
             "a helper's name shadowed in a class within": f"{helper}    class K:\n        L = 1\n\n    return L[0]",
             "a helper's name declared global within": (f"{helper}    def inner():\n        global L\n        L = 2\n\n"
                                                        "    return L[0]"),
-            'a helper reading gc': ("def me():\n    return [m for m in gc.get_objects() if type(m) is types.ModuleType]"
-                                    "[0]"),
+            'a helper reading gc': ("import gc\n\n\ndef me():\n"
+                                    "    return [m for m in gc.get_objects() if type(m) is types.ModuleType][0]"),
             'mock._patch_object off import_module': (f"mm = importlib.import_module('unittest.mock')\n"
                                                      f"mm._patch_object({module}, 'N', 1)"),
             'mock._patch_object off sys.modules': (f"mm = sys.modules['unittest.mock']\n"
