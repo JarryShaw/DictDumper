@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """``encode_string``, ``encode_xml`` and ``escape_key`` given a ``str`` subclass, or an object whose ``str()`` is one,
-against what each gives for a ``str`` of its characters. Their other cases are in ``tests.test_json_unit`` and
-``tests.test_plist_unit``.
+against what each gives for a ``str`` of its characters, and ``encode_xml`` against ``xml.sax.saxutils.escape``. Their
+other cases are in ``tests.test_json_unit`` and ``tests.test_plist_unit``.
 
 """
 
@@ -11,6 +11,7 @@ import unittest
 import warnings
 from collections.abc import Iterator
 from typing import SupportsIndex
+from xml.sax.saxutils import escape  # nosec: B406 # escape() quotes text and parses no XML
 
 from dictdumper.utilities.escape import encode_string, encode_xml, escape_key
 
@@ -102,6 +103,24 @@ class TestStrSubclasses(unittest.TestCase):
                 self.assertEqual(encode_string(value), 'a&b')
                 self.assertEqual(encode_xml(value), 'a&amp;b')
                 self.assertEqual(escape_key(value), 'a&amp;b')
+
+
+class TestXMLEscape(unittest.TestCase):
+    """``encode_xml`` escapes by itself, giving the text ``xml.sax.saxutils.escape`` gives with ``&#13;`` for a carriage
+    return (#581)."""
+
+    #: The entity ``encode_xml`` writes beside the three ``escape()`` always replaces.
+    ENTITIES = {'\r': '&#13;'}
+
+    def test_each_code_point(self) -> None:
+        """Every code point gives the same text, alone, beside each character escaped and all in one string."""
+        for code in range(0x110000):
+            char = chr(code)
+            for text in (char, f'&{char}<{char}>\r{char}'):
+                if (got := encode_xml(text)) != (want := escape(text, self.ENTITIES)):
+                    self.fail(f'U+{code:04X} in {text!r}: {got!r} != {want!r}')
+        text = ''.join(map(chr, range(0x110000)))
+        self.assertEqual(encode_xml(text), escape(text, self.ENTITIES))
 
 
 if __name__ == '__main__':

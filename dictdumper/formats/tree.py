@@ -984,7 +984,7 @@ class Tree(Dumper):
         dict: '_append_branch',
 
         # none
-        type(None): '_append_none',
+        types.NoneType: '_append_none',
 
         # date
         datetime.date: '_append_date',

@@ -17,6 +17,7 @@ import base64
 import datetime
 import math
 import re
+import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
@@ -131,7 +132,7 @@ class YAML(Dumper):
         list: '_append_sequence',
 
         # null
-        type(None): '_append_null',
+        types.NoneType: '_append_null',
 
         # binary
         bytes: '_append_binary',

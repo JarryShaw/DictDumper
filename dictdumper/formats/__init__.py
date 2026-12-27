@@ -28,6 +28,9 @@ holds, or a built-in name's own, is silent, so ``register_dumper('json', JSON)``
 restores JSON.
 
 """
+# NOTE: Python 3.15 imports these on first use (PEP 810); earlier Pythons ignore the name.
+__lazy_modules__ = ['importlib.metadata']
+
 import importlib.metadata
 
 from dictdumper.dumper import Dumper

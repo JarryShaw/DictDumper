@@ -16,6 +16,7 @@ sample is described as below.
 import base64
 import datetime
 import os
+import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.formats.xml import XML
@@ -303,7 +304,7 @@ class PLIST(XML):
         list: '_append_array',
 
         # records
-        type(None): encode_none,
+        types.NoneType: encode_none,
         bytearray: encode_buffer,
         memoryview: encode_buffer,
     }

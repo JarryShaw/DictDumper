@@ -6,7 +6,7 @@ as the dumpers write a key, a block name, a number and a record's text.
 
 """
 import enum
-from typing import Callable
+from collections.abc import Callable
 
 __all__ = ['spell']
 
