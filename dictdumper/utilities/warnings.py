@@ -5,6 +5,9 @@
 issues, and :func:`warn`, which issues one from the caller's frame.
 
 """
+# NOTE: Python 3.15 imports these on first use (PEP 810); earlier Pythons ignore the name.
+__lazy_modules__ = ['inspect']
+
 import inspect
 import warnings
 

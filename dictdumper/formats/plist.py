@@ -16,6 +16,7 @@ sample is described as below.
 import base64
 import datetime
 import os
+import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.formats.xml import XML
@@ -273,7 +274,7 @@ class PLIST(XML):
     #:    this class registers, and a value takes the entry of the first type in
     #:    its MRO (:issue:`165`).
     #:
-    #:    A subclass's entry for ``type(None)``, :obj:`bytearray`,
+    #:    A subclass's entry for ``types.NoneType``, :obj:`bytearray`,
     #:    :obj:`memoryview`, :obj:`tuple`, :obj:`set` or :obj:`frozenset` takes
     #:    effect, where ``None`` was dropped, and a value of another of these
     #:    types made a record, before any entry was read (:issue:`495`).
@@ -303,7 +304,7 @@ class PLIST(XML):
         list: '_append_array',
 
         # records
-        type(None): encode_none,
+        types.NoneType: encode_none,
         bytearray: encode_buffer,
         memoryview: encode_buffer,
     }

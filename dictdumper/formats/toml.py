@@ -15,6 +15,7 @@ below.
 """
 import datetime
 import re
+import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper, _Writer
@@ -143,7 +144,7 @@ class TOML(Dumper):
         list: '_append_array',
 
         # left out
-        type(None): '_append_null',
+        types.NoneType: '_append_null',
 
         # records, of their text and hex digits, as JSON records them
         bytes: encode_bytes,

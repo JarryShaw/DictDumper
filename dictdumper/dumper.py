@@ -23,7 +23,8 @@ import types
 import uuid
 import warnings
 import zoneinfo
-from typing import Any, Callable, ClassVar, Self, TextIO, TypeAlias, cast, overload
+from collections.abc import Callable
+from typing import Any, ClassVar, Self, TextIO, TypeAlias, cast, overload
 
 from dictdumper.toolkit.dumper import (encode_array, encode_complex, encode_deque, encode_enum,
                                        encode_items, encode_namespace, encode_span, encode_text,

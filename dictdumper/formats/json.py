@@ -16,6 +16,7 @@ Usage sample is described as below.
 import collections
 import datetime
 import math
+import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import Dumper
@@ -302,7 +303,7 @@ class JSON(Dumper):
         list: '_append_array',
 
         # null
-        type(None): '_append_null',
+        types.NoneType: '_append_null',
 
         # records
         bytes: encode_bytes,
