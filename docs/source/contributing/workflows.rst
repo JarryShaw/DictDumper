@@ -425,11 +425,12 @@ namespace or a name another module binds, so a dependency gate is such a
 refuses it rather than read it as requiring nothing: one probing a module it cannot
 name, alone or beside probes it can, one whose probe the module may replace or
 redirect, as by a store, a ``__class__`` or ``__code__``, an ``exec``, ``eval`` or
-``compile`` reached other than by a call, ``compile`` off an alias of :mod:`builtins`
-or :mod:`unittest.mock`'s too (:issue:`550`), ``exec`` or ``eval`` given the caller's
-namespace, code that does so given either with a namespace of its own or given
-``compile``, a string it spells or bytes decoding to one, through an f-string, ``%``,
-``str.format`` or ``+`` over names bound once to strings too, ``str()`` of one or a
+``compile`` reached other than by a call, ``compile`` off what may be :mod:`builtins`
+too, as an alias, ``print.__self__``, ``inspect.builtins`` or an owner it cannot trace
+(:issue:`550`), ``exec`` or ``eval`` given the caller's namespace, code that does so
+given either with a namespace of its own or given ``compile``, a string it spells or
+bytes decoding to one, through an f-string, ``%``, ``str.format``, ``+`` or
+``str.join`` of a display over names bound once to strings too, ``str()`` of one or a
 call of a ``def``, or of a name bound once to a ``lambda``, taking nothing that only
 returns one (code it cannot resolve so, as a parameter, a name bound twice, a class
 attribute, ``str.replace`` or any other call, it does not follow), each builtin it
@@ -442,33 +443,42 @@ than a read (:issue:`562`), as a module compared other than by ``is`` or ``is no
 with constants only, since another operand's method is given it, or given to
 ``isinstance`` beside a class the module binds other than by an import or stores, or
 in a module that may give a class an ``__instancecheck__``, ``__subclasscheck__`` or
-``__subclasshook__``, by naming one anywhere or by a name it cannot spell, which is
-given it or its type, a value given to ``isinstance`` or ``issubclass`` so too, or
-other than first, a value whose items or keys ``count``, ``index``, ``__contains__``,
-``get`` or ``__getitem__`` compares with anything but a constant, a display of them or
-a name bound once to a string it spells and never stores, a value given ``format``
-other than first, a value compared so too, other than on the right of ``in`` beside a
-string, or a reading builtin the module may rebind, as ``len = ...``, ``exec``,
-``builtins.print = ...``, ``dict(__builtins__=...)`` but as a runner's locals, a call
-given a string spelling :mod:`gc`, as ``import_module('gc')`` (:issue:`550`), a star
-import or a store through an alias of a namespace, augmented too, or into the builtins
-an item of one or of a copy gives may, though a copy written at its own top level does
-not, nor does a ``lambda``'s parameter its body only returns, in a ``lambda`` naming
-no ``exec``, ``eval``, ``compile``, ``locals``, ``vars`` or ``globals``, a probe
-called through a name a star import may bind, a name an import binds to :mod:`sys` or
-the import machinery that the module binds another way too, as a parameter or a local,
-a use of the namespace of :mod:`builtins` or of an owner it cannot trace, as
-``print.__self__.__dict__``, other than an item read, ``get``, ``copy``, ``keys``,
-``values``, ``items``, ``in`` or ``len``, through a name bound to one only where the
-module reaches neither its own namespace nor a frame's nor spells that name
-(:issue:`562`), one calling a ``def``, ``class`` or ``lambda`` of its module that it
-does not follow, a flag or module name bound more than once or by a scope around the
-gate, a condition passed through ``*`` or ``**``, and, in a module that may rebind its
-own names, as through ``globals()``, ``setattr``, ``exec`` or a :mod:`unittest.mock`
-patch of the module or of an object it cannot tell from the module, every flag and
-every name a gate reads (a patch naming its attribute on the module itself, only that
-name). An object it cannot tell from the module is one whose chain holds an attribute
-a store may set to the module, or one an import or a string patch finds among the
+``__subclasshook__``, by naming one anywhere, by a name it cannot spell, by ``type()``
+given a namespace other than a display of string keys or by ``new_class`` given a
+body, which is given it or its type, a value given to ``isinstance`` or ``issubclass``
+so too, or other than first, a value whose items or keys ``count``, ``index``,
+``__contains__``, ``get`` or ``__getitem__`` compares with anything but a constant, a
+display of them or a name bound once to a string it spells and never stores, a value
+given ``format`` other than first, a value compared so too, other than on the right of
+``in`` beside a string, or a reading builtin the module may rebind, as ``len = ...``,
+``exec``, ``builtins.print = ...``, a ``__builtins__`` keyword but of the builtin
+runner's locals, or the string ``'__builtins__'`` (:issue:`550`), a star import or a
+store through an alias of a namespace, augmented too, or into the builtins an item of
+one or of a copy gives may, though a copy written at its own top level does not, nor
+does a ``lambda``'s parameter its body only returns, in a ``lambda`` naming no
+``exec``, ``eval``, ``compile``, ``locals``, ``vars`` or ``globals``, a probe called
+through a name a star import may bind, a name an import binds to :mod:`sys`, the
+import machinery or a member of either, as ``from importlib import util``, that the
+module binds another way too, as a parameter or a local, a use of the namespace of
+:mod:`builtins` or of an owner it cannot trace, as ``print.__self__.__dict__`` or
+``__builtins__`` off anything, other than an item read or ``get`` by a key it spells,
+read as ``getattr`` of that key, a ``copy`` read so, ``keys``, ``in`` or ``len``,
+through a name bound to one only where the module reaches neither its own namespace
+nor a frame's nor spells that name (:issue:`562`), an item or ``get`` of any namespace
+by a key it cannot spell, or ``values`` or ``items`` of one, which may give :mod:`sys`
+as ``getattr`` by such a key may, a store, ``setattr`` or patch of a builtin the
+import machinery loads, as ``isinstance``, on what may be :mod:`builtins`, one calling
+a ``def``, ``class`` or ``lambda`` of its module that it does not follow, every one in
+a module reaching :mod:`gc`, which finds every namespace, by an import or a call given
+a string spelling it or a name in it, as ``import_module('gc')``, in code a runner is
+given too, a call giving out no object, as ``gc.collect()``, included (:issue:`550`),
+a flag or module name bound more than once or by a scope around the gate, a condition
+passed through ``*`` or ``**``, and, in a module that may rebind its own names, as
+through ``globals()``, ``setattr``, ``exec`` or a :mod:`unittest.mock` patch of the
+module or of an object it cannot tell from the module, every flag and every name a
+gate reads (a patch naming its attribute on the module itself, only that name). An
+object it cannot tell from the module is one whose chain holds an attribute a store
+may set to the module, or one an import or a string patch finds among the
 ``sys.modules`` entries the module sets, by an item store, ``setdefault``, ``update``
 or ``patch.dict`` (given ``'sys.modules'`` as a string too), ``sys.modules`` reached
 as ``getattr(sys, name)`` too; a patch or store that may replace ``sys.modules``
