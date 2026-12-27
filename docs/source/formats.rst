@@ -73,7 +73,9 @@ What a ❌ cell's words mean:
 
 *  **record** -- a :func:`~dictdumper.utilities.encoding.make_object` record: the
    value's type name as ``type``, then its ``value``, then the fields that rebuild
-   it, from the type's encoder in :mod:`dictdumper.toolkit`. JSON's record of bytes,
+   it, from the type's encoder in :mod:`dictdumper.toolkit`. The ``value`` of
+   :data:`Ellipsis`, :data:`NotImplemented` or a :class:`sentinel`, which no text
+   builds, is its :func:`repr`, which names it. JSON's record of bytes,
    for one, keeps their ``hex`` beside their text, which has U+FFFD for what does
    not decode as UTF-8. Tree's record of a :class:`bytearray` or :class:`memoryview`
    holds that text too, as ``text`` after the bytes in its ``value``, a field that

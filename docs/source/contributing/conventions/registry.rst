@@ -51,7 +51,13 @@ adds rather than probing for it with :func:`getattr`, and the tuple is empty bef
 that release, so a registry spreads it with :meth:`dict.fromkeys` and names no missing
 type. :class:`frozendict`, from Python 3.15, takes each format's :obj:`dict` writer, the
 owner's choice on :issue:`581` over sending any mapping there, so
-:class:`types.MappingProxyType` and :class:`collections.ChainMap` stay refused.
+:class:`types.MappingProxyType` and :class:`collections.ChainMap` stay refused. A
+:class:`frozendict` is no :obj:`dict`, so an entry of its own names that writer, and
+a subclass that replaces the :obj:`dict` entry replaces the :class:`frozendict` one
+too where the two should be written alike. A
+:class:`sentinel`, from the same release, is written as a record of its
+:func:`repr`, and Tree writes the repr itself, as :data:`Ellipsis` and
+:data:`NotImplemented` are, the owner's choice on :pr:`589`.
 
 **A mixin enumeration member that is a** :class:`str` **is spelt by its characters, one
 that is an** :class:`int`, :class:`float` **or** :class:`complex` **by that type's**

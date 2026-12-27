@@ -4,7 +4,8 @@
 :mod:`dictdumper.toolkit.dumper` holds the encoders
 :class:`~dictdumper.dumper.Dumper` registers, and so every dumper inherits: a
 record for each built-in and common standard library type a format may have no
-native form for, its text or items plus the fields that rebuild it.
+native form for, its text or items plus the fields that rebuild it, or, where no
+text builds it, as for a :class:`sentinel`, the text that names it.
 
 """
 import array
@@ -38,7 +39,11 @@ def encode_items(o: tuple[Any, ...] | set[Any] | frozenset[Any]) -> dict[str, An
 
 
 def encode_text(o: Any) -> dict[str, Any]:
-    """Record ``o``'s type and its text, which rebuilds it.
+    """Record ``o``'s type and its text, which rebuilds it or names it.
+
+    A type that parses its text, such as :class:`~decimal.Decimal`, is rebuilt
+    from it; :data:`Ellipsis`, :data:`NotImplemented` and a :class:`sentinel`,
+    which no text builds, are named by it, their :func:`repr`.
 
     Args:
         o: object to encode
