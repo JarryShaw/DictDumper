@@ -222,7 +222,7 @@ planned. A manual run is a dry run, reporting what a backfill would change, unle
 its ``dry_run`` input is unticked. A backfill takes the items without one above the
 bound that file's ``backfill_bound`` draws at the previous release, and none where
 no release precedes; a pull request into ``main`` among them brings the issues it
-closes, as a run on it does while a patch is planned, even one at or below the bound
+closes while a patch is planned, as a run on it does, even one at or below the bound
 or holding a milestone. The workflow never creates a milestone: opening the next
 line's is a release step done by hand.
 

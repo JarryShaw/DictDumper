@@ -669,8 +669,8 @@ on ``main``.
    backfills only with its ``dry_run`` input unticked, else reporting what it would
    change. A backfill takes the items without a milestone above ``backfill_bound`` in
    :file:`util/milestone.py`, and none where no release precedes; a pull request into
-   ``main`` among them brings the issues it closes, as a run on it does while that
-   file's ``PATCH_PLANNED`` is on (:ref:`process`), even one at or below the bound or
+   ``main`` among them brings the issues it closes while that file's ``PATCH_PLANNED``
+   is on (:ref:`process`), as a run on it does, even one at or below the bound or
    holding a milestone.
 *  **Project Status** writes the board's Status field, and each open issue's own
    status, with ``PROJECT_TOKEN``, a classic token with the
