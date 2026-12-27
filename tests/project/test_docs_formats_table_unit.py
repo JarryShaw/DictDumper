@@ -13,8 +13,8 @@ Tree has no reader, so its cells come from :meth:`~dictdumper.dumper.Dumper.enco
 first, or the writer writes it as another type or escapes it or its keys.
 
 * :class:`TableTests` -- the page's table is the one :func:`cell` derives, row for
-  row, every example of a row giving its cells, and each ❌ cell's word is a term
-  a bullet under *The Lossy Mappings* opens with.
+  row, every example of a row giving its cells, and the ❌ cells' words are the
+  terms the bullets under *The Lossy Mappings* open with.
 
 It imports :mod:`dictdumper` to run the dumpers. The source distribution ships only
 the changelog pages of :file:`docs/`, so there these skip.
@@ -350,6 +350,15 @@ class TableTests(unittest.TestCase):
                 body = found.removeprefix('❌ ')
                 with self.subTest(row=label, column=name):
                     self.assertIn(body if body in terms else body.partition(', ')[2], terms)
+
+    def test_each_bullet_is_a_lossy_word(self) -> None:
+        """Each bold term a bullet under *The Lossy Mappings* opens with is a ❌ cell's word, read as
+        ``test_each_lossy_word_is_a_bullet`` reads it, so no bullet outlives the cells it explains."""
+        terms = lossy_terms(PAGE.read_text(encoding='utf-8'))
+        words = {body if body in terms else body.partition(', ')[2]
+                 for row in self.rows[1:] for found in row[1:] if found.startswith('❌ ')
+                 for body in (found.removeprefix('❌ '),)}
+        self.assertEqual(terms - words, set())
 
 
 if __name__ == '__main__':

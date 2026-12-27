@@ -4,7 +4,8 @@
 A line is laid out as ``json.dumps`` lays out ``{"name": <name>, "value": <block>}``, and holds each value as
 ``JSON`` writes it, so the values are checked against what ``json`` reads back from a ``JSON`` file of the same
 block. ``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a
-frozendict gives, on ``JSONL`` and on a subclass replacing the dict entry, against the same dict's (#584).
+frozendict gives, on ``JSONL`` and on a subclass replacing the dict entry, against the file ``JSONL`` writes for the
+same dict (#584).
 
 """
 

@@ -3,9 +3,9 @@
 
 The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` and
 ``test_frozendict_keeps_the_format_writer`` compare the file a frozendict gives, on ``TOML`` and on a subclass replacing
-the dict entry, against the same dict's (#584); every other case compares what ``tomllib`` reads back, a value of each
-type the registry takes against its own type and ``repr``, or against what ``JSON`` writes with each ``None`` dropped,
-and a key or a block name against the text ``JSON`` spells it as.
+the dict entry, against the file ``TOML`` writes for the same dict (#584); every other case compares what ``tomllib``
+reads back, a value of each type the registry takes against its own type and ``repr``, or against what ``JSON`` writes
+with each ``None`` dropped, and a key or a block name against the text ``JSON`` spells it as.
 
 """
 

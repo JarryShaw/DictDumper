@@ -17,8 +17,8 @@ the pair around it:
 * ``test_array_of_arrays_is_inline``: the whole file, tabs included;
 * ``test_frozendict_written_as_a_dict`` and
   ``test_frozendict_keeps_the_format_writer``: the file a frozendict gives, on
-  ``JSON`` and on a subclass replacing the dict entry, against the same dict's
-  (#584).
+  ``JSON`` and on a subclass replacing the dict entry, against the file
+  ``JSON`` writes for the same dict (#584).
 
 """
 

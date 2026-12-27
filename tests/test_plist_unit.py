@@ -14,8 +14,8 @@ point is the written text, which assert it:
   (#122, #206);
 * ``test_frozendict_written_as_a_dict`` and
   ``test_frozendict_keeps_the_format_writer``: the file a frozendict gives, on
-  ``PLIST`` and on a subclass replacing the dict entry, against the same dict's
-  (#584).
+  ``PLIST`` and on a subclass replacing the dict entry, against the file
+  ``PLIST`` writes for the same dict (#584).
 
 """
 
