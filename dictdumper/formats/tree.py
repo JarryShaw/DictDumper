@@ -462,6 +462,10 @@ class Tree(Dumper):
     * a key and a string key of its text, or a block name and a string name
       of its text, at any ``width``, since neither wraps, as the keys ``1``
       and ``'1'``;
+    * on Python 3.15 and later, a :class:`frozendict` and a :obj:`dict` of the
+      same items and truth, at any ``width``, since Tree writes the one as the
+      other, so every other case naming a :obj:`dict` holds for a
+      :class:`frozendict` too;
     * a value written as a record and a :obj:`dict` holding the record's
       fields, as ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
     * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and

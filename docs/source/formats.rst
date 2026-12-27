@@ -11,8 +11,8 @@ record, its :func:`repr` or another type's form, or escapes it.
 
 A subclass the table does not name is written as its nearest base in the table is,
 since a value takes the entry of the first type in its MRO that has one
-(:ref:`registry`). The :class:`frozendict` and :class:`sentinel` rows hold from Python
-3.15, which builds the two types in.
+(:ref:`registry`). The :class:`frozendict` row, and the :class:`sentinel` in the
+:data:`Ellipsis` row, hold from Python 3.15, which builds the two types in.
 
 .. _type-table:
 
@@ -206,6 +206,9 @@ Tree also writes some values alike:
    16 to a row too;
 *  a key and a string key of its text, or a block name and a string name of its
    text, at any ``width``, since neither wraps, as the keys ``1`` and ``'1'``;
+*  on Python 3.15 and later, a :class:`frozendict` and a :class:`dict` of the same
+   items and truth, at any ``width``, since Tree writes the one as the other, so every
+   other case naming a :class:`dict` holds for a :class:`frozendict` too;
 *  a value written as a record and a :class:`dict` holding the record's fields, as
    ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
 *  a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
