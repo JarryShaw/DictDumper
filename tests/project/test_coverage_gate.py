@@ -28,6 +28,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._util_floors import skip_unless_util_latest
 from tests.project.test_coverage_report import PACKAGE, SHA
 
 if TYPE_CHECKING:
@@ -54,6 +55,7 @@ BASE_TOTAL = '71.43'
 
 def script() -> 'ModuleType':
     """:file:`util/coverage_report.py`, loaded by path from the repository root."""
+    skip_unless_util_latest('util/coverage_report.py')
     spec = importlib.util.spec_from_file_location('coverage_report_150', SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -65,6 +67,7 @@ class _Scratch(unittest.TestCase):
     """A scratch directory, and the script run in it with a job's environment."""
 
     def setUp(self) -> None:
+        skip_unless_util_latest('util/coverage_report.py')
         tmp = tempfile.TemporaryDirectory(prefix='dictdumper-150-')  # pylint: disable=consider-using-with
         self.addCleanup(tmp.cleanup)
         self.work = pathlib.Path(tmp.name)

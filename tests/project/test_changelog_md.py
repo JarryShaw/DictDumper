@@ -30,6 +30,8 @@ import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
 
+from tests._util_floors import skip_unless_util_latest
+
 if TYPE_CHECKING:
     from types import ModuleType
 
@@ -61,6 +63,7 @@ def load_source(path: pathlib.Path, name: str) -> ModuleType:
     return module
 
 
+skip_unless_util_latest('util/changelog_md.py')
 #: It writes only under its ``__main__`` guard, so loading it writes nothing.
 changelog_md = load_source(SCRIPT, 'changelog_md')
 

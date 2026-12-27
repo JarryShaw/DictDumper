@@ -385,8 +385,10 @@ repository's own text -- the workflows, the configuration, the documentation -- 
 drive a :file:`util/` script. ``is_project_pin()`` in :file:`tests/_pins.py` decides,
 by the AST of each module and of the repository code it runs: a module is a pin
 unless it, a module it takes names from, or a file it runs by path imports
-:mod:`dictdumper`, or compares ``sys.version_info``, ``sys.implementation`` or the like. A
-call that imports or runs counts under another name too: through a name that
+:mod:`dictdumper`, or compares ``sys.version_info``, ``sys.implementation`` or the like. The
+``sys.version_info`` comparison in ``skip_unless_util_latest()`` does not count: it
+skips only below ``latest``, where the pins run (`Workflow Scripts`_). A call that
+imports or runs counts under another name too: through a name that
 ``from subprocess import run as r`` or ``r = subprocess.run`` binds, unless the
 module binds it to anything else, and through ``getattr(subprocess, 'run')`` or
 ``(r := subprocess.run)``. A computed import, or a ``.py`` name computed for a
@@ -490,16 +492,36 @@ Workflow Scripts
 ----------------
 
 Most steps run their logic from a :file:`util/` script, whose docstring names the
-step and which a test under :file:`tests/project/` drives. A script a job runs before
-any setup-python step, on the runner's own ``python3``, is standard library only.
+step and which a test under :file:`tests/project/` drives.
 :file:`util/_actions.py` holds the plumbing they share: workflow commands,
 ``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY`` writes. ``util/python_versions.py``
 gives every matrix and every single-interpreter job its version, from
-:file:`.github/python-versions.toml` (`Python Versions`_). Create Release's ``pypi``
-legs run scripts on each of their interpreters, the floor's included, so each Python
-Compatibility leg compiles :file:`util/` in its ``Compile the util scripts`` step, as
-``Verify package`` compiles :mod:`dictdumper`, and
-:file:`tests/project/test_compat_util_floor.py` pins it (:issue:`428`).
+:file:`.github/python-versions.toml` (`Python Versions`_).
+
+:file:`util/` has two syntax floors, set by the Python each script runs on
+(:issue:`586`, PyPCAPKit's design). A script that a matrix leg's own Python runs, or a
+runner image's own ``python3`` before any setup-python, or conda's base ``python``,
+keeps to 3.11's syntax, the oldest version :file:`.github/python-versions.toml`
+holds, and imports only the standard library and other such scripts: the images'
+Pythons differ by label, and a ``-latest`` label can name the older image while it
+migrates. :file:`util/_actions.py` is one, as they import it. Every other script runs
+only on setup-python's ``latest``, or by hand, and may use that Python; a test that
+loads or runs one calls ``skip_unless_util_latest()`` from :file:`tests/_util_floors.py`,
+which skips it on an older Python. ``UTIL_FLOOR_SCRIPTS`` there lists the 3.11
+scripts, each with its reason; :file:`tests/project/test_requires_python_floor.py`
+derives the set from the workflows, so a workflow running a script outside it on such
+a Python fails it, and parses each script at its floor with
+``ast.parse(..., feature_version=...)``. That is
+best-effort on a newer interpreter, so the authoritative check of the 3.11 scripts is
+``Compile the util scripts`` in ``python-compatibility.yml``'s ``compatibility`` job:
+on every leg, once the install succeeded, it runs ``python -m compileall -q -f`` over
+:file:`util/`, its ``-x`` leaving out each other script, as ``Verify package``
+compiles :mod:`dictdumper` (:issue:`428`), and
+:file:`tests/project/test_compat_util_floor.py` fails unless what it compiles is
+``UTIL_FLOOR_SCRIPTS``. Both steps set ``PYTHONWARNINGS=error::SyntaxWarning``,
+so a ``SyntaxWarning`` fails the compile (:issue:`585`): an invalid escape does from
+3.12, and a ``return`` in ``finally`` from 3.14. ``-f`` compiles a module whose
+:file:`.pyc` is fresh too, which would otherwise warn of nothing.
 
 CI Reports
 ----------

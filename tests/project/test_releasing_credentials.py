@@ -47,6 +47,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._util_floors import skip_unless_util_latest
 from tests.project.test_workflows_at_a_glance import app_tokens, named
 
 if TYPE_CHECKING:
@@ -571,6 +572,7 @@ class TestTheReleaseDocumentation(_PageTests):
 
     def setUp(self) -> 'None':
         super().setUp()
+        skip_unless_util_latest('util/pages_versions.py')
         self.script = SCRIPT.read_text(encoding='utf-8')
         self.conf = CONF.read_text(encoding='utf-8')
 

@@ -35,6 +35,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._util_floors import skip_unless_util_latest
 from tests.project.test_codeql_report import write_launcher
 from tests.project.test_python_versions import live_outputs, resolve, setups
 
@@ -69,6 +70,7 @@ def load_script() -> 'ModuleType':
     return module
 
 
+skip_unless_util_latest('util/installed_package.py')
 installed_package = load_script()
 
 

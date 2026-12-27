@@ -3,7 +3,8 @@
 
 * :class:`TestStandardLibraryOnly` holds the helper to the standard library, since a
   step may run a script on the image's ``python3`` before anything is installed, and
-  to the syntax of ``requires-python``'s floor.
+  to the syntax of :data:`~tests._util_floors.UTIL_FLOOR`, as one of
+  :data:`~tests._util_floors.UTIL_FLOOR_SCRIPTS`.
 * :class:`TestCommands`, :class:`TestFiles`, :class:`TestTheSummaryCopy` and
   :class:`TestRun` pin each function's exact output, GitHub's escaping included.
 * :class:`TestScriptsImportIt` imports each script that imports the helper as a
@@ -28,12 +29,12 @@ import shutil
 import subprocess  # nosec: B404
 import sys
 import tempfile
-import tomllib
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._util_floors import UTIL_FLOOR, UTIL_FLOOR_SCRIPTS, skip_unless_util_latest
 from tests._workflows import HAS_YAML, NO_YAML
 from util import _actions
 
@@ -42,12 +43,8 @@ if TYPE_CHECKING:
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELPER = ROOT / 'util' / '_actions.py'
-#: ``requires-python``'s floor, as ``feature_version`` takes it.
-FLOOR = tuple(int(part) for part in re.search(
-    r'>=\s*(\d+)\.(\d+)', tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']
-    ['requires-python']).groups())
 #: The top-level modules the helper may import, each in the standard library of
-#: every Python from :data:`FLOOR`: the running interpreter's
+#: every Python from :data:`~tests._util_floors.UTIL_FLOOR`: the running interpreter's
 #: :data:`sys.stdlib_module_names` would pass a newer one, such as ``annotationlib``.
 STDLIB = frozenset({'__future__', 'contextlib', 'os', 'subprocess', 'sys', 'typing', 'uuid'})
 #: Each script that imports the helper, sorted, with a trivial run of it that gets
@@ -143,19 +140,20 @@ def child_environ(**extra: 'str') -> 'dict[str, str]':
 
 
 class TestStandardLibraryOnly(unittest.TestCase):
-    """The helper imports nothing but the floor's standard library, and is written in the floor's syntax."""
+    """The helper imports nothing but the standard library of every Python from
+    :data:`~tests._util_floors.UTIL_FLOOR`, and is written in that floor's syntax."""
 
     def setUp(self) -> None:
         self.source = HELPER.read_text(encoding='utf-8')
 
     def test_it_parses_at_the_floor(self) -> None:
         """Best-effort on a newer interpreter, as ``feature_version`` is."""
-        ast.parse(self.source, filename=str(HELPER), feature_version=FLOOR)
+        ast.parse(self.source, filename=str(HELPER), feature_version=UTIL_FLOOR)
 
     def test_it_imports_only_what_the_floor_has(self) -> None:
         extra = sorted(imported(self.source) - STDLIB)
         self.assertEqual(extra, [], f'util/_actions.py imports {extra}: check that each is in the standard '
-                                    'library of every Python from the floor, then add it to STDLIB in this test')
+                                    'library of every Python from UTIL_FLOOR, then add it to STDLIB in this test')
         self.assertIn('uuid', imported(self.source), 'the import inside a function is seen')
 
     def test_each_module_allowed_is_in_the_standard_library(self) -> None:
@@ -356,6 +354,9 @@ class TestRun(unittest.TestCase):
 
 class TestScriptsImportIt(unittest.TestCase):
     """Each script finds the helper as a package module, loaded by path, and run as a step runs it."""
+
+    def setUp(self) -> None:
+        skip_unless_util_latest(*sorted(set(RUNS) - set(UTIL_FLOOR_SCRIPTS)))
 
     def imports(self, mode: 'str') -> 'dict[str, list[str]]':
         """What :data:`IMPORTS` finds of each script in ``mode``, in a fresh interpreter at the root.
