@@ -2,7 +2,8 @@
 ===================
 
 A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency
-and append each block without rewriting the blocks before it, and a setuptools
+and append each block without rewriting the blocks before it, Python 3.15's
+:class:`frozendict` and :class:`sentinel` written in every format, and a setuptools
 build floor past its advisories.
 
 Breaking Changes
@@ -52,6 +53,12 @@ Added
   the text of its ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`
   (:issue:`221`, :pr:`565`).
 
+* On Python 3.15, every format writes a :class:`frozendict` in a block as it writes
+  a :class:`dict`, and a :class:`sentinel` as a record of its :func:`repr`, Tree as
+  the repr itself, where 1.0.0's dumpers raised
+  :exc:`~dictdumper.utilities.exceptions.DumperError` for each (:issue:`584`,
+  :pr:`589`).
+
 Documentation
 -------------
 
@@ -60,6 +67,9 @@ Documentation
   reader, and ``SECURITY.md`` takes JSON Lines, TOML and YAML into its scope
   (:pr:`563`, :pr:`565`).
 
+* The documentation shows the DictDumper logo in its sidebar and as its favicon,
+  and the README shows it above its title (:issue:`579`, :pr:`580`).
+
 Packaging
 ---------
 
@@ -67,3 +77,9 @@ Packaging
   setuptools 84.1.0 or later, the first release past every advisory the GitHub
   Advisory Database lists for setuptools, where 1.0.0 needed 77.0.1 (:issue:`557`,
   :pr:`558`).
+
+* Importing :mod:`dictdumper` loads neither :mod:`xml.sax.saxutils` nor
+  :mod:`urllib.request`, and on Python 3.15 it imports :mod:`inspect` at the first
+  call to :func:`~dictdumper.utilities.warnings.warn`, and :mod:`importlib.metadata`
+  at the first :func:`~dictdumper.formats.get_dumper` call given a name no dumper is
+  registered under (:issue:`583`, :pr:`582`).

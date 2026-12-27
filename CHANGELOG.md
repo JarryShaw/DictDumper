@@ -1,6 +1,6 @@
 ## 1.1.0 -- unreleased
 
-A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency and append each block without rewriting the blocks before it, and a setuptools build floor past its advisories.
+A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency and append each block without rewriting the blocks before it, Python 3.15's `frozendict` and `sentinel` written in every format, and a setuptools build floor past its advisories.
 
 ### Breaking Changes
 
@@ -14,13 +14,19 @@ A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency
 
 - `TOML` writes each block as a table of its own, `["Frame 1"]`, which `tomllib.load()` reads. In a table, a `dict` is a sub-table and a `list` of them an array of tables, each after the table's other keys, and a `dict` in an array is an inline table. A date, a datetime and a naive time are TOML's own, and an aware time, or a datetime whose UTC offset holds a fraction of a minute, a string. TOML has no null, so a key whose value is `None` is left out, and so is `None` in an array. A block named as an earlier one, a second unnamed one included, or holding two keys of one spelling in a table, such as `1` and `'1'`, raises `ValueError` and leaves the file as it was, since TOML defines a table or a key once. A lone surrogate is written as the text of its `\uXXXX` escape, warning with `UnicodeWarning` ([#221](https://github.com/JarryShaw/DictDumper/issues/221), [#565](https://github.com/JarryShaw/DictDumper/pull/565)).
 
+- On Python 3.15, every format writes a `frozendict` in a block as it writes a `dict`, and a `sentinel` as a record of its `repr()`, Tree as the repr itself, where 1.0.0's dumpers raised `DumperError` for each ([#584](https://github.com/JarryShaw/DictDumper/issues/584), [#589](https://github.com/JarryShaw/DictDumper/pull/589)).
+
 ### Documentation
 
 - The usage page shows what each new format writes, the type table on the formats page gains a TOML and a YAML column, each cell read back with the format's reader, and `SECURITY.md` takes JSON Lines, TOML and YAML into its scope ([#563](https://github.com/JarryShaw/DictDumper/pull/563), [#565](https://github.com/JarryShaw/DictDumper/pull/565)).
 
+- The documentation shows the DictDumper logo in its sidebar and as its favicon, and the README shows it above its title ([#579](https://github.com/JarryShaw/DictDumper/issues/579), [#580](https://github.com/JarryShaw/DictDumper/pull/580)).
+
 ### Packaging
 
 - Building the package, from its source distribution or its conda recipe, needs setuptools 84.1.0 or later, the first release past every advisory the GitHub Advisory Database lists for setuptools, where 1.0.0 needed 77.0.1 ([#557](https://github.com/JarryShaw/DictDumper/issues/557), [#558](https://github.com/JarryShaw/DictDumper/pull/558)).
+
+- Importing `dictdumper` loads neither `xml.sax.saxutils` nor `urllib.request`, and on Python 3.15 it imports `inspect` at the first call to `warn()`, and `importlib.metadata` at the first `get_dumper()` call given a name no dumper is registered under ([#583](https://github.com/JarryShaw/DictDumper/issues/583), [#582](https://github.com/JarryShaw/DictDumper/pull/582)).
 
 ---
 
