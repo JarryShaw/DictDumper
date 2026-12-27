@@ -50,7 +50,13 @@ fails instead, from a chain derived link by link:
    to ``isinstance``, or a value to it or ``issubclass``, only first beside a
    class :func:`_unbound_classes` reads, a value given ``format`` only first,
    and no reading builtin the module may rebind (:func:`_rebound_builtins`),
-   after JarryShaw/PyPCAPKit@b894095,
+   after JarryShaw/PyPCAPKit@b894095, binds no name a probe is called through by a
+   star import, binds no name an import binds to :mod:`sys` or a module of the
+   import machinery any other way too (:func:`_machinery_shadowed`), and uses the
+   namespace of :mod:`builtins`, or of an owner :func:`_reach` cannot trace, only
+   as :func:`_held_read` reads one, a name bound to it only where the module
+   reaches neither its own namespace nor a frame's nor spells that name, after
+   JarryShaw/PyPCAPKit#4267,
    ``os.sys`` read as :mod:`sys` (#562), wherever in the module, in the code
    ``exec``, ``eval`` or ``compile`` is given too, as :func:`_runs_unread` reads
    it. Any other call
@@ -726,7 +732,7 @@ def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
     body += [ast.parse(f'{name} = None').body[0] for name in sorted(rebound)]
     joined = ast.Module(body=body, type_ignores=[])
     return (bool(_context(joined, own)[0].written) or _importlib_touched(joined, own) or _path_changed(joined)
-            or _machinery_used(joined, own))
+            or _machinery_used(joined, own) or _machinery_shadowed(joined))
 
 
 #: The builtins running code they are given, and ``compile``, which makes a code object of it.
@@ -830,7 +836,8 @@ def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled:
     def entries() -> 'bool':
         if not swapped:
             swapped.append(bool(_context(tree, own)[0].written) or _importlib_touched(tree, own)
-                           or _path_changed(tree) or _machinery_used(tree, own) or _runs_unread(tree, own))
+                           or _path_changed(tree) or _machinery_used(tree, own) or _machinery_shadowed(tree)
+                           or _runs_unread(tree, own))
         return swapped[0]
 
     def probe(paths: 'Iterable[str]') -> 'frozenset[str]':
@@ -870,6 +877,18 @@ def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled:
 #: The top-level modules of the import machinery, an attribute of any of which a probe may call, as
 #: ``importlib._bootstrap``, which is ``_frozen_importlib``, holds ``_gcd_import``.
 _MACHINERY = frozenset({'importlib', '_frozen_importlib', '_frozen_importlib_external', '_imp', 'zipimport'})
+
+
+def _machinery_shadowed(tree: 'ast.Module') -> 'bool':
+    """Whether ``tree`` binds a name an import binds to :mod:`sys`, ``os.sys`` among them, to a module of
+    :data:`_MACHINERY` or to what one holds any other way too, in any scope, as a parameter, a loop's or a
+    comprehension's target or a local does, as ``import sys as s`` and ``def h(s): ...`` do, since a chain off that
+    name then reads as off nothing this scan can tell, and a store through it, as ``s.meta_path = []``, as setting
+    nothing (#562), as JarryShaw/PyPCAPKit#4267 reads one."""
+    bound = _name_bindings(tree)
+    return any(len(paths) != len(bound.get(name, ())) and any(
+        path.partition('.')[0] in _MACHINERY | {'sys'} or path.rpartition('.')[2] == 'sys' for path in paths)
+        for name, paths in _import_paths(tree).items())
 
 
 def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
@@ -3320,7 +3339,11 @@ def _machinery_used(tree: 'ast.Module', own: 'str') -> 'bool':
     :func:`_read_only` reads one, wherever in the module, or gives ``patch.dict`` a string naming the namespace of
     :mod:`sys`, as ``'sys.__dict__'`` and ``'os.sys.__dict__'`` do, so that it may change what every probe finds,
     as ``def g(m): m.meta_path.clear()`` and then ``g(sys)`` does (#562); an attribute or item ``sys`` of
-    anything is :mod:`sys`."""
+    anything is :mod:`sys`. So does a use of the namespace of :mod:`builtins`, or of an owner :func:`_reach` cannot
+    trace, as ``print.__self__.__dict__``, other than as :func:`_held_read` reads one, since a builtin the import
+    machinery calls may be rebound there; an owner off a method's ``self`` is traced, its first positional parameter
+    with no default outside a ``staticmethod``, so a method called with something else as ``self``, as
+    ``C.m(print)``, is not read (#562), as JarryShaw/PyPCAPKit#4267 reads one."""
     patchers = _call_aliases(tree, frozenset({'patch'}))
     flow = _Flow(tree, own, {}, {}, set(), patchers, _call_aliases(tree, frozenset({'setattr', 'delattr'})), set(),
                  {}, _rebound_builtins(tree, own))
@@ -3347,6 +3370,13 @@ def _machinery_used(tree: 'ast.Module', own: 'str') -> 'bool':
         elif isinstance(parent, ast.Constant) and isinstance(parent.value, str):
             flow.spelt.add(parent.value)
     bound = _name_bindings(tree)
+    reaching = _reaches_own_namespace(tree, flow.parents)
+    selves = [(method.args.posonlyargs or method.args.args)[0].arg for klass in ast.walk(tree)
+              if isinstance(klass, ast.ClassDef) for method in klass.body
+              if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
+              and len(method.args.defaults) < len(method.args.posonlyargs) + len(method.args.args)
+              and not any((_dotted(decorator) or '').rpartition('.')[2] == 'staticmethod'
+                          for decorator in method.decorator_list)]
 
     def namespace(node: 'ast.AST', seen: 'frozenset[str]' = frozenset()) -> 'Optional[ast.AST]':
         if not isinstance(node, ast.Name):
@@ -3355,6 +3385,20 @@ def _machinery_used(tree: 'ast.Module', own: 'str') -> 'bool':
         if node.id in seen or node.id in _import_paths(tree) or len(values) != 1 or values[0] is None:
             return None
         return namespace(values[0], seen | {node.id})
+
+    def held(owner: 'ast.AST', paths: 'Optional[frozenset[str]]') -> 'bool':  # builtins', or untraced (#562)
+        if paths is not None:
+            return any('builtins' in path.split('.') for path in paths)
+        root, seen = _chained(owner), set()  # type: Optional[ast.AST], set[str]
+        while isinstance(root, ast.Name) and root.id not in seen:
+            values = bound.get(root.id, ())
+            if values and selves.count(root.id) == len(values):  # only ever a method's ``self``
+                return False
+            if len(values) != 1 or values[0] is None:
+                return True
+            seen.add(root.id)
+            root = _chained(values[0])
+        return True
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and _method(node, frozenset({'patch'}), patchers) == 'dict':
@@ -3366,9 +3410,12 @@ def _machinery_used(tree: 'ast.Module', own: 'str') -> 'bool':
             continue
         owner = namespace(node)
         if owner is not None:
-            if any(_machinery_path(path) for path in _reach(owner, tree, own) or ()):
+            reached = _reach(owner, tree, own)
+            if any(_machinery_path(path) for path in reached or ()):
                 if not _read_only(node, 'namespace', flow):
                     return True
+            elif held(owner, reached) and not _held_read(node, flow, reaching):
+                return True
             continue
         if not isinstance(node, (ast.Name, ast.Attribute, ast.Subscript, ast.Call)):
             continue
@@ -3380,6 +3427,69 @@ def _machinery_used(tree: 'ast.Module', own: 'str') -> 'bool':
             if not _read_only(node, 'value', flow):
                 return True
     return False
+
+
+#: The methods of a namespace of :mod:`builtins`, or of an owner :func:`_reach` cannot trace, that only read it.
+_HELD_READS = _NAMESPACE_READS | frozenset({'copy', 'keys', '__contains__'})
+#: The names by which a module reaches a namespace of its own or a frame's, as a name, an attribute, a string or an
+#: import; ``vars`` too, uncalled or given nothing.
+_OWN_NAMESPACE = frozenset({'globals', 'locals', 'f_locals', 'f_globals', 'f_back', '__globals__', 'gi_frame',
+                            'cr_frame', 'ag_frame', 'tb_frame', 'getargvalues', 'modules', '__import__',
+                            'import_module', 'getmodule', 'resolve_name', 'locate', '__main__'})
+
+
+def _reaches_own_namespace(tree: 'ast.Module', parents: 'dict[int, ast.AST]') -> 'bool':
+    """Whether ``tree``, each node's parent by ``id`` in ``parents``, may reach a namespace of its own or a frame's,
+    by a name of :data:`_OWN_NAMESPACE` or ``vars`` uncalled or given nothing, through which a name bound to a
+    namespace may be reached unnamed, as ``globals()['d']`` and ``sys._getframe().f_locals`` reach ``d`` (#562)."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            call = parents.get(id(node))
+            given = isinstance(call, ast.Call) and call.func is node and bool(call.args or call.keywords)
+            names = {node.id} if node.id != 'vars' else set() if given else {'globals'}
+        elif isinstance(node, ast.Attribute):
+            names = {node.attr}
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            names = {node.value}
+        elif isinstance(node, ast.alias):
+            names = {*node.name.split('.'), node.asname or ''}
+        elif isinstance(node, ast.ImportFrom):
+            names = set((node.module or '').split('.'))
+        else:
+            continue
+        if names & _OWN_NAMESPACE:
+            return True
+    return False
+
+
+def _held_read(node: 'ast.AST', flow: '_Flow', reaching: 'bool') -> 'bool':
+    """Whether ``node``, the namespace of :mod:`builtins` or of an owner :func:`_reach` cannot trace, is only read
+    where it is: an item of it loaded, one of :data:`_HELD_READS` called on it, the right of ``in`` or ``not in``,
+    given alone to a ``len`` the module never binds, or bound to a name by an assignment of one target outside a
+    class body, the name bound once and never augmented nor spelt as an attribute or a string, in a module not
+    ``reaching`` a namespace of its own nor a frame's (:func:`_reaches_own_namespace`), each load of which
+    :func:`_machinery_used` then reads as this namespace (#562). The value an item, ``get`` or ``values`` gives is
+    not followed, as JarryShaw/PyPCAPKit#4267 follows none."""
+    parent = flow.parents.get(id(node))
+    names = flow.binds.get(id(node))
+    if names is not None:
+        scope = parent
+        while scope is not None and not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            scope = flow.parents.get(id(scope))
+        return (not reaching and not isinstance(scope, ast.ClassDef) and all(
+            name.id not in flow.spelt and len(_name_bindings(flow.tree).get(name.id, ())) == 1
+            and name.id not in _import_paths(flow.tree) for name in names)
+            and (not isinstance(parent, ast.NamedExpr) or _held_read(parent, flow, reaching)))
+    if isinstance(parent, ast.Subscript):
+        return parent.value is node and isinstance(parent.ctx, ast.Load)
+    if isinstance(parent, ast.Attribute):
+        call = flow.parents.get(id(parent))
+        return parent.attr in _HELD_READS and isinstance(call, ast.Call) and call.func is parent
+    if isinstance(parent, ast.Compare):
+        return any(item is node and isinstance(op, (ast.In, ast.NotIn))
+                   for op, item in zip(parent.ops, parent.comparators))
+    return (isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id == 'len'
+            and 'len' not in _name_bindings(flow.tree) and parent.args == [node] and not parent.keywords)
 
 
 @functools.lru_cache(maxsize=None)
@@ -5062,6 +5172,8 @@ def _scanned(tree: 'ast.Module', own: 'str') -> '_Module':
             patched = frozenset().union(others, *(found for found, _ in readings))
             whole = any(written for _, written in readings) or bool(spelt & patched)
     reset = {*rebound, *patched, *(bindings if '*' in patched else ())}  # but what only a namespace may rebind
+    if '*' in bindings:  # a star import may bind any name a probe is called through (#562)
+        reset.update(bindings)
     stuck = frozenset(name for name, bound in bindings.items() if len(bound) == 1 and name not in reset)
     if whole or '*' in patched:
         rebound.update(bindings)

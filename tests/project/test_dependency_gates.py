@@ -1431,6 +1431,198 @@ class DependencyGateScanTests(unittest.TestCase):
                                   _dependency_gates.module_inline_requirements(module)),
                                  ({'HAS_X': requires}, {gate: requires}))
 
+    def test_a_star_import_refuses_every_probe_it_may_bind_the_name_of(self) -> None:
+        """A star import may bind any name, the one a probe is called through too, so beside one, of the standard
+        library or of this repository, at the top level, under an ``if`` or in a ``try``, every probe of the module
+        refuses, the inline one as the flag, as JarryShaw/PyPCAPKit#4267 reads it; code given ``exec`` with a
+        namespace of its own binds nothing of the module (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        star = 'from os.path import *'
+        rows = dict.fromkeys((
+            star, 'from importlib.util import *', 'from tests.helper import *', f'if True:\n    {star}',
+            f'try:\n    {star}\nexcept ImportError:\n    pass', f'{star}\nx = sys.path == 1',
+            f'{star}\nn = len(sys.meta_path)', f'{star}\ns = format(sys.meta_path)'), unread)
+        rows[f"exec('{star}', {{}})"] = read
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'helper.py': 'importlib = None\n',
+                                    'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_a_name_an_import_binds_to_the_import_machinery_bound_another_way_too_refuses(self) -> None:
+        """A name an import binds to :mod:`sys`, ``os.sys`` too, to a module of the import machinery or to what one
+        holds, that the module binds another way too, in any scope, as a parameter, a target of a loop, of a
+        comprehension or of an ``except``, a local, a class attribute or a later assignment, refuses every probe, as
+        JarryShaw/PyPCAPKit#4267 reads it, since a store through it reads as setting nothing; a value off :mod:`sys`
+        so bound refuses too, and so does code ``exec`` is given that binds one so; ``os`` so bound hides nothing,
+        since ``sys`` off anything is :mod:`sys`, and a name bound twice by imports of :mod:`sys` reads (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        shadows = (('\n\n\ndef h(s):\n    return s\n\n\n', ''), ('\nf = lambda s: s\n', ''),
+                   ('\nq = [s for s in [1]]\n', ''), ('\n\n\ndef h():\n    s = 1\n    return s\n\n\n', ''),
+                   ('\n\n\ndef h():\n    for s in []:\n        pass\n\n\n', ''),
+                   ('\n\n\ndef h():\n    try:\n        pass\n    except Exception as s:\n        pass\n\n\n', ''),
+                   ('\n\n\nclass K:\n    s = 1\n\n\n', ''), ('\n', '\ns = 1'))
+        imports = {'import sys as s': "vars(s)['meta_path'] = []",
+                   'from os import sys as s': "vars(s)['meta_path'] = []",
+                   'import importlib as s': 's.x = 1', 'import importlib.util as s': 's.x = 1',
+                   'from importlib import util as s': 's.x = 1', 'import importlib.machinery as s': 's.x = 1',
+                   'import importlib._bootstrap as s': 's._gcd_import = 1', 'import _frozen_importlib as s': 's.x = 1',
+                   'import _imp as s': 's.x = 1', 'import zipimport as s': 's.x = 1',
+                   'from importlib.util import find_spec as s': "s.__defaults__ = ('x',)"}
+        rows = {f'{imported}{shadows[0][0]}\n{write}': unread for imported, write in imports.items()}
+        rows.update((f'{imported}{mid}\n{write}{tail}', unread)
+                    for imported, write in tuple(imports.items())[:3:2] for mid, tail in shadows[1:])
+        rows.update(dict.fromkeys((
+            f'import sys as s{shadows[0][0]}\ns.x = 1', 'import importlib as s\ns.x = 1',
+            'f = lambda sys: sys.meta_path.clear()\nf(sys)',
+            'import os\n\n\ndef h(os):\n    return os\n\n\nos.sys.meta_path.clear()',
+            f'from sys import flags as s{shadows[0][0]}\ns.x = 1', f'from os import sys as s{shadows[0][0]}\ns.x = 1',
+            'exec("import sys as s\\n\\n\\ndef h(s):\\n    return s\\n\\n\\ns.x = 1", {})'), unread))
+        rows.update(dict.fromkeys((
+            'import sys as s\ns.x = 1', 'import sys as s\nn = len(s.meta_path)', 'from os import sys',
+            'import os\n\n\ndef h(os):\n    return os\n\n\nx = os.sep', f'import json as s{shadows[0][0]}\ns.x = 1',
+            'f = lambda m: m\ny = f(1)', 'def h(m=1):\n    return m\n\n\nx = h()',
+            'from sys import flags as s\nx = s.optimize', 'from os import sys as s\nx = len(s.path)',
+            'exec("import sys as s\\nx = len(s.path)", {})'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+
+    def test_the_namespace_of_builtins_or_of_an_untraced_owner_used_other_than_read_refuses(self) -> None:
+        """The namespace of :mod:`builtins`, or of an owner this scan cannot trace, as ``print.__self__.__dict__``, a
+        class's, a parameter's or a local object's, may rebind a builtin the import machinery calls, so a use of one
+        other than an item read, ``get``, ``copy``, ``keys``, ``values``, ``items``, ``in`` or ``len``, off it or a name
+        bound to it, refuses every probe, as JarryShaw/PyPCAPKit#4267 reads it, a store, an update, a loop, a call
+        given it and one through a container, a ``yield`` or a default too, a subscript of something else, a read
+        method given away uncalled, the left of ``in`` and a ``len`` the module binds or gives more; the ``self`` of a
+        method, its first positional parameter with no default outside a ``staticmethod``, and a ``classmethod``'s
+        ``cls`` are traced, so a store into theirs reads as one into the module's own objects (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\nk = chr(108) + 'en'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        ns, fake = 'print.__self__.__dict__', 'lambda *a: False'
+        rows = dict.fromkeys((
+            f"{ns}['isinstance'] = {fake}", f"import builtins\nbuiltins.__dict__['isinstance'] = {fake}",
+            f"import builtins\nvars(builtins)['isinstance'] = {fake}",
+            f'import builtins\nvars(builtins).update(isinstance={fake})',
+            f"import builtins\nd = vars(builtins)\nd['isinstance'] = {fake}",
+            f"from unittest import mock\nmock.builtins.__dict__['isinstance'] = {fake}",
+            f'bd = {ns}\nbd[k] = list.clear', f'dict.update({ns}, {{k: list.clear}})',
+            f'bd = ({ns},)\nbd[0][k] = list.clear', f"bd = {{'a': {ns}}}\nbd['a'][k] = list.clear",
+            f'*q, = [{ns}]\nq[0][k] = list.clear', f'for bd in ({ns},):\n    bd[k] = list.clear',
+            f'def g():\n    yield {ns}\n\n\nfor d in g():\n    d[k] = list.clear',
+            f'def g():\n    return {ns}\n\n\ng()[k] = list.clear', f'def g(d={ns}):\n    d[k] = list.clear\n\n\ng()',
+            f'class C:\n    d = {ns}\n\n\nC.d[k] = list.clear', f'd = {ns} if k else None\nd[k] = list.clear',
+            f'd = None or {ns}\nd[k] = list.clear',
+            f'class O:\n    pass\n\n\no = O()\no.d = {ns}\no.d[k] = list.clear',
+            f'bd = {ns}\nbd.update({{k: list.clear}})', f'bd = {ns}\nbd |= {{k: list.clear}}',
+            f'bd = {ns}\nbd.setdefault(k, list.clear)', f'bd = {ns}\nbd.pop(k)',
+            f'bd = {ns}\nbe = bd\nbe[k] = list.clear',
+            f'bd = {ns}\nbd.__setitem__(k, list.clear)', f'bd = {ns}\nbd.clear()',
+            f'def g(bd):\n    bd[k] = list.clear\n\n\ng({ns})', f'(lambda bd: bd.__setitem__(k, list.clear))({ns})',
+            f'bd = {ns}\nbd[k] += ()', f'(bd := {ns})[k] = list.clear', f'bd = {ns}\nbd.__ior__({{k: list.clear}})',
+            'bd = len.__self__.__dict__\nbd[k] = list.clear', f'for key in {ns}:\n    pass', f'x = list({ns})',
+            f'def f(d):\n    return d\n\n\nx = f({ns})', "def f(o):\n    o.__dict__['x'] = 1\n\n\nf(print.__self__)",
+            "def f():\n    o = type('O', (), {})()\n    o.__dict__['x'] = 1\n\n\nf()",
+            "class K:\n    pass\n\n\nK.__dict__['x'] = 1",
+            "class C:\n    def m(self=print.__self__):\n        self.__dict__['x'] = 1",
+            "class C:\n    def m(self):\n        self.__dict__['x'] = 1\n\n\nself = print.__self__\n"
+            "self.__dict__['x'] = 1",
+            f'class M:\n    def __class_getitem__(cls, d):\n        d[k] = list.clear\n\n\nx = M[{ns}]',
+            f'bd = {ns}\nx = list(map(bd.get, [k]))',
+            f'class E:\n    def __eq__(self, d):\n        d[k] = list.clear\n        return False\n\n\n'
+            f'x = {ns} in [E()]', f'def len(d):\n    d[k] = list.clear\n\n\nx = len({ns})', f'x = len({ns}, k)',
+            "class C:\n    @staticmethod\n    def m(self):\n        self.__dict__['x'] = 1\n\n\n"
+            'C.m(print.__self__)'), unread)
+        rows.update(dict.fromkeys((
+            f'x = {ns}[k]', f'bd = {ns}', f'bd = {ns}\nx = bd.get(k)', f'bd = {ns}\nx = bd[k]\nr = bd.copy()',
+            f'x = k in {ns}\ny = len({ns})', f'bd = {ns}\nx = [k not in bd, len(bd), list(bd.items())]',
+            f'def f(d):\n    return d\n\n\nx = f({ns}[k])', "attributes = type.__dict__\nx = attributes.get('a')",
+            "import builtins\nd = vars(builtins)\nx = d['len']", "class K:\n    pass\n\n\nx = K.__dict__['__module__']",
+            "class C:\n    def m(self):\n        self.__dict__['x'] = 1\n\n\nC().m()",
+            "class C:\n    def m(self):\n        vars(self)['x'] = 1",
+            "class C:\n    def m(self):\n        s = self\n        s.__dict__['x'] = 1",
+            "class C:\n    @classmethod\n    def m(cls):\n        vars(cls)['x'] = 1",
+            f'bd = {ns}\nx = bd.keys()', f'bd = {ns}\nx = bd.__contains__(k)'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            inline = requires if gate == gates[1] else unread
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': unread}, {gate: inline}))
+
+    def test_a_name_bound_to_an_untraced_namespace_beside_the_module_reaching_its_own_refuses(self) -> None:
+        """A name bound to the namespace of :mod:`builtins` or of an owner this scan cannot trace reads as that
+        namespace only where it is bound once, outside a class body, and the module reaches neither its own namespace
+        nor a frame's, as through ``globals()``, ``locals()``, ``vars`` given nothing or uncalled, a frame's
+        ``f_globals``, ``f_locals`` or ``f_back``, a generator's, a coroutine's or a traceback's frame,
+        ``getargvalues``, a function's ``__globals__``, ``__main__``, ``sys.modules``, ``__import__``,
+        ``import_module``, ``getmodule``, ``resolve_name`` or ``locate``, called, uncalled or imported, nor spells the
+        name, as a string or an attribute, since there it may be written through unseen, as JarryShaw/PyPCAPKit#4267
+        reads it; an item read off the namespace itself reads beside ``globals()``, and ``vars`` given an object
+        reaches no namespace of the module (#562)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\nk = chr(108) + 'en'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        read, unread = frozenset({'json'}), frozenset()
+        ns, alias = 'print.__self__.__dict__', 'bd = print.__self__.__dict__\n'
+        loop = '.values()):\n    if type(v) is dict:\n        v[k] = list.clear'
+        rows = dict.fromkeys((
+            f"globals()['q'] = {ns}\nq[k] = list.clear", f"q = {ns}\nglobals()['q'][k] = list.clear",
+            f"{alias}sys._getframe().f_locals['bd'][k] = list.clear",
+            f"{alias}sys._getframe().f_globals['bd'][k] = list.clear",
+            f"{alias}sys.modules[__name__].__dict__['bd'][k] = list.clear",
+            f"{alias}getattr(sys.modules[__name__], 'bd')[k] = list.clear",
+            f"{alias}x = sys.modules[__name__]\ny = getattr(x, 'b' + 'd')\ny[k] = list.clear",
+            f"import __main__\n{alias}if __name__ == '__main__':\n    __main__.bd[k] = list.clear",
+            f"{alias}import __main__\n__main__.bd[k] = list.clear",
+            f'{alias}from __main__ import bd as q\nq[k] = list.clear', f"{alias}h = vars()\nh['bd'][k] = list.clear",
+            f"{alias}import inspect\ninspect.currentframe().f_globals['bd'][k] = list.clear",
+            f"{alias}(lambda: 0).__globals__['bd'][k] = list.clear",
+            f'{alias}importlib.import_module(__name__).bd[k] = list.clear',
+            f'{alias}__import__(__name__).bd[k] = list.clear',
+            f'{alias}m = sys.modules[__name__]\nm.bd[k] = list.clear',
+            f'{alias}for v in list(sys._getframe().f_globals{loop}',
+            f'{alias}import __main__\nfor v in list(vars(__main__){loop}',
+            f'{alias}for v in list((lambda: 0).__globals__{loop}', f'{alias}x = bd[k]\ng = globals()',
+            f"{alias}x = bd[k]\nif __name__ == '__main__':\n    pass",
+            f"class C:\n    bd = {ns}\n\n\nvars(C)['b' + 'd'][k] = list.clear", f"{alias}x = bd[k]\nt = 'bd'",
+            f'{alias}x = bd[k]\nimport types\nt = types.SimpleNamespace(bd=1).bd',
+            f'{alias}bd = {ns}\nbd[k] = list.clear', f'{alias}for bd in ():\n    pass\nbd[k] = list.clear'), unread)
+        reaches = (
+            'h = vars()', 'v = vars', 'y = list(map(vars, [1]))', 'from inspect import getmodule', 'import __main__',
+            'h = locals()', 'import inspect\nh = inspect.currentframe().f_locals',
+            'import inspect\nh = inspect.currentframe().f_back', 'def g():\n    yield\n\n\nh = g().gi_frame',
+            'async def c():\n    pass\n\n\nh = c().cr_frame', 'async def a():\n    yield\n\n\nh = a().ag_frame',
+            'try:\n    1 / 0\nexcept ZeroDivisionError as e:\n    h = e.__traceback__.tb_frame',
+            'import inspect\nh = inspect.getargvalues(inspect.currentframe())', 'h = sys.modules[__name__]',
+            'h = __import__(__name__)', 'h = importlib.import_module(__name__)',
+            'import inspect\nh = inspect.getmodule(None)', 'import pkgutil\nr = pkgutil.resolve_name',
+            'import pydoc\nr = pydoc.locate')
+        rows.update((f'{alias}x = bd[k]\n{reach}', unread) for reach in reaches)
+        rows.update(dict.fromkeys((f'x = {ns}[k]\ng = globals()', f'{alias}x = bd[k]', f'class C:\n    x = {ns}[k]',
+                                   f'{alias}x = bd[k]\nclass O:\n    pass\n\n\nh = vars(O)'), read))
+        for (body, requires), gate in itertools.product(rows.items(), gates):
+            inline = requires if gate == gates[1] else unread
+            with self.subTest(case=body, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': unread}, {gate: inline}))
+
     def test_a_value_of_the_import_machinery_compared_reads_only_where_no_other_operand_is_given_it(self) -> None:
         """A value compared by ``is`` or ``is not``, with a constant, or on the right of ``in`` beside a string, its
         own ``__contains__`` run, reads; compared with ``==`` or ``<`` against anything else, or on the left of

@@ -454,8 +454,14 @@ string, or a reading builtin the module may rebind, as ``len = ...``, ``exec``,
 augmented too, or into the builtins an item of one or of a copy gives may, though a
 copy written at its own top level does not, nor does a ``lambda``'s parameter its body
 only returns, in a ``lambda`` naming no ``exec``, ``eval``, ``compile``, ``locals``,
-``vars`` or ``globals``, one calling a ``def``, ``class`` or ``lambda`` of its module
-that it does
+``vars`` or ``globals``, a probe called through a name a star import may bind, a name
+an import binds to :mod:`sys` or the import machinery that the module binds another
+way too, as a parameter or a local, a use of the namespace of :mod:`builtins` or of an
+owner it cannot trace, as ``print.__self__.__dict__``, other than an item read,
+``get``, ``copy``, ``keys``, ``values``, ``items``, ``in`` or ``len``, through a name
+bound to one only where the module reaches neither its own namespace nor a frame's
+nor spells that name (:issue:`562`),
+one calling a ``def``, ``class`` or ``lambda`` of its module that it does
 not follow, a flag or module name bound more than once or by a scope around the gate,
 a condition passed through ``*`` or ``**``, and, in a module that may rebind its own
 names, as through ``globals()``, ``setattr``, ``exec`` or a :mod:`unittest.mock` patch
