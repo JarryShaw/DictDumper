@@ -50,17 +50,20 @@ fails instead, from a chain derived link by link:
    to ``isinstance``, or a value to it or ``issubclass``, only first beside a
    class :func:`_unbound_classes` reads, a value given ``format`` only first,
    and no reading builtin the module may rebind (:func:`_rebound_builtins`),
-   after JarryShaw/PyPCAPKit@b894095, binds no name a probe is called through by a
-   star import, binds no name an import binds to :mod:`sys` or a module of the
-   import machinery any other way too (:func:`_machinery_shadowed`), and uses the
-   namespace of :mod:`builtins`, or of an owner :func:`_reach` cannot trace, only
-   as :func:`_held_read` reads one, a name bound to it only where the module
-   reaches neither its own namespace nor a frame's nor spells that name, after
-   JarryShaw/PyPCAPKit#4267,
-   ``os.sys`` read as :mod:`sys` (#562), wherever in the module, in the code
-   ``exec``, ``eval`` or ``compile`` is given too, as :func:`_runs_unread` reads
-   it. Any other call
-   of one, as after ``importlib.util.find_spec = ...`` or
+   after JarryShaw/PyPCAPKit@b894095, every one counting as rebound beside a
+   ``__builtins__`` keyword, as ``dict(__builtins__=...)`` handed to a runner as its
+   globals, unless the call is that runner's locals, or beside a call given a string
+   spelling :mod:`gc`, as ``import_module('gc')`` (#550),
+   binds no name a probe is called through by a star import, binds no name an
+   import binds to :mod:`sys` or a module of the import machinery any other way too
+   (:func:`_machinery_shadowed`), and uses the namespace of :mod:`builtins`, or of
+   an owner :func:`_reach` cannot trace, only as :func:`_held_read` reads one, a
+   name bound to it only where the module reaches neither its own namespace nor a
+   frame's nor spells that name, after JarryShaw/PyPCAPKit#4267, ``os.sys`` read as
+   :mod:`sys` (#562), wherever in the module, in the code ``exec``, ``eval`` or
+   ``compile`` is given too, ``compile`` off :mod:`builtins` or an alias of it,
+   :mod:`unittest.mock`'s too (#550), as :func:`_runs_unread` reads it. Any other
+   call of one, as after ``importlib.util.find_spec = ...`` or
    ``importlib.util = ...``, or of ``find_spec`` bound twice or by a ``def``,
    probes a module this scan cannot read. A helper's free
    names and the helpers it calls resolve in the module, never in its caller, as
@@ -618,26 +621,33 @@ def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
     finds through one of :data:`_RUNNERS`, where :func:`_namespace_written` reads one as writing the module's
     namespace, which refuses a flag alone: one reached any way but called with a namespace of its own, as
     ``exec('sys.meta_path.clear()')`` and an alias do, in a ``def``, a ``lambda`` or a class body too, called off
-    ``builtins``, through ``getattr(builtins, 'exec')`` or ``__builtins__['exec']`` as by name; or where the code
-    one called so is given, or the builtin ``compile`` is, as is any ``compile`` reached by name or off
-    ``builtins``, as the string :func:`_code_text` resolves it to, read at the module's top level beside its
-    statements, may do what :func:`_probe_names` reads as replacing a probe, as
+    ``builtins``, through ``getattr(builtins, 'exec')`` or ``__builtins__['exec']`` as by name; or where the code one
+    called so is given, or the builtin ``compile`` is, as is any ``compile`` reached by name or off ``builtins`` or
+    an alias of it, ``mock.builtins`` too (#550), as the string :func:`_code_text` resolves it to, read at the
+    module's top level beside its statements, may do what :func:`_probe_names` reads as replacing a probe, as
     ``exec('sys.meta_path.clear()', {})`` does; ``compile`` reached any other way does too. The code calls the
     builtins the namespace it is given, as globals or locals, may bind, so each it calls reads as rebound there, as
-    by ``len = None`` beside its statements, unless that namespace is a display or ``dict()`` of constant keys
-    naming none of them, or a name bound once to one whose every load is a runner's namespace; a key naming it, a
-    ``**`` splat, a computed key, a store into it, ``update`` or a name given anything else may, as
-    ``exec(code, {'len': list.clear})`` does, and code ``compile`` makes may run with any. Code that does not parse
-    runs nothing; each runner's code is read so in turn. Code :func:`_code_text` does not resolve, as a parameter, a
-    name bound twice, an item of a container, a code object held in a name or a call of anything but ``str`` or such
-    a ``def``, is not followed, as :func:`_namespace_written` does not follow it."""
+    by ``len = None`` beside its statements, unless that namespace is a display or ``dict()`` of constant keys naming
+    none of them, or a name bound once to one whose every load is a runner's namespace; a key naming it, or
+    ``__builtins__`` given as globals (:func:`_rebound_builtins`), a ``**`` splat, a computed key, a store into it,
+    ``update`` or a name given anything else may, as ``exec(code, {'len': list.clear})`` does, and code ``compile``
+    makes may run with any. Code that does not parse runs nothing; each runner's code is read so in turn. Code
+    :func:`_code_text` does not resolve, as a parameter, a name bound twice, an item of a container, a code object
+    held in a name or a call of anything but ``str`` or such a ``def``, is not followed, as
+    :func:`_namespace_written` does not follow it."""
     def naming(node: 'ast.AST') -> 'bool':
         return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in _CODE_RUNNERS
+
+    def builtin(node: 'ast.AST') -> 'bool':  # builtins, by an import or an alias, unittest.mock's too (#550)
+        dotted = _dotted(node) or ''
+        head, _, rest = dotted.partition('.')
+        return dotted == 'builtins' or any(f'{path}.{rest}'.rstrip('.') in ('builtins', 'unittest.mock.builtins')
+                                           for path in _paths_of(head, current) or ())
 
     def compiling(node: 'Optional[ast.AST]') -> 'bool':
         func = node.func if isinstance(node, ast.Call) else None
         return (isinstance(func, ast.Name) and func.id == 'compile'
-                or isinstance(func, ast.Attribute) and func.attr == 'compile' and _dotted(func.value) == 'builtins')
+                or isinstance(func, ast.Attribute) and func.attr == 'compile' and builtin(func.value))
 
     def source(node: 'ast.Call') -> 'Optional[ast.AST]':
         return node.args[0] if node.args else next(
@@ -702,7 +712,8 @@ def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
             if id(node) in exempt:
                 continue
             if (isinstance(node, ast.Name) and node.id in _CODE_RUNNERS
-                    or isinstance(node, ast.Attribute) and node.attr in _RUNNERS
+                    or isinstance(node, ast.Attribute) and (node.attr in _RUNNERS
+                                                            or node.attr == 'compile' and builtin(node.value))
                     or isinstance(node, ast.ImportFrom) and any(alias.name in _CODE_RUNNERS for alias in node.names)
                     or isinstance(node, ast.Subscript) and naming(node.slice)):
                 return True
@@ -2804,18 +2815,28 @@ def _rebound_builtins(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     :func:`tests._pins.name_bindings` reads a binding, a parameter, other than one of a ``lambda`` its body only returns
     (:func:`_uncalled_parameters`), an import or a ``del`` too, or named by a ``global`` or ``nonlocal``, and each
     :func:`_replaced_attributes` reads it setting, as ``builtins.format = ...`` and ``setattr(builtins, 'len', ...)``
-    do; every one where it may set any, reaches ``builtins``, ``__builtins__`` or :mod:`gc` at all, star-imports, names
-    a namespace writer or runner :func:`_writes_namespace` reads, as ``exec``, ``globals``, ``f_globals`` and ``vars()``
-    given nothing are, or may store into a namespace or a value of one, as :func:`_namespace_stored` reads it, as an
-    alias of a ``__dict__``, augmented too, ``dict.update`` given one, or the builtins an item or ``get`` of one or of a
-    copy gives may, though not where it only reads one, as ``len(vars(sys))`` does, or writes a copy of one at its own
-    top level. Each tree is read once per ``own``."""
+    do; every one where it may set any, reaches ``builtins``, ``__builtins__``, as a keyword too but of a runner's
+    locals, as ``dict(__builtins__=...)`` gives its globals, or :mod:`gc` at all, by an import or a call given a string
+    spelling it, as ``import_module('gc')`` (#550), star-imports, names a namespace writer or runner
+    :func:`_writes_namespace` reads, as ``exec``, ``globals``, ``f_globals`` and ``vars()`` given nothing are, or may
+    store into a namespace or a value of one, as :func:`_namespace_stored` reads it, as an alias of a ``__dict__``,
+    augmented too, ``dict.update`` given one, or the builtins an item or ``get`` of one or of a copy gives may, though
+    not where it only reads one, as ``len(vars(sys))`` does, or writes a copy of one at its own top level. Each tree is
+    read once per ``own``."""
     read = _REBOUND.setdefault(tree, {})
     found = read.get(own)
     if found is not None:
         return found
     replaced = _replaced_attributes(tree, own)
+    local = {id(space) for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and (_dotted(node.func) or '').rpartition('.')[2] in _RUNNERS
+             for space in node.args[2:3] + [keyword.value for keyword in node.keywords if keyword.arg == 'locals']}
     reached = any(isinstance(node, ast.Name) and node.id == '__builtins__'
+                  or isinstance(node, ast.Call) and id(node) not in local  # a runner's locals binds no builtin (#550)
+                  and any(keyword.arg == '__builtins__' for keyword in node.keywords)
+                  or isinstance(node, ast.Call) and any(  # gc imported by a call, as import_module('gc') (#550)
+                      (_spelt(arg, own) or '').replace(':', '.').partition('.')[0] == 'gc'
+                      for arg in (*node.args, *(keyword.value for keyword in node.keywords)))
                   or isinstance(node, ast.Import) and any(alias.name in ('builtins', 'gc') for alias in node.names)
                   or isinstance(node, ast.ImportFrom) and (node.module in ('builtins', 'gc')
                                                            or any(alias.name == '*' for alias in node.names))
