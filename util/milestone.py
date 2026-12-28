@@ -587,7 +587,7 @@ def main(argv: list[str] | None = None, rest: Rest = gh_rest,
     version = read_version(args.version_file)
     title = milestone_title(version)
     # Read once, and only by a change that needs a milestone.
-    found = functools.lru_cache(maxsize=None)(lambda: milestones(rest, args.repo))
+    found = functools.cache(lambda: milestones(rest, args.repo))
     if args.item is not None:
         item = rest('GET', f'repos/{args.repo}/issues/{args.item}', None)
         changes = changes_for(rest, args.repo, item, version, found)
