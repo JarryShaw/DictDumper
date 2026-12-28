@@ -683,6 +683,9 @@ class UtilFloorSetTests(unittest.TestCase):
                 ([latest, conda, {'run': '"${pythonLocation}/bin/python" util/bump_version.py',
                                   'shell': 'bash -el {0}'}], {}, {'latest'}),
                 ([{'run': '"${pythonLocation}/bin/python" util/bump_version.py'}], {}, {'unset pythonLocation'}),
+                ([dict(latest, **{'if': "${{ steps.c.outcome == 'success' }}"}),
+                  {'run': '"${pythonLocation}/bin/python" util/bump_version.py'}], {},
+                 {'latest', 'unset pythonLocation'}),
                 ([{'run': '"$(command -v python || command -v python3)" util/bump_version.py'}], {}, {'image'}),
                 ([watcher, by_path], {}, {'latest'}),
                 ([aside, {'run': 'python3 util/bump_version.py'}], {}, {'image'}),
@@ -708,6 +711,10 @@ class UtilFloorSetTests(unittest.TestCase):
         self.assertEqual(floor_set(documents, '3.15'),
                          {'util/stable_branch.py', 'util/sync_develop.py', 'util/_actions.py'})
 
+
+class ScriptNameTests(unittest.TestCase):
+    """:data:`RUN` and :data:`SCRIPT_NAME` read a script's name whole, from text alone, so in the sdist too."""
+
     def test_a_hyphenated_script_name_is_read_whole(self) -> None:
         """No :file:`util/` script has a hyphen, so the patterns are read on the text alone."""
         self.assertEqual([match['name'] for match in RUN.finditer('python util/conda-build.py')], ['conda-build'])
@@ -732,6 +739,25 @@ class ConditionTests(unittest.TestCase):
                                     ("${{ case(matrix.coverage, 'yes', '') == '' && 0 == '' }}", {True})):
             with self.subTest(condition=condition):
                 self.assertEqual(outcomes(condition, leg), expected)
+
+    def test_each_function_and_comparison_reads_as_actions_does(self) -> None:
+        """PyPCAPKit's rows: strings compare without case, in ``==``, ``startsWith`` and ``contains``; ``contains``
+        over an array is membership; ``case`` returns the first true predicate's value, else its default; ``0`` is
+        false."""
+        context = {'a': {'b-c': 'X'}, 'needs': {'v': {'result': 'skipped'}}}
+        for condition, expected in (("${{ 'SUCCESS' == 'success' }}", True), ("${{ 'it''s' == 'IT''S' }}", True),
+                                    ("${{ startsWith('V1.5.0', 'v') }}", True),
+                                    ("${{ contains('conda-1.5.0+0', 'CONDA-') }}", True),
+                                    ('${{ contains(fromJSON(\'["success","skipped"]\'), needs.v.result) }}', True),
+                                    ('${{ contains(fromJSON(\'["success","skipped"]\'), \'failure\') }}', False),
+                                    ('${{ contains(fromJSON(\'["success"]\'), \'succ\') }}', False),
+                                    ("${{ case(a.b-c != '', 'yes', 'no') == 'yes' }}", True),
+                                    ("${{ case(a.d == 'x', 'yes', a.b-c == 'x', 'it''s', 'no') == 'it''s' }}", True),
+                                    ("${{ case(true, 'first', true, 'second', 'no') == 'first' }}", True),
+                                    ("${{ case(a.d == 'x', 'yes', 'no') == 'no' }}", True),
+                                    ('${{ 0 }}', False), ("${{ 25 == '25' }}", True), ("${{ 'true' == true }}", False)):
+            with self.subTest(condition=condition):
+                self.assertIs(evaluate_condition(condition, context), expected)
 
     def test_a_form_outside_the_subset_raises(self) -> None:
         for condition in ('${{ toJSON(github) }}', '${{ case(true, 1) }}', '${{ always(1) }}',
