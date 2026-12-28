@@ -18,10 +18,12 @@ Breaking Changes
   :class:`~dictdumper.utilities.warnings.RegistryWarning`, where it was silent
   (:issue:`219`, :issue:`220`, :pr:`563`, :issue:`221`, :pr:`565`).
 
-* On Python 3.15, a :class:`frozendict` or a :class:`sentinel` no longer reaches a
-  subclass's :meth:`~dictdumper.dumper.Dumper.default` or a catch-all entry for
-  :class:`object`, since every format has an entry for each. To keep custom output
-  for one, register it on a subclass or convert it in
+* On Python 3.15, a :class:`frozendict` or a :class:`sentinel` no longer reaches the
+  :meth:`~dictdumper.dumper.Dumper.default`, or a catch-all entry for :class:`object`,
+  of a subclass of a built-in dumper, since every format has an entry for each, and on
+  any other :class:`~dictdumper.dumper.Dumper` subclass a :class:`sentinel` reaches
+  them as the record of its text that :class:`~dictdumper.dumper.Dumper` holds, not as
+  itself. To keep custom output for one, register it on a subclass or convert it in
   :meth:`~dictdumper.dumper.Dumper.object_hook` (:issue:`584`, :pr:`589`).
 
 Added
@@ -62,8 +64,10 @@ Added
 * On Python 3.15, every format writes a :class:`frozendict` in a block as it writes
   a :class:`dict`, and a :class:`sentinel` as a record of its :func:`repr`, Tree as
   the repr itself, where 1.0.0's dumpers raised
-  :exc:`~dictdumper.utilities.exceptions.DumperError` for each (:issue:`584`,
-  :pr:`589`).
+  :exc:`~dictdumper.utilities.exceptions.DumperError` for each. To match,
+  :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is true
+  for a :class:`frozendict` that is true, as for a :class:`dict`, where it was false
+  (:issue:`584`, :pr:`589`).
 
 Documentation
 -------------
