@@ -504,11 +504,12 @@ through other code is outside it: another module's attribute or a call's result 
 than those named here, as ``timeit.gc`` or ``functools.partial(__import__, 'sys')()``,
 a frame's ``f_builtins``, or a string another module runs, as ``timeit.timeit`` does;
 and ``patch.multiple`` given a string target reads as setting a member of :mod:`sys`
-or the import machinery only where it is a probe, ``sys.modules``, ``__import__``,
-``import_module`` or ``resolve_name``, and a builtin the import machinery loads only
-where the string names :mod:`builtins`, so ``patch.multiple('sys', meta_path=[])``
-reads, as ``patch.dict`` given ``'os.__builtins__'`` does (:issue:`550`). A flag whose
-condition is not a distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
+or the import machinery only where it is a part of a probe's chain, what ``**`` gives,
+``sys.modules``, ``__import__``, ``import_module`` or ``resolve_name``, and a builtin
+the import machinery loads only where the string names :mod:`builtins`, so
+``patch.multiple('sys', meta_path=[])`` reads, as ``patch.dict`` given
+``'os.__builtins__'`` does (:issue:`550`). A flag whose condition is not a
+distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
 ``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with its reason.
 
 ``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
