@@ -21,6 +21,10 @@ so a test may edit what it gets without the next caller seeing the edit.
 * **A secret or the run's token is read by name, by index or whole**, in any key
   of a job or of the workflow, which each job inherits. :func:`job_reads` names
   what a job reads, and :func:`secret_readers` where a workflow reads a secret.
+* **An** ``if:`` **is read in PyPCAPKit's subset of Actions' expressions**, function
+  calls included: :func:`parse_condition` reads it and :func:`evaluate_condition`
+  evaluates it. Anything outside the subset raises :exc:`UnsupportedExpression`
+  rather than reading as true or false.
 
 """
 
@@ -29,6 +33,7 @@ from __future__ import annotations
 import copy
 import functools
 import importlib.util
+import json
 import pathlib
 import re
 import unittest
@@ -52,7 +57,8 @@ if TYPE_CHECKING:
     PathLike = str | os.PathLike[str]
 
 __all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'READ', 'FORMS', 'load', 'loads', 'job', 'steps',
-           'pinned', 'versions', 'reads', 'job_reads', 'secret_readers']
+           'pinned', 'versions', 'reads', 'job_reads', 'secret_readers', 'UnsupportedExpression', 'NULL', 'STATUS',
+           'parse_condition', 'evaluate_condition']
 
 #: The repository root.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -209,3 +215,219 @@ def secret_readers(spec: dict[str, Any]) -> list[str]:
         places.append((job_id, {key: value for key, value in job.items() if key != 'steps'}))
         places += [(f"{job_id}: {step.get('name') or step.get('uses')}", step) for step in job.get('steps') or []]
     return [place for place, value in places if any(name.partition('.')[0] == 'secrets' for name in reads(value))]
+
+
+class UnsupportedExpression(Exception):
+    """An expression outside the subset :func:`parse_condition` reads: a condition left unread is one left unchecked,
+    so it raises rather than reading as either answer."""
+
+
+class _Null:
+    """Actions' ``null``, which an unset context property reads as, told apart from :data:`None`."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return 'null'
+
+
+#: Actions' ``null``, compared by identity.
+NULL = _Null()
+#: The key of a context holding the status functions' answers, as ``{'cancelled': False, ...}``, which no path can
+#: name.
+STATUS = 'status()'
+#: A token of an expression: whitespace, an operator, a string, a non-negative integer or a name, a dotted path whole.
+_TOKEN = re.compile(r"(?P<space>\s+)|(?P<op>&&|\|\||==|!=|\(|\)|,|!)|(?P<string>'(?:[^']|'')*')|(?P<number>\d+)"
+                    r'|(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)')
+#: Each function read, lower-cased as Actions matches it, with its argument count; ``case`` takes any odd count
+#: from three.
+_FUNCTIONS = {'always': 0, 'cancelled': 0, 'success': 0, 'failure': 0, 'startswith': 2, 'contains': 2,
+              'fromjson': 1, 'case': 3}
+
+
+class _Parser:
+    """A recursive-descent reader of an expression's tokens into a tuple tree, binding ``!`` tightest, then ``==``
+    and ``!=``, ``&&`` and ``||``, Actions' own order."""
+
+    def __init__(self, tokens: list[tuple[str, str]]) -> None:
+        self.tokens = tokens
+        self.index = 0
+
+    def accept(self, text: str) -> bool:
+        if self.index < len(self.tokens) and self.tokens[self.index][1] == text:
+            self.index += 1
+            return True
+        return False
+
+    def expect(self, text: str) -> None:
+        if not self.accept(text):
+            raise UnsupportedExpression(f'expected {text!r} at token {self.index} of {self.tokens!r}')
+
+    def disjunction(self) -> tuple[Any, ...]:
+        node = self.conjunction()
+        while self.accept('||'):
+            node = ('or', node, self.conjunction())
+        return node
+
+    def conjunction(self) -> tuple[Any, ...]:
+        node = self.comparison()
+        while self.accept('&&'):
+            node = ('and', node, self.comparison())
+        return node
+
+    def comparison(self) -> tuple[Any, ...]:
+        node = self.unary()
+        for operator, kind in (('==', 'eq'), ('!=', 'ne')):
+            if self.accept(operator):
+                return kind, node, self.unary()
+        return node
+
+    def unary(self) -> tuple[Any, ...]:
+        if self.accept('!'):
+            return 'not', self.unary()
+        if self.index == len(self.tokens):
+            raise UnsupportedExpression('the expression ends where a term was expected')
+        kind, text = self.tokens[self.index]
+        self.index += 1
+        if kind == 'op' and text == '(':
+            node = self.disjunction()
+            self.expect(')')
+            return node
+        if kind == 'string':
+            return 'lit', text[1:-1].replace("''", "'")
+        if kind == 'number':
+            return 'lit', int(text)
+        if kind != 'name':
+            raise UnsupportedExpression(f'unexpected {text!r} where a term was expected')
+        name = text.casefold()
+        if name in ('true', 'false', 'null'):
+            return 'lit', NULL if name == 'null' else name == 'true'
+        if not self.accept('('):
+            return 'path', text
+        arguments = []
+        if not self.accept(')'):
+            arguments.append(self.disjunction())
+            while self.accept(','):
+                arguments.append(self.disjunction())
+            self.expect(')')
+        count = len(arguments)
+        if name not in _FUNCTIONS or (count < 3 or count % 2 == 0 if name == 'case' else count != _FUNCTIONS[name]):
+            raise UnsupportedExpression(f'{text}() with {count} argument(s) is outside the subset')
+        return 'call', name, arguments
+
+
+def parse_condition(condition: str) -> tuple[Any, ...]:
+    """``condition``, an ``if:`` value, as a tree :func:`evaluate_condition` walks, its one ``${{ }}`` stripped where
+    it has one; :exc:`UnsupportedExpression` outside the subset, a template of several included."""
+    body = condition.strip()
+    if body.startswith('${{') and body.endswith('}}'):
+        body = body[3:-2]
+    if '${{' in body or '}}' in body:
+        raise UnsupportedExpression(f'{condition!r} is not one whole expression')
+    tokens: list[tuple[str, str]] = []
+    pos = 0
+    while pos < len(body):
+        match = _TOKEN.match(body, pos)
+        if match is None:
+            raise UnsupportedExpression(f'cannot read {body[pos:]!r} in {condition!r}')
+        if match.lastgroup != 'space':
+            tokens.append((match.lastgroup or '', match.group()))
+        pos = match.end()
+    parser = _Parser(tokens)
+    node = parser.disjunction()
+    if parser.index != len(tokens):
+        raise UnsupportedExpression(f'{tokens[parser.index][1]!r} is left over in {condition!r}')
+    return node
+
+
+def _truthy(value: object) -> bool:
+    """Actions' truthiness: ``false``, ``''``, ``0`` and ``null`` are false, an array or an object true."""
+    if value is NULL or isinstance(value, bool):
+        return value is True
+    if isinstance(value, (str, int, float)):
+        return value not in ('', 0)
+    return True
+
+
+def _as_string(value: object) -> str:
+    if value is NULL:
+        return ''
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def _as_number(value: object) -> float:
+    """``value`` as a number, as a comparison casts it: a string that is none, an array and an object are NaN."""
+    if value is NULL or isinstance(value, bool):
+        return float(value is True)
+    if isinstance(value, str):
+        try:
+            return float(value.strip() or 0)
+        except ValueError:
+            return float('nan')
+    return float(value) if isinstance(value, (int, float)) else float('nan')
+
+
+def _equal(left: object, right: object) -> bool:
+    """``left == right`` as Actions compares: strings without case, other types mixed as numbers."""
+    if isinstance(left, str) and isinstance(right, str):
+        return left.casefold() == right.casefold()
+    if isinstance(left, bool) and isinstance(right, bool) or left is NULL and right is NULL:
+        return left is right
+    return _as_number(left) == _as_number(right)
+
+
+def _lookup(path: str, context: dict[str, Any]) -> object:
+    """The value at ``path`` in ``context``, :data:`NULL` where unset; a root ``context`` lacks raises."""
+    parts = path.split('.')
+    if parts[0] not in context:
+        raise UnsupportedExpression(f'{path} reads the context {parts[0]}, which is not modelled')
+    node: object = context
+    for part in parts:
+        if not isinstance(node, dict) or part not in node:
+            return NULL
+        node = node[part]
+    return node
+
+
+def _evaluate(node: tuple[Any, ...], context: dict[str, Any]) -> object:
+    """The value of ``node``, not its truthiness: ``&&``, ``||`` and ``case`` return an operand, reading no other."""
+    kind = node[0]
+    if kind == 'lit':
+        return node[1]
+    if kind == 'path':
+        return _lookup(node[1], context)
+    if kind == 'not':
+        return not _truthy(_evaluate(node[1], context))
+    if kind in ('and', 'or'):
+        left = _evaluate(node[1], context)
+        return _evaluate(node[2], context) if _truthy(left) is (kind == 'and') else left
+    if kind in ('eq', 'ne'):
+        return _equal(_evaluate(node[1], context), _evaluate(node[2], context)) is (kind == 'eq')
+    name, arguments = node[1], node[2]
+    if name == 'case':
+        for predicate, value in zip(arguments[:-1:2], arguments[1::2]):
+            if _truthy(_evaluate(predicate, context)):
+                return _evaluate(value, context)
+        return _evaluate(arguments[-1], context)
+    if name == 'always':
+        return True
+    if name in ('cancelled', 'success', 'failure'):
+        status = context.get(STATUS) or {}
+        if name not in status:
+            raise UnsupportedExpression(f'the context holds no answer for {name}()')
+        return bool(status[name])
+    values = [_evaluate(argument, context) for argument in arguments]
+    if name == 'fromjson':
+        return json.loads(_as_string(values[0]))
+    if name == 'startswith':
+        return _as_string(values[0]).casefold().startswith(_as_string(values[1]).casefold())
+    haystack, needle = values
+    if isinstance(haystack, list):
+        return any(_equal(item, needle) for item in haystack)
+    return _as_string(needle).casefold() in _as_string(haystack).casefold()
+
+
+def evaluate_condition(condition: str, context: dict[str, Any]) -> bool:
+    """Whether ``condition``, an ``if:`` value, holds in ``context``: each context by its root, and the status
+    functions' answers under :data:`STATUS`. ``fromJSON`` of a value that is no JSON raises :exc:`ValueError`."""
+    return _truthy(_evaluate(parse_condition(condition), context))

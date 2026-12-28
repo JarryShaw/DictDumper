@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import ast
 import configparser
+import itertools
 import pathlib
 import re
 import sys
@@ -45,6 +46,7 @@ from unittest import mock
 from tests import _workflows
 from tests._util_floors import (UTIL_FLOOR, UTIL_FLOOR_SCRIPTS, UTIL_LATEST, VERSIONS, read_latest,
                                 skip_unless_util_latest)
+from tests._workflows import NULL, STATUS, UnsupportedExpression, evaluate_condition, parse_condition
 from tests.project.test_python_versions import legs, live_outputs, matrix, python_versions, resolve
 
 if TYPE_CHECKING:
@@ -100,19 +102,35 @@ FLOOR_PYTHONS = frozenset({'leg', 'image', 'conda'})
 #: A setup-python ``python-version`` naming the leg's version, or the script's ``latest`` output.
 LEG_VERSION = re.compile(r'\$\{\{\s*matrix\.python-version\s*\}\}')
 LATEST_VERSION = re.compile(r'\$\{\{\s*(?:needs|steps)\.[\w-]+\.outputs\.latest\s*\}\}')
+#: A setup-python's ``python-path`` output, as a step's ``env`` passes it on.
+PYTHON_PATH = re.compile(r'\$\{\{\s*steps\.(?P<id>[\w-]+)\.outputs\.python-path\s*\}\}')
 
-#: A :file:`util/` script a ``run:`` runs: ``python`` or ``python3``, bare or as the image's
-#: ``/usr/bin/python3``, its options, then the script by any path ending in its name, as
-#: project-status.yml runs the copy it fetches, or as ``-m util.<name>``. A compile, as
-#: ``python -m compileall``, runs none.
-RUN = re.compile(r'''(?<![\w./${}-])(?P<image>/usr/bin/)?python3?\s+(?:-[WX]\s+\S+\s+|-(?!m\s)\S+\s+)*'''
-                 r'''(?:-m\s+util\.(?P<module>\w+)\b|["']?[^\s"']*?(?<![\w.-])(?P<name>\w+)\.py\b)''')
+#: A :file:`util/` script a ``run:`` runs: an interpreter, its options, then the script by
+#: any path ending in its name, as project-status.yml runs the copy it fetches, or as
+#: ``-m util.<name>``. The interpreter is ``python`` or ``python3``, bare or as the image's
+#: ``/usr/bin/python3``, ``"${pythonLocation}/bin/python"``,
+#: ``"$(command -v python || command -v python3)"`` or a quoted variable; anything else
+#: naming a Python or a variable is ``other``, which :func:`script_runs` reads as unplaced.
+#: A compile, as ``python -m compileall``, runs none. Not seen, so a script reached only so
+#: goes unread: ``pypy3 util/x.py``, ``coverage run``, ``./util/x.py``, ``sh util/x.py``, a
+#: backslash-newline before the path, and a loop running each name of a list, as
+#: ``for f in a.py b.py; do python3 "$f"; done``. A listed script reached only so fails, as running
+#: on no floor Python.
+RUN = re.compile(
+    r'''(?<![\w./${}-])(?:(?P<image>/usr/bin/)?(?P<bare>python3?)|(?P<located>"\$\{pythonLocation\}/bin/python3?")'''
+    r'''|(?P<either>"\$\(command -v python \|\| command -v python3\)")|"\$\{?(?P<var>\w+)\}?"'''
+    r'''|(?P<other>"\$\([^"]*\)"|"\$[^"\s]*"|\$\{?\w+\}?|[^\s"'=()]*python[\w.]*(?<!\.py)))'''
+    r'''\s+(?:-[WX]\s+\S+\s+|-(?!m\s)\S+\s+)*'''
+    r'''(?:-m\s+util\.(?P<module>\w+)\b|["']?[^\s"']*?(?<![\w.-])(?P<name>\w[\w-]*)\.py\b)''')
+
+#: The setup actions that change the Python a step runs on.
+SETUPS = ('actions/setup-python@', 'conda-incubator/setup-miniconda@')
 
 #: A login shell, which activates conda's base environment after setup-miniconda.
 LOGIN_SHELL = re.compile(r'^bash\s+-\w*l')
 
 #: A script's file name in a string, as a test names a script it loads or runs.
-SCRIPT_NAME = re.compile(r'(?<![\w.-])(?P<stem>\w+)\.py\b')
+SCRIPT_NAME = re.compile(r'(?<![\w.-])(?P<stem>\w[\w-]*)\.py\b')
 
 #: The test modules naming a script off :data:`UTIL_FLOOR_SCRIPTS` that neither load nor
 #: run one, each with what they read.
@@ -154,45 +172,139 @@ def util_imports(tree: ast.Module) -> set[str]:
     return found
 
 
-def script_runs(documents: dict[str, Any]) -> Iterator[tuple[str, str, frozenset[str]]]:
-    """Each :file:`util/` script a step of ``documents``, parsed workflows by file name, runs: where, the script,
-    and each Python it may run on.
+def outcomes(condition: Any, leg: dict[str, Any]) -> set[bool]:
+    """What an ``if:`` can read on ``leg``, whatever the contexts other than ``matrix`` hold.
 
-    A job starts on the runner image's ``python3``, ``image``. A setup-python moves it to
-    ``leg``, the leg's version, to ``latest``, or to ``setup-python <version>`` for any
-    other, and one with an ``if:`` may not run, so the Python before it stays possible.
-    After setup-miniconda, a login shell's ``python`` is conda's base, ``conda``. A
-    comment line runs nothing.
+    Each other path takes each string the condition or the leg holds, ``''``, ``null``
+    and one more, and each status function both answers; a condition outside
+    :func:`~tests._workflows.parse_condition`'s subset raises.
+
+    """
+    if condition is None or isinstance(condition, bool):
+        return {condition is not False}
+    # Beside the strings it names, a path can be empty, unset or any other value, and each reads differently.
+    paths, values, todo = set(), {NULL, '', 'other'}, [parse_condition(str(condition))]
+    values.update(value for value in leg.values() if isinstance(value, str))
+    while todo:
+        node = todo.pop()
+        if node[0] == 'path' and not node[1].startswith('matrix.'):
+            paths.add(node[1])
+        elif node[0] == 'lit' and isinstance(node[1], str):
+            values.add(node[1])
+        todo.extend(child for part in node[1:] for child in (part if isinstance(part, list) else [part])
+                    if isinstance(child, tuple))
+    found: set[bool] = set()
+    for assignment in itertools.product(sorted(values, key=repr), repeat=len(paths)):
+        for status in itertools.product((False, True), repeat=3):
+            context: Any = {'matrix': leg, STATUS: dict(zip(('cancelled', 'success', 'failure'), status))}
+            for path, value in zip(sorted(paths), assignment):
+                *parents, last = path.split('.')
+                node = context
+                for part in parents:
+                    node = node.setdefault(part, {})
+                if value is not NULL:
+                    node[last] = value
+            try:
+                found.add(evaluate_condition(str(condition), context))
+            except ValueError:  # fromJSON of a value no run writes
+                found.update((True, False))
+            if found == {True, False}:
+                return found
+    return found
+
+
+def job_legs(name: str, job_id: str, job: dict[str, Any]) -> list[dict[str, Any]]:
+    """The legs ``job`` expands to: one with no matrix, else as :func:`~tests.project.test_python_versions.legs`
+    expands its matrix, read from the script's outputs by :func:`~tests.project.test_python_versions.matrix` where it
+    holds an expression."""
+    spec = (job.get('strategy') or {}).get('matrix')
+    if spec is None:
+        return [{}]
+    return legs(matrix(name, job_id) if '${{' in str(spec) else spec)
+
+
+def setup_python(name: str, job_id: str, step: dict[str, Any], leg: dict[str, Any], latest: str) -> str | None:
+    """The Python a setup-python step puts first: ``latest``, ``leg`` for an older one, or ``setup-python <version>``
+    for a version neither the leg nor an output names; :data:`None` where the output names none."""
+    text = str((step.get('with') or {}).get('python-version'))
+    if LATEST_VERSION.fullmatch(text):
+        return 'latest'
+    try:
+        version = leg.get('python-version') if LEG_VERSION.fullmatch(text) else resolve(name, job_id, text)
+    except (AssertionError, KeyError, OSError, StopIteration):
+        version = None
+    if version is None:
+        return f'setup-python {text}'
+    versions = str(version).split()
+    return None if not versions else 'latest' if set(versions) == {latest} else 'leg'
+
+
+def script_runs(documents: dict[str, Any], latest: str) -> Iterator[tuple[str, str, frozenset[str]]]:
+    """Each :file:`util/` script a step of ``documents``, parsed workflows by file name, runs: where, the script,
+    and each Python it may run on, over the legs of its job.
+
+    A job starts on the runner image's ``python3``, ``image``, with ``pythonLocation``
+    unset. A setup-python moves both to its own Python, as :func:`setup_python` names it,
+    and one that may not run leaves the Python before it possible; one with
+    ``update-environment: false`` moves neither, and a variable holding its
+    ``python-path`` output reads its Python. After setup-miniconda, a login shell's
+    ``python`` is conda's base, ``conda``. A step whose ``if:`` cannot hold on a leg, and
+    a comment line, run nothing there.
 
     """
     for name, document in sorted(documents.items()):
         shell = ((document.get('defaults') or {}).get('run') or {}).get('shell')
         for job_id, job in (document.get('jobs') or {}).items():
             job_shell = ((job.get('defaults') or {}).get('run') or {}).get('shell', shell)
-            pythons, conda = frozenset({'container' if 'container' in job else 'image'}), False
-            for step in job.get('steps') or []:
-                uses = str(step.get('uses', ''))
-                if uses.startswith('actions/setup-python@'):
-                    version = str((step.get('with') or {}).get('python-version'))
-                    found = ('leg' if LEG_VERSION.fullmatch(version) else
-                             'latest' if LATEST_VERSION.fullmatch(version) else f'setup-python {version}')
-                    pythons = pythons | {found} if 'if' in step else frozenset({found})
-                elif uses.startswith('conda-incubator/setup-miniconda@'):
-                    conda = True
-                run = '\n'.join(line for line in str(step.get('run') or '').splitlines()
-                                if not line.lstrip().startswith('#'))
-                login = conda and LOGIN_SHELL.match(str(step.get('shell', job_shell) or '')) is not None
-                for match in RUN.finditer(run):
-                    script = f"util/{match['module'] or match['name']}.py"
-                    if (ROOT / script).is_file():
+            found: dict[tuple[str, str], set[str]] = {}
+            for leg in job_legs(name, job_id, job):
+                pythons = frozenset({'container' if 'container' in job else 'image'})
+                located: frozenset[str] = frozenset({'unset pythonLocation'})
+                conda: frozenset[str] = frozenset()
+                paths: dict[Any, str] = {}
+                for step in job.get('steps') or []:
+                    uses = str(step.get('uses', ''))
+                    run = '\n'.join(line for line in str(step.get('run') or '').splitlines()
+                                    if not line.lstrip().startswith('#'))
+                    matches = [match for match in RUN.finditer(run)
+                               if (ROOT / f"util/{match['module'] or match['name']}.py").is_file()]
+                    if not (matches or uses.startswith(SETUPS)):
+                        continue
+                    ran = outcomes(step.get('if'), leg)
+                    if True not in ran:
+                        continue
+                    if uses.startswith('actions/setup-python@'):
+                        python = setup_python(name, job_id, step, leg, latest)
+                        if python is None:
+                            continue
+                        paths[step.get('id')] = python
+                        if str((step.get('with') or {}).get('update-environment', True)).lower() != 'false':
+                            pythons = pythons | {python} if False in ran else frozenset({python})
+                            located = located | {python} if False in ran else frozenset({python})
+                    elif uses.startswith('conda-incubator/setup-miniconda@'):
+                        conda = conda | {'conda'} | (pythons if False in ran else frozenset())
+                    bare = conda if conda and LOGIN_SHELL.match(str(step.get('shell', job_shell) or '')) else pythons
+                    env = dict(document.get('env') or {}, **(job.get('env') or {}), **(step.get('env') or {}))
+                    for match in matches:
+                        if match['image']:
+                            on = {'image'}
+                        elif match['bare'] or match['either']:
+                            on = set(bare)
+                        elif match['located']:
+                            on = set(located)
+                        else:
+                            source = PYTHON_PATH.fullmatch(str(env.get(match['var']))) if match['var'] else None
+                            on = ({paths[source['id']]} if source and source['id'] in paths else
+                                  {f'unplaced {match["other"] or match["var"]}'})
                         where = f"{name} {job_id}: {step.get('name') or uses or 'a step'}"
-                        yield where, script, (frozenset({'image'}) if match['image'] else
-                                              frozenset({'conda'}) if login else pythons)
+                        found.setdefault((where, f"util/{match['module'] or match['name']}.py"), set()).update(on)
+            for (where, script), on in sorted(found.items()):
+                yield where, script, frozenset(on)
 
 
-def floor_set(documents: dict[str, Any]) -> set[str]:
+def floor_set(documents: dict[str, Any], latest: str) -> set[str]:
     """The scripts :func:`script_runs` finds on a :data:`FLOOR_PYTHONS` Python, and each script they import."""
-    found = {script for _, script, pythons in script_runs(documents) if pythons & FLOOR_PYTHONS}
+    found = {script for _, script, pythons in script_runs(documents, latest) if pythons & FLOOR_PYTHONS}
     todo = sorted(found)
     while todo:
         path = ROOT / todo.pop()
@@ -497,14 +609,15 @@ class UtilFloorSetTests(unittest.TestCase):
     def setUp(self) -> None:
         if not _workflows.WORKFLOWS.is_dir():
             self.skipTest('.github/ is not shipped in the source distribution')
+        self.latest = live_outputs()['latest']
         self.documents = workflows()
-        self.runs = list(script_runs(self.documents))
+        self.runs = list(script_runs(self.documents, self.latest))
 
     def test_the_floor_set_is_what_the_workflows_run_on_such_a_python(self) -> None:
         where: dict[str, list[str]] = {}
         for place, script, pythons in self.runs:
             where.setdefault(script, []).append(f'{place} on {"/".join(sorted(pythons))}')
-        found = floor_set(self.documents)
+        found = floor_set(self.documents, self.latest)
         extra = {script: where.get(script, ['imported']) for script in sorted(found - set(UTIL_FLOOR_SCRIPTS))}
         self.assertEqual(extra, {}, 'runs on a floor Python, so it is held to the floor')
         self.assertEqual(sorted(set(UTIL_FLOOR_SCRIPTS) - found), [], 'runs on no floor Python, so it leaves the list')
@@ -515,8 +628,7 @@ class UtilFloorSetTests(unittest.TestCase):
         self.assertEqual(unknown, [])
 
     def test_each_latest_is_the_version_files(self) -> None:
-        """Each setup-python :func:`script_runs` reads as ``latest`` resolves to the script's ``latest``."""
-        latest = live_outputs()['latest']
+        """Each setup-python :data:`LATEST_VERSION` reads as ``latest`` resolves to the script's ``latest``."""
         resolved = [(name, job_id, resolve(name, job_id, version))
                     for name, document in self.documents.items() for job_id, job in document['jobs'].items()
                     for step in job.get('steps') or []
@@ -526,7 +638,7 @@ class UtilFloorSetTests(unittest.TestCase):
         self.assertTrue(resolved)
         for name, job_id, version in resolved:
             with self.subTest(workflow=name, job=job_id):
-                self.assertEqual(version, latest)
+                self.assertEqual(version, self.latest)
 
     def test_every_other_script_runs_on_latest_alone_or_by_hand(self) -> None:
         others = {f'util/{path.name}' for path in (ROOT / 'util').glob('*.py')} - set(UTIL_FLOOR_SCRIPTS)
@@ -548,18 +660,40 @@ class UtilFloorSetTests(unittest.TestCase):
         leg = {'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}
         conda = {'uses': 'conda-incubator/setup-miniconda@x'}
         run = {'run': 'python util/bump_version.py'}
+        legs_of = {'strategy': {'matrix': {'python-version': ['3.11', '3.15']}}}
+        covered = {'strategy': {'matrix': {'python-version': ['3.11', '3.15'],
+                                           'include': [{'python-version': '3.15', 'coverage': True}]}}}
+        aside = dict(latest, **{'with': dict(latest['with'], **{'update-environment': False})})
+        watcher = dict(aside, id='w')
+        by_path = {'run': '"$W" util/bump_version.py', 'env': {'W': '${{ steps.w.outputs.python-path }}'}}
         for steps, job, expected in (
                 ([{'run': 'python3 util/bump_version.py'}], {}, {'image'}),
                 ([latest, {'run': 'python util/bump_version.py --print-version'}], {}, {'latest'}),
-                ([leg, {'run': 'version="$(python util/bump_version.py)"'}], {}, {'leg'}),
+                ([leg, {'run': 'version="$(python util/bump_version.py)"'}], {},
+                 {'setup-python ${{ matrix.python-version }}'}),
+                ([leg, run], legs_of, {'leg', 'latest'}),
+                ([leg, dict(run, **{'if': "${{ matrix.python-version == '3.15' }}"})], legs_of, {'latest'}),
+                ([leg, dict(run, **{'if': '${{ !cancelled() && matrix.coverage }}'})], covered, {'latest'}),
                 ([latest, {'run': '/usr/bin/python3 util/bump_version.py'}], {}, {'image'}),
                 ([latest, conda, dict(run, shell='bash -el {0}')], {}, {'conda'}),
+                ([latest, dict(conda, **{'if': "${{ steps.p.outcome == 'success' }}"}),
+                  dict(run, shell='bash -el {0}')], {}, {'conda', 'latest'}),
                 ([latest, conda, run], {}, {'latest'}),
                 ([latest, conda, run], {'defaults': {'run': {'shell': 'bash -l {0}'}}}, {'conda'}),
+                ([latest, conda, {'run': '"${pythonLocation}/bin/python" util/bump_version.py',
+                                  'shell': 'bash -el {0}'}], {}, {'latest'}),
+                ([{'run': '"${pythonLocation}/bin/python" util/bump_version.py'}], {}, {'unset pythonLocation'}),
+                ([{'run': '"$(command -v python || command -v python3)" util/bump_version.py'}], {}, {'image'}),
+                ([watcher, by_path], {}, {'latest'}),
+                ([aside, {'run': 'python3 util/bump_version.py'}], {}, {'image'}),
+                ([{'run': '"$W" util/bump_version.py'}], {}, {'unplaced W'}),
+                ([latest, {'run': '"$(command -v python3)" util/bump_version.py'}], {},
+                 {'unplaced "$(command -v python3)"'}),
                 ([{'run': 'python3 "${RUNNER_TEMP}/bump_version.py" --item 1'}], {}, {'image'}),
                 ([{'run': 'python -I -X dev -m util.bump_version'}], {}, {'image'}),
                 ([latest, {'run': 'python util/cap_file_size.py python util/bump_version.py'}], {}, {'latest'}),
-                ([dict(latest, **{'if': 'false'}), run], {}, {'image', 'latest'}),
+                ([dict(latest, **{'if': 'false'}), run], {}, {'image'}),
+                ([dict(latest, **{'if': "${{ steps.c.outcome == 'success' }}"}), run], {}, {'image', 'latest'}),
                 ([{'uses': 'actions/setup-python@x', 'with': {'python-version': '3.13'}}, run], {},
                  {'setup-python 3.13'}),
                 ([run], {'container': 'python:3.11'}, {'container'}),
@@ -567,11 +701,49 @@ class UtilFloorSetTests(unittest.TestCase):
                 ([{'run': 'python3 util/missing.py; cat util/bump_version.py'}], {}, None)):
             with self.subTest(steps=steps, job=job):
                 documents = {'probe.yml': {'jobs': {'probe': dict(job, steps=steps)}}}
-                found = {script: set(pythons) for _, script, pythons in script_runs(documents)
+                found = {script: set(pythons) for _, script, pythons in script_runs(documents, '3.15')
                          if script == 'util/bump_version.py'}
                 self.assertEqual(found, {} if expected is None else {'util/bump_version.py': expected})
         documents = {'probe.yml': {'jobs': {'probe': {'steps': [{'run': 'python3 util/stable_branch.py'}]}}}}
-        self.assertEqual(floor_set(documents), {'util/stable_branch.py', 'util/sync_develop.py', 'util/_actions.py'})
+        self.assertEqual(floor_set(documents, '3.15'),
+                         {'util/stable_branch.py', 'util/sync_develop.py', 'util/_actions.py'})
+
+    def test_a_hyphenated_script_name_is_read_whole(self) -> None:
+        """No :file:`util/` script has a hyphen, so the patterns are read on the text alone."""
+        self.assertEqual([match['name'] for match in RUN.finditer('python util/conda-build.py')], ['conda-build'])
+        self.assertEqual([match['stem'] for match in SCRIPT_NAME.finditer("'util/conda-build.py'")], ['conda-build'])
+
+
+class ConditionTests(unittest.TestCase):
+    """:func:`outcomes` reads a step's ``if:`` through :func:`~tests._workflows.parse_condition`, function calls
+    included, and refuses a form outside its subset."""
+
+    def test_each_form_reads_as_it_can_hold(self) -> None:
+        leg = {'python-version': '3.11', 'os': 'ubuntu-latest'}
+        for condition, expected in ((None, {True}), (True, {True}), (False, {False}), ('false', {False}),
+                                    ("${{ matrix.python-version == '3.11' }}", {True}),
+                                    ("matrix.python-version != '3.11'", {False}),
+                                    ('${{ always() }}', {True}), ('${{ !cancelled() }}', {True, False}),
+                                    ("${{ failure() && steps.r.outcome == 'failure' }}", {True, False}),
+                                    ('${{ fromJSON(steps.v.outputs.ok) }}', {True, False}),
+                                    ("${{ startsWith(github.ref, 'refs/tags/') }}", {True, False}),
+                                    ("${{ contains(matrix.os, 'UBUNTU') }}", {True}),
+                                    ("${{ contains(fromJSON('[1, 2]'), 3) || !(matrix.os) }}", {False}),
+                                    ("${{ case(matrix.coverage, 'yes', '') == '' && 0 == '' }}", {True})):
+            with self.subTest(condition=condition):
+                self.assertEqual(outcomes(condition, leg), expected)
+
+    def test_a_form_outside_the_subset_raises(self) -> None:
+        for condition in ('${{ toJSON(github) }}', '${{ case(true, 1) }}', '${{ always(1) }}',
+                          '${{ github.ref == }}', '${{ (github.ref }}', "${{ github.ref 'x' }}", '${{ a ~ b }}',
+                          '${{ && }}', "${{ github.ref }} == ${{ 'x' }}"):
+            with self.subTest(condition=condition), self.assertRaises(UnsupportedExpression):
+                outcomes(condition, {})
+        for status in ('cancelled', 'success', 'failure'):
+            with self.subTest(status=status), self.assertRaises(UnsupportedExpression):
+                evaluate_condition(f'{status}()', {})
+        with self.assertRaises(UnsupportedExpression):
+            evaluate_condition('steps.x.outcome', {'matrix': {}})
 
 
 if __name__ == '__main__':
