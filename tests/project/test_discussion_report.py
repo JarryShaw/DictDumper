@@ -38,7 +38,7 @@ from tests._bash import bash_argv
 from tests._workflows import ROOT, WORKFLOWS, load, pinned
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 SCRIPT = ROOT / 'util' / 'discussion_report.py'
 BASH = shutil.which('bash')
@@ -159,24 +159,24 @@ class _FakeGitHub(unittest.TestCase):
             'discussions': [],
         })
 
-    def write_state(self, state: 'dict[str, Any]') -> None:
+    def write_state(self, state: dict[str, Any]) -> None:
         self.state_path.write_text(json.dumps(state), encoding='utf-8')
 
     @property
-    def state(self) -> 'dict[str, Any]':
+    def state(self) -> dict[str, Any]:
         return json.loads(self.state_path.read_text(encoding='utf-8'))
 
-    def update(self, **changes: 'Any') -> None:
+    def update(self, **changes: Any) -> None:
         state = self.state
         state.update(changes)
         self.write_state(state)
 
-    def calls(self) -> 'list[str]':
+    def calls(self) -> list[str]:
         if not self.log_path.exists():
             return []
         return [json.loads(line)['op'] for line in self.log_path.read_text(encoding='utf-8').splitlines()]
 
-    def env(self, **extra: 'str') -> 'dict[str, str]':
+    def env(self, **extra: str) -> dict[str, str]:
         env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'GH_'))}
         env.update(PATH=f'{self.bin}{os.pathsep}{env.get("PATH", "")}', FAKE_GH_STATE=str(self.state_path),
                    FAKE_GH_LOG=str(self.log_path), GITHUB_REPOSITORY=REPO, GH_TOKEN='token',
@@ -185,9 +185,9 @@ class _FakeGitHub(unittest.TestCase):
         env.update(extra)
         return env
 
-    def script(self, *args: 'str', mode: 'str' = 'scheduled', status: 'str' = 'success', title: 'str' = TITLE,
-               report: 'Optional[pathlib.Path]' = None,
-               env: 'Optional[dict[str, str]]' = None) -> 'subprocess.CompletedProcess[str]':
+    def script(self, *args: str, mode: str = 'scheduled', status: str = 'success', title: str = TITLE,
+               report: pathlib.Path | None = None,
+               env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         """``python3 util/discussion_report.py``, as the step runs it; :meth:`calls` then holds its calls alone."""
         if self.log_path.exists():
             self.log_path.unlink()
@@ -196,21 +196,21 @@ class _FakeGitHub(unittest.TestCase):
         return subprocess.run(argv, cwd=self.tmp, env=self.env() if env is None else env,  # nosec: B603
                               capture_output=True, text=True, check=False, timeout=120)
 
-    def thread(self, title: 'str' = TITLE) -> 'dict[str, Any]':
+    def thread(self, title: str = TITLE) -> dict[str, Any]:
         found = [entry for entry in self.state['discussions'] if entry['title'] == title]
         self.assertEqual(len(found), 1, self.state['discussions'])
         return found[0]
 
-    def statuses(self) -> 'list[list[str]]':
+    def statuses(self) -> list[list[str]]:
         """The status markers of each comment in the report's thread."""
         return [MARKER.findall(body) for body in self.thread()['comments']]
 
-    def assert_posted_nothing(self, result: 'subprocess.CompletedProcess[str]') -> None:
+    def assert_posted_nothing(self, result: subprocess.CompletedProcess[str]) -> None:
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn('createDiscussion', self.calls())
         self.assertNotIn('addDiscussionComment', self.calls())
 
-    def assert_one_warning(self, result: 'subprocess.CompletedProcess[str]', *needles: 'str') -> None:
+    def assert_one_warning(self, result: subprocess.CompletedProcess[str], *needles: str) -> None:
         self.assert_posted_nothing(result)
         warnings = [line for line in result.stdout.splitlines() if line.startswith('::warning')]
         self.assertEqual(len(warnings), 1, result.stdout)
@@ -257,7 +257,7 @@ class TestDiscussionReport(_FakeGitHub):
 
     def test_the_thread_is_found_by_its_exact_title_in_the_category(self) -> None:
         """A thread of the same title elsewhere, or a near title here, is not the report's thread."""
-        def thread(number: 'int', title: 'str', category: 'str') -> 'dict[str, Any]':
+        def thread(number: int, title: str, category: str) -> dict[str, Any]:
             return {'id': f'D_{number}', 'number': number, 'title': title, 'category': category,
                     'url': f'https://github.com/{REPO}/discussions/{number}', 'comments': []}
         self.update(discussions=[
@@ -530,18 +530,18 @@ POSTERS = {
 FIRST_PARTY = ('actions/checkout', 'actions/download-artifact')
 
 
-def post_step(name: 'str') -> 'dict[str, Any]':
+def post_step(name: str) -> dict[str, Any]:
     [post] = [entry for entry in load(name)['jobs']['discussion']['steps'] if RUN in entry.get('run', '')]
     return post
 
 
-def command(step: 'dict[str, Any]') -> 'str':
+def command(step: dict[str, Any]) -> str:
     """The step's call of the script, on one line."""
     run = step['run']
     return ' '.join(run[run.index(RUN):].replace('\\\n', ' ').split())
 
 
-def grants(permissions: 'object') -> 'bool':
+def grants(permissions: object) -> bool:
     """Whether a ``permissions:`` block lets the token write discussions."""
     if isinstance(permissions, dict):
         return permissions.get('discussions') == 'write'

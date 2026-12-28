@@ -37,7 +37,7 @@ from tests.project.test_file_size_caps import TESTS
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Optional
+    from typing import Any
 
 SCRIPT = ROOT / 'util' / 'check_suite_report.py'
 RELAY = 'ci-reports.yml'
@@ -46,7 +46,7 @@ RUN_URL = 'https://github.com/JarryShaw/DictDumper/actions/runs/99'
 WARNING = '::warning title=CI report not written::'
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     spec = importlib.util.spec_from_file_location('check_suite_report', SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -57,7 +57,7 @@ def load_script() -> 'ModuleType':
 csr = load_script()
 
 
-def job(name: 'str', conclusion: 'str' = 'SUCCESS', *notes: 'tuple[str, str]') -> 'dict[str, Any]':
+def job(name: str, conclusion: str = 'SUCCESS', *notes: tuple[str, str]) -> dict[str, Any]:
     """A check run as :data:`SUITE_QUERY` answers it, with ``(level, title)`` annotations."""
     return {'name': name, 'conclusion': conclusion,
             'annotations': {'nodes': [{'annotationLevel': level, 'title': title, 'message': ''}
@@ -227,9 +227,9 @@ class TestTheSummaries(unittest.TestCase):
 class TestTheDownload(unittest.TestCase):
     """:func:`download` reads each job's copy to a bound, and nothing a link points at (#436)."""
 
-    def download(self, artifacts: 'dict[str, dict[str, str]]', links: 'dict[str, str]') -> 'list[Any]':
+    def download(self, artifacts: dict[str, dict[str, str]], links: dict[str, str]) -> list[Any]:
         """What :func:`download` reads where gh wrote ``artifacts`` and each of ``links``, to its target."""
-        def run(argv: 'list[str]', **_: 'Any') -> 'subprocess.CompletedProcess[str]':
+        def run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
             directory = pathlib.Path(argv[argv.index('--dir') + 1])
             for name, files in artifacts.items():
                 (directory / name).mkdir()
@@ -331,9 +331,9 @@ class TestTheScript(unittest.TestCase):
                          RUN_ID='99', RUN_ATTEMPT='2', RUN_URL=RUN_URL, RUN_EVENT='push', RUN_CONCLUSION='success',
                          HEAD_SHA=SHA, HEAD_BRANCH='main', PYTHONIOENCODING='utf-8')
 
-    def run_script(self, nodes: 'Optional[list[dict[str, Any]]]' = None, fail: 'str' = '',
-                   artifacts: 'Optional[dict[str, dict[str, str]]]' = None, download_fail: 'str' = '',
-                   **env: 'str') -> 'tuple[subprocess.CompletedProcess[str], dict[str, str], Optional[str]]':
+    def run_script(self, nodes: list[dict[str, Any]] | None = None, fail: str = '',
+                   artifacts: dict[str, dict[str, str]] | None = None, download_fail: str = '',
+                   **env: str) -> tuple[subprocess.CompletedProcess[str], dict[str, str], str | None]:
         """The run, its step outputs, and the report it wrote, if any."""
         self.state.write_text(json.dumps({'nodes': nodes or [], 'fail': fail, 'artifacts': artifacts or {},
                                           'download_fail': download_fail}), encoding='utf-8')
@@ -556,7 +556,7 @@ WRITERS = frozenset(path.stem for path in (ROOT / 'util').glob('*.py')
                     if re.search(r'\b_actions\.(?:summary|open_summary)\(', path.read_text(encoding='utf-8')))
 
 
-def copy_problems(documents: 'dict[str, Any]') -> 'list[str]':
+def copy_problems(documents: dict[str, Any]) -> list[str]:
     """Each step of ``documents`` that writes a summary through a script and copies none, or runs the tests
     and copies theirs, which a test writing a summary would write into."""
     wrong = []
@@ -575,7 +575,7 @@ def copy_problems(documents: 'dict[str, Any]') -> 'list[str]':
     return wrong
 
 
-def copying(documents: 'dict[str, Any]') -> 'set[tuple[str, str]]':
+def copying(documents: dict[str, Any]) -> set[tuple[str, str]]:
     """Each ``(workflow stem, job)`` of ``documents`` with a step setting ``JOB_SUMMARY_COPY``."""
     return {(stem, job_id) for stem, document in documents.items() for job_id, spec in document['jobs'].items()
             if any('JOB_SUMMARY_COPY' in (step.get('env') or {}) for step in spec.get('steps', []))}

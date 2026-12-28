@@ -54,14 +54,15 @@ from tests import _workflows
 from tests._bash import bash_argv
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
     from types import ModuleType
-    from typing import Any, Iterable, Iterator, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 WORKFLOW = 'project-status.yml'
 
 
-def load_script(name: 'str') -> 'ModuleType':
+def load_script(name: str) -> ModuleType:
     """:file:`util/<name>.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location(name, ROOT / 'util' / f'{name}.py')
     assert spec is not None and spec.loader is not None
@@ -70,7 +71,7 @@ def load_script(name: 'str') -> 'ModuleType':
     return module
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     """The workflow ``name``, parsed; the caller skips where :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
@@ -281,7 +282,7 @@ class TestStartedMilestones(unittest.TestCase):
         self.assertEqual(self.started([], set()), (set(), ''))
 
 
-def documented_rows(marker: 'str', header: 'tuple[str, str]') -> 'list[tuple[str, str]]':
+def documented_rows(marker: str, header: tuple[str, str]) -> list[tuple[str, str]]:
     """``(status, when)`` per row of the first table after ``marker`` in the script's docstring, in order."""
     text = project_status.__doc__
     start = text.index(marker)
@@ -297,7 +298,7 @@ def documented_rows(marker: 'str', header: 'tuple[str, str]') -> 'list[tuple[str
     return rows
 
 
-def alternatives(when: 'str', known: 'dict[str, dict]') -> 'list[dict]':
+def alternatives(when: str, known: dict[str, dict]) -> list[dict]:
     """The inputs a documented *When* cell describes, one per ``, or`` alternative.
 
     Each is ``it carries ``label```` or a phrase of ``known``, as keyword overrides; a
@@ -316,7 +317,7 @@ def alternatives(when: 'str', known: 'dict[str, dict]') -> 'list[dict]':
     return out
 
 
-def condition(when: 'str') -> 'list[dict]':
+def condition(when: str) -> list[dict]:
     """The inputs a *When* cell of the board's table describes."""
     return alternatives(when, {
         'the item is closed or merged': {'closed': True},
@@ -326,8 +327,8 @@ def condition(when: 'str') -> 'list[dict]':
     })
 
 
-def evaluate(*conditions: 'dict') -> 'str':
-    labels = set()  # type: set[str]
+def evaluate(*conditions: dict) -> str:
+    labels: set[str] = set()
     flags = {'closed': False, 'pull_request': False, 'linked_open_pr': False}
     for cond in conditions:
         labels |= cond.get('labels', set())
@@ -344,7 +345,7 @@ class TestDocsAgreeWithCode(unittest.TestCase):
     statuses = project_status.STATUSES
     function = staticmethod(status_for)
     #: The inputs the table leaves to the prose beside it.
-    undocumented = frozenset()  # type: frozenset[str]
+    undocumented: frozenset[str] = frozenset()
 
     def setUp(self) -> None:
         self.rows = self.rows_of()
@@ -379,7 +380,7 @@ class TestDocsAgreeWithCode(unittest.TestCase):
         self.assertIn('PROJECT_TOKEN', text)
 
 
-def issue_condition(when: 'str') -> 'list[dict]':
+def issue_condition(when: str) -> list[dict]:
     """The inputs a *When* cell of the issue-status table describes."""
     return alternatives(when, {
         'a linked pull request is open and not a draft': {'linked': [READY]},
@@ -389,9 +390,9 @@ def issue_condition(when: 'str') -> 'list[dict]':
     })
 
 
-def evaluate_issue(*conditions: 'dict') -> 'object':
-    labels = set()  # type: set[str]
-    linked = []  # type: list[tuple[str, bool]]
+def evaluate_issue(*conditions: dict) -> object:
+    labels: set[str] = set()
+    linked: list[tuple[str, bool]] = []
     started = False
     for cond in conditions:
         labels |= cond.get('labels', set())
@@ -417,7 +418,7 @@ class TestIssueDocsAgreeWithCode(TestDocsAgreeWithCode):
         self.assertIsNone(issue_status_for(['wip'], closed=True, linked=[READY], started=True))
 
 
-def strip_comments(text: 'str') -> 'str':
+def strip_comments(text: str) -> str:
     """``text`` without whole-line ``#`` comments, which may *mention* the forbidden."""
     return '\n'.join(row for row in text.splitlines() if not row.strip().startswith('#'))
 
@@ -440,7 +441,7 @@ SPLICED_SUFFIXES = (('container', 'options'), ('steps', 'working-directory'),
                     ('run', 'working-directory'))
 
 
-def expression_spliced(path: 'tuple[str, ...]') -> 'bool':
+def expression_spliced(path: tuple[str, ...]) -> bool:
     """Whether a ``${{ }}`` at ``path`` is substituted into a command before it runs."""
     if path[-1:] and path[-1] in SHELL_EVALUATED:
         return True
@@ -461,7 +462,7 @@ class UnsupportedYAML(ValueError):
     """A line :func:`scan` cannot read with certainty, so it refuses the file."""
 
 
-def _scalar(value: 'str', lineno: 'int') -> 'str':
+def _scalar(value: str, lineno: int) -> str:
     """``value`` unquoted, or :exc:`UnsupportedYAML` if it is not a one-line scalar.
 
     Single-quoted, double-quoted without escapes, and plain scalars that YAML would
@@ -481,7 +482,7 @@ def _scalar(value: 'str', lineno: 'int') -> 'str':
     return value
 
 
-def scan(text: 'str') -> 'list[tuple[tuple[str, ...], str]]':
+def scan(text: str) -> list[tuple[tuple[str, ...], str]]:
     """Every scalar in a workflow, as ``(key path, value)``; list indices dropped.
 
     A line scan rather than a YAML parser, because it is the guard and a guard
@@ -501,10 +502,10 @@ def scan(text: 'str') -> 'list[tuple[tuple[str, ...], str]]':
 
     """
     lines = text.splitlines()
-    out = []  # type: list[tuple[tuple[str, ...], str]]
-    stack = []  # type: list[tuple[int, str]]
+    out: list[tuple[tuple[str, ...], str]] = []
+    stack: list[tuple[int, str]] = []
     #: Column a line must not be deeper than, when the line before ended in a scalar.
-    inline = None  # type: Optional[int]
+    inline: int | None = None
     i = 0
     # NOTE: not PyPCAPKit's `line` and `item`: tests/_pins.py reads names without their
     # scope, and those name this module's fixtures, so an importer would be no pin.
@@ -569,7 +570,7 @@ def scan(text: 'str') -> 'list[tuple[tuple[str, ...], str]]':
     return out
 
 
-def yaml_pairs(node: 'Any', path: 'tuple[str, ...]' = ()) -> 'Iterator[tuple[tuple[str, ...], str]]':
+def yaml_pairs(node: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], str]]:
     """Every scalar of a parsed workflow, as ``(key path, value)``; list indices dropped.
 
     :func:`scan`'s output, computed from PyYAML's reading instead, for the
@@ -587,7 +588,7 @@ def yaml_pairs(node: 'Any', path: 'tuple[str, ...]' = ()) -> 'Iterator[tuple[tup
         yield path, node.strip() if isinstance(node, str) else str(node)
 
 
-def payload_outside_env(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list[tuple[str, ...]]':
+def payload_outside_env(pairs: Iterable[tuple[tuple[str, ...], str]]) -> list[tuple[str, ...]]:
     """Paths of values reading the event payload, beyond the item number, outside ``env:``."""
     found = []
     for path, value in pairs:
@@ -598,12 +599,12 @@ def payload_outside_env(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list
     return found
 
 
-def spliced(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list[tuple[tuple[str, ...], str]]':
+def spliced(pairs: Iterable[tuple[tuple[str, ...], str]]) -> list[tuple[tuple[str, ...], str]]:
     """The values of ``pairs`` that an expression would be spliced into, as :func:`expression_spliced` reads them."""
     return [(path, value) for path, value in pairs if path and expression_spliced(path)]
 
 
-def evaluate_expression(value: 'str', context: 'dict') -> 'object':
+def evaluate_expression(value: str, context: dict) -> object:
     """Evaluate a workflow value's ``${{ }}`` parts against ``context``.
 
     Enough of the expression language for these workflows' ``concurrency:`` --
@@ -611,7 +612,7 @@ def evaluate_expression(value: 'str', context: 'dict') -> 'object':
     ``||`` returning an operand, as GitHub's do. An unknown context is ``null``.
 
     """
-    def one(expr: 'str') -> 'object':
+    def one(expr: str) -> object:
         expr = re.sub(r'\bgithub\.[\w.]+', lambda m: repr(context.get(m.group(0))), expr)
         expr = expr.replace('&&', ' and ').replace('||', ' or ')
         return eval(expr, {'__builtins__': {}},  # nosec: B307 - test-only, fixed input
@@ -625,7 +626,7 @@ def evaluate_expression(value: 'str', context: 'dict') -> 'object':
     return ''.join(part if n % 2 == 0 else str(one(part)) for n, part in enumerate(parts))
 
 
-def workflow_text(name: 'str') -> 'str':
+def workflow_text(name: str) -> str:
     """The text of the workflow ``name``; the caller skips where :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
@@ -724,7 +725,7 @@ SHELL_SAFE = (f'      - name: x\n        shell: bash -e {{0}}\n'
               f'        env:\n          X: {_INPUT}\n        run: echo "$X"\n')
 
 
-def _spliced_key_fixtures(value: 'str') -> 'dict[str, tuple[str, tuple[str, ...]]]':
+def _spliced_key_fixtures(value: str) -> dict[str, tuple[str, tuple[str, ...]]]:
     """A workflow per :data:`SPLICED_SUFFIXES` key holding ``value``, with its path."""
     return {
         'container options': (f'jobs:\n  j:\n    container:\n      image: alpine\n      options: {value}\n',
@@ -755,7 +756,7 @@ SPLICED_SAFE = _spliced_key_fixtures('--cpus 1')
 ENV_NAMED_OPTIONS = f'{_STEPS}      - name: x\n        env:\n          options: {_INPUT}\n        run: echo\n'
 
 
-def guard_trips(text: 'str') -> 'bool':
+def guard_trips(text: str) -> bool:
     """Whether :meth:`TestWorkflowSafety.test_no_expression_inside_a_run_script` fails on ``text``."""
     try:
         pairs = scan(text)
@@ -863,7 +864,7 @@ class TestYAMLAgreesWithTheScanner(unittest.TestCase):
         self.doc = _workflows.loads(self.raw)
 
     def test_same_scalars(self) -> None:
-        def norm(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list[tuple[tuple[str, ...], str]]':
+        def norm(pairs: Iterable[tuple[tuple[str, ...], str]]) -> list[tuple[tuple[str, ...], str]]:
             return sorted((path, ' '.join(str(value).split()).lower()) for path, value in pairs)
         self.assertEqual(norm(scan(self.raw)), norm(yaml_pairs(self.doc)))
 
@@ -911,7 +912,7 @@ class TestConcurrency(unittest.TestCase):
         self.concurrency = {path[1]: value for path, value in scan(workflow_text(WORKFLOW))
                             if path[:1] == ('concurrency',)}
 
-    def group(self, context: 'dict') -> 'object':
+    def group(self, context: dict) -> object:
         return evaluate_expression(self.concurrency['group'], context)
 
     def test_item_events(self) -> None:

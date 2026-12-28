@@ -81,7 +81,7 @@ DEPLOY_KEY = 'secrets.DICTDUMPER_ACTIONS_DEPLOY_KEY'
 DISPATCH = re.compile(r'actions/workflows/(?P<api>[\w.-]+\.ya?ml)/dispatches|gh workflow run (?P<cli>[\w.-]+\.ya?ml)')
 
 
-def section(page: 'str', title: 'str') -> 'str':
+def section(page: str, title: str) -> str:
     """The body of the section ``title`` of ``page``, up to the next heading."""
     found = re.search(rf'^{re.escape(title)}\n-+\n(?P<body>.*?)(?=^[^\n]+\n-{{3,}}\n|\Z)', page, re.M | re.S)
     if found is None:
@@ -89,14 +89,14 @@ def section(page: 'str', title: 'str') -> 'str':
     return found['body']
 
 
-def listed(names: 'list[str]') -> 'str':
+def listed(names: list[str]) -> str:
     """``names`` as prose lists them: ``A``, ``A and B``, ``A, B and C``."""
     return names[0] if len(names) == 1 else f'{", ".join(names[:-1])} and {names[-1]}'
 
 
-def named(label: 'str', names: 'set[str]') -> 'set[str]':
+def named(label: str, names: set[str]) -> set[str]:
     """The workflows ``label`` names, each by its whole name, a longer one first."""
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for name in sorted(names, key=len, reverse=True):
         pattern = rf'(?<!\w){re.escape(name)}(?!\w)'
         if re.search(pattern, label):
@@ -105,9 +105,9 @@ def named(label: 'str', names: 'set[str]') -> 'set[str]':
     return found
 
 
-def table_rows(page: 'str') -> 'list[list[str]]':
+def table_rows(page: str) -> list[list[str]]:
     """The *At a Glance* list-table's rows, cell by cell, past its header."""
-    rows = []  # type: list[list[str]]
+    rows: list[list[str]] = []
     for line in section(page, 'At a Glance').splitlines():
         if (cell := CELL.fullmatch(line)) is not None:
             if cell['row'] == '*' or not rows:
@@ -120,7 +120,7 @@ def table_rows(page: 'str') -> 'list[list[str]]':
     return rows[1:]
 
 
-def refs(on: 'dict[str, Any]', event: 'str') -> 'str':
+def refs(on: dict[str, Any], event: str) -> str:
     """The cell of a ``push`` or ``pull_request`` trigger: its branches, or its tags, or :data:`ANY_BRANCH`."""
     if event not in on:
         return '--'
@@ -134,9 +134,9 @@ def refs(on: 'dict[str, Any]', event: 'str') -> 'str':
     return cell if filters == ['branches'] else f'tags {cell}'
 
 
-def times(on: 'dict[str, Any]') -> 'str':
+def times(on: dict[str, Any]) -> str:
     """The cell of a ``schedule``: each entry's day and UTC time."""
-    found = []  # type: list[str]
+    found: list[str] = []
     for entry in on.get('schedule') or []:
         cron = CRON.fullmatch(str(entry.get('cron')))
         if cron is None:
@@ -145,7 +145,7 @@ def times(on: 'dict[str, Any]') -> 'str':
     return ', '.join(found) or '--'
 
 
-def expected_row(name: 'str', document: 'dict[str, Any]') -> 'list[str]':
+def expected_row(name: str, document: dict[str, Any]) -> list[str]:
     """The row the workflow file ``name``, parsed as ``document``, should have."""
     on = document['on']
     if not isinstance(on, dict):
@@ -156,9 +156,9 @@ def expected_row(name: 'str', document: 'dict[str, Any]') -> 'list[str]':
             ', '.join(other) or '--']
 
 
-def table_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
+def table_problems(page: str, documents: dict[str, Any]) -> list[str]:
     """Every way the table disagrees with ``documents``, the parsed workflow files by name."""
-    found = []  # type: list[str]
+    found: list[str] = []
     rows = {(match['name'] if (match := re.fullmatch(r':file:`(?P<name>[^`]+)`', row[1])) else row[1]): row
             for row in table_rows(page)}
     for name, document in sorted(documents.items()):
@@ -170,13 +170,14 @@ def table_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
     return found + [f'a table row for {name}, which is no file' for name in rows]
 
 
-def graphs(page: 'str') -> 'list[list[str]]':
+def graphs(page: str) -> list[list[str]]:
     """The statements of each ``mermaid`` block under *The Graph*, stripped, blank lines dropped."""
-    lines, found = section(page, 'The Graph').splitlines(), []  # type: list[str], list[list[str]]
+    lines: list[str] = section(page, 'The Graph').splitlines()
+    found: list[list[str]] = []
     for index, line in enumerate(lines):
         if (directive := MERMAID.fullmatch(line)) is None:
             continue
-        body = []  # type: list[str]
+        body: list[str] = []
         for text in lines[index + 1:]:
             if text.strip() and len(text) - len(text.lstrip()) <= len(directive['indent']):
                 break
@@ -187,9 +188,10 @@ def graphs(page: 'str') -> 'list[list[str]]':
     return found
 
 
-def read_graph(statements: 'list[str]') -> 'tuple[list[str], list[Edge]]':
+def read_graph(statements: list[str]) -> tuple[list[str], list[Edge]]:
     """A graph's node labels, and its edges but the hidden ones, from tail label to head label."""
-    labels, edges = {}, []  # type: dict[str, str], list[tuple[str, str, str, str]]
+    labels: dict[str, str] = {}
+    edges: list[tuple[str, str, str, str]] = []
     described = False
     for statement in statements:
         if described or re.match(r'accDescr *\{', statement):  # an accDescr block, to its "}"
@@ -211,27 +213,29 @@ def read_graph(statements: 'list[str]') -> 'tuple[list[str], list[Edge]]':
     return list(text.values()), [(text[tail], arrow, event, text[head]) for tail, arrow, event, head in edges]
 
 
-def uses(step: 'dict[str, Any]', action: 'str') -> 'bool':
+def uses(step: dict[str, Any], action: str) -> bool:
     """Whether ``step`` runs ``action``."""
     return str(step.get('uses', '')).startswith(action + '@')
 
 
-def app_tokens(job: 'dict[str, Any]') -> 'dict[str, dict[str, Any]]':
+def app_tokens(job: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The inputs of each step of ``job`` minting the release App's token, by step id."""
     return {str(step.get('id')): step.get('with') or {} for step in job.get('steps') or [] if uses(step, APP_TOKEN)}
 
 
-def pushes(job: 'dict[str, Any]') -> 'bool':
+def pushes(job: dict[str, Any]) -> bool:
     """Whether ``job`` holds what a push that starts runs needs: the deploy key or the App's ``contents: write``."""
     return (any(uses(step, SSH_AGENT) and DEPLOY_KEY in str((step.get('with') or {}).get('ssh-private-key'))
                 for step in job.get('steps') or [])
             or any(inputs.get('permission-contents') == 'write' for inputs in app_tokens(job).values()))
 
 
-def raised(documents: 'dict[str, Any]') -> 'dict[Edge, str]':
+def raised(documents: dict[str, Any]) -> dict[Edge, str]:
     """The edges the files give, each with the file whose trigger or job gives it."""
     names = {name: document['name'] for name, document in documents.items()}
-    wanted, publishers, listeners = {}, [], []  # type: dict[Edge, str], list[tuple[str, str]], list[str]
+    wanted: dict[Edge, str] = {}
+    publishers: list[tuple[str, str]] = []
+    listeners: list[str] = []
     for name, document in sorted(documents.items()):
         on = document['on']
         for upstream in (on.get('workflow_run') or {}).get('workflows') or []:
@@ -255,13 +259,13 @@ def raised(documents: 'dict[str, Any]') -> 'dict[Edge, str]':
     return wanted
 
 
-def render(edge: 'Edge') -> 'str':
+def render(edge: Edge) -> str:
     """``edge`` as Mermaid writes it."""
     tail, arrow, event, head = edge
     return f'{tail} {arrow}|{event}| {head}' if event else f'{tail} {arrow} {head}'
 
 
-def graph_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
+def graph_problems(page: str, documents: dict[str, Any]) -> list[str]:
     """Every way the graph disagrees with ``documents``, the parsed workflow files by name."""
     names = {document['name'] for document in documents.values()}
     targets = [document['name'] for _, document in sorted(documents.items()) if 'pull_request_target' in document['on']]
@@ -269,13 +273,14 @@ def graph_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
                 for branch in (document['on'].get('push') or {}).get('branches') or []}
     pushers = {document['name'] for document in documents.values()
                if any(pushes(job) for job in (document.get('jobs') or {}).values())}
-    labels, edges = set(), set()  # type: set[str], set[Edge]
+    labels: set[str] = set()
+    edges: set[Edge] = set()
     for statements in graphs(page):
         found, drawn = read_graph(statements)
         labels.update(found)
         edges.update(drawn)
     into = {label: {event for _, _, event, head in edges if head == label} for label in labels}
-    problems = []  # type: list[str]
+    problems: list[str] = []
     for label in sorted(labels):
         if not any(label in (tail, head) for tail, _, _, head in edges):
             problems.append(f'a graph node {label!r} with no edge')
@@ -301,7 +306,7 @@ def graph_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
 class _PageTests(unittest.TestCase):
     """Reads the page and every workflow file, skipping where either is not shipped."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         for path in (DOC, _workflows.WORKFLOWS):
             if not path.exists():
                 self.skipTest(f'{path.relative_to(_workflows.ROOT).as_posix()} is not shipped in the source '
@@ -310,16 +315,16 @@ class _PageTests(unittest.TestCase):
         files = sorted([*_workflows.WORKFLOWS.glob('*.yml'), *_workflows.WORKFLOWS.glob('*.yaml')])
         self.documents = {path.name: _workflows.load(path.name) for path in files}
 
-    def edited(self, old: 'str', new: 'str') -> 'str':
+    def edited(self, old: str, new: str) -> str:
         """The page with ``old``, which it holds once, replaced by ``new``."""
         self.assertEqual(self.page.count(old), 1, f'{old!r} is not on the page once')
         return self.page.replace(old, new)
 
-    def copied(self) -> 'dict[str, Any]':
+    def copied(self) -> dict[str, Any]:
         """The parsed workflow files, to break one fact in."""
         return copy.deepcopy(self.documents)
 
-    def step(self, documents: 'dict[str, Any]', name: 'str', job: 'str', action: 'str') -> 'dict[str, Any]':
+    def step(self, documents: dict[str, Any], name: str, job: str, action: str) -> dict[str, Any]:
         """The one step of ``job`` in the file ``name`` running ``action``, or, for ``run``, a script."""
         found = [step for step in documents[name]['jobs'][job]['steps'] if uses(step, action) or action in step]
         self.assertEqual(len(found), 1, f'{name}: {job} has no one step running {action}')
@@ -329,22 +334,22 @@ class _PageTests(unittest.TestCase):
 class TableTests(_PageTests):
     """The *At a Glance* table, a row per workflow file."""
 
-    def test_each_file_has_its_row(self) -> 'None':
+    def test_each_file_has_its_row(self) -> None:
         self.assertEqual(table_problems(self.page, self.documents), [])
 
-    def test_a_dropped_row_is_caught(self) -> 'None':
+    def test_a_dropped_row_is_caught(self) -> None:
         row = re.search(r'(?m)^   \* - Coverage Comment\n(?:     - .*\n)+', self.page)
         self.assertIsNotNone(row, 'no Coverage Comment row to drop')
         assert row is not None
         self.assertEqual(table_problems(self.edited(row[0], ''), self.documents),
                          ['no table row for coverage-comment.yml'])
 
-    def test_a_row_for_no_file_is_caught(self) -> 'None':
+    def test_a_row_for_no_file_is_caught(self) -> None:
         documents = self.copied()
         del documents['lint.yml']
         self.assertEqual(table_problems(self.page, documents), ['a table row for lint.yml, which is no file'])
 
-    def test_a_wrong_cell_is_caught(self) -> 'None':
+    def test_a_wrong_cell_is_caught(self) -> None:
         lint = ['Lint', ':file:`lint.yml`', '--', '``main``, ``develop``', 'Sat 06:00', '``workflow_dispatch``']
         moved = self.copied()
         moved['lint.yml']['on']['schedule'] = [{'cron': '0 7 * * 6'}]
@@ -367,7 +372,7 @@ class TableTests(_PageTests):
                 self.assertEqual(table_problems(self.page, documents),
                                  [f'{name}: the row reads {row}, the file gives {want}'])
 
-    def test_a_table_or_trigger_it_cannot_read_is_refused(self) -> 'None':
+    def test_a_table_or_trigger_it_cannot_read_is_refused(self) -> None:
         """A header out of step, or a trigger the table has no cell for, fails rather than passing unread."""
         schedule, push, listed_on, ignored = self.copied(), self.copied(), self.copied(), self.copied()
         schedule['lint.yml']['on']['schedule'] = [{'cron': '0 6 1 * *'}]
@@ -389,10 +394,10 @@ class TableTests(_PageTests):
 class GraphTests(_PageTests):
     """The run graph under *The Graph*."""
 
-    def test_the_graph_is_the_files(self) -> 'None':
+    def test_the_graph_is_the_files(self) -> None:
         self.assertEqual(graph_problems(self.page, self.documents), [])
 
-    def test_a_dropped_edge_is_caught(self) -> 'None':
+    def test_a_dropped_edge_is_caught(self) -> None:
         """An edge turned into a layout link leaves its node without one, too."""
         cases = {
             'workflow_run': ('PC["Python Compatibility"] ==>|"workflow_run"| CR', 'Python Compatibility',
@@ -411,7 +416,7 @@ class GraphTests(_PageTests):
                 self.assertEqual(graph_problems(hidden, self.documents),
                                  [f'a graph node {alone!r} with no edge', problem])
 
-    def test_an_edge_the_files_do_not_give_is_caught(self) -> 'None':
+    def test_an_edge_the_files_do_not_give_is_caught(self) -> None:
         """An edge the page adds, or one whose cause leaves the files."""
         drawn = 'PC["Python Compatibility"] ==>|"workflow_run"| CR\n'
         released, dispatched, opened = self.copied(), self.copied(), self.copied()
@@ -438,7 +443,7 @@ class GraphTests(_PageTests):
             with self.subTest(case):
                 self.assertEqual(graph_problems(page, documents), [f'a graph edge {edge} that no workflow file gives'])
 
-    def test_a_node_the_files_do_not_give_is_caught(self) -> 'None':
+    def test_a_node_the_files_do_not_give_is_caught(self) -> None:
         cases = {
             'a label naming no workflow': (self.edited('CC["Coverage Comment"]', 'CC["Coverage Report"]'), [
                 "a graph node 'Coverage Report' that names no workflow",
@@ -455,7 +460,7 @@ class GraphTests(_PageTests):
             with self.subTest(case):
                 self.assertEqual(graph_problems(page, self.documents), problems)
 
-    def test_a_graph_it_cannot_read_is_refused(self) -> 'None':
+    def test_a_graph_it_cannot_read_is_refused(self) -> None:
         """A statement this test cannot read fails rather than dropping what it draws."""
         drawn = 'PC["Python Compatibility"] ==>|"workflow_run"| CR\n'
         cases = {

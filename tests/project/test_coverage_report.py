@@ -45,7 +45,7 @@ PACKAGE = {
 SHA = '0123456789abcdef' * 2 + '01234567'
 
 
-def renderer() -> 'str':
+def renderer() -> str:
     """The Python Coverage Comment's step feeds the artifact to, from its heredoc."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
@@ -72,7 +72,7 @@ class TestTheReport(unittest.TestCase):
         self.env = {'PATH': os.environ.get('PATH', ''), 'GITHUB_STEP_SUMMARY': str(self.page),
                     'PYTHON': '3.15', 'SHA': SHA, 'LC_ALL': 'C'}
 
-    def measure(self, outcome: 'str' = 'success') -> None:
+    def measure(self, outcome: str = 'success') -> None:
         """What the coverage leg uploads: its data files and its tests' outcome."""
         result = subprocess.run([sys.executable, '-m', 'coverage', 'run', '--parallel-mode', 'run.py'],  # nosec: B603
                                 cwd=self.work, env=self.env, capture_output=True, text=True, check=False, timeout=60)
@@ -81,12 +81,12 @@ class TestTheReport(unittest.TestCase):
             shutil.move(str(path), str(self.part / path.name))
         (self.part / 'coverage-tests-outcome').write_text(outcome + '\n', encoding='utf-8')
 
-    def report(self) -> 'tuple[int, str]':
+    def report(self) -> tuple[int, str]:
         result = subprocess.run([sys.executable, str(SCRIPT), 'coverage-data'],  # nosec: B603
                                 cwd=self.work, env=self.env, capture_output=True, text=True, check=False, timeout=60)
         return result.returncode, result.stdout + result.stderr
 
-    def render(self, summary: 'Any') -> 'subprocess.CompletedProcess[str]':
+    def render(self, summary: Any) -> subprocess.CompletedProcess[str]:
         """Coverage Comment's renderer, run on ``summary`` as the artifact."""
         artifact = self.work / 'artifact.json'
         artifact.write_text(json.dumps(summary), encoding='utf-8')
@@ -186,7 +186,7 @@ class TestTheLatestAttempt(unittest.TestCase):
         self.names = [step.get('name') for step in self.steps]
         (self.comment,) = _workflows.steps('coverage-comment.yml', 'comment')
 
-    def bash(self, script: 'str', cwd: 'pathlib.Path', **env: 'str') -> 'str':
+    def bash(self, script: str, cwd: pathlib.Path, **env: str) -> str:
         """``script``'s output, run under ``bash -eu -o pipefail`` in ``cwd``."""
         path = self.tmp / 'step.sh'
         path.write_text(script, encoding='utf-8')
@@ -198,7 +198,7 @@ class TestTheLatestAttempt(unittest.TestCase):
         return result.stdout
 
     @staticmethod
-    def lay_out(root: 'pathlib.Path', prefix: 'str', attempts: 'tuple[int, ...]', isolate: 'bool') -> None:
+    def lay_out(root: pathlib.Path, prefix: str, attempts: tuple[int, ...], isolate: bool) -> None:
         """Each attempt's artifact under ``root``, its file naming the attempt."""
         for attempt in attempts:
             part = root / f'{prefix}-{attempt}' if isolate else root

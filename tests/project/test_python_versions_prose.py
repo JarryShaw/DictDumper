@@ -23,7 +23,7 @@ ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'update_python_versions.py'
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/update_python_versions.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('update_python_versions', SCRIPT)
     assert spec is not None and spec.loader is not None

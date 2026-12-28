@@ -28,7 +28,8 @@ import types
 import unittest
 import uuid
 import zoneinfo
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import dictdumper
 # NOTE: a project pin imports these from tests._bash, since importing this module
@@ -280,7 +281,7 @@ SENTINEL = vars(builtins).get('sentinel')
 NO_FROZENDICT = 'needs frozendict, a built-in from Python 3.15 (PEP 814)'
 NO_SENTINEL = 'needs sentinel, a built-in from Python 3.15 (PEP 661)'
 #: The sentinels ATOMS holds where the interpreter has the type, by their repr, which their record holds (#584).
-SENTINELS: 'dict[str, Any]' = {}
+SENTINELS: dict[str, Any] = {}
 if SENTINEL is not None:
     SENTINELS.update((repr(item), item) for item in (SENTINEL('MISSING'), SENTINEL('Unset', repr='<unset>')))
     ATOMS.update(sentinel=SENTINELS['MISSING'], sentinel_of_its_own_repr=SENTINELS['<unset>'])
@@ -308,7 +309,7 @@ CONTAINERS = {
 }
 
 
-def _by_name(module: types.ModuleType) -> 'Callable[[dict], Any]':
+def _by_name(module: types.ModuleType) -> Callable[[dict], Any]:
     """Rebuild a record whose ``type`` names a class of ``module`` taking its ``value``."""
     return lambda record: getattr(module, record['type'])(record['value'])
 
@@ -321,7 +322,7 @@ def _timezone(record: dict) -> datetime.timezone:
 
 #: How a record rebuilds its value, by the type it names. The reader's side of
 #: the cycle, sharing no code with the writers.
-REBUILD: 'dict[str, Callable[[dict], Any]]' = {
+REBUILD: dict[str, Callable[[dict], Any]] = {
     'complex': lambda record: complex(record['real'], record['imag']),
     'range': lambda record: range(record['start'], record['stop'], record['step']),
     'slice': lambda record: slice(record['start'], record['stop'], record['step']),
@@ -382,7 +383,7 @@ def _laid_out(dumper_cls: type, path: str, item: object, *, block: bool) -> byte
     return read_bytes(path)
 
 
-def written_alike(dumper_cls: type, tmpdir: str, value: object) -> 'tuple[bytes, bytes]':
+def written_alike(dumper_cls: type, tmpdir: str, value: object) -> tuple[bytes, bytes]:
     """The files ``dumper_cls`` writes for ``value`` with each dict a frozendict and as it is: the value in a block,
     in a list, and, where it is a dict, as a block of its own."""
     block = isinstance(value, dict)
@@ -390,7 +391,7 @@ def written_alike(dumper_cls: type, tmpdir: str, value: object) -> 'tuple[bytes,
             _laid_out(dumper_cls, os.path.join(tmpdir, 'plain.out'), value, block=block))
 
 
-def dict_entry_replaced(dumper_cls: type, tmpdir: str, value: object) -> 'tuple[bytes, bytes, bytes]':
+def dict_entry_replaced(dumper_cls: type, tmpdir: str, value: object) -> tuple[bytes, bytes, bytes]:
     """The files a subclass of ``dumper_cls`` registering only :class:`dict`, as the text of its count of items,
     writes for ``value`` with each dict a frozendict and as it is, then the file ``dumper_cls`` writes for ``value``,
     each laid out as :func:`written_alike` lays out its files (#584)."""
@@ -417,7 +418,7 @@ def rebuild(loaded: object) -> object:
     return loaded
 
 
-def golden_blocks() -> 'list[tuple[str, dict]]':
+def golden_blocks() -> list[tuple[str, dict]]:
     """The ``(name, value)`` blocks the golden-file tests dump, in order."""
     test_1 = {
         'foo': -1,

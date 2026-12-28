@@ -29,10 +29,10 @@ FLOWCHARTS = ('flowchart', 'graph')
 OPTION = re.compile(r'^:[\w-]+:')
 
 
-def blocks(page: 'pathlib.Path') -> 'list[tuple[str, list[tuple[int, str]]]]':
+def blocks(page: pathlib.Path) -> list[tuple[str, list[tuple[int, str]]]]:
     """The type of each ``mermaid`` directive on ``page``, and its lines by line number."""
     lines = page.read_text(encoding='utf-8').splitlines()
-    found = []  # type: list[tuple[str, list[tuple[int, str]]]]
+    found: list[tuple[str, list[tuple[int, str]]]] = []
     for index, line in enumerate(lines):
         match = MERMAID.match(line)
         if match is None:
@@ -48,7 +48,7 @@ def blocks(page: 'pathlib.Path') -> 'list[tuple[str, list[tuple[int, str]]]]':
     return found
 
 
-def escapes(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
+def escapes(page: pathlib.Path, root: pathlib.Path) -> list[str]:
     """The ``<path>:<line>`` of each line of a flowchart on ``page`` that holds ``\\_``."""
     path = page.relative_to(root).as_posix()
     return [f'{path}:{number}' for kind, body in blocks(page) if kind in FLOWCHARTS
@@ -58,21 +58,21 @@ def escapes(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
 class EscapeTests(unittest.TestCase):
     """A flowchart label writes ``_`` as it is."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
         self.pages = sorted(SOURCE_DIR.rglob('*.rst'))
 
-    def test_the_tree_has_a_flowchart(self) -> 'None':
+    def test_the_tree_has_a_flowchart(self) -> None:
         """A pattern that missed every flowchart would leave the check below passing vacuously."""
         self.assertTrue([kind for page in self.pages for kind, _ in blocks(page) if kind in FLOWCHARTS],
                         'no Mermaid flowchart under docs/source')
 
-    def test_no_flowchart_label_escapes_an_underscore(self) -> 'None':
+    def test_no_flowchart_label_escapes_an_underscore(self) -> None:
         """A ``\\_`` in a flowchart renders with its backslash."""
         self.assertEqual([found for page in self.pages for found in escapes(page, SOURCE_DIR)], [],
                          'a flowchart label is plain text: write _ as it is')
 
-    def test_the_check_reads_each_diagram_type(self) -> 'None':
+    def test_the_check_reads_each_diagram_type(self) -> None:
         """A flowchart, or a graph past front matter, is flagged; a state diagram and plain text are not."""
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch)

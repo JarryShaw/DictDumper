@@ -10,7 +10,8 @@ import subprocess  # nosec: B404
 import sys
 import types
 import unittest
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import dictdumper
 import dictdumper.dumper

@@ -26,7 +26,7 @@ from tests import _pins, _workflows
 from tests._bash import bash_argv
 
 if TYPE_CHECKING:
-    from typing import Iterator, Optional
+    from collections.abc import Iterator
 
 #: The arguments the ``test`` step gives pytest before it leaves out each pin.
 TESTS = ['tests', '-p', 'no:cacheprovider']
@@ -34,14 +34,14 @@ TESTS = ['tests', '-p', 'no:cacheprovider']
 CAP = ['util/cap_file_size.py', 'python']
 
 
-def scratch(case: 'unittest.TestCase') -> 'pathlib.Path':
+def scratch(case: unittest.TestCase) -> pathlib.Path:
     tmp = tempfile.TemporaryDirectory(prefix='dictdumper-252-')  # pylint: disable=consider-using-with
     case.addCleanup(tmp.cleanup)
     return pathlib.Path(tmp.name).resolve()
 
 
 @contextlib.contextmanager
-def classifying(root: 'pathlib.Path') -> 'Iterator[None]':
+def classifying(root: pathlib.Path) -> Iterator[None]:
     """:mod:`tests._pins` classifying ``root`` in place of the repository, its caches of what a path or module
     resolves to emptied on the way in and out, so that neither tree's files answer for the other's."""
     caches = (_pins._loadable_files, _pins._loadable_names, _pins._paths_named,  # pylint: disable=protected-access
@@ -60,7 +60,7 @@ class TestTheRule(unittest.TestCase):
     """:func:`~tests._pins.varies_by_interpreter` on a module written for each case, and the
     :func:`~tests._pins.name_bindings` it reads a call by another name through."""
 
-    def varies(self, source: 'str') -> 'bool':
+    def varies(self, source: str) -> bool:
         path = scratch(self) / 'test_probe.py'
         path.write_text(source, encoding='utf-8')
         return _pins.varies_by_interpreter(path)
@@ -228,7 +228,7 @@ class TestTheRule(unittest.TestCase):
                 pass
             """))
 
-        def shown(value: 'Optional[ast.expr]') -> 'object':
+        def shown(value: ast.expr | None) -> object:
             if isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
                 return f'{value.value.id}.{value.attr}'
             return value.value if isinstance(value, ast.Constant) else value
@@ -289,7 +289,7 @@ class TestTheRule(unittest.TestCase):
         }
         root = scratch(self)
         (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
-        probes = {}  # type: dict[str, pathlib.Path]
+        probes: dict[str, pathlib.Path] = {}
         for name, (directory, source) in cases.items():
             (root / directory / f'{name}.py').write_text('VALUE = 1\nimport dictdumper\n', encoding='utf-8')
             probes[name] = root / 'tests' / _pins.PROJECT_PINS_DIR / f'test_probe{name}.py'
@@ -326,10 +326,10 @@ class TestTheRule(unittest.TestCase):
                                          '_right_helper': '_ping_helper, _pong_helper'}),
         }
         reach = _pins._region_reach  # pylint: disable=protected-access
-        read = []  # type: list[tuple[pathlib.Path, Optional[frozenset[str]]]]
+        read: list[tuple[pathlib.Path, frozenset[str] | None]] = []
 
-        def read_once(path: 'pathlib.Path', names: 'Optional[frozenset[str]]'
-                      ) -> 'tuple[bool, frozenset[tuple[pathlib.Path, Optional[frozenset[str]]]]]':
+        def read_once(path: pathlib.Path, names: frozenset[str] | None
+                      ) -> tuple[bool, frozenset[tuple[pathlib.Path, frozenset[str] | None]]]:
             self.assertNotIn((path, names), read)
             read.append((path, names))
             return reach(path, names)
@@ -449,7 +449,7 @@ class TestTheRule(unittest.TestCase):
         (root / 'util' / 'varying.py').write_text('import dictdumper\n', encoding='utf-8')
         (root / 'util' / 'deep').mkdir()
         (root / 'util' / 'deep' / 'varying.py').write_text('import dictdumper\n', encoding='utf-8')
-        probes = {}  # type: dict[str, pathlib.Path]
+        probes: dict[str, pathlib.Path] = {}
         for name, (helper, _) in cases.items():
             (root / 'tests' / f'{name}.py').write_text(helper, encoding='utf-8')
             probes[name] = root / 'tests' / _pins.PROJECT_PINS_DIR / f'test_probe{name}.py'
@@ -552,8 +552,8 @@ class TestTheSteps(unittest.TestCase):
                          if step.get('name') == 'Run the project pins')
         self.tmp = scratch(self)
 
-    def run_step(self, step: 'dict[str, str]', selector: 'Optional[str]' = None,
-                 **env: 'str') -> 'tuple[int, str, Optional[list[str]]]':
+    def run_step(self, step: dict[str, str], selector: str | None = None,
+                 **env: str) -> tuple[int, str, list[str] | None]:
         """``step``'s script under ``bash -e``, its ``python -c`` running ``selector``, the
         real classifier by default; its status, output, and what it ran ``python`` with."""
         bin_dir = self.tmp / 'bin'

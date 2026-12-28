@@ -40,7 +40,7 @@ from tests.project.test_docs_mermaid_layout_unit import statements
 from tests.project.test_docs_mermaid_links_unit import CLICK, LINK, anchors
 
 if TYPE_CHECKING:
-    from typing import Mapping
+    from collections.abc import Mapping
 
 PAGE = SOURCE_DIR / 'dictdumper.rst'
 #: A node and its label, ``Name["text"]``, capturing both.
@@ -55,14 +55,14 @@ CLASS = re.compile(r'^class\s+(?P<nodes>\w+(?:,\w+)*)\s+(?P<name>[\w-]+)$')
 ABSTRACT, MARK = 'abstract', '(abstract)'
 
 
-def _name(cls: 'type') -> 'str':
+def _name(cls: type) -> str:
     """The full name of ``cls``, which its entry's ``id`` is."""
     return f'{cls.__module__}.{cls.__qualname__}'
 
 
-def hierarchy() -> 'list[type[Dumper]]':
+def hierarchy() -> list[type[Dumper]]:
     """:class:`~dictdumper.dumper.Dumper` and each public subclass the package defines, by full name."""
-    found = {}  # type: dict[str, type[Dumper]]
+    found: dict[str, type[Dumper]] = {}
     for info in pkgutil.walk_packages(dictdumper.__path__, f'{dictdumper.__name__}.'):
         module = importlib.import_module(info.name)
         for name, value in vars(module).items():
@@ -72,15 +72,15 @@ def hierarchy() -> 'list[type[Dumper]]':
     return [found[name] for name in sorted(found)]
 
 
-def flowcharts(page: 'pathlib.Path') -> 'list[list[str]]':
+def flowcharts(page: pathlib.Path) -> list[list[str]]:
     """The statements of each flowchart on ``page``, its header first, past its front matter and comments."""
     return [[text for _, text in statements(body)] for kind, body in blocks(page) if kind in FLOWCHARTS]
 
 
-def entries(page: 'pathlib.Path', root: 'pathlib.Path') -> 'dict[str, set[str]]':
+def entries(page: pathlib.Path, root: pathlib.Path) -> dict[str, set[str]]:
     """The ``click`` target on ``page`` of each entry a page under ``root`` writes, by the entry's ``id``."""
     here = posixpath.dirname(page.relative_to(root).as_posix()) or '.'
-    found = {}  # type: dict[str, set[str]]
+    found: dict[str, set[str]] = {}
     for source in sorted(root.rglob('*.rst')):
         doc = posixpath.relpath(source.relative_to(root).with_suffix('').as_posix(), here)
         for anchor in anchors(source.read_text(encoding='utf-8')):
@@ -88,7 +88,7 @@ def entries(page: 'pathlib.Path', root: 'pathlib.Path') -> 'dict[str, set[str]]'
     return found
 
 
-def faults(chart: 'list[str]', classes: 'list[type]', targets: 'Mapping[str, set[str]]') -> 'list[str]':
+def faults(chart: list[str], classes: list[type], targets: Mapping[str, set[str]]) -> list[str]:
     """Each way the flowchart ``chart`` does not draw ``classes`` as the code defines them.
 
     ``chart`` is a flowchart's statements, its header first, as :func:`flowcharts` gives
@@ -100,8 +100,13 @@ def faults(chart: 'list[str]', classes: 'list[type]', targets: 'Mapping[str, set
 
     """
     known = {cls.__qualname__: cls for cls in classes}
-    found, nodes, drawn, styled = [], set(), set(), set()  # type: list[str], set[str], set[tuple[str, str]], set[str]
-    labels, links, defined = {}, {}, False  # type: dict[str, list[str]], dict[str, str], bool
+    found: list[str] = []
+    nodes: set[str] = set()
+    drawn: set[tuple[str, str]] = set()
+    styled: set[str] = set()
+    labels: dict[str, list[str]] = {}
+    links: dict[str, str] = {}
+    defined: bool = False
     for statement in chart[1:]:
         word = statement.split()[0].rstrip(':')
         if word in ('accTitle', 'accDescr'):
@@ -154,12 +159,12 @@ def faults(chart: 'list[str]', classes: 'list[type]', targets: 'Mapping[str, set
 class DiagramTests(unittest.TestCase):
     """The page's diagram is each dumper class, its bases, its entry and whether it is abstract."""
 
-    def test_the_hierarchy_holds_each_dumper(self) -> 'None':
+    def test_the_hierarchy_holds_each_dumper(self) -> None:
         """A walk that missed a module would leave the check below passing on a short list."""
         self.assertTrue({'Dumper', 'JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'XML', 'YAML'}
                         <= {cls.__qualname__ for cls in hierarchy()})
 
-    def test_the_diagram_is_each_class_as_the_code_defines_it(self) -> 'None':
+    def test_the_diagram_is_each_class_as_the_code_defines_it(self) -> None:
         """A class moved to another base, added, dropped, made abstract or documented elsewhere leaves the
         diagram behind the code."""
         docs()
@@ -196,17 +201,17 @@ class FaultTests(unittest.TestCase):
         'click PLIST href "dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST"',
     )
 
-    def edited(self, replace: 'Mapping[str, str]', *added: 'str') -> 'list[str]':
+    def edited(self, replace: Mapping[str, str], *added: str) -> list[str]:
         """:attr:`good` with each statement ``replace`` holds swapped for its value, dropped where that is
         empty, and ``added`` after it."""
         self.assertLessEqual(set(replace), set(self.good), 'replace only a statement the diagram holds')
         return [new for new in (replace.get(old, old) for old in self.good) if new] + list(added)
 
-    def test_the_diagram_of_the_classes_passes(self) -> 'None':
+    def test_the_diagram_of_the_classes_passes(self) -> None:
         """A link with or without ``href``, a tooltip and a target, and invisible links, are read."""
         self.assertEqual(faults(list(self.good), self.classes, self.targets), [])
 
-    def test_a_missing_or_wrong_arrow_is_named(self) -> 'None':
+    def test_a_missing_or_wrong_arrow_is_named(self) -> None:
         chart = self.edited({'Dumper --> Tree': '', 'XML --> PLIST': 'Tree --> PLIST'})
         self.assertEqual(faults(chart, self.classes, self.targets), [
             'no arrow from Dumper to Tree, which subclasses it directly',
@@ -214,7 +219,7 @@ class FaultTests(unittest.TestCase):
             'an arrow from Tree to PLIST, which does not subclass it directly',
         ])
 
-    def test_a_statement_the_check_cannot_read_is_named(self) -> 'None':
+    def test_a_statement_the_check_cannot_read_is_named(self) -> None:
         """A link of another kind, an arrow to several nodes, an inline class and a subgraph are each named."""
         chart = self.edited({}, 'Tree -.-> PLIST', 'JSON --> Tree & XML', 'XML:::abstract', 'subgraph s [S]', 'end')
         self.assertEqual(faults(chart, self.classes, self.targets), [
@@ -225,13 +230,13 @@ class FaultTests(unittest.TestCase):
             "cannot read 'end'",
         ])
 
-    def test_a_stray_or_mislabelled_node_is_named(self) -> 'None':
+    def test_a_stray_or_mislabelled_node_is_named(self) -> None:
         chart = self.edited({'XML["XML<br/>(abstract)"]': 'XML["PLIST<br/>(abstract)"]'},
                             'Dumper --> YAML', 'click YAML href "yaml.html#yaml.YAML"')
         self.assertEqual(faults(chart, self.classes, self.targets),
                          ['YAML is no dumper class', "XML's label names PLIST"])
 
-    def test_a_wrong_or_missing_link_is_named(self) -> 'None':
+    def test_a_wrong_or_missing_link_is_named(self) -> None:
         """A link to another class's entry, a callback, no link, and a class no page documents are each named."""
         json, tree = (f'{cls.__module__}.html#{_name(cls)}' for cls in (JSON, Tree))
         clicks = {statement.split()[1]: statement for statement in self.good if statement.startswith('click ')}
@@ -245,7 +250,7 @@ class FaultTests(unittest.TestCase):
             'XML links to callback, not to its entry dictdumper.formats.xml.html#dictdumper.formats.xml.XML',
         ])
 
-    def test_a_wrong_or_dropped_abstract_mark_is_named(self) -> 'None':
+    def test_a_wrong_or_dropped_abstract_mark_is_named(self) -> None:
         """Each mark is held to :func:`inspect.isabstract` on its own, and the class needs its ``classDef``."""
         chart = self.edited({'XML["XML<br/>(abstract)"]': 'XML["XML"]',
                              'class Dumper,XML abstract': 'class Dumper,JSON abstract'}, 'JSON["JSON<br/>(abstract)"]')
@@ -258,7 +263,7 @@ class FaultTests(unittest.TestCase):
         chart = self.edited({'classDef abstract stroke-dasharray: 6 3, font-style: italic': ''})
         self.assertEqual(faults(chart, self.classes, self.targets), ['no classDef styles the abstract class'])
 
-    def test_each_flowchart_is_read_past_its_preamble(self) -> 'None':
+    def test_each_flowchart_is_read_past_its_preamble(self) -> None:
         """Front matter, a comment and an ``accDescr`` block are left out, a state diagram is no flowchart, and a
         page without one has none."""
         with tempfile.TemporaryDirectory() as scratch:
@@ -277,7 +282,7 @@ class FaultTests(unittest.TestCase):
             page.write_text('Class Hierarchy\n---------------\n\n.. list-table::\n', encoding='utf-8')
             self.assertEqual(flowcharts(page), [])
 
-    def test_an_entry_is_linked_from_the_page(self) -> 'None':
+    def test_an_entry_is_linked_from_the_page(self) -> None:
         """An entry's target is relative to the page and listed for each page writing it, and an entry kept out
         of the index has none."""
         with tempfile.TemporaryDirectory() as scratch:

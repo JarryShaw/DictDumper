@@ -46,9 +46,10 @@ except ImportError:  # pragma: no cover - no PyYAML, or one built without libyam
 
 if TYPE_CHECKING:
     import os
-    from typing import Any, Iterator, Union
+    from collections.abc import Iterator
+    from typing import Any
 
-    PathLike = Union[str, 'os.PathLike[str]']
+    PathLike = str | os.PathLike[str]
 
 __all__ = ['ROOT', 'WORKFLOWS', 'HAS_YAML', 'NO_YAML', 'PINNED', 'READ', 'FORMS', 'load', 'loads', 'job', 'steps',
            'pinned', 'versions', 'reads', 'job_reads', 'secret_readers']
@@ -106,7 +107,7 @@ FORMS = (
 
 
 @functools.lru_cache(maxsize=CACHE_SIZE)
-def _parse(text: 'str') -> 'Any':
+def _parse(text: str) -> Any:
     """``text`` parsed, with the top-level ``on`` key restored; shared, so never handed out."""
     document = yaml.load(text, Loader=Loader)  # nosec: B506 - Loader is a safe loader
     if isinstance(document, dict):
@@ -114,14 +115,14 @@ def _parse(text: 'str') -> 'Any':
     return document
 
 
-def loads(text: 'str') -> 'Any':
+def loads(text: str) -> Any:
     """``text``, a workflow's contents, parsed: a fresh copy the caller may change."""
     if yaml is None:  # pragma: no cover
         raise unittest.SkipTest(NO_YAML)
     return copy.deepcopy(_parse(text))
 
 
-def load(path: 'PathLike') -> 'Any':
+def load(path: PathLike) -> Any:
     """The workflow at ``path``, a name under :data:`WORKFLOWS` or an absolute path, parsed.
 
     The file is read on every call and parsed only when its text is new to this
@@ -133,28 +134,28 @@ def load(path: 'PathLike') -> 'Any':
     return loads((WORKFLOWS / path).read_text(encoding='utf-8'))
 
 
-def job(path: 'PathLike', job_id: 'str') -> 'dict[str, Any]':
+def job(path: PathLike, job_id: str) -> dict[str, Any]:
     """Job ``job_id`` of the workflow at ``path``, as :func:`load` reads it."""
     return load(path)['jobs'][job_id]
 
 
-def steps(path: 'PathLike', job_id: 'str') -> 'list[dict[str, Any]]':
+def steps(path: PathLike, job_id: str) -> list[dict[str, Any]]:
     """The ``steps`` of job ``job_id`` of the workflow at ``path``, as :func:`load` reads it."""
     return job(path, job_id)['steps']
 
 
-def pinned(uses: 'object', action: 'str') -> 'bool':
+def pinned(uses: object, action: str) -> bool:
     """Whether ``uses``, a parsed step's ``uses``, is ``action`` pinned to a full commit sha."""
     return re.fullmatch(rf'{re.escape(action)}@[0-9a-f]{{40}}', str(uses)) is not None
 
 
-def versions(path: 'PathLike', action: 'str') -> 'list[str]':
+def versions(path: PathLike, action: str) -> list[str]:
     """The version comment on each line of the workflow at ``path`` pinning ``action``, in order."""
     text = (WORKFLOWS / path).read_text(encoding='utf-8')
     return [match['version'] for match in PINNED.finditer(text) if match['action'] == action]
 
 
-def _strings(value: 'object') -> 'Iterator[str]':
+def _strings(value: object) -> Iterator[str]:
     """Each string of ``value``, a parsed workflow or a part of one: each key and each value, at any depth.
 
     An ``if:`` holding no ``${{`` comes wrapped in ``${{ }}``, as GitHub evaluates a
@@ -174,14 +175,14 @@ def _strings(value: 'object') -> 'Iterator[str]':
             yield from _strings(item)
 
 
-def reads(value: 'object') -> 'set[str]':
+def reads(value: object) -> set[str]:
     """Each :data:`READ` in ``value``, a parsed workflow or a part of one.
 
     A secret read by name or by index is ``secrets.<NAME>``, upper-cased as GitHub
     stores a secret's name, and the token ``github.token``; a context read whole is
     its name alone, ``secrets`` or ``github``.
     """
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for text in _strings(value):
         for match in READ.finditer(text):
             if match['secrets']:
@@ -192,12 +193,12 @@ def reads(value: 'object') -> 'set[str]':
     return found
 
 
-def job_reads(spec: 'dict[str, Any]', job_id: 'str') -> 'set[str]':
+def job_reads(spec: dict[str, Any], job_id: str) -> set[str]:
     """What job ``job_id`` of ``spec``, a parsed workflow, :func:`reads`, the workflow's own keys included."""
     return reads({key: value for key, value in spec.items() if key != 'jobs'}) | reads(spec['jobs'][job_id])
 
 
-def secret_readers(spec: 'dict[str, Any]') -> 'list[str]':
+def secret_readers(spec: dict[str, Any]) -> list[str]:
     """Where ``spec``, a parsed workflow, :func:`reads` a secret, in order.
 
     ``workflow`` for its own keys, a job's id for its keys other than its steps,

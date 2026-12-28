@@ -41,23 +41,23 @@ PIN = re.compile(r'^([A-Za-z0-9][A-Za-z0-9._-]*)==\S+$')
 NAME = re.compile(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
 
 
-def canonical(name: 'str') -> 'str':
+def canonical(name: str) -> str:
     """``name`` normalised as PEP 503 compares distribution names."""
     return re.sub(r'[-_.]+', '-', name).lower()
 
 
-def modules() -> 'set[str]':
+def modules() -> set[str]:
     """Every module of the package, by dotted name."""
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for path in PACKAGE.rglob('*.py'):
         rel = path.relative_to(ROOT).with_suffix('')
         found.add('.'.join(rel.parts[:-1] if rel.name == '__init__' else rel.parts))
     return found
 
 
-def documented() -> 'set[str]':
+def documented() -> set[str]:
     """Every dotted name a module directive under :data:`SOURCE` declares."""
-    names = set()  # type: set[str]
+    names: set[str] = set()
     for page in SOURCE.rglob('*.rst'):
         names.update(DIRECTIVE.findall(page.read_text(encoding='utf-8')))
     return names
@@ -91,7 +91,7 @@ class TestTheConfiguration(unittest.TestCase):
         self.assertTrue(math.isfinite(bound) and bound > 0, f'intersphinx_timeout = {bound!r} bounds nothing')
 
     def test_the_extra_names_what_the_build_pins(self) -> None:
-        pins = set()  # type: set[str]
+        pins: set[str] = set()
         for line in REQUIREMENTS.read_text(encoding='utf-8').splitlines():
             if line.strip() and not line.lstrip().startswith('#'):
                 match = PIN.fullmatch(line.strip())

@@ -70,7 +70,7 @@ CHILD = ('import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
 LEVEL = {'ANNOTATION_LEVEL': 'error'}
 
 
-def load(name: 'str') -> 'ModuleType':
+def load(name: str) -> ModuleType:
     """:file:`util/<name>.py`, which is a script and not a package, with :file:`util/` on :data:`sys.path`."""
     spec = importlib.util.spec_from_file_location(name, UTIL / f'{name}.py')
     assert spec is not None and spec.loader is not None
@@ -86,7 +86,7 @@ def load(name: 'str') -> 'ModuleType':
 index_listed = load('index_listed')
 
 
-def page(*names: 'str') -> 'dict[str, Any]':
+def page(*names: str) -> dict[str, Any]:
     """The project's page as the simple API's JSON form gives it, listing ``names``."""
     return {'meta': {'api-version': '1.4'}, 'name': 'dictdumper',
             'files': [{'filename': name, 'hashes': {'sha256': '0f3a3b4cb34e034e'}} for name in names]}
@@ -106,8 +106,8 @@ class TestTheCheck(unittest.TestCase):
         os.chdir(self.root)
         self.addCleanup(os.chdir, cwd)
 
-    def check(self, *replies: 'tuple[int, Any]', files: 'str' = 'dist/*', level: 'str' = 'error',
-              index: 'str' = 'https://pypi.org/simple/') -> 'tuple[int, str, list[str], int]':
+    def check(self, *replies: tuple[int, Any], files: str = 'dist/*', level: str = 'error',
+              index: str = 'https://pypi.org/simple/') -> tuple[int, str, list[str], int]:
         """The exit status, the output, the URLs read and the waits, with ``fetch`` answering ``replies``."""
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': index, 'DICTDUMPER_FILES': files, 'ANNOTATION_LEVEL': level}
@@ -184,11 +184,11 @@ class TestTheCheck(unittest.TestCase):
         # #411: a read's timeout holds per address, so a stalled index held each of the reads that long.
         clock = [0.0]
 
-        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def stalled(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
             clock[0] += 3600
             return 0, None
 
-        def wait(seconds: 'float') -> 'None':
+        def wait(seconds: float) -> None:
             clock[0] += seconds
 
         printed = io.StringIO()
@@ -210,11 +210,11 @@ class TestTheCheck(unittest.TestCase):
         cost = (deadline - 1.5 * delay) / 2
         clock = [0.0]
 
-        def lagging(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def lagging(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
             clock[0] += cost
             return 200, page()
 
-        def wait(seconds: 'float') -> 'None':
+        def wait(seconds: float) -> None:
             clock[0] += seconds
 
         printed = io.StringIO()
@@ -256,7 +256,7 @@ class TestTheCheck(unittest.TestCase):
         release = threading.Event()
         self.addCleanup(release.set)
 
-        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def stalled(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
             release.wait(60)
             return 200, page(WHEEL, SDIST)
 
@@ -338,7 +338,7 @@ class TestTheSteps(unittest.TestCase):
         self.steps = self.job['steps']
         self.names = [step.get('name') for step in self.steps]
 
-    def step(self, name: 'str') -> 'dict[str, Any]':
+    def step(self, name: str) -> dict[str, Any]:
         return self.steps[self.names.index(name)]
 
     def test_each_check_follows_the_github_upload(self) -> None:

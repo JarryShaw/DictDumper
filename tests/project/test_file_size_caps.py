@@ -49,7 +49,7 @@ UNCAPPED_JOB = ('unit-tests.yml', 'platforms')
 SMALL = 1 << 20
 
 
-def uncapped(documents: 'dict[str, Any]') -> 'list[str]':
+def uncapped(documents: dict[str, Any]) -> list[str]:
     """Each line of ``documents``' ``run:`` steps that runs the tests without the cap, as ``file job: line``."""
     found = []
     for name, document in sorted(documents.items()):
@@ -69,7 +69,7 @@ def uncapped(documents: 'dict[str, Any]') -> 'list[str]':
     return found
 
 
-def running_tests(documents: 'dict[str, Any]') -> 'set[tuple[str, str]]':
+def running_tests(documents: dict[str, Any]) -> set[tuple[str, str]]:
     """Each ``(file, job)`` of ``documents`` with a step that runs the tests."""
     return {(name, job_id) for name, document in documents.items()
             for job_id, spec in (document.get('jobs') or {}).items()
@@ -133,16 +133,16 @@ class TestTheScript(unittest.TestCase):
         self.tmp = tmp.name
 
     @staticmethod
-    def script() -> 'ModuleType':
+    def script() -> ModuleType:
         spec = importlib.util.spec_from_file_location('cap_file_size', SCRIPT)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
 
-    def run_capped(self, *command: 'str', hard: 'int' = 0) -> 'subprocess.CompletedProcess[str]':
+    def run_capped(self, *command: str, hard: int = 0) -> subprocess.CompletedProcess[str]:
         """``command`` under the script, its process given the hard limit ``hard`` first where it is set."""
-        def lower() -> 'None':  # pragma: no cover - runs in the child
+        def lower() -> None:  # pragma: no cover - runs in the child
             import resource  # pylint: disable=import-outside-toplevel
             resource.setrlimit(resource.RLIMIT_FSIZE, (hard, hard))
 

@@ -32,7 +32,7 @@ from tests._workflows import HAS_YAML
 BIG, OTHER = 'unit-tests.yml', 'lint.yml'
 
 
-def reference(text: 'str') -> 'object':
+def reference(text: str) -> object:
     """``text`` as the pure-Python safe loader reads it, the ``True`` key spelt ``'on'``."""
     import yaml  # pylint: disable=import-outside-toplevel
     document = yaml.load(text, Loader=yaml.SafeLoader)  # nosec: B506 - a safe loader
@@ -56,7 +56,7 @@ class LoaderTestCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(_workflows._parse.cache_clear)  # pylint: disable=protected-access
 
-    def write(self, directory: 'str', text: 'str') -> 'pathlib.Path':
+    def write(self, directory: str, text: str) -> pathlib.Path:
         path = pathlib.Path(directory) / 'doctored.yml'
         path.write_text(text, encoding='utf-8')
         return path

@@ -54,7 +54,7 @@ from tests.project.test_docs_diagram_sources_unit import ROOT, SOURCE_DIR, docs
 from util import issue_pr_kinds
 
 if TYPE_CHECKING:
-    from typing import Iterator
+    from collections.abc import Iterator
 
 PACKAGE = ROOT / 'dictdumper'
 
@@ -131,11 +131,11 @@ FIELD = re.compile(r':(?![: ])(?:[^:\\]|\\.|:(?![ `]|$))*(?<! ):(?: +|$)')
 QUOTE = re.compile(r'[!-/:-@\[-`{-~]')
 
 
-def _indent(line: 'str') -> 'int':
+def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 
 
-def _opening(line: 'str') -> 'tuple[int, int | None]':
+def _opening(line: str) -> tuple[int, int | None]:
     """Where ``line``'s reST starts, past its indent, any :data:`ITEM` and a :data:`FIELD`,
     and where that field marker starts, or :data:`None` for a line opening no field."""
     start = _indent(line)
@@ -145,12 +145,12 @@ def _opening(line: 'str') -> 'tuple[int, int | None]':
     return (start, None) if field is None else (field.end(), start)
 
 
-def _body(lines: 'list[str]', index: 'int', field: 'int') -> 'int':
+def _body(lines: list[str], index: int, field: int) -> int:
     """The indent of the body of a field marked at column ``field`` of ``lines[index]``:
     the least of its lines after, those indented past ``field`` up to the first that is
     not, as docutils' ``get_first_known_indented`` takes it, or for none one past
     ``field``, where none opens."""
-    indents: 'list[int]' = []
+    indents: list[int] = []
     for line in lines[index + 1:]:
         if line.strip():
             if _indent(line) <= field:
@@ -159,7 +159,7 @@ def _body(lines: 'list[str]', index: 'int', field: 'int') -> 'int':
     return min(indents, default=field + 1)
 
 
-def _quoted(lines: 'list[str]', index: 'int', indent: 'int') -> 'int':
+def _quoted(lines: list[str], index: int, indent: int) -> int:
     """The index past the quoted literal block after ``lines[index]``, a paragraph
     ending ``::`` whose block is past ``indent``, or ``index + 1`` for none: as
     docutils' ``QuotedLiteralBlock`` reads one, its next line that is not blank opens
@@ -174,7 +174,7 @@ def _quoted(lines: 'list[str]', index: 'int', indent: 'int') -> 'int':
     return end
 
 
-def rendered_lines(text: 'str') -> 'list[str]':
+def rendered_lines(text: str) -> list[str]:
     """``text`` with comments and literal or code blocks blanked, line for line.
 
     reST comments do not render, and a literal block or a code directive renders
@@ -189,7 +189,7 @@ def rendered_lines(text: 'str') -> 'list[str]':
     """
     lines = text.splitlines()
     out = []
-    skip_deeper_than: 'int | None' = None
+    skip_deeper_than: int | None = None
     literal_next, doctest, base, quote = False, False, 0, 0
     for index, line in enumerate(lines):
         stripped = line.strip()
@@ -243,12 +243,12 @@ def rendered_lines(text: 'str') -> 'list[str]':
     return out
 
 
-def _blank(match: 're.Match[str]') -> 'str':
+def _blank(match: re.Match[str]) -> str:
     """The newlines of ``match``, so that removing it keeps the line numbers."""
     return '\n' * match.group().count('\n')
 
 
-def scan_text(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str]]':
+def scan_text(text: str, first_line: int = 1) -> Iterator[tuple[int, str]]:
     """The line and text of each hand-written link's URL and bare ``#NNN`` in ``text``.
 
     Inline literals render verbatim, so they are removed first; then the
@@ -265,7 +265,7 @@ def scan_text(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str]]'
         yield first_line + rest.count('\n', 0, match.start()), match.group()
 
 
-def docstrings(source: 'str') -> 'Iterator[tuple[int, str]]':
+def docstrings(source: str) -> Iterator[tuple[int, str]]:
     """The first line and text of each docstring, attribute docstrings included."""
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -280,14 +280,14 @@ def docstrings(source: 'str') -> 'Iterator[tuple[int, str]]':
                 yield child.lineno, child.value.value
 
 
-def comments_in(source: 'str') -> 'Iterator[tuple[int, str]]':
+def comments_in(source: str) -> Iterator[tuple[int, str]]:
     """The line and text of each ``#`` comment of ``source``, in order."""
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
         if token.type == tokenize.COMMENT:
             yield token.start[0], token.string
 
 
-def doc_comments(source: 'str') -> 'Iterator[tuple[int, str]]':
+def doc_comments(source: str) -> Iterator[tuple[int, str]]:
     """The first line and joined text of each run of consecutive ``#:`` comments."""
     start, block, last = 0, [], -1
     for line, comment in comments_in(source):
@@ -304,7 +304,7 @@ def doc_comments(source: 'str') -> 'Iterator[tuple[int, str]]':
         yield start, '\n'.join(block)
 
 
-def scan_python(source: 'str') -> 'Iterator[tuple[int, str]]':
+def scan_python(source: str) -> Iterator[tuple[int, str]]:
     """Every match in the docstrings and ``#:`` doc-comments of ``source``."""
     for line, text in docstrings(source):
         yield from scan_text(text, line)
@@ -312,14 +312,14 @@ def scan_python(source: 'str') -> 'Iterator[tuple[int, str]]':
         yield from scan_text(text, line)
 
 
-def scan_roles(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str, int]]':
+def scan_roles(text: str, first_line: int = 1) -> Iterator[tuple[int, str, int]]:
     """The line, role and number of each ``:issue:``, ``:pr:`` and ``:discussion:`` role in ``text``."""
     body = INLINE_LITERAL.sub(_blank, '\n'.join(rendered_lines(text)))
     for match in ROLE.finditer(body):
         yield first_line + body.count('\n', 0, match.start()), match.group(1), int(match.group(2))
 
 
-def rendered_texts() -> 'Iterator[tuple[str, int, str]]':
+def rendered_texts() -> Iterator[tuple[str, int, str]]:
     """The path, first line and text of each ``.rst`` page, docstring and ``#:`` doc-comment."""
     for path in sorted(SOURCE_DIR.rglob('*.rst')):
         yield path.relative_to(ROOT).as_posix(), 1, path.read_text(encoding='utf-8')
@@ -329,20 +329,20 @@ def rendered_texts() -> 'Iterator[tuple[str, int, str]]':
             yield name, line, text
 
 
-def repository_matches() -> 'list[tuple[str, int, str]]':
+def repository_matches() -> list[tuple[str, int, str]]:
     """Every match in the rendered text of the repository."""
     return [(name, line, text) for name, first, body in rendered_texts()
             for line, text in scan_text(body, first)]
 
 
-def repository_roles() -> 'list[tuple[str, int, str, int]]':
+def repository_roles() -> list[tuple[str, int, str, int]]:
     """Every ``:issue:``, ``:pr:`` and ``:discussion:`` role in the rendered text of the repository."""
     return [(name, line, role, number) for name, first, body in rendered_texts()
             for line, role, number in scan_roles(body, first)]
 
 
-def wrong_kinds(roles: 'list[tuple[str, int, str, int]]',
-                kinds: 'dict[int, str]') -> 'list[str]':
+def wrong_kinds(roles: list[tuple[str, int, str, int]],
+                kinds: dict[int, str]) -> list[str]:
     """Each role up to the highest number in ``kinds`` whose number is of another kind.
 
     GitHub numbers issues, pull requests and Discussions from one sequence, and
@@ -364,7 +364,7 @@ def wrong_kinds(roles: 'list[tuple[str, int, str, int]]',
 class ScannerTests(unittest.TestCase):
     """The scanners flag rendered text only."""
 
-    def matches(self, text: 'str') -> 'list[str]':
+    def matches(self, text: str) -> list[str]:
         return [match for _, match in scan_text(text)]
 
     def test_flags_a_hand_written_link(self) -> None:

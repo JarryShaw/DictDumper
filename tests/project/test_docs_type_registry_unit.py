@@ -20,10 +20,10 @@ DIRECTIVE = re.compile(r'^ *\.\. autoattribute:: (?:[\w.]+\.)?__type__\s*$')
 OPTION = re.compile(r'^(?P<indent> +):(?P<name>[\w-]+):')
 
 
-def options(lines: 'list[str]', index: 'int') -> 'list[str]':
+def options(lines: list[str], index: int) -> list[str]:
     """The names of the options of the directive on ``lines[index]``: the lines indented past it, up to any other."""
     indent = len(lines[index]) - len(lines[index].lstrip(' '))
-    found = []  # type: list[str]
+    found: list[str] = []
     for line in lines[index + 1:]:
         match = OPTION.match(line)
         if match is None or len(match['indent']) <= indent:
@@ -44,7 +44,7 @@ class NoValueTests(unittest.TestCase):
 
     def test_each_registry_takes_no_value(self) -> None:
         docs()
-        checked = []  # type: list[str]
+        checked: list[str] = []
         for page in sorted(SOURCE_DIR.rglob('*.rst')):
             lines = page.read_text(encoding='utf-8').splitlines()
             for index, line in enumerate(lines):

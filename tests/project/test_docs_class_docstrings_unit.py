@@ -25,7 +25,7 @@ PACKAGE = ROOT / 'dictdumper'
 RULE = re.compile(r'^[=\-`:\'"~^_*+#<>]{2,}\s*$')
 
 
-def sections(docstring: 'str') -> 'list[int]':
+def sections(docstring: str) -> list[int]:
     """The line of each ``Attributes`` section's header in ``docstring``, counted from 1.
 
     Napoleon reads each line without its trailing whitespace, and a header in any case
@@ -35,7 +35,7 @@ def sections(docstring: 'str') -> 'list[int]':
 
     """
     lines = [line.rstrip() for line in docstring.splitlines()]
-    found = []  # type: list[int]
+    found: list[int] = []
     for index, line in enumerate(lines):
         below = lines[index + 1:]
         body = next((text for text in below if text), '')
@@ -72,7 +72,7 @@ class NoAttributesSectionTests(unittest.TestCase):
                 self.assertEqual(sections(docstring), [])
 
     def test_no_class_docstring_has_one(self) -> None:
-        checked = []  # type: list[str]
+        checked: list[str] = []
         for path in sorted(PACKAGE.rglob('*.py')):
             module = path.relative_to(ROOT).with_suffix('').as_posix().replace('/', '.').removesuffix('.__init__')
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):

@@ -93,18 +93,18 @@ READS = {'github': {'secrets.RELEASE_APP_PRIVATE_KEY', 'secrets.GITHUB_TOKEN'},
          'conda': {'secrets.ANACONDA_TOKEN', 'secrets.GITHUB_TOKEN'}}
 
 
-def jobs() -> 'dict[str, Any]':
+def jobs() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(WORKFLOW)['jobs']
 
 
-def needs(job: 'dict[str, Any]') -> 'list[str]':
+def needs(job: dict[str, Any]) -> list[str]:
     value = job.get('needs', [])
     return [value] if isinstance(value, str) else list(value)
 
 
-def closure(spec: 'dict[str, Any]', name: 'str') -> 'set[str]':
+def closure(spec: dict[str, Any], name: str) -> set[str]:
     """Every job ``name`` needs, directly or through another."""
     found, todo = set(), needs(spec[name])
     while todo:
@@ -115,11 +115,11 @@ def closure(spec: 'dict[str, Any]', name: 'str') -> 'set[str]':
     return found
 
 
-def text(step: 'dict[str, Any]') -> 'str':
+def text(step: dict[str, Any]) -> str:
     return f"{step.get('uses', '')}\n{step.get('run', '')}"
 
 
-def read(spec: 'dict[str, Any]') -> 'dict[str, set[str]]':
+def read(spec: dict[str, Any]) -> dict[str, set[str]]:
     """What each job of ``spec``, a parsed workflow, reads by :func:`tests._workflows.job_reads`, where it reads any."""
     return {job_id: found for job_id in spec['jobs'] if (found := _workflows.job_reads(spec, job_id))}
 
@@ -316,7 +316,7 @@ class TestTheSteps(unittest.TestCase):
         shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
         shim.chmod(0o755)
 
-    def run_step(self, job: 'str', name: 'str', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    def run_step(self, job: str, name: str, **env: str) -> subprocess.CompletedProcess[str]:
         step = next(step for step in jobs()[job]['steps'] if step.get('name') == name)
         self.output.write_text('', encoding='utf-8')
         environ = {'PATH': os.pathsep.join((str(self.root / 'bin'), os.environ.get('PATH', ''))),
@@ -324,7 +324,7 @@ class TestTheSteps(unittest.TestCase):
         return subprocess.run(bash_argv('-e', '-o', 'pipefail', '-c', step['run']),  # nosec
                               cwd=self.root, env=environ, capture_output=True, text=True, check=False, timeout=60)
 
-    def outputs(self) -> 'dict[str, str]':
+    def outputs(self) -> dict[str, str]:
         return dict(line.split('=', 1) for line in self.output.read_text(encoding='utf-8').splitlines())
 
     def test_get_version_reads_the_tree_as_text(self) -> None:
@@ -362,7 +362,7 @@ class TestTheSteps(unittest.TestCase):
                 self.assertEqual(re.findall(r'::warning title=([^:]+)::', result.stdout),
                                  [warning] if warning else [])
 
-    def explain(self, outcome: 'str') -> 'str':
+    def explain(self, outcome: str) -> str:
         """The one line "Explain a refused release" prints, after the App's token step ended ``outcome``."""
         step = next(step for step in jobs()['github']['steps'] if step.get('name') == 'Explain a refused release')
         env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_APP_TOKEN_OUTCOME': outcome}

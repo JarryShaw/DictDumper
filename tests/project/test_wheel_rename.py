@@ -62,13 +62,13 @@ runpy.run_path(script, run_name='__main__')
 '''
 
 
-def hashed(data: 'bytes') -> 'tuple[str, str]':
+def hashed(data: bytes) -> tuple[str, str]:
     """``data``'s ``RECORD`` hash and size: urlsafe base64 sha256, unpadded."""
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode('ascii')
     return f'sha256={digest}', str(len(data))
 
 
-def build(path: 'pathlib.Path') -> 'pathlib.Path':
+def build(path: pathlib.Path) -> pathlib.Path:
     """The stub wheel at ``path``, its members and ``RECORD`` as setuptools writes them."""
     files = {'dictdumper/__init__.py': f"__version__ = '{VERSION}'\n".encode(),
              f'dictdumper-{VERSION}.dist-info/METADATA':
@@ -83,19 +83,19 @@ def build(path: 'pathlib.Path') -> 'pathlib.Path':
     return path
 
 
-def members(path: 'pathlib.Path') -> 'dict[str, bytes]':
+def members(path: pathlib.Path) -> dict[str, bytes]:
     """Every file in the wheel at ``path``, by name."""
     with zipfile.ZipFile(path) as archive:
         return {info.filename: archive.read(info) for info in archive.infolist() if not info.is_dir()}
 
 
-def record(files: 'dict[str, bytes]') -> 'dict[str, tuple[str, str]]':
+def record(files: dict[str, bytes]) -> dict[str, tuple[str, str]]:
     """The wheel's ``RECORD`` rows, as ``(hash, size)`` by name."""
     rows = csv.reader(io.StringIO(files[RECORD].decode('utf-8')))
     return {path: (digest, size) for path, digest, size in rows}
 
 
-def tags(files: 'dict[str, bytes]') -> 'list[str]':
+def tags(files: dict[str, bytes]) -> list[str]:
     """The ``Tag`` lines of the wheel's ``WHEEL``."""
     return email.parser.BytesParser().parsebytes(files[WHEEL]).get_all('Tag', [])
 
@@ -103,7 +103,7 @@ def tags(files: 'dict[str, bytes]') -> 'list[str]':
 class Scratch(unittest.TestCase):
     """A scratch directory, and the script run in it as an interpreter."""
 
-    temp = None  # type: ClassVar[tempfile.TemporaryDirectory[str]]
+    temp: ClassVar[tempfile.TemporaryDirectory[str]] = None
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -111,14 +111,14 @@ class Scratch(unittest.TestCase):
         # Runs even when a subclass's setUpClass raises after this, as tearDownClass would not.
         cls.addClassCleanup(cls.temp.cleanup)
 
-    def dist(self) -> 'pathlib.Path':
+    def dist(self) -> pathlib.Path:
         """A fresh ``dist`` directory."""
         path = pathlib.Path(tempfile.mkdtemp(dir=self.temp.name)) / 'dist'
         path.mkdir()
         return path
 
-    def run_script(self, name: 'str', major: 'int', minor: 'int',
-                   *files: 'pathlib.Path') -> 'subprocess.CompletedProcess[str]':
+    def run_script(self, name: str, major: int, minor: int,
+                   *files: pathlib.Path) -> subprocess.CompletedProcess[str]:
         """``python util/wheel_rename.py files`` as implementation ``name`` at ``major.minor``."""
         argv = [sys.executable, '-c', DRIVER, name, str(major), str(minor), str(SCRIPT), *map(str, files)]
         return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=120,  # nosec
@@ -129,14 +129,14 @@ class Scratch(unittest.TestCase):
 class TestTheTag(Scratch):
     """The script's wheel carries its filename's tag inside, and verifies."""
 
-    built = None  # type: ClassVar[pathlib.Path]
+    built: ClassVar[pathlib.Path] = None
 
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
         cls.built = build(pathlib.Path(cls.temp.name) / NAME)
 
-    def retag(self, name: 'str', major: 'int', minor: 'int') -> 'pathlib.Path':
+    def retag(self, name: str, major: int, minor: int) -> pathlib.Path:
         """The built wheel's copy after the script runs as implementation ``name`` at ``major.minor``."""
         dist = self.dist()
         shutil.copy2(self.built, dist)

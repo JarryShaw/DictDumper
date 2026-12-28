@@ -35,7 +35,7 @@ ROW = re.compile(r'\|\s*\[`(?P<name>[^`]+)`\]\((?P<url>[^)\s]+)\)\s*\|.*')
 CLASSES = {'Base': 'dictdumper.base', 'Alpha': 'dictdumper.formats.alpha', 'Beta': 'dictdumper.formats.beta'}
 
 
-def rows(text: 'str') -> 'list[str]':
+def rows(text: str) -> list[str]:
     """The body rows of the table in the *Documentation* section of the README ``text``."""
     _, found, rest = text.partition(SECTION)
     if not found:
@@ -44,18 +44,19 @@ def rows(text: 'str') -> 'list[str]':
     return table[2:]  # past the header and the rule under it
 
 
-def dumpers() -> 'dict[str, str]':
+def dumpers() -> dict[str, str]:
     """The module defining each class of the dumper hierarchy, by the class's name, which its row gives."""
     return {cls.__qualname__: cls.__module__ for cls in hierarchy()}
 
 
-def faults(text: 'str', classes: 'dict[str, str]') -> 'list[str]':
+def faults(text: str, classes: dict[str, str]) -> list[str]:
     """Each way the table in ``text`` is not one row per class of ``classes``, linked to its module's page.
 
     ``classes`` maps each class's name to the module defining it, as :func:`dumpers` does.
 
     """
-    found, listed = [], []  # type: list[str], list[str]
+    found: list[str] = []
+    listed: list[str] = []
     for line in rows(text):
         match = ROW.fullmatch(line)
         if match is None:
@@ -73,9 +74,9 @@ def faults(text: 'str', classes: 'dict[str, str]') -> 'list[str]':
     return found + [f'{name}: no row' for name in classes if name not in listed]
 
 
-def unbuilt(text: 'str', source: 'pathlib.Path') -> 'list[str]':
+def unbuilt(text: str, source: pathlib.Path) -> list[str]:
     """Each row of the table in ``text`` whose link names no page with a source under ``source``."""
-    found = []  # type: list[str]
+    found: list[str] = []
     for line in rows(text):
         match = ROW.fullmatch(line)
         if match is None:
@@ -87,12 +88,12 @@ def unbuilt(text: 'str', source: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def row(name: 'str', module: 'str') -> 'str':
+def row(name: str, module: str) -> str:
     """A row of the table linking ``name`` to the page of ``module``."""
     return f'| [`{name}`]({SITE}{module}.html) | Text |'
 
 
-def readme(*body: 'str') -> 'str':
+def readme(*body: str) -> str:
     """A README whose table has the rows ``body``, and whose sections around it hold a row each."""
     stray = row('Stray', 'dictdumper.stray')
     table = '\n'.join(('| Dumper | Writes |', '|---|---|', *body))
@@ -102,10 +103,10 @@ def readme(*body: 'str') -> 'str':
 class TableTests(unittest.TestCase):
     """The README's dumper table, against the dumper classes and the docs pages."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         self.text = README.read_text(encoding='utf-8')
 
-    def test_the_check_compares_rows_and_classes(self) -> 'None':
+    def test_the_check_compares_rows_and_classes(self) -> None:
         """A table the parse missed, against a walk that found nothing, would pass on nothing; and a row
         names its class, so two dumpers of one name would share its check."""
         self.assertTrue(rows(self.text), 'README.md has no dumper table under "## Documentation"')
@@ -114,12 +115,12 @@ class TableTests(unittest.TestCase):
         self.assertEqual(len({cls.__qualname__ for cls in classes}), len(classes),
                          'two dumpers share a name, which a row cannot tell apart')
 
-    def test_each_dumper_has_one_row_linking_its_page(self) -> 'None':
+    def test_each_dumper_has_one_row_linking_its_page(self) -> None:
         """A dumper left out, a row for none or for one twice, or a link to another module's page,
         leaves the table behind the code."""
         self.assertEqual(faults(self.text, dumpers()), [], 'fix the dumper table in README.md')
 
-    def test_each_row_links_a_page_the_docs_build(self) -> 'None':
+    def test_each_row_links_a_page_the_docs_build(self) -> None:
         """A page with no source is a dead link, and no other check follows a link into the docs."""
         docs()
         self.assertEqual(unbuilt(self.text, SOURCE_DIR), [])
@@ -128,32 +129,32 @@ class TableTests(unittest.TestCase):
 class FaultTests(unittest.TestCase):
     """Each check names its fault on a README written for it, right but for that fault."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         self.base, self.alpha, self.beta = (row(name, module) for name, module in CLASSES.items())
 
-    def test_a_missing_row(self) -> 'None':
+    def test_a_missing_row(self) -> None:
         self.assertEqual(faults(readme(self.base, self.beta), CLASSES), ['Alpha: no row'])
 
-    def test_an_extra_row(self) -> 'None':
+    def test_an_extra_row(self) -> None:
         extra = row('Gamma', 'dictdumper.formats.gamma')
         self.assertEqual(faults(readme(self.base, self.alpha, extra, self.beta), CLASSES),
                          ['Gamma: no class of the dumper hierarchy'])
 
-    def test_a_second_row(self) -> 'None':
+    def test_a_second_row(self) -> None:
         self.assertEqual(faults(readme(self.base, self.alpha, self.beta, self.alpha), CLASSES),
                          ['Alpha: a second row'])
 
-    def test_a_row_without_its_link(self) -> 'None':
+    def test_a_row_without_its_link(self) -> None:
         """A row the pattern misses would otherwise drop out of every check."""
         self.assertEqual(faults(readme(self.base, self.alpha, self.beta, '| Gamma | Text |'), CLASSES),
                          ['| Gamma | Text |: its first cell is no link [`<class>`](<page>)'])
 
-    def test_a_wrong_module(self) -> 'None':
+    def test_a_wrong_module(self) -> None:
         wrong = row('Beta', 'dictdumper.formats.alpha')
         self.assertEqual(faults(readme(self.base, self.alpha, wrong), CLASSES),
                          [f'Beta: links {SITE}dictdumper.formats.alpha.html, not {SITE}dictdumper.formats.beta.html'])
 
-    def test_a_page_that_does_not_exist(self) -> 'None':
+    def test_a_page_that_does_not_exist(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             source = pathlib.Path(scratch) / 'source'
             source.mkdir()

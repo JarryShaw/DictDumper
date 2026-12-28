@@ -48,7 +48,8 @@ from tests._util_floors import (UTIL_FLOOR, UTIL_FLOOR_SCRIPTS, UTIL_LATEST, VER
 from tests.project.test_python_versions import legs, live_outputs, matrix, python_versions, resolve
 
 if TYPE_CHECKING:
-    from typing import Any, Iterator
+    from collections.abc import Iterator
+    from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -138,7 +139,7 @@ def util_imports(tree: ast.Module) -> set[str]:
     spelt ``from util import _actions``.
 
     """
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
@@ -500,7 +501,7 @@ class UtilFloorSetTests(unittest.TestCase):
         self.runs = list(script_runs(self.documents))
 
     def test_the_floor_set_is_what_the_workflows_run_on_such_a_python(self) -> None:
-        where = {}  # type: dict[str, list[str]]
+        where: dict[str, list[str]] = {}
         for place, script, pythons in self.runs:
             where.setdefault(script, []).append(f'{place} on {"/".join(sorted(pythons))}')
         found = floor_set(self.documents)

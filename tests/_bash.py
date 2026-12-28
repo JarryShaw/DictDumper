@@ -16,7 +16,7 @@ __all__ = ['BASH_STARTUP', 'bash_argv']
 BASH_STARTUP = ('--noprofile', '--norc')
 
 
-def bash_argv(*args: str, executable: str = 'bash') -> 'list[str]':
+def bash_argv(*args: str, executable: str = 'bash') -> list[str]:
     """The argv running ``bash`` with ``args`` and no startup files.
 
     Args:

@@ -29,7 +29,7 @@ PAGES = SOURCE / 'contributing'
 CONVENTIONS = PAGES / 'conventions'
 
 
-def toctree(path: 'pathlib.Path', caption: 'str | None' = None) -> 'list[str]':
+def toctree(path: pathlib.Path, caption: str | None = None) -> list[str]:
     """The entries of the toctree in ``path``, the one with ``caption`` where given."""
     text = path.read_text(encoding='utf-8')
     for block in re.finditer(r'^\.\. toctree::\n((?:   .*\n|\n)+)', text, re.MULTILINE):
@@ -46,7 +46,7 @@ def shipped() -> None:
         raise unittest.SkipTest(f'{PAGES.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
 
 
-def labels(path: 'pathlib.Path') -> 'list[str]':
+def labels(path: pathlib.Path) -> list[str]:
     return re.findall(r'^\.\. _([\w-]+):$', path.read_text(encoding='utf-8'), re.MULTILINE)
 
 
@@ -81,7 +81,7 @@ class TestRootToctree(unittest.TestCase):
         self.assertEqual(sorted(entries), sorted(pages - nested))
 
 
-def tables(text: 'str') -> 'list[list[tuple[str, str]]]':
+def tables(text: str) -> list[list[tuple[str, str]]]:
     """Every two-column simple table in ``text``, each as its ``(cell, cell)`` rows, the header included."""
     found = []
     lines = text.splitlines()

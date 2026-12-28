@@ -40,18 +40,19 @@ from tests.project.test_sync_develop import evaluate_condition
 from util import issue_pr_kinds
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable
+    from typing import Any
 
 WORKFLOW = 'cron-issue-pr-kinds.yml'
 #: The kinds file a stand-in run proposes.
 TEXT = issue_pr_kinds.render({2: 'issue', 3: 'pr'})
 
 
-def done(returncode: 'int' = 0, stdout: 'str' = '', stderr: 'str' = '') -> 'subprocess.CompletedProcess[str]':
+def done(returncode: int = 0, stdout: str = '', stderr: str = '') -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr=stderr)
 
 
-def template() -> 'str':
+def template() -> str:
     """The template the body fills in; the caller skips where it is missing, as in the source distribution."""
     if not issue_pr_kinds.TEMPLATE.is_file():
         raise unittest.SkipTest(f'{issue_pr_kinds.TEMPLATE.relative_to(issue_pr_kinds.ROOT).as_posix()} is not '
@@ -62,19 +63,19 @@ def template() -> 'str':
 class FakeRun:
     """A stand-in for :func:`util.issue_pr_kinds.run`: each call recorded, each answered by ``reply``."""
 
-    def __init__(self, reply: 'Callable[[tuple[str, ...]], subprocess.CompletedProcess[str]]') -> None:
-        self.calls = []  # type: list[tuple[str, ...]]
+    def __init__(self, reply: Callable[[tuple[str, ...]], subprocess.CompletedProcess[str]]) -> None:
+        self.calls: list[tuple[str, ...]] = []
         self.reply = reply
         self.printed = ''
 
-    def __call__(self, *argv: 'str', check: 'bool' = True) -> 'subprocess.CompletedProcess[str]':
+    def __call__(self, *argv: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
         result = self.reply(argv)
         if check and result.returncode:
             raise RuntimeError(f'{argv} failed')
         return result
 
-    def made(self, *prefix: 'str') -> 'list[tuple[str, ...]]':
+    def made(self, *prefix: str) -> list[tuple[str, ...]]:
         return [call for call in self.calls if call[:len(prefix)] == prefix]
 
 
@@ -88,10 +89,10 @@ class TestTheWorkflow(unittest.TestCase):
         cls.spec = _workflows.load(WORKFLOW)
         cls.jobs = cls.spec['jobs']
 
-    def step(self, job: 'str', label: 'str') -> 'dict[str, Any]':
+    def step(self, job: str, label: str) -> dict[str, Any]:
         return next(step for step in self.jobs[job]['steps'] if step.get('name') == label)
 
-    def checkout(self, job: 'str') -> 'dict[str, Any]':
+    def checkout(self, job: str) -> dict[str, Any]:
         (found,) = (step for step in self.jobs[job]['steps']
                     if str(step.get('uses', '')).startswith('actions/checkout@'))
         return found['with']
@@ -156,8 +157,8 @@ class TestTheWorkflow(unittest.TestCase):
 class TestDeciding(unittest.TestCase):
     """``publish`` is true for a change the open pull request does not already hold."""
 
-    def decide(self, changed: 'bool', open_pr: 'bool', held: 'str') -> 'tuple[bool, FakeRun]':
-        def reply(argv: 'tuple[str, ...]') -> 'subprocess.CompletedProcess[str]':
+    def decide(self, changed: bool, open_pr: bool, held: str) -> tuple[bool, FakeRun]:
+        def reply(argv: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
             if argv[:2] == ('git', 'diff'):
                 return done(1 if changed else 0)
             if argv[:3] == ('gh', 'pr', 'list'):
@@ -208,11 +209,11 @@ class TestDeciding(unittest.TestCase):
 class TestPublishing(unittest.TestCase):
     """``--publish`` moves only :data:`util.issue_pr_kinds.BRANCH` and opens its pull request once."""
 
-    def publish(self, staged: 'bool' = True, remote: 'str' = '', pushes: 'tuple[str, ...]' = ('',),
-                open_pr: 'bool' = False, bot_id: 'str' = '7') -> 'FakeRun':
+    def publish(self, staged: bool = True, remote: str = '', pushes: tuple[str, ...] = ('',),
+                open_pr: bool = False, bot_id: str = '7') -> FakeRun:
         results = list(pushes)
 
-        def reply(argv: 'tuple[str, ...]') -> 'subprocess.CompletedProcess[str]':
+        def reply(argv: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
             if argv[:3] == ('git', 'diff', '--cached'):
                 return done(1 if staged else 0)
             if argv[:2] == ('git', 'ls-remote'):

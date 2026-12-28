@@ -31,16 +31,16 @@ LINE = re.compile(r'^(?P<name>accTitle|accDescr)\s*:(?P<text>.*)$')
 BLOCK = re.compile(r'^accDescr\s*\{(?P<text>[^}]*)(?P<end>\})?$')
 
 
-def diagrams(page: 'pathlib.Path') -> 'list[tuple[int, list[str]]]':
+def diagrams(page: pathlib.Path) -> list[tuple[int, list[str]]]:
     """The line of each ``mermaid`` directive on ``page``, and its statements, stripped, blank lines dropped."""
     lines = page.read_text(encoding='utf-8').splitlines()
     return [(index + 1, [text.strip() for text in _body(lines, index, len(match['indent'])) if text.strip()])
             for index, line in enumerate(lines) if (match := MERMAID.match(line)) is not None]
 
 
-def described(statements: 'list[str]') -> 'dict[str, str]':
+def described(statements: list[str]) -> dict[str, str]:
     """The text of each ``accTitle`` and ``accDescr`` in a diagram's ``statements``, a block's lines joined."""
-    found = {}  # type: dict[str, str]
+    found: dict[str, str] = {}
     lines = iter(statements)
     for statement in lines:
         line, block = LINE.match(statement), BLOCK.match(statement)
@@ -59,7 +59,7 @@ def described(statements: 'list[str]') -> 'dict[str, str]':
     return found
 
 
-def faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
+def faults(page: pathlib.Path, root: pathlib.Path) -> list[str]:
     """Each diagram on ``page`` lacking an ``accTitle`` or ``accDescr`` with text, as ``<path>:<line>: no <name>``."""
     path = page.relative_to(root).as_posix()
     return [f'{path}:{number}: no {name}' for number, statements in diagrams(page)
@@ -69,21 +69,21 @@ def faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
 class TextAlternativeTests(unittest.TestCase):
     """Each Mermaid diagram has an ``accTitle`` and an ``accDescr``."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
         self.pages = sorted(SOURCE_DIR.rglob('*.rst'))
 
-    def test_the_tree_has_a_diagram(self) -> 'None':
+    def test_the_tree_has_a_diagram(self) -> None:
         """A pattern that missed every diagram would leave the check below passing vacuously."""
         self.assertTrue([found for page in self.pages for found in diagrams(page)],
                         'no Mermaid diagram under docs/source')
 
-    def test_every_diagram_has_a_text_alternative(self) -> 'None':
+    def test_every_diagram_has_a_text_alternative(self) -> None:
         """A diagram without both reaches a screen reader as an unnamed image."""
         self.assertEqual([found for page in self.pages for found in faults(page, SOURCE_DIR)], [],
                          'the raw HTML drops :alt:, so a diagram is described by its accTitle and accDescr')
 
-    def test_the_check_names_a_missing_or_empty_one(self) -> 'None':
+    def test_the_check_names_a_missing_or_empty_one(self) -> None:
         """A one-line and a block ``accDescr`` both count, open on one line or several; a missing or an empty one, a
         title written as a block, which Mermaid cannot parse, and one in a ``%%`` comment are named."""
         with tempfile.TemporaryDirectory() as scratch:

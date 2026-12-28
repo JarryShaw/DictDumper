@@ -92,14 +92,14 @@ for attempt in [*os.environ['FAKE_ATTEMPTS'].split(), 'latest']:
 '''
 
 
-def documents() -> 'dict[str, Any]':
+def documents() -> dict[str, Any]:
     """Every workflow, parsed, or the caller skipped where :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return {path.name: _workflows.load(path.name) for path in sorted(_workflows.WORKFLOWS.glob('*.y*ml'))}
 
 
-def gh_reads(script: 'str') -> 'list[tuple[str, str, str]]':
+def gh_reads(script: str) -> list[tuple[str, str, str]]:
     """Each ``gh run download`` in ``script``: the run it reads, ``own`` for its own, what it reads by, and the
     value."""
     found = []
@@ -117,7 +117,7 @@ def gh_reads(script: 'str') -> 'list[tuple[str, str, str]]':
     return found
 
 
-def reads(document: 'dict[str, Any]') -> 'list[tuple[str, int, str, str, str]]':
+def reads(document: dict[str, Any]) -> list[tuple[str, int, str, str, str]]:
     """Each artifact read in ``document``: its job, step index, the run it reads, what it reads by, and the value."""
     found = []
     for job_id, job in (document.get('jobs') or {}).items():
@@ -130,13 +130,13 @@ def reads(document: 'dict[str, Any]') -> 'list[tuple[str, int, str, str, str]]':
     return found
 
 
-def uploads(document: 'dict[str, Any]') -> 'list[str]':
+def uploads(document: dict[str, Any]) -> list[str]:
     """The name of each artifact ``document`` uploads, as written."""
     return [str((step.get('with') or {}).get('name', 'artifact')) for job in (document.get('jobs') or {}).values()
             for step in job.get('steps') or [] if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
 
 
-def problems(found: 'dict[str, Any]') -> 'list[str]':
+def problems(found: dict[str, Any]) -> list[str]:
     """Every upload in the workflows ``found`` not named by attempt, and every read by a name attempts share."""
     wrong = []
     every = [upload for document in found.values() for upload in uploads(document)]
@@ -264,7 +264,7 @@ class TestTheLatestAttempt(unittest.TestCase):
         gh.write_text(f'#!{sys.executable}\n{FAKE_GH}', encoding='utf-8')
         gh.chmod(0o755)
 
-    def reader(self, name: 'str', job_id: 'str') -> 'tuple[dict[str, Any], dict[str, Any]]':
+    def reader(self, name: str, job_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
         """Job ``job_id``'s read of its run's artifact, and the step taking the attempt."""
         steps = self.documents[name]['jobs'][job_id]['steps']
         [(_, index, _, _, _)] = [read for read in reads(self.documents[name]) if read[0] == job_id]
@@ -273,8 +273,8 @@ class TestTheLatestAttempt(unittest.TestCase):
         self.assertTrue(steps[index + 1]['name'].startswith(PICK), steps[index + 1]['name'])
         return steps[index], steps[index + 1]
 
-    def run_reader(self, name: 'str', job_id: 'str', attempts: 'tuple[int, ...]', run_attempt: 'int',
-                   work: 'pathlib.Path') -> 'subprocess.CompletedProcess[str]':
+    def run_reader(self, name: str, job_id: str, attempts: tuple[int, ...], run_attempt: int,
+                   work: pathlib.Path) -> subprocess.CompletedProcess[str]:
         """The reader's script, run in ``work`` over ``attempts``' artifacts, with the run at ``run_attempt``."""
         read, pick = self.reader(name, job_id)
         file, _ = READERS[(name, job_id)]

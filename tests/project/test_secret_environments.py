@@ -28,7 +28,8 @@ from tests import _workflows
 from tests.project.test_workflow_hardening import caught, setting, specs, workflow
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Optional
+    from collections.abc import Callable
+    from typing import Any
 
 #: Each secret stored in an environment, as :func:`tests._workflows.reads` names a
 #: read of it, and the environment holding it.
@@ -55,15 +56,15 @@ KNOWN = {
 }
 
 
-def environment(job: 'dict[str, Any]') -> 'Optional[str]':
+def environment(job: dict[str, Any]) -> str | None:
     """The environment ``job`` names, given bare or as a mapping with a ``name``."""
     given = job.get('environment')
     return given.get('name') if isinstance(given, dict) else given
 
 
-def readers(found: 'dict[str, dict[str, Any]]') -> 'dict[tuple[str, str], set[str]]':
+def readers(found: dict[str, dict[str, Any]]) -> dict[tuple[str, str], set[str]]:
     """Each ``(workflow, job)`` of ``found`` reading a stored secret, with the environments holding what it reads."""
-    needed = {}  # type: dict[tuple[str, str], set[str]]
+    needed: dict[tuple[str, str], set[str]] = {}
     for name, spec in sorted(found.items()):
         for job_id in spec.get('jobs') or {}:
             homes = {GATE if (name, job_id) == GATED and read == APP_KEY else STORED[read]
@@ -73,7 +74,7 @@ def readers(found: 'dict[str, dict[str, Any]]') -> 'dict[tuple[str, str], set[st
     return needed
 
 
-def problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Every way ``found``, the parsed workflows by file name, breaks the rule; empty where it holds."""
     bad = [f'{name} reads every secret at once' for name, spec in sorted(found.items())
            if 'secrets' in _workflows.reads(spec)]
@@ -90,12 +91,12 @@ def problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def probe(name: 'str', read: 'str', where: 'str' = 'step',
-          named: 'Any' = None) -> 'Callable[[dict[str, dict[str, Any]]], None]':
+def probe(name: str, read: str, where: str = 'step',
+          named: Any = None) -> Callable[[dict[str, dict[str, Any]]], None]:
     """A fault: a job ``probe`` in workflow ``name``, naming ``named``, in either spelling, if given, whose
     ``where``'s ``env:`` holds ``read``: its step's, its own, or the workflow's."""
-    def mutate(found: 'dict[str, dict[str, Any]]') -> None:
-        job = {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'true'}]}  # type: dict[str, Any]
+    def mutate(found: dict[str, dict[str, Any]]) -> None:
+        job: dict[str, Any] = {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'true'}]}
         if named is not None:
             job['environment'] = named
         {'step': job['steps'][0], 'job': job, 'workflow': found[name]}[where]['env'] = {'X': read}
@@ -132,7 +133,7 @@ class TestSecretsReachTheirJobs(unittest.TestCase):
                 self.assertEqual(problems(found), [])
 
     def test_each_fault_is_caught(self) -> None:
-        def environment_of(name: 'str', job_id: 'str', value: 'Any') -> 'Callable[[dict[str, dict[str, Any]]], None]':
+        def environment_of(name: str, job_id: str, value: Any) -> Callable[[dict[str, dict[str, Any]]], None]:
             return setting(name, 'jobs', job_id, 'environment', value=value)
 
         caught(self, problems, {

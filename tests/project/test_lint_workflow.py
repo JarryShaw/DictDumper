@@ -79,18 +79,18 @@ VARIABLE = re.compile(r'(?m)^(?P<name>[A-Z_]+) = (?P<value>.*)$')
 NOSEC = re.compile(r'#\s*nosec: B\d{3}(?:, B\d{3})* # \S')
 
 
-def checkout() -> 'None':
+def checkout() -> None:
     """Skip the caller where :file:`.github/` is missing, as in the source distribution."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
 
 
-def lint() -> 'dict[str, Any]':
+def lint() -> dict[str, Any]:
     checkout()
     return _workflows.load(WORKFLOW)
 
 
-def named(name: 'str') -> 'dict[str, Any]':
+def named(name: str) -> dict[str, Any]:
     """The step ``name`` of Lint's ``lint`` job, which must be the only one so named."""
     found = [entry for entry in lint()['jobs'][JOB]['steps'] if entry.get('name') == name]
     if len(found) != 1:
@@ -98,7 +98,7 @@ def named(name: 'str') -> 'dict[str, Any]':
     return found[0]
 
 
-def makefile() -> 'str':
+def makefile() -> str:
     """The Makefile's text; the caller skips where it is missing, as in the source distribution."""
     path = ROOT / 'Makefile'
     if not path.is_file():
@@ -106,12 +106,12 @@ def makefile() -> 'str':
     return path.read_text(encoding='utf-8')
 
 
-def variables() -> 'dict[str, str]':
+def variables() -> dict[str, str]:
     """The Makefile's ``NAME = value`` variables."""
     return {match['name']: match['value'] for match in VARIABLE.finditer(makefile())}
 
 
-def flag(flags: 'str', name: 'str') -> 'str':
+def flag(flags: str, name: str) -> str:
     """The value of ``--name=value`` in ``flags``, which must hold it once."""
     found = re.findall(rf'(?:^|\s){re.escape(name)}=(\S+)', flags)
     if len(found) != 1:
@@ -294,7 +294,7 @@ class TestTheFindings(unittest.TestCase):
     def test_every_setup_python_is_one_pinned_release(self) -> None:
         """actionlint fails a setup-python too old to run, and one release lets a bump move every pin."""
         checkout()
-        found = {}  # type: dict[str, set[str]]
+        found: dict[str, set[str]] = {}
         for path in sorted(_workflows.WORKFLOWS.glob('*.yml')):
             for job in _workflows.load(path)['jobs'].values():
                 for step in setups(job):

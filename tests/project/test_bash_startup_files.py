@@ -62,7 +62,7 @@ class TestTheHelperSkipsTheStartupFiles(unittest.TestCase):
         self.env = {'HOME': str(home), 'PATH': os.environ.get('PATH', ''),
                     'SSH_CLIENT': '192.0.2.1 50000 22', 'SHLVL': '0'}
 
-    def run_bash(self, argv: 'list[str]') -> 'str':
+    def run_bash(self, argv: list[str]) -> str:
         ours, theirs = socket.socketpair()
         self.addCleanup(ours.close)
         self.addCleanup(theirs.close)
@@ -78,7 +78,7 @@ class TestTheHelperSkipsTheStartupFiles(unittest.TestCase):
         self.assertEqual(self.run_bash(_bash.bash_argv('-e', '-c', 'echo step', executable=str(BASH))), 'step\n')
 
 
-def names_bash(node: 'ast.expr', bound: 'frozenset[str]' = BOUND) -> 'bool':
+def names_bash(node: ast.expr, bound: frozenset[str] = BOUND) -> bool:
     """Whether ``node`` is ``'bash'``, a path to it, a name or attribute in ``bound``, or a list or tuple
     opening with one, splatted or not."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -97,7 +97,7 @@ def names_bash(node: 'ast.expr', bound: 'frozenset[str]' = BOUND) -> 'bool':
     return False
 
 
-def bash_names(tree: 'ast.AST') -> 'frozenset[str]':
+def bash_names(tree: ast.AST) -> frozenset[str]:
     """:data:`BOUND`, and each name or attribute ``tree`` binds to what :func:`names_bash` takes for a ``bash``."""
     found = set(BOUND)
     for node in ast.walk(tree):
@@ -112,14 +112,14 @@ def bash_names(tree: 'ast.AST') -> 'frozenset[str]':
     return frozenset(found)
 
 
-def items(node: 'ast.AST') -> 'list[ast.AST]':
+def items(node: ast.AST) -> list[ast.AST]:
     """The elements of a list or tuple, or of each in a ``+`` of them; any other operand stands as itself."""
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         return items(node.left) + items(node.right)
     return list(node.elts) if isinstance(node, (ast.List, ast.Tuple)) else [node]
 
 
-def is_bash_argv(node: 'ast.AST', bound: 'frozenset[str]' = BOUND) -> 'bool':
+def is_bash_argv(node: ast.AST, bound: frozenset[str] = BOUND) -> bool:
     """A list or tuple opening with a ``bash``, alone or leftmost in a ``+``, and not a list of tool names."""
     leftmost = node
     while isinstance(leftmost, ast.BinOp) and isinstance(leftmost.op, ast.Add):
@@ -132,10 +132,12 @@ def is_bash_argv(node: 'ast.AST', bound: 'frozenset[str]' = BOUND) -> 'bool':
                    for item in elts[1:])
 
 
-def spelled_out(source: 'str', filename: 'str' = '<unknown>') -> 'list[ast.AST]':
+def spelled_out(source: str, filename: str = '<unknown>') -> list[ast.AST]:
     """Each ``bash`` argv ``source`` writes out, none inside another."""
     tree = ast.parse(source, filename)
-    bound, found, inside = bash_names(tree), [], set()  # type: frozenset[str], list[ast.AST], set[int]
+    bound: frozenset[str] = bash_names(tree)
+    found: list[ast.AST] = []
+    inside: set[int] = set()
     for node in ast.walk(tree):  # outermost first
         if id(node) not in inside and is_bash_argv(node, bound):
             found.append(node)

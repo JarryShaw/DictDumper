@@ -52,7 +52,7 @@ BASE = {
 BASE_TOTAL = '71.43'
 
 
-def script() -> 'ModuleType':
+def script() -> ModuleType:
     """:file:`util/coverage_report.py`, loaded by path from the repository root."""
     skip_unless_util_latest('util/coverage_report.py')
     spec = importlib.util.spec_from_file_location('coverage_report_150', SCRIPT)
@@ -78,12 +78,12 @@ class _Scratch(unittest.TestCase):
                     'GITHUB_OUTPUT': str(self.outputs), 'PYTHON': '3.15', 'SHA': SHA, 'BASE_SHA': SHA[::-1],
                     'LC_ALL': 'C'}
 
-    def write(self, files: 'dict[str, str]', into: 'pathlib.Path') -> None:
+    def write(self, files: dict[str, str], into: pathlib.Path) -> None:
         for path, text in files.items():
             (into / path).parent.mkdir(parents=True, exist_ok=True)
             (into / path).write_text(text, encoding='utf-8')
 
-    def run_script(self, *argv: 'str', **env: 'str') -> 'tuple[int, str]':
+    def run_script(self, *argv: str, **env: str) -> tuple[int, str]:
         result = subprocess.run([sys.executable, str(SCRIPT), *argv],  # nosec: B603
                                 cwd=self.work, env=dict(self.env, **env), capture_output=True, text=True,
                                 check=False, timeout=120)
@@ -105,7 +105,7 @@ class TestTheFloor(_Scratch):
                 path = ROOT / name
                 self.assertFalse(path.is_file() and 'coverage:' in path.read_text(encoding='utf-8'))
 
-    def report(self, fail_under: 'int') -> 'tuple[int, str]':
+    def report(self, fail_under: int) -> tuple[int, str]:
         """The ``coverage`` job's report on :data:`PACKAGE`, measured below 100, under ``fail_under``."""
         self.write(dict(PACKAGE, **{'pyproject.toml': PACKAGE['pyproject.toml']
                                     + f'[tool.coverage.report]\nfail_under = {fail_under}\n'}), self.work)
@@ -119,7 +119,7 @@ class TestTheFloor(_Scratch):
         (part / 'coverage-tests-outcome').write_text('success\n', encoding='utf-8')
         return self.run_script('coverage-data')
 
-    def total(self) -> 'str':
+    def total(self) -> str:
         lines = self.outputs.read_text(encoding='utf-8').splitlines()
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith('total='), lines)
@@ -156,7 +156,7 @@ class TestTheBaseGate(_Scratch):
         self.base = self.work / 'base'
         self.write(BASE, self.base)
 
-    def compare(self, total: 'str') -> 'tuple[int, str]':
+    def compare(self, total: str) -> tuple[int, str]:
         return self.run_script('--base', str(self.base), TOTAL=total)
 
     def test_a_total_at_or_above_the_base_passes(self) -> None:

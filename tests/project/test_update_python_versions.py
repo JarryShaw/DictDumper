@@ -50,8 +50,9 @@ from tests._bash import bash_argv
 from tests.project.test_sync_develop import BASH, CHECK_ENV, CHECK_STEP, MINT_STEP, evaluate_condition
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from types import ModuleType
-    from typing import Any, Callable, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'update_python_versions.py'
@@ -150,7 +151,7 @@ WARNING = re.compile(r'^::warning title=(?P<title>[^:\n]*)::(?P<message>.*)$', r
 CONTEXT_PATH = re.compile(r'\$\{\{\s*(?P<path>[A-Za-z_][\w-]*(?:\.[\w-]+)*)\s*\}\}')
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/update_python_versions.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('update_python_versions', SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -162,22 +163,22 @@ def load_script() -> 'ModuleType':
 upv = load_script()
 
 
-def checkout() -> 'None':
+def checkout() -> None:
     """Skip the caller where :file:`.github/` is missing, as in the source distribution."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
 
 
-def named_step(job: 'dict[str, Any]', name: 'str') -> 'Optional[dict[str, Any]]':
+def named_step(job: dict[str, Any], name: str) -> dict[str, Any] | None:
     return next((entry for entry in job.get('steps') or [] if entry.get('name') == name), None)
 
 
-def step_name(entry: 'dict[str, Any]') -> 'str':
+def step_name(entry: dict[str, Any]) -> str:
     """A step's name, or the action it uses where it has none."""
     return entry.get('name') or str(entry.get('uses')).partition('@')[0]
 
 
-def env_value(value: 'Any', context: 'dict[str, Any]') -> 'str':
+def env_value(value: Any, context: dict[str, Any]) -> str:
     """An ``env`` entry as the runner sets it, for the forms these steps use.
 
     One context path gives that property's text, empty where it is missing; any other
@@ -187,7 +188,7 @@ def env_value(value: 'Any', context: 'dict[str, Any]') -> 'str':
     text = '' if value is None else str(value).strip()
     path = CONTEXT_PATH.fullmatch(text)
     if path is not None:
-        node = context  # type: Any
+        node: Any = context
         for part in path['path'].split('.'):
             node = node.get(part) if isinstance(node, dict) else None
         return '' if node is None else str(node)
@@ -196,7 +197,7 @@ def env_value(value: 'Any', context: 'dict[str, Any]') -> 'str':
     return text
 
 
-def shell(run: 'str', env: 'dict[str, str]') -> 'tuple[int, str, dict[str, str]]':
+def shell(run: str, env: dict[str, str]) -> tuple[int, str, dict[str, str]]:
     """``run`` as a step's :program:`bash` runs it, with ``env``: its exit status, what it prints and its outputs.
 
     Copied from :mod:`tests.project.test_stable_branch`, since importing from it would make
@@ -214,8 +215,8 @@ def shell(run: 'str', env: 'dict[str, str]') -> 'tuple[int, str, dict[str, str]]
     return result.returncode, result.stdout, dict(line.split('=', 1) for line in written.splitlines() if '=' in line)
 
 
-def scheduled_run(spec: 'dict[str, Any]', client: 'str', key: 'str',
-                  publish: 'str' = 'true') -> 'tuple[list[str], str, str]':
+def scheduled_run(spec: dict[str, Any], client: str, key: str,
+                  publish: str = 'true') -> tuple[list[str], str, str]:
     """The guarded steps a run on ``main`` runs, what they print, and the ``APP`` its report reads.
 
     ``detect`` has a change to propose where ``publish`` is ``true``, and the App's
@@ -226,11 +227,12 @@ def scheduled_run(spec: 'dict[str, Any]', client: 'str', key: 'str',
     """
     jobs = spec.get('jobs') or {}
     outputs = {'changed': publish, 'publish': publish}
-    context = {'github': {'ref': 'refs/heads/main'}, 'vars': {'RELEASE_APP_CLIENT_ID': client},
-               'secrets': {'RELEASE_APP_PRIVATE_KEY': key}, 'needs': {'detect': {'outputs': outputs}},
-               'steps': {'update': {'outputs': outputs}}}  # type: dict[str, Any]
+    context: dict[str, Any] = {'github': {'ref': 'refs/heads/main'}, 'vars': {'RELEASE_APP_CLIENT_ID': client},
+                               'secrets': {'RELEASE_APP_PRIVATE_KEY': key}, 'needs': {'detect': {'outputs': outputs}},
+                               'steps': {'update': {'outputs': outputs}}}
     detect, pr = jobs.get('detect') or {}, jobs.get('pr') or {}
-    ran, printed = [], ''  # type: list[str], str
+    ran: list[str] = []
+    printed: str = ''
     warn = named_step(detect, WARN)
     if warn is not None and evaluate_condition(warn.get('if', 'true'), context):
         code, stdout, _ = shell(warn.get('run', ''), {})
@@ -255,7 +257,7 @@ def scheduled_run(spec: 'dict[str, Any]', client: 'str', key: 'str',
     return ran, printed, app
 
 
-def guard_problems(spec: 'dict[str, Any]') -> 'list[str]':
+def guard_problems(spec: dict[str, Any]) -> list[str]:
     """Every way a run on ``main`` without the release App's client id or its key breaks the rule.
 
     With a change to propose: without the client id, ``detect`` warns, its report reads
@@ -312,7 +314,7 @@ class _Tree(unittest.TestCase):
                 (self.root / path).write_text(text, encoding='utf-8')
         self.sources = upv.parse_sources(upv.read_sources(FIXTURES))
 
-    def status(self, version: 'str', status: 'str') -> None:
+    def status(self, version: str, status: str) -> None:
         self.sources['release-cycle'][version]['status'] = status
 
     def on_macos(self) -> None:
@@ -331,25 +333,25 @@ class _Tree(unittest.TestCase):
                       python-version: ${{ matrix.python-version }}
             '''), encoding='utf-8')
 
-    def build(self, version: 'str', stable: 'bool' = True, targets: 'tuple[Any, ...]' = TARGETS) -> None:
+    def build(self, version: str, stable: bool = True, targets: tuple[Any, ...] = TARGETS) -> None:
         """A setup-python release of ``version`` for each of ``targets``, newest first."""
         files = [{'platform': platform, 'platform_version': image, 'arch': arch} if image else
                  {'platform': platform, 'arch': arch} for platform, image, arch in targets]
         self.sources['manifest'].insert(0, {'version': version, 'stable': stable, 'files': files})
 
-    def drop_builds(self, minor: 'str', platform: 'str') -> None:
+    def drop_builds(self, minor: str, platform: str) -> None:
         for release in self.sources['manifest']:
             if release['version'].startswith(minor + '.'):
                 release['files'] = [file for file in release['files'] if file['platform'] != platform]
 
-    def pypy(self, pypy_version: 'str', python: 'str', stable: 'bool' = True) -> None:
+    def pypy(self, pypy_version: str, python: str, stable: bool = True) -> None:
         self.sources['pypy'].insert(0, {'pypy_version': pypy_version, 'python_version': python, 'stable': stable,
                                         'files': [{'platform': 'linux', 'arch': 'x64'}]})
 
-    def plan(self) -> 'tuple[dict[str, Any], dict[str, str]]':
+    def plan(self) -> tuple[dict[str, Any], dict[str, str]]:
         return upv.compute_plan(self.root, copy.deepcopy(self.sources))
 
-    def notes(self, plan: 'dict[str, Any]', kind: 'str') -> 'list[str]':
+    def notes(self, plan: dict[str, Any], kind: str) -> list[str]:
         return [note['text'] for note in plan['notes'] if note['kind'] == kind]
 
 
@@ -575,7 +577,7 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
                 upv.workflow_labels({'w.yml': {'jobs': {'j': job}}})
 
     def test_latest_alone_counts_where_it_alone_is_installed_and_a_job_failing_no_run_nowhere(self) -> None:
-        def job(runs_on: 'str', version: 'str', **spec: 'Any') -> 'dict[str, Any]':
+        def job(runs_on: str, version: str, **spec: Any) -> dict[str, Any]:
             return {'runs-on': runs_on, **spec, 'steps': [{'id': 'v', 'run': upv.SCRIPT_STEP}, {
                 'uses': 'actions/setup-python@x', 'with': {'python-version': version}}]}
         jobs = {'tests': job('ubuntu-latest', '${{ matrix.python-version }}'),
@@ -670,7 +672,7 @@ class TestTheDescription(unittest.TestCase):
     JOINS = {'version': '3.16', 'before': None, 'after': {'tier': 'supported'}, 'reason': 'python.org status `bugfix`'}
 
     @staticmethod
-    def plan(changes: 'list[dict[str, Any]]', latest: 'list[str]', **parts: 'Any') -> 'dict[str, Any]':
+    def plan(changes: list[dict[str, Any]], latest: list[str], **parts: Any) -> dict[str, Any]:
         return dict({'title': 'a title', 'changes': changes, 'latest': latest, 'required': {'remove': [], 'add': []},
                      'notes': [], 'changed_files': ['README.md'], 'fingerprint': 'abc'}, **parts)
 
@@ -893,33 +895,33 @@ class TestTheCommands(_Tree):
         self.git(self.root, 'commit', '--quiet', '-m', 'the tree')
         self.git(self.root, 'push', '--quiet', 'origin', 'main')
 
-    def git(self, cwd: 'pathlib.Path', *argv: 'str') -> 'str':
+    def git(self, cwd: pathlib.Path, *argv: str) -> str:
         return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *argv],  # nosec: B603
                               cwd=cwd, env=self.env, capture_output=True, text=True, check=True, timeout=60).stdout
 
-    def main(self, *argv: 'str', **env: 'str') -> 'tuple[int, str]':
+    def main(self, *argv: str, **env: str) -> tuple[int, str]:
         stdout = io.StringIO()
         with mock.patch.dict(os.environ, dict(self.env, **env), clear=True), contextlib.redirect_stdout(stdout):
             status = upv.main(list(argv), root=self.root)
         return status, stdout.getvalue()
 
-    def outputs(self) -> 'dict[str, str]':
+    def outputs(self) -> dict[str, str]:
         text = self.output.read_text(encoding='utf-8') if self.output.exists() else ''
         self.output.unlink(missing_ok=True)
         return dict(line.split('=', 1) for line in text.splitlines())
 
-    def gh_calls(self) -> 'list[list[str]]':
+    def gh_calls(self) -> list[list[str]]:
         if not self.log_path.exists():
             return []
         calls = [json.loads(line) for line in self.log_path.read_text(encoding='utf-8').splitlines()]
         self.log_path.unlink()
         return calls
 
-    def update(self) -> 'tuple[int, str]':
+    def update(self) -> tuple[int, str]:
         return self.main('update', '--sources', str(self.saved), '--out', str(self.tmp / 'proposal'),
                          '--proposal-branch', upv.BRANCH, '--github-output')
 
-    def branch(self, message: 'str') -> None:
+    def branch(self, message: str) -> None:
         """A commit on :data:`BRANCH` at ``origin``, on top of ``main``."""
         self.git(self.root, 'checkout', '--quiet', '-B', 'side', 'main')
         (self.root / 'side.txt').write_text(message, encoding='utf-8')
@@ -928,7 +930,7 @@ class TestTheCommands(_Tree):
         self.git(self.root, 'push', '--quiet', '--force', 'origin', f'side:{upv.BRANCH}')
         self.git(self.root, 'checkout', '--quiet', 'main')
 
-    def pre_receive(self, text: 'str') -> None:
+    def pre_receive(self, text: str) -> None:
         """``text`` as the scratch ``origin``'s ``pre-receive`` hook."""
         hook = self.origin / 'hooks' / 'pre-receive'
         hook.parent.mkdir(exist_ok=True)
@@ -987,7 +989,7 @@ class TestTheCommands(_Tree):
         self.assertTrue(upv.foreign(['abc', 'def']))
         self.assertTrue(upv.foreign([None]))
 
-    def commit(self, name: 'str') -> None:
+    def commit(self, name: str) -> None:
         (self.root / f'{name}.txt').write_text(name, encoding='utf-8')
         self.git(self.root, 'add', f'{name}.txt')
         self.git(self.root, 'commit', '--quiet', '-m', name)
@@ -1278,7 +1280,7 @@ class TestTheGitAndGhChecks(unittest.TestCase):
         self.env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'GH_', 'GIT_'))}
         self.env['PATH'] = f'{bin_dir}{os.pathsep}{self.env.get("PATH", "")}'
 
-    def environ(self, **env: 'str') -> 'Any':
+    def environ(self, **env: str) -> Any:
         return mock.patch.dict(os.environ, dict(self.env, **env), clear=True)
 
     def test_a_failed_git_command_is_refused_by_name(self) -> None:
@@ -1346,7 +1348,7 @@ class TestTheWorkflow(unittest.TestCase):
         self.spec = _workflows.load(WORKFLOW)
         self.jobs = self.spec['jobs']
 
-    def step(self, job: 'str', name: 'str') -> 'dict[str, Any]':
+    def step(self, job: str, name: str) -> dict[str, Any]:
         return next(step for step in self.jobs[job]['steps'] if step.get('name') == name)
 
     def test_it_runs_weekly_or_on_dispatch_one_run_at_a_time(self) -> None:
@@ -1463,9 +1465,9 @@ class TestTheGuard(unittest.TestCase):
         self.assertEqual(guard_problems(_workflows.load(WORKFLOW)), [])
 
     def test_each_fault_is_caught(self) -> None:
-        def edit(job_id: 'str', name: 'str', changes: 'dict[str, Any]') -> 'Callable[[dict[str, Any]], None]':
+        def edit(job_id: str, name: str, changes: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
             """Set ``changes`` on step ``name`` of ``job_id``, or on the job if ``name`` is empty; ``None`` drops."""
-            def mutate(spec: 'dict[str, Any]') -> None:
+            def mutate(spec: dict[str, Any]) -> None:
                 node = named_step(spec['jobs'][job_id], name) if name else spec['jobs'][job_id]
                 assert node is not None, name  # nosec: B101
                 for key, value in changes.items():
@@ -1475,22 +1477,22 @@ class TestTheGuard(unittest.TestCase):
                         node[key] = value
             return mutate
 
-        def check_run(old: 'str', new: 'str') -> 'Callable[[dict[str, Any]], None]':
+        def check_run(old: str, new: str) -> Callable[[dict[str, Any]], None]:
             """Replace ``old``, which the key check's script holds, by ``new``."""
-            def mutate(spec: 'dict[str, Any]') -> None:
+            def mutate(spec: dict[str, Any]) -> None:
                 node = named_step(spec['jobs']['pr'], CHECK_STEP)
                 assert node is not None and old in node['run'], old  # nosec: B101
                 node['run'] = node['run'].replace(old, new)
             return mutate
 
-        def report_app(value: 'str') -> 'Callable[[dict[str, Any]], None]':
-            def mutate(spec: 'dict[str, Any]') -> None:
+        def report_app(value: str) -> Callable[[dict[str, Any]], None]:
+            def mutate(spec: dict[str, Any]) -> None:
                 node = named_step(spec['jobs']['detect'], REPORT)
                 assert node is not None, REPORT  # nosec: B101
                 node['env']['APP'] = value
             return mutate
 
-        def drop_warning(spec: 'dict[str, Any]') -> None:
+        def drop_warning(spec: dict[str, Any]) -> None:
             spec['jobs']['detect']['steps'].remove(named_step(spec['jobs']['detect'], WARN))
 
         written = 'echo "set=$KEY_SET" >> "$GITHUB_OUTPUT"'

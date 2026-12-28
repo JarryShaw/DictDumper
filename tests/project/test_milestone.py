@@ -47,7 +47,7 @@ from tests.project.test_project_status import (evaluate_expression, expression_s
                                                payload_outside_env, scan, strip_comments, workflow, yaml_pairs)
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 WORKFLOW = 'milestone.yml'
@@ -60,7 +60,7 @@ PIN_COMMENT = re.compile(r'(?m)^(\s*(?:- )?uses: \S+@[0-9a-f]{40}) # v\S+$')
 RETRY = 'Retry the checkout'
 
 
-def steps(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+def steps(spec: dict[str, Any]) -> list[dict[str, Any]]:
     """The job's steps in ``spec``, a parsed :file:`milestone.yml`, bar its checkout's second attempt."""
     return [entry for entry in spec['jobs'][JOB]['steps'] if entry.get('name') != RETRY]
 
@@ -94,7 +94,7 @@ class TestTitle(unittest.TestCase):
 class TestReadVersion(unittest.TestCase):
     """``__version__`` is read as text, so the checkout's code never runs."""
 
-    def write(self, text: 'str') -> 'str':
+    def write(self, text: str) -> str:
         tmp = tempfile.TemporaryDirectory(prefix='dictdumper-157-')  # pylint: disable=consider-using-with
         self.addCleanup(tmp.cleanup)
         path = os.path.join(tmp.name, '__init__.py')
@@ -119,27 +119,27 @@ class TestReadVersion(unittest.TestCase):
                 self.assertRaises(ValueError, milestone.read_version, self.write(text))
 
 
-def created(number: 'int') -> 'str':
+def created(number: int) -> str:
     """When item ``number`` was created, as the REST API writes it: a minute after the one before."""
     return (datetime.datetime(2026, 1, 1) + datetime.timedelta(minutes=number)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def issue(number: 'int', state: 'str' = 'closed', reason: 'Optional[str]' = 'completed',
-          current: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]':
+def issue(number: int, state: str = 'closed', reason: str | None = 'completed',
+          current: dict[str, Any] | None = None) -> dict[str, Any]:
     """An issue as the REST API returns it."""
     return {'number': number, 'created_at': created(number), 'state': state, 'state_reason': reason,
             'milestone': current}
 
 
-def pull(number: 'int', merged: 'bool', state: 'str' = 'closed',
-         current: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]':
+def pull(number: int, merged: bool, state: str = 'closed',
+         current: dict[str, Any] | None = None) -> dict[str, Any]:
     """A pull request as the REST issues API returns it."""
     return {'number': number, 'created_at': created(number), 'state': state, 'state_reason': None,
             'milestone': current, 'pull_request': {'merged_at': '2026-10-25T00:00:00Z' if merged else None}}
 
 
-def branches(base: 'str' = 'develop', head: 'str' = 'feature', repo: 'Optional[str]' = REPO,
-             closes: 'tuple[int, ...]' = ()) -> 'dict[str, Any]':
+def branches(base: str = 'develop', head: str = 'feature', repo: str | None = REPO,
+             closes: tuple[int, ...] = ()) -> dict[str, Any]:
     """A pull request's branches and the issues it closes, as :data:`milestone.PULL_QUERY` reads them."""
     return {'baseRefName': base, 'headRefName': head,
             'headRepository': None if repo is None else {'nameWithOwner': repo},
@@ -214,10 +214,10 @@ class FakeRest:
         #: Each pull request's :func:`branches`, by number; one not given is a branch
         #: of this repository into ``develop`` that closes nothing.
         self.pulls = {} if pulls is None else dict(pulls)
-        self.patches = []  # type: list[tuple[int, Any]]
-        self.gets = []  # type: list[str]
+        self.patches: list[tuple[int, Any]] = []
+        self.gets: list[str] = []
         #: What GraphQL was asked about, in order: ``('pullRequest', N)`` or ``('issue', N)``.
-        self.queries = []  # type: list[tuple[str, int]]
+        self.queries: list[tuple[str, int]] = []
 
     def __call__(self, method, path, body):
         if method == 'PATCH':
@@ -284,13 +284,13 @@ class _Runs(unittest.TestCase):
         self.version = os.path.join(tmp.name, '__init__.py')
         self.write_version('1.5.0b14')
 
-    def write_version(self, version: 'str') -> None:
+    def write_version(self, version: str) -> None:
         with open(self.version, 'w', encoding='utf-8') as file:
             file.write(f"__version__ = {version!r}\n")
 
-    def run_main(self, argv: 'list[str]', fake: 'FakeRest') -> 'tuple[int, str]':
+    def run_main(self, argv: list[str], fake: FakeRest) -> tuple[int, str]:
         #: The waits the run asked for, in order; nothing here really sleeps.
-        self.slept = []  # type: list[float]
+        self.slept: list[float] = []
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = milestone.main(argv + ['--repo', REPO, '--version-file', self.version], rest=fake,
@@ -553,7 +553,7 @@ class TestThrottle(_Runs):
                 self.assertEqual(self.slept, [])
 
 
-def response(status: 'int', reason: 'str', headers: 'dict[str, str]', body: 'str') -> 'str':
+def response(status: int, reason: str, headers: dict[str, str], body: str) -> str:
     """A response as ``gh api --include`` prints it: the status line, headers, a blank line and the body."""
     return f'HTTP/2.0 {status} {reason}\n' + ''.join(f'{name}: {value}\r\n' for name, value in headers.items()) \
         + '\r\n' + body
@@ -568,7 +568,7 @@ FORBIDDEN = response(403, 'Forbidden', {}, '{"message":"Resource not accessible 
 UPDATED = response(200, 'OK', {'Content-Type': 'application/json'}, '{"number": 400, "milestone": {"number": 10}}')
 
 
-def completed(stdout: 'str', returncode: 'int' = 0) -> 'subprocess.CompletedProcess':
+def completed(stdout: str, returncode: int = 0) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(['gh'], returncode, stdout=stdout,
                                        stderr='' if returncode == 0 else 'gh: refused (HTTP 403)')
 
@@ -577,9 +577,9 @@ class TestRateLimit(unittest.TestCase):
     """A rate-limited request is retried, after GitHub's wait, a bounded number of times."""
 
     def setUp(self) -> None:
-        self.slept = []  # type: list[float]
+        self.slept: list[float] = []
 
-    def call(self, *outputs: 'subprocess.CompletedProcess') -> 'mock.MagicMock':
+    def call(self, *outputs: subprocess.CompletedProcess) -> mock.MagicMock:
         run = mock.MagicMock(side_effect=list(outputs))
         rest = milestone.retrying(milestone.gh_rest, self.slept.append)
         with mock.patch.object(milestone.subprocess, 'run', run), contextlib.redirect_stdout(io.StringIO()):
@@ -640,7 +640,7 @@ class TestRateLimit(unittest.TestCase):
         self.assertEqual(milestone.split_response(''), (0, {}, ''))
 
 
-def read(spec: 'dict[str, Any]') -> 'dict[str, set[str]]':
+def read(spec: dict[str, Any]) -> dict[str, set[str]]:
     """What each job of ``spec``, a parsed workflow, reads by :func:`tests._workflows.job_reads`."""
     return {job_id: _workflows.job_reads(spec, job_id) for job_id in spec['jobs']}
 
@@ -660,7 +660,7 @@ class TestWorkflow(unittest.TestCase):
         # The checkout and its second attempt (#466).
         self.assertEqual(PIN_COMMENT.subn('', self.raw)[1], 2)
 
-        def norm(pairs: 'Any') -> 'list[tuple[tuple[str, ...], str]]':
+        def norm(pairs: Any) -> list[tuple[tuple[str, ...], str]]:
             return sorted((path, ' '.join(str(value).split()).lower()) for path, value in pairs)
         self.assertEqual(norm(self.pairs), norm(yaml_pairs(self.doc)))
 
@@ -755,7 +755,7 @@ class TestTheStep(unittest.TestCase):
         (self.tmp / 'python3').chmod(0o755)
         self.script = steps(workflow(WORKFLOW))[1]['run']
 
-    def run_step(self, item: 'str', dry_run: 'str') -> 'str':
+    def run_step(self, item: str, dry_run: str) -> str:
         env = {'PATH': f'{self.tmp}{os.pathsep}{os.environ.get("PATH", "")}', 'ITEM': item, 'DRY_RUN': dry_run}
         result = subprocess.run(bash_argv('-e', '-c', self.script), cwd=self.tmp, env=env,  # nosec: B603 B607
                                 capture_output=True, text=True, check=True, timeout=60)

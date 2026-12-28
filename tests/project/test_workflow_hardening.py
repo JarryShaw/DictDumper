@@ -51,7 +51,8 @@ from tests._bash import bash_argv
 
 if TYPE_CHECKING:
     import pathlib
-    from typing import Any, Callable, Iterator
+    from collections.abc import Callable, Iterator
+    from typing import Any
 
 #: Each workflow's top-level ``permissions``.
 TOP_LEVEL = {
@@ -109,31 +110,31 @@ EXEMPT = {
 }
 
 
-def paths() -> 'list[pathlib.Path]':
+def paths() -> list[pathlib.Path]:
     """Every workflow file, of either suffix GitHub reads, or the caller skipped where :file:`.github/` is missing."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return sorted([*_workflows.WORKFLOWS.glob('*.yml'), *_workflows.WORKFLOWS.glob('*.yaml')])
 
 
-def names() -> 'list[str]':
+def names() -> list[str]:
     """The file name of each of :func:`paths`."""
     return [path.name for path in paths()]
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(name)
 
 
-def uncapped(jobs: 'dict[str, Any]') -> 'list[str]':
+def uncapped(jobs: dict[str, Any]) -> list[str]:
     """The jobs with no ``timeout-minutes``, bar a call of a reusable workflow (a job-level ``uses:``)."""
     return [job_id for job_id, job in jobs.items()
             if 'uses' not in job and not isinstance(job.get('timeout-minutes'), int)]
 
 
-def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
+def all_steps() -> Iterator[tuple[str, str, dict[str, Any]]]:
     """``(workflow, job, step)`` for every step of every workflow, each once."""
     for name in names():
         for job_id, job in workflow(name)['jobs'].items():
@@ -141,12 +142,12 @@ def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
                 yield name, job_id, step
 
 
-def specs() -> 'dict[str, dict[str, Any]]':
+def specs() -> dict[str, dict[str, Any]]:
     """Every workflow, parsed, by file name: fresh copies a test may edit."""
     return {name: workflow(name) for name in names()}
 
 
-def triggers(spec: 'dict[str, Any]') -> 'dict[str, dict[str, Any]]':
+def triggers(spec: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The events ``spec`` runs on, each with its filters, empty where it takes none."""
     on = spec.get('on') or {}
     if not isinstance(on, dict):
@@ -154,12 +155,12 @@ def triggers(spec: 'dict[str, Any]') -> 'dict[str, dict[str, Any]]':
     return {event: body if isinstance(body, dict) else {} for event, body in on.items()}
 
 
-def keyed(found: 'dict[str, dict[str, Any]]') -> 'dict[tuple[str, str], int]':
+def keyed(found: dict[str, dict[str, Any]]) -> dict[tuple[str, str], int]:
     """Each ``(workflow, job)`` of ``found`` loading the deploy key, with the index of its first step that does.
 
     A step loads it through :data:`DEPLOY_KEY_ACTION`, or by reading the key or every secret.
     """
-    loads = {}  # type: dict[tuple[str, str], int]
+    loads: dict[tuple[str, str], int] = {}
     for name, spec in sorted(found.items()):
         for job_id, job in (spec.get('jobs') or {}).items():
             for index, step in enumerate(job.get('steps') or []):
@@ -170,7 +171,7 @@ def keyed(found: 'dict[str, dict[str, Any]]') -> 'dict[tuple[str, str], int]':
     return loads
 
 
-def key_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def key_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each action from outside :data:`FIRST_PARTY` that ``found`` runs after its job loads the deploy key."""
     bad = []
     for (name, job_id), first in sorted(keyed(found).items()):
@@ -181,7 +182,7 @@ def key_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def filter_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def filter_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each path filter of ``found`` in a workflow of :data:`REQUIRED`, or on an event but ``pull_request``."""
     bad = []
     for name, spec in sorted(found.items()):
@@ -194,7 +195,7 @@ def filter_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def branch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def branch_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each way the branch filters of :data:`REQUIRED` in ``found`` differ from :data:`BRANCHES`."""
     bad = []
     for name in sorted(REQUIRED):
@@ -210,7 +211,7 @@ def branch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def dispatch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def dispatch_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each scheduled workflow of ``found`` with no manual run but :data:`EXEMPT`, and each lapsed exemption."""
     bad = [f'{name} is exempt from a manual run, but is no workflow' for name in sorted(set(EXEMPT) - set(found))]
     for name, spec in sorted(found.items()):
@@ -223,9 +224,9 @@ def dispatch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def setting(name: 'str', *path: 'str', value: 'Any') -> 'Callable[[dict[str, dict[str, Any]]], None]':
+def setting(name: str, *path: str, value: Any) -> Callable[[dict[str, dict[str, Any]]], None]:
     """A fault: set ``path`` of workflow ``name`` to ``value``, or delete it where ``value`` is :data:`None`."""
-    def mutate(found: 'dict[str, dict[str, Any]]') -> None:
+    def mutate(found: dict[str, dict[str, Any]]) -> None:
         node = found[name]
         for key in path[:-1]:
             node = node[key]
@@ -236,8 +237,8 @@ def setting(name: 'str', *path: 'str', value: 'Any') -> 'Callable[[dict[str, dic
     return mutate
 
 
-def caught(case: 'unittest.TestCase', check: 'Callable[[dict[str, dict[str, Any]]], list[str]]',
-           mutations: 'dict[str, Callable[[dict[str, dict[str, Any]]], None]]') -> None:
+def caught(case: unittest.TestCase, check: Callable[[dict[str, dict[str, Any]]], list[str]],
+           mutations: dict[str, Callable[[dict[str, dict[str, Any]]], None]]) -> None:
     """Assert ``check`` finds something in every workflow, parsed afresh, that each of ``mutations`` breaks."""
     for label, mutate in sorted(mutations.items()):
         with case.subTest(mutation=label):
@@ -411,12 +412,12 @@ class TestNoThirdPartyCodeAfterTheDeployKey(unittest.TestCase):
         self.assertEqual(key_problems(found), [])
 
     def test_each_fault_is_caught(self) -> None:
-        def after(name: 'str', job_id: 'str', uses: 'str') -> 'Callable[[dict[str, dict[str, Any]]], None]':
-            def mutate(found: 'dict[str, dict[str, Any]]') -> None:
+        def after(name: str, job_id: str, uses: str) -> Callable[[dict[str, dict[str, Any]]], None]:
+            def mutate(found: dict[str, dict[str, Any]]) -> None:
                 found[name]['jobs'][job_id]['steps'].append({'uses': uses})
             return mutate
 
-        def loaded(load: 'dict[str, Any]') -> 'Callable[[dict[str, dict[str, Any]]], None]':
+        def loaded(load: dict[str, Any]) -> Callable[[dict[str, dict[str, Any]]], None]:
             """A job of Lint loading the key in ``load``, then running a third-party action."""
             return setting('lint.yml', 'jobs', 'probe', value={'runs-on': 'ubuntu-latest', 'steps': [
                 {'uses': f'actions/checkout@{"0" * 40}'}, load, {'uses': f'some/action@{"0" * 40}'}]})

@@ -38,7 +38,7 @@ from tests._bash import bash_argv
 from tests.project.test_sync_develop import evaluate_condition
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 NAME = 'unit-tests-rerun.yml'
 JOB = 'rerun'
@@ -86,7 +86,7 @@ exec jq -r "$filter" "$reply"
 '''
 
 
-def job(name: 'str', conclusion: 'str', check: 'int', steps: 'int' = 0) -> 'dict[str, Any]':
+def job(name: str, conclusion: str, check: int, steps: int = 0) -> dict[str, Any]:
     """A job as "List jobs for a workflow run attempt" returns it, trimmed to what the filter reads."""
     return {'id': check, 'name': name, 'conclusion': conclusion, 'status': 'completed',
             'steps': [{'name': f'step {index}', 'conclusion': conclusion} for index in range(steps)],
@@ -103,7 +103,7 @@ PASSED = [job('Classify changed files', 'success', 101, 5),
 LOST = job('Python 3.15 on macOS', 'cancelled', 158597547517)
 
 
-def skip_without_workflows() -> 'None':
+def skip_without_workflows() -> None:
     """Skip the caller where :file:`.github/` or PyYAML is missing."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
@@ -115,13 +115,13 @@ class TestTheWorkflow(unittest.TestCase):
     """What raises the job, what it may do, and how many attempts a run gets."""
 
     @classmethod
-    def setUpClass(cls) -> 'None':
+    def setUpClass(cls) -> None:
         skip_without_workflows()
         cls.spec = _workflows.load(NAME)
         cls.job = cls.spec['jobs'][JOB]
         (cls.step,) = cls.job['steps']
 
-    def test_it_follows_unit_tests_on_main_and_develop(self) -> 'None':
+    def test_it_follows_unit_tests_on_main_and_develop(self) -> None:
         self.assertEqual(self.spec['name'], 'Unit Tests Re-run')
         self.assertEqual(self.spec['on'], {'workflow_run': {'workflows': [_workflows.load('unit-tests.yml')['name']],
                                                             'types': ['completed'],
@@ -129,7 +129,7 @@ class TestTheWorkflow(unittest.TestCase):
         self.assertEqual(self.spec['concurrency'], {'group': 'unit-tests-rerun-${{ github.event.workflow_run.id }}',
                                                     'cancel-in-progress': False})
 
-    def test_the_job_runs_for_a_push_run_to_main_or_develop_that_did_not_pass(self) -> 'None':
+    def test_the_job_runs_for_a_push_run_to_main_or_develop_that_did_not_pass(self) -> None:
         """The ``branches:`` filter passes a fork's ``main``, so the event is checked here too."""
         for event, branch, conclusion, expected in (
                 ('push', 'main', 'failure', True), ('push', 'develop', 'failure', True),
@@ -142,11 +142,11 @@ class TestTheWorkflow(unittest.TestCase):
                     'event': event, 'head_branch': branch, 'conclusion': conclusion}}}}
                 self.assertIs(evaluate_condition(self.job['if'], context), expected)
 
-    def test_it_holds_actions_write_and_checks_read_alone(self) -> 'None':
+    def test_it_holds_actions_write_and_checks_read_alone(self) -> None:
         self.assertEqual(self.spec['permissions'], {})
         self.assertEqual(self.job['permissions'], {'actions': 'write', 'checks': 'read'})
 
-    def test_it_checks_nothing_out(self) -> 'None':
+    def test_it_checks_nothing_out(self) -> None:
         """One step, inline shell, and no action at all, so none of the run's code reaches the token."""
         self.assertEqual(self.step['name'], STEP)
         self.assertNotIn('uses', self.step)
@@ -154,7 +154,7 @@ class TestTheWorkflow(unittest.TestCase):
         self.assertNotIn('${{', self.step['run'])
         self.assertIsInstance(self.job['timeout-minutes'], int)
 
-    def test_a_run_gets_three_attempts_and_a_no_runner_annotation_alone_counts(self) -> 'None':
+    def test_a_run_gets_three_attempts_and_a_no_runner_annotation_alone_counts(self) -> None:
         self.assertEqual({key: value for key, value in self.step['env'].items() if key in EVENT_ENV}, EVENT_ENV)
         self.assertEqual(set(self.step['env']) - set(EVENT_ENV), {'MAX_ATTEMPTS', 'NO_RUNNER'})
         self.assertEqual(self.step['env']['MAX_ATTEMPTS'], 3)
@@ -168,13 +168,13 @@ class TestTheStep(unittest.TestCase):
     """The step against run 51336728506's shapes and the ones it must pass over."""
 
     @classmethod
-    def setUpClass(cls) -> 'None':
+    def setUpClass(cls) -> None:
         skip_without_workflows()
         (step,) = _workflows.job(NAME, JOB)['steps']
         cls.script = step['run']
         cls.limits = {key: str(step['env'][key]) for key in ('MAX_ATTEMPTS', 'NO_RUNNER')}
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix='dictdumper-543-'))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         (self.tmp / 'bin').mkdir()
@@ -182,13 +182,13 @@ class TestTheStep(unittest.TestCase):
         (self.tmp / 'bin' / 'gh').chmod(0o755)
         (self.tmp / 'replies').mkdir()
 
-    def reply(self, method: 'str', path: 'str', body: 'Any') -> 'None':
+    def reply(self, method: str, path: str, body: Any) -> None:
         name = f'{method}-repos_{REPO}_{path}'.replace('/', '_')
         (self.tmp / 'replies' / f'{name}.json').write_text(json.dumps(body), encoding='utf-8')
 
-    def given(self, jobs: 'list[dict[str, Any]]', annotations: 'Optional[dict[int, list[str]]]' = None,
-              attempt: 'int' = 1, latest: 'Optional[dict[str, Any]]' = None, newest: 'str' = HEAD_SHA,
-              rerun: 'bool' = True) -> 'None':
+    def given(self, jobs: list[dict[str, Any]], annotations: dict[int, list[str]] | None = None,
+              attempt: int = 1, latest: dict[str, Any] | None = None, newest: str = HEAD_SHA,
+              rerun: bool = True) -> None:
         """The API as the step finds it after attempt ``attempt`` of the run."""
         self.reply('GET', f'actions/runs/{RUN_ID}', latest or {'run_attempt': attempt, 'status': 'completed'})
         self.reply('GET', f'actions/workflows/{WORKFLOW_ID}/runs', {'workflow_runs': [{'head_sha': newest}]})
@@ -199,7 +199,7 @@ class TestTheStep(unittest.TestCase):
         if rerun:
             self.reply('POST', f'actions/runs/{RUN_ID}/rerun-failed-jobs', {})
 
-    def run_step(self, attempt: 'int' = 1, **change: 'str') -> 'tuple[subprocess.CompletedProcess[str], list[str]]':
+    def run_step(self, attempt: int = 1, **change: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         calls = self.tmp / 'calls'
         calls.write_text('', encoding='utf-8')
         jq = os.path.dirname(shutil.which('jq') or '')
@@ -211,19 +211,19 @@ class TestTheStep(unittest.TestCase):
                               env=env, capture_output=True, text=True, check=False, timeout=60)
         return done, calls.read_text(encoding='utf-8').splitlines()
 
-    def assertReran(self, done: 'subprocess.CompletedProcess[str]', calls: 'list[str]') -> 'None':
+    def assertReran(self, done: subprocess.CompletedProcess[str], calls: list[str]) -> None:
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(calls[-1], f'api -X POST --silent repos/{REPO}/actions/runs/{RUN_ID}/rerun-failed-jobs')
         self.assertIn('::notice title=Re-run (#543)::', done.stdout)
 
-    def assertNotRerun(self, done: 'subprocess.CompletedProcess[str]', calls: 'list[str]',
-                       why: 'str', level: 'str' = 'notice') -> 'None':
+    def assertNotRerun(self, done: subprocess.CompletedProcess[str], calls: list[str],
+                       why: str, level: str = 'notice') -> None:
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse([call for call in calls if '-X POST' in call], calls)
         self.assertIn(f'::{level} title=Not re-run (#543)::', done.stdout)
         self.assertIn(why, done.stdout)
 
-    def test_the_lost_macos_leg_is_rerun_on_attempts_one_and_two(self) -> 'None':
+    def test_the_lost_macos_leg_is_rerun_on_attempts_one_and_two(self) -> None:
         for attempt in (1, 2):
             with self.subTest(attempt=attempt):
                 self.given([*PASSED, LOST], {LOST['id']: NO_RUNNER}, attempt=attempt)
@@ -233,7 +233,7 @@ class TestTheStep(unittest.TestCase):
                 self.assertIn(f'api --paginate repos/{REPO}/check-runs/{LOST["id"]}/annotations?per_page=100 '
                               '--jq .[].message', calls)
 
-    def test_each_lost_job_is_read_and_the_run_rerun_once(self) -> 'None':
+    def test_each_lost_job_is_read_and_the_run_rerun_once(self) -> None:
         windows = job('Python 3.15 on Windows', 'cancelled', 158597547518)
         self.given([LOST, windows], {LOST['id']: NO_RUNNER, windows['id']: NO_RUNNER[:1]})
         done, calls = self.run_step()
@@ -241,13 +241,13 @@ class TestTheStep(unittest.TestCase):
         self.assertEqual(sum('rerun-failed-jobs' in call for call in calls), 1)
         self.assertIn('2 job(s) of attempt 1', done.stdout)
 
-    def test_the_third_attempt_is_the_last(self) -> 'None':
+    def test_the_third_attempt_is_the_last(self) -> None:
         self.given([*PASSED, LOST], {LOST['id']: NO_RUNNER}, attempt=3)
         done, calls = self.run_step(3)
         self.assertNotRerun(done, calls, 'attempt 3 of run 51336728506 is the last of 3')
         self.assertEqual(calls, [])
 
-    def test_a_job_that_failed_for_another_reason_is_never_rerun(self) -> 'None':
+    def test_a_job_that_failed_for_another_reason_is_never_rerun(self) -> None:
         """Beside a lost leg too: a test that failed, a run cancelled by hand, a job with no annotation."""
         failed = job('Python 3.11', 'failure', 201, 10)
         printed = job('Python 3.15 on Windows', 'failure', 202, 9)
@@ -266,7 +266,7 @@ class TestTheStep(unittest.TestCase):
                     done, calls = self.run_step()
                     self.assertNotRerun(done, calls, why)
 
-    def test_a_neutral_job_passed(self) -> 'None':
+    def test_a_neutral_job_passed(self) -> None:
         """A job concluding ``neutral`` did pass, so the steps it ran hold back no re-run."""
         neutral = job('Python 3.15 on Windows', 'neutral', 206, 9)
         self.given([*PASSED, neutral, LOST], {LOST['id']: NO_RUNNER})
@@ -274,7 +274,7 @@ class TestTheStep(unittest.TestCase):
         self.assertReran(done, calls)
         self.assertIn('1 job(s) of attempt 1', done.stdout)
 
-    def test_a_job_naming_no_check_run_warns_before_its_annotations_are_read(self) -> 'None':
+    def test_a_job_naming_no_check_run_warns_before_its_annotations_are_read(self) -> None:
         """The check run's id reaches a query, so a URL not ending in a number passes the run over."""
         unnamed = {**LOST, 'check_run_url': f'https://api.github.com/repos/{REPO}/check-runs/latest'}
         self.given([*PASSED, unnamed], {LOST['id']: NO_RUNNER})
@@ -282,7 +282,7 @@ class TestTheStep(unittest.TestCase):
         self.assertNotRerun(done, calls, "'Python 3.15 on macOS' names no check run", level='warning')
         self.assertFalse([call for call in calls if '/check-runs/' in call], calls)
 
-    def test_a_run_rerun_since_is_left_alone(self) -> 'None':
+    def test_a_run_rerun_since_is_left_alone(self) -> None:
         for latest in ({'run_attempt': 2, 'status': 'queued'}, {'run_attempt': 2, 'status': 'completed'},
                        {'run_attempt': 1, 'status': 'in_progress'}):
             with self.subTest(**latest):
@@ -290,7 +290,7 @@ class TestTheStep(unittest.TestCase):
                 done, calls = self.run_step()
                 self.assertNotRerun(done, calls, 'has been re-run since attempt 1')
 
-    def test_a_superseded_run_is_left_alone(self) -> 'None':
+    def test_a_superseded_run_is_left_alone(self) -> None:
         """A newer push's own run tests the branch's tip."""
         self.given([*PASSED, LOST], {LOST['id']: NO_RUNNER}, newest=NEWER_SHA)
         done, calls = self.run_step()
@@ -298,12 +298,12 @@ class TestTheStep(unittest.TestCase):
         self.assertIn(f'api -X GET repos/{REPO}/actions/workflows/{WORKFLOW_ID}/runs -f branch=develop -f event=push '
                       '-F per_page=1 --jq .workflow_runs[0].head_sha', calls)
 
-    def test_a_run_whose_jobs_all_passed_is_left_alone(self) -> 'None':
+    def test_a_run_whose_jobs_all_passed_is_left_alone(self) -> None:
         self.given(PASSED)
         done, calls = self.run_step()
         self.assertNotRerun(done, calls, 'no job of attempt 1 of run 51336728506 failed')
 
-    def test_a_failed_call_warns_and_reruns_nothing(self) -> 'None':
+    def test_a_failed_call_warns_and_reruns_nothing(self) -> None:
         for missing, why in ((f'GET-repos_{REPO}_actions_runs_{RUN_ID}', 'could not read run'),
                              (f'GET-repos_{REPO}_actions_workflows_{WORKFLOW_ID}_runs', 'could not read the newest'),
                              (f'GET-repos_{REPO}_actions_runs_{RUN_ID}_attempts_1_jobs', 'could not list the jobs'),
@@ -315,13 +315,13 @@ class TestTheStep(unittest.TestCase):
                 done, calls = self.run_step()
                 self.assertNotRerun(done, calls, why, level='warning')
 
-    def test_a_refused_rerun_warns(self) -> 'None':
+    def test_a_refused_rerun_warns(self) -> None:
         self.given([*PASSED, LOST], {LOST['id']: NO_RUNNER}, rerun=False)
         done, _ = self.run_step()
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('::warning title=Not re-run (#543)::GitHub refused', done.stdout)
 
-    def test_a_branch_but_main_or_develop_warns_before_any_call(self) -> 'None':
+    def test_a_branch_but_main_or_develop_warns_before_any_call(self) -> None:
         """The job's ``if:`` allows the two alone, and the step holds to them as well."""
         self.given([*PASSED, LOST], {LOST['id']: NO_RUNNER})
         for branch in ('feature', 'mainline', 'main ', 'develop/x', ''):
@@ -333,7 +333,7 @@ class TestTheStep(unittest.TestCase):
         self.assertIn(f'api -X GET repos/{REPO}/actions/workflows/{WORKFLOW_ID}/runs -f branch=main -f event=push '
                       '-F per_page=1 --jq .workflow_runs[0].head_sha', calls)
 
-    def test_an_id_or_sha_of_another_shape_stops_before_any_call(self) -> 'None':
+    def test_an_id_or_sha_of_another_shape_stops_before_any_call(self) -> None:
         self.given([*PASSED, LOST], {LOST['id']: NO_RUNNER})
         for change, message in (({'RUN_ID': ''}, 'run id'), ({'RUN_ID': '7; id'}, 'run id'),
                                 ({'RUN_ATTEMPT': '1x'}, 'run id'), ({'WORKFLOW_ID': '../x'}, 'run id'),

@@ -81,7 +81,7 @@ def continues(line: str) -> bool:
 
 def logical_lines(text: str) -> list[list[str]]:
     """The lines of ``text``, each with the lines it continues into."""
-    groups = [[]]  # type: list[list[str]]
+    groups: list[list[str]] = [[]]
     for line in text.splitlines():
         groups[-1].append(line)
         if not continues(line):
@@ -128,7 +128,7 @@ def commands(group: list[str]) -> list[str]:
     if not group[0].startswith('\t'):
         text = joined(group)
         return [text] if text.strip() and not text.lstrip().startswith('#') else []
-    found = {}  # type: dict[str, None]
+    found: dict[str, None] = {}
     run = ''
     for index, line in enumerate(group):
         line = line.removeprefix('\t')
@@ -174,9 +174,9 @@ def environments(groups: list[list[str]]) -> list[dict[str, tuple[str, bool]]]:
     A target's values hold in its recipe and in those of the targets it needs, so each target's are
     tried on every recipe, and all of them together.
     """
-    values = {}  # type: dict[str, tuple[str, bool]]
-    targets = {}  # type: dict[str, list[tuple[str, str, str]]]
-    together = []  # type: list[tuple[str, str, str]]
+    values: dict[str, tuple[str, bool]] = {}
+    targets: dict[str, list[tuple[str, str, str]]] = {}
+    together: list[tuple[str, str, str]] = []
     for group in groups:
         # make drops a value's comment, but not the blank before it.
         match = None if group[0].startswith('\t') else ASSIGNMENT.fullmatch(uncommented(joined(group)).lstrip())
@@ -213,10 +213,10 @@ def publishing(text: str) -> dict[str, list[str]]:
     """
     groups = logical_lines(text)
     variables = environments(groups)
-    found = {}  # type: dict[str, list[str]]
+    found: dict[str, list[str]] = {}
     for group in groups:
         for line in commands(group):
-            texts = set()  # type: set[str]
+            texts: set[str] = set()
             for values in variables:
                 expanded = expand(line, values)
                 texts.update((expanded, unquoted(expanded)))

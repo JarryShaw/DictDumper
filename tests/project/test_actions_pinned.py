@@ -35,7 +35,7 @@ PIN = re.compile(r'[0-9a-f]{40}')
 COMMENT = re.compile(r'\s+# v\d[\w.-]*\s*')
 
 
-def files() -> 'list[pathlib.Path]':
+def files() -> list[pathlib.Path]:
     """Every workflow and any composite action, or the caller skipped where :file:`.github/` is missing."""
     found = paths()
     for name in ('action.yml', 'action.yaml'):
@@ -43,7 +43,7 @@ def files() -> 'list[pathlib.Path]':
     return found
 
 
-def unpinned(text: 'str') -> 'list[str]':
+def unpinned(text: str) -> list[str]:
     """Each non-local ``uses:`` line of ``text`` not pinned to a commit with a version comment."""
     bad = []
     for match in USES.finditer(text):
@@ -103,7 +103,7 @@ class TestEveryActionIsPinned(unittest.TestCase):
 
     def test_each_action_is_pinned_to_one_release(self) -> None:
         """A bump moves every pin of an action, so no two workflows run different ones."""
-        pins = {}  # type: dict[str, set[tuple[str, str]]]
+        pins: dict[str, set[tuple[str, str]]] = {}
         for path in files():
             for match in _workflows.PINNED.finditer(path.read_text(encoding='utf-8')):
                 pins.setdefault(match['action'], set()).add((match['sha'], match['version']))

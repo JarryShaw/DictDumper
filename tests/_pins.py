@@ -18,7 +18,8 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Iterable, Iterator, Optional, TypeAlias
+    from collections.abc import Iterable, Iterator
+    from typing import TypeAlias
 
 __all__ = [
     'ROOT', 'TESTS_ROOT', 'PROJECT_PINS_DIR', 'PROJECT_PINS_SELECTOR', 'PROJECT_PIN_PACKAGE', 'LOADABLE_DIRS',
@@ -83,20 +84,20 @@ _LATEST_SKIPS = {'tests/_util_floors.py': frozenset({'skip_unless_util_latest'})
 #: One unit of :func:`varies_by_interpreter`'s search: a file, and the top-level names of it
 #: that run -- :data:`None` for the whole file, as when it is the test module itself,
 #: is loaded by path, or is imported as a module object.
-_Region: 'TypeAlias' = 'tuple[pathlib.Path, Optional[frozenset[str]]]'
+_Region: TypeAlias = tuple[pathlib.Path, frozenset[str] | None]
 #: What a followed call binds: each parameter, by its function's scope and its name, to
 #: the string literal the call passes it. See :func:`_executed_nodes`.
-_Binding: 'TypeAlias' = 'frozenset[tuple[tuple[int, str], ast.Constant]]'
+_Binding: TypeAlias = frozenset[tuple[tuple[int, str], ast.Constant]]
 #: The binding of code no call runs: the module's own, or a definition's.
-_UNBOUND = frozenset()  # type: _Binding
+_UNBOUND: _Binding = frozenset()
 
 
-def _is_package(name: 'str') -> 'bool':
+def _is_package(name: str) -> bool:
     return name == PROJECT_PIN_PACKAGE or name.startswith(PROJECT_PIN_PACKAGE + '.')
 
 
 @functools.lru_cache(maxsize=1)
-def _loadable_files() -> 'tuple[pathlib.Path, ...]':
+def _loadable_files() -> tuple[pathlib.Path, ...]:
     """Every Python file a test may run by path: those under :data:`LOADABLE_DIRS`, and the root's."""
     files = set(ROOT.glob('*.py'))
     for name in LOADABLE_DIRS:
@@ -105,13 +106,13 @@ def _loadable_files() -> 'tuple[pathlib.Path, ...]':
 
 
 @functools.lru_cache(maxsize=1)
-def _loadable_names() -> 'tuple[tuple[str, pathlib.Path], ...]':
+def _loadable_names() -> tuple[tuple[str, pathlib.Path], ...]:
     """Each of :func:`_loadable_files` with its path below :data:`ROOT`, led by a ``/``."""
     return tuple(('/' + path.relative_to(ROOT).as_posix(), path) for path in _loadable_files())
 
 
 @functools.lru_cache(maxsize=None)
-def _paths_named(text: 'str') -> 'frozenset[pathlib.Path]':
+def _paths_named(text: str) -> frozenset[pathlib.Path]:
     """The loadable files a path string names: the files whose path ends with it,
     e.g. ``conf.py``, or every file under the directory it is, e.g. ``tests/project``.
 
@@ -133,7 +134,7 @@ def _paths_named(text: 'str') -> 'frozenset[pathlib.Path]':
 
 
 @functools.lru_cache(maxsize=None)
-def _module_file(name: 'str') -> 'Optional[pathlib.Path]':
+def _module_file(name: str) -> pathlib.Path | None:
     """The file of the repository module ``name``, e.g. ``tests._workflows``, if there is one.
 
     A ``util/`` script counts as a module too, as a test that puts :file:`util/` on
@@ -149,7 +150,7 @@ def _module_file(name: 'str') -> 'Optional[pathlib.Path]':
 
 
 @functools.lru_cache(maxsize=None)
-def _parse_module(path: 'pathlib.Path') -> 'Optional[ast.Module]':
+def _parse_module(path: pathlib.Path) -> ast.Module | None:
     """The tree of ``path``, or :data:`None` where it cannot be read or parsed."""
     try:
         return ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
@@ -157,7 +158,7 @@ def _parse_module(path: 'pathlib.Path') -> 'Optional[ast.Module]':
         return None
 
 
-def _called(call: 'ast.Call') -> 'Optional[str]':
+def _called(call: ast.Call) -> str | None:
     """The bare name a call is made through, e.g. ``run`` for ``subprocess.run(...)``."""
     func = call.func
     return func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
@@ -167,7 +168,7 @@ def _called(call: 'ast.Call') -> 'Optional[str]':
 _TYPE_PARAMS = tuple(getattr(ast, kind) for kind in ('TypeVar', 'ParamSpec', 'TypeVarTuple') if hasattr(ast, kind))
 
 
-def _rebinds(node: 'ast.AST') -> 'Iterator[str]':
+def _rebinds(node: ast.AST) -> Iterator[str]:
     """The names ``node`` binds other than by an assignment or an import: a parameter, a ``def`` or ``class``, an
     ``except`` or ``case`` capture, or a type parameter."""
     if isinstance(node, ast.arg):
@@ -180,7 +181,7 @@ def _rebinds(node: 'ast.AST') -> 'Iterator[str]':
         yield node.rest
 
 
-def name_bindings(tree: 'ast.Module') -> 'dict[str, tuple[Optional[ast.expr], ...]]':
+def name_bindings(tree: ast.Module) -> dict[str, tuple[ast.expr | None, ...]]:
     """Every binding of each name of ``tree``, in any scope, as what it binds the name to.
 
     An assignment binds its value, plain, annotated or with ``:=``, element by element
@@ -190,7 +191,7 @@ def name_bindings(tree: 'ast.Module') -> 'dict[str, tuple[Optional[ast.expr], ..
     or ``case`` capture, or a type parameter, binds :data:`None`.
 
     """
-    values = {}  # type: dict[int, ast.expr]
+    values: dict[int, ast.expr] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
             pairs = [(target, node.value) for target in node.targets]
@@ -207,7 +208,7 @@ def name_bindings(tree: 'ast.Module') -> 'dict[str, tuple[Optional[ast.expr], ..
                   and not any(isinstance(element, ast.Starred) for element in (*target.elts, *value.elts))):
                 pairs.extend(zip(target.elts, value.elts))
 
-    bindings = {}  # type: dict[str, list[Optional[ast.expr]]]
+    bindings: dict[str, list[ast.expr | None]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
             bindings.setdefault(node.id, []).append(values.get(id(node)))
@@ -222,8 +223,8 @@ def name_bindings(tree: 'ast.Module') -> 'dict[str, tuple[Optional[ast.expr], ..
     return {name: tuple(bound) for name, bound in bindings.items()}
 
 
-def referenced(node: 'ast.AST', functions: 'frozenset[str]',
-               aliases: 'dict[str, frozenset[str]]') -> 'frozenset[str]':
+def referenced(node: ast.AST, functions: frozenset[str],
+               aliases: dict[str, frozenset[str]]) -> frozenset[str]:
     """Which of ``functions`` ``node`` evaluates to: the one an attribute or a ``getattr``
     names, or those a name in ``aliases`` may hold, through a ``:=`` too. Empty for
     anything else."""
@@ -241,7 +242,7 @@ def referenced(node: 'ast.AST', functions: 'frozenset[str]',
     return frozenset({name}) if name in functions else frozenset()
 
 
-def call_aliases(tree: 'ast.Module', functions: 'frozenset[str]') -> 'dict[str, frozenset[str]]':
+def call_aliases(tree: ast.Module, functions: frozenset[str]) -> dict[str, frozenset[str]]:
     """The names ``tree`` calls ``functions`` by, each with those it may hold.
 
     Each of ``functions`` holds itself, and each other name every one of whose
@@ -254,7 +255,7 @@ def call_aliases(tree: 'ast.Module', functions: 'frozenset[str]') -> 'dict[str, 
     bindings = name_bindings(tree)
     aliases = {name: frozenset({name}) for name in functions}
     while True:
-        found = {}  # type: dict[str, frozenset[str]]
+        found: dict[str, frozenset[str]] = {}
         for name, bound in bindings.items():
             held = [referenced(value, functions, aliases) if value is not None else frozenset() for value in bound]
             if name not in functions and all(held):
@@ -265,12 +266,12 @@ def call_aliases(tree: 'ast.Module', functions: 'frozenset[str]') -> 'dict[str, 
 
 
 @functools.lru_cache(maxsize=None)
-def _calls(tree: 'ast.Module') -> 'dict[str, frozenset[str]]':
+def _calls(tree: ast.Module) -> dict[str, frozenset[str]]:
     """The :func:`call_aliases` of ``tree`` for :data:`_CALLS`."""
     return call_aliases(tree, _CALLS)
 
 
-def _defined_names(node: 'ast.stmt') -> 'set[str]':
+def _defined_names(node: ast.stmt) -> set[str]:
     """The top-level names a module-level statement binds, in a block it holds too:
     ``if sys.version_info >= (3, 13): import x`` binds ``x``."""
     if isinstance(node, (ast.If, ast.Try, ast.TryStar, ast.With, ast.For, ast.While)):
@@ -282,7 +283,7 @@ def _defined_names(node: 'ast.stmt') -> 'set[str]':
         return {node.name}
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return {(alias.asname or alias.name).partition('.')[0] for alias in node.names}
-    targets = []  # type: list[ast.expr]
+    targets: list[ast.expr] = []
     if isinstance(node, ast.Assign):
         targets = node.targets
     elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
@@ -291,10 +292,10 @@ def _defined_names(node: 'ast.stmt') -> 'set[str]':
 
 
 @functools.lru_cache(maxsize=None)
-def _definitions(tree: 'ast.Module') -> 'dict[str, tuple[tuple[ast.stmt, tuple[str, ...]], ...]]':
+def _definitions(tree: ast.Module) -> dict[str, tuple[tuple[ast.stmt, tuple[str, ...]], ...]]:
     """For each top-level name, the statements of ``tree`` that bind it, in file order,
     each with the names it reads: :func:`_executed_nodes`' index."""
-    found = {}  # type: dict[str, list[tuple[ast.stmt, tuple[str, ...]]]]
+    found: dict[str, list[tuple[ast.stmt, tuple[str, ...]]]] = {}
     for statement in tree.body:
         defined = _defined_names(statement)
         if not defined:
@@ -307,14 +308,14 @@ def _definitions(tree: 'ast.Module') -> 'dict[str, tuple[tuple[ast.stmt, tuple[s
 
 
 @functools.lru_cache(maxsize=None)
-def _import_time_nodes(scope: 'ast.Module | ast.FunctionDef | ast.AsyncFunctionDef') -> 'tuple[ast.AST, ...]':
+def _import_time_nodes(scope: ast.Module | ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[ast.AST, ...]:
     """Every import and call that runs when ``scope`` runs, on import for a module: those
     outside the bodies of the functions it holds, and each decorator named bare, a call too."""
     # One walk that knows when it enters a function's body: walking each body on
     # its own would walk every nested one again.
-    found = []  # type: list[ast.AST]
+    found: list[ast.AST] = []
     start = scope.body if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)) else [scope]
-    todo = collections.deque((node, False) for node in start)  # type: collections.deque[tuple[ast.AST, bool]]
+    todo: collections.deque[tuple[ast.AST, bool]] = collections.deque((node, False) for node in start)
     while todo:
         node, inside = todo.popleft()
         if not inside and isinstance(node, (ast.Import, ast.ImportFrom, ast.Call)):
@@ -332,11 +333,11 @@ def _import_time_nodes(scope: 'ast.Module | ast.FunctionDef | ast.AsyncFunctionD
 
 
 @functools.lru_cache(maxsize=None)
-def _functions(tree: 'ast.Module') -> 'dict[str, tuple[ast.FunctionDef | ast.AsyncFunctionDef, ...]]':
+def _functions(tree: ast.Module) -> dict[str, tuple[ast.FunctionDef | ast.AsyncFunctionDef, ...]]:
     """Each function ``tree`` defines outside a function or class, in a block such as
     ``if`` or ``try`` too, by name."""
-    found = {}  # type: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
-    todo = list(tree.body)  # type: list[ast.AST]
+    found: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
+    todo: list[ast.AST] = list(tree.body)
     while todo:
         node = todo.pop()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -348,7 +349,7 @@ def _functions(tree: 'ast.Module') -> 'dict[str, tuple[ast.FunctionDef | ast.Asy
 
 
 @functools.lru_cache(maxsize=None)
-def _assigned(tree: 'ast.Module', function: 'ast.FunctionDef | ast.AsyncFunctionDef') -> 'frozenset[str]':
+def _assigned(tree: ast.Module, function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
     """The names ``function`` of ``tree`` assigns or deletes in its own scope."""
     scope_of = _scopes(tree)[0]
     return frozenset(node.id for node in ast.walk(function)
@@ -356,13 +357,13 @@ def _assigned(tree: 'ast.Module', function: 'ast.FunctionDef | ast.AsyncFunction
                      and scope_of.get(id(node)) == id(function))
 
 
-def _call_binding(tree: 'ast.Module', call: 'ast.Call', function: 'ast.FunctionDef | ast.AsyncFunctionDef',
-                  binding: '_Binding') -> '_Binding':
+def _call_binding(tree: ast.Module, call: ast.Call, function: ast.FunctionDef | ast.AsyncFunctionDef,
+                  binding: _Binding) -> _Binding:
     """What ``call``, run under ``binding``, binds ``function``'s parameters to: each it
     passes a string literal, or a parameter ``binding`` binds, that ``function`` does
     not assign."""
     arguments = function.args
-    passed = []  # type: list[tuple[str, ast.expr]]
+    passed: list[tuple[str, ast.expr]] = []
     for arg, value in zip(arguments.posonlyargs + arguments.args, call.args):
         if isinstance(value, ast.Starred):  # ``f(*names)``: no position is known past it
             break
@@ -370,7 +371,7 @@ def _call_binding(tree: 'ast.Module', call: 'ast.Call', function: 'ast.FunctionD
     named = {arg.arg for arg in arguments.args + arguments.kwonlyargs}
     passed.extend((keyword.arg, keyword.value) for keyword in call.keywords if keyword.arg in named)
     assigned = _assigned(tree, function)
-    found = set()  # type: set[tuple[tuple[int, str], ast.Constant]]
+    found: set[tuple[tuple[int, str], ast.Constant]] = set()
     for param, value in passed:
         constant = _bound_constant(tree, value, binding)
         if constant is not None and param not in assigned:
@@ -378,8 +379,8 @@ def _call_binding(tree: 'ast.Module', call: 'ast.Call', function: 'ast.FunctionD
     return frozenset(found)
 
 
-def _executed_nodes(tree: 'ast.Module', names: 'Optional[frozenset[str]]'
-                    ) -> 'tuple[list[tuple[ast.AST, _Binding]], list[ast.AST]]':
+def _executed_nodes(tree: ast.Module, names: frozenset[str] | None
+                    ) -> tuple[list[tuple[ast.AST, _Binding]], list[ast.AST]]:
     """The nodes of ``tree`` that run when ``names`` of it are used, as two lists.
 
     The first is what runs on import, each node with its :data:`_Binding`: every
@@ -394,9 +395,9 @@ def _executed_nodes(tree: 'ast.Module', names: 'Optional[frozenset[str]]'
     """
     if names is None:
         return [], [tree]
-    on_import = [(node, _UNBOUND) for node in _import_time_nodes(tree)]  # type: list[tuple[ast.AST, _Binding]]
+    on_import: list[tuple[ast.AST, _Binding]] = [(node, _UNBOUND) for node in _import_time_nodes(tree)]
     functions = _functions(tree)
-    followed = set()  # type: set[tuple[int, _Binding]]
+    followed: set[tuple[int, _Binding]] = set()
     pending = list(on_import)
     while pending:
         node, binding = pending.pop()
@@ -415,8 +416,9 @@ def _executed_nodes(tree: 'ast.Module', names: 'Optional[frozenset[str]]'
             runs = [(child, bound) for child in _import_time_nodes(function)]
             on_import.extend(runs)
             pending.extend(runs)
-    nodes = []  # type: list[ast.AST]
-    wanted, todo = set(), list(names)  # type: set[str], list[str]
+    nodes: list[ast.AST] = []
+    wanted: set[str] = set()
+    todo: list[str] = list(names)
     index = _definitions(tree)
     while todo:
         name = todo.pop()
@@ -429,10 +431,10 @@ def _executed_nodes(tree: 'ast.Module', names: 'Optional[frozenset[str]]'
     return on_import, nodes
 
 
-def _interpreter_reads(node: 'ast.Compare') -> 'frozenset[str]':
+def _interpreter_reads(node: ast.Compare) -> frozenset[str]:
     """What comparison ``node`` reads of the running interpreter, e.g. ``sys.version_info``, or ``version_info``
     imported bare."""
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for operand in [node.left] + list(node.comparators):
         for part in ast.walk(operand):
             if isinstance(part, ast.Name) and part.id in _INTERPRETER_NAMES:
@@ -443,7 +445,7 @@ def _interpreter_reads(node: 'ast.Compare') -> 'frozenset[str]':
     return frozenset(found)
 
 
-def _compares_interpreter(node: 'ast.AST') -> 'bool':
+def _compares_interpreter(node: ast.AST) -> bool:
     """Whether ``node`` compares the running interpreter, e.g. ``sys.version_info < (3, 13)``."""
     return isinstance(node, ast.Compare) and bool(_interpreter_reads(node))
 
@@ -453,16 +455,16 @@ _SELF = -1
 
 
 @functools.lru_cache(maxsize=None)
-def _scopes(tree: 'ast.Module') -> 'tuple[dict[int, int], dict[int, int]]':
+def _scopes(tree: ast.Module) -> tuple[dict[int, int], dict[int, int]]:
     """Each node's scope in ``tree``, and each scope's enclosing one, by ``id``.
 
     A scope is the module, a function or a lambda; a class body belongs to the
     scope around it, as its names are reached through ``self`` or ``cls``.
 
     """
-    scope_of = {id(tree): id(tree)}  # type: dict[int, int]
-    parent = {}  # type: dict[int, int]
-    todo = [(tree, id(tree))]  # type: list[tuple[ast.AST, int]]
+    scope_of: dict[int, int] = {id(tree): id(tree)}
+    parent: dict[int, int] = {}
+    todo: list[tuple[ast.AST, int]] = [(tree, id(tree))]
     while todo:  # not recursion: a long ``'a' + 'b' + ...`` nests as deep as it is long
         node, scope = todo.pop()
         for child in ast.iter_child_nodes(node):
@@ -476,7 +478,7 @@ def _scopes(tree: 'ast.Module') -> 'tuple[dict[int, int], dict[int, int]]':
 
 
 @functools.lru_cache(maxsize=None)
-def _bindings(tree: 'ast.Module') -> 'dict[tuple[int, str], tuple[ast.AST, ...]]':
+def _bindings(tree: ast.Module) -> dict[tuple[int, str], tuple[ast.AST, ...]]:
     """What each name of each scope of ``tree``, and each ``self.`` attribute, is bound to.
 
     Keyed by ``(scope, name)``, ``(_SELF, attribute)`` for an attribute of ``self``
@@ -487,9 +489,9 @@ def _bindings(tree: 'ast.Module') -> 'dict[tuple[int, str], tuple[ast.AST, ...]]
 
     """
     scope_of = _scopes(tree)[0]
-    found = {}  # type: dict[tuple[int, str], list[ast.AST]]
+    found: dict[tuple[int, str], list[ast.AST]] = {}
 
-    def bind(target: 'ast.AST', value: 'ast.AST') -> None:
+    def bind(target: ast.AST, value: ast.AST) -> None:
         for node in ast.walk(target):
             if isinstance(node, ast.Name):
                 found.setdefault((scope_of[id(node)], node.id), []).append(value)
@@ -497,8 +499,8 @@ def _bindings(tree: 'ast.Module') -> 'dict[tuple[int, str], tuple[ast.AST, ...]]
                   and node.value.id in ('self', 'cls')):
                 found.setdefault((_SELF, node.attr), []).append(value)
 
-    functions = {}  # type: dict[str, list[tuple[int, ast.arguments]]]
-    calls = []  # type: list[ast.Call]
+    functions: dict[str, list[tuple[int, ast.arguments]]] = {}
+    calls: list[ast.Call] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             calls.append(node)
@@ -528,7 +530,7 @@ def _bindings(tree: 'ast.Module') -> 'dict[tuple[int, str], tuple[ast.AST, ...]]
     return {key: tuple(values) for key, values in found.items()}
 
 
-def _bound_parameter(tree: 'ast.Module', node: 'ast.Name', binding: '_Binding') -> 'Optional[ast.Constant]':
+def _bound_parameter(tree: ast.Module, node: ast.Name, binding: _Binding) -> ast.Constant | None:
     """The literal ``binding`` binds the parameter the name ``node`` reads, if it reads one."""
     if not binding:
         return None
@@ -543,7 +545,7 @@ def _bound_parameter(tree: 'ast.Module', node: 'ast.Name', binding: '_Binding') 
     return bound[(scope, node.id)]
 
 
-def _bound_values(tree: 'ast.Module', node: 'ast.AST', binding: '_Binding' = _UNBOUND) -> 'tuple[ast.AST, ...]':
+def _bound_values(tree: ast.Module, node: ast.AST, binding: _Binding = _UNBOUND) -> tuple[ast.AST, ...]:
     """What the name or ``self.`` attribute ``node`` may hold, from its own scope outwards:
     for a parameter ``binding`` binds, its literal alone."""
     bindings = _bindings(tree)
@@ -562,7 +564,7 @@ def _bound_values(tree: 'ast.Module', node: 'ast.AST', binding: '_Binding' = _UN
         scope = parent[scope]
 
 
-def _bound_constant(tree: 'Optional[ast.Module]', node: 'ast.AST', binding: '_Binding') -> 'Optional[ast.Constant]':
+def _bound_constant(tree: ast.Module | None, node: ast.AST, binding: _Binding) -> ast.Constant | None:
     """The string literal ``node`` is: itself, or the one ``binding`` binds the parameter it names to."""
     if isinstance(node, ast.Constant):
         return node if isinstance(node.value, str) else None
@@ -571,13 +573,13 @@ def _bound_constant(tree: 'Optional[ast.Module]', node: 'ast.AST', binding: '_Bi
     return _bound_parameter(tree, node, binding)
 
 
-def _literal(tree: 'Optional[ast.Module]', node: 'ast.AST', binding: '_Binding') -> 'Optional[str]':
+def _literal(tree: ast.Module | None, node: ast.AST, binding: _Binding) -> str | None:
     """The text ``node`` holds where it is fixed: a string literal, a parameter ``binding``
     binds to one, or an f-string of those."""
     if not isinstance(node, ast.JoinedStr):
         constant = _bound_constant(tree, node, binding)
         return None if constant is None else constant.value
-    texts = []  # type: list[str]
+    texts: list[str] = []
     for value in node.values:
         if isinstance(value, ast.FormattedValue):
             if value.conversion not in (-1, ord('s')) or value.format_spec is not None:
@@ -590,7 +592,7 @@ def _literal(tree: 'Optional[ast.Module]', node: 'ast.AST', binding: '_Binding')
     return ''.join(texts)
 
 
-def _imported_from(tree: 'ast.Module', path: 'pathlib.Path', name: 'str') -> 'Optional[tuple[pathlib.Path, str]]':
+def _imported_from(tree: ast.Module, path: pathlib.Path, name: str) -> tuple[pathlib.Path, str] | None:
     """Where ``tree`` imports ``name`` from, as the module's file and the name there."""
     for node in tree.body:
         if isinstance(node, ast.ImportFrom):
@@ -603,8 +605,8 @@ def _imported_from(tree: 'ast.Module', path: 'pathlib.Path', name: 'str') -> 'Op
     return None
 
 
-def _flowing_strings(expressions: 'Iterable[ast.AST]', path: 'pathlib.Path',
-                     binding: '_Binding' = _UNBOUND) -> 'tuple[set[str], bool]':
+def _flowing_strings(expressions: Iterable[ast.AST], path: pathlib.Path,
+                     binding: _Binding = _UNBOUND) -> tuple[set[str], bool]:
     """The strings that may flow into ``expressions``, and whether a ``.py`` name is computed.
 
     Followed through :func:`_bindings`, a parameter ``binding`` binds holding its
@@ -612,9 +614,9 @@ def _flowing_strings(expressions: 'Iterable[ast.AST]', path: 'pathlib.Path',
     bindings there. An f-string of literals is no computed name.
 
     """
-    strings = set()  # type: set[str]
-    seen = set()  # type: set[tuple[pathlib.Path, int]]
-    origins = set()  # type: set[tuple[pathlib.Path, str]]
+    strings: set[str] = set()
+    seen: set[tuple[pathlib.Path, int]] = set()
+    origins: set[tuple[pathlib.Path, str]] = set()
     todo = [(expression, path) for expression in expressions]
     while todo:
         node, where = todo.pop()
@@ -652,12 +654,12 @@ def _flowing_strings(expressions: 'Iterable[ast.AST]', path: 'pathlib.Path',
                 todo.append((ast.Name(id=origin[1], ctx=ast.Load()), origin[0]))
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             # ``ROOT / 'util' / 'milestone.py'`` names ``util/milestone.py``, not ``util``.
-            parts = []  # type: list[ast.expr]
+            parts: list[ast.expr] = []
             while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
                 parts.append(node.right)
                 node = node.left
             parts.append(node)
-            joined = []  # type: list[str]
+            joined: list[str] = []
             for part in [*reversed(parts), None]:
                 text = None if part is None else _literal(_parse_module(where), part, bound)
                 if text is not None:
@@ -679,12 +681,12 @@ def _flowing_strings(expressions: 'Iterable[ast.AST]', path: 'pathlib.Path',
 
 
 @functools.lru_cache(maxsize=None)
-def _name_uses(tree: 'ast.Module') -> 'dict[str, Optional[frozenset[str]]]':
+def _name_uses(tree: ast.Module) -> dict[str, frozenset[str] | None]:
     """For each name ``tree`` reads, the attributes it reads off it, :data:`None` once it is
     used bare."""
     nodes = [node for node in ast.walk(tree) if isinstance(node, (ast.Attribute, ast.Name))]
     values = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)}
-    used = {}  # type: dict[str, Optional[set[str]]]
+    used: dict[str, set[str] | None] = {}
     for node in nodes:
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
             found = used.setdefault(node.value.id, set())
@@ -695,8 +697,8 @@ def _name_uses(tree: 'ast.Module') -> 'dict[str, Optional[frozenset[str]]]':
     return {name: None if attrs is None else frozenset(attrs) for name, attrs in used.items()}
 
 
-def _imports(node: 'ast.AST', path: 'pathlib.Path',
-             tree: 'Optional[ast.Module]' = None) -> 'list[tuple[str, Optional[frozenset[str]]]]':
+def _imports(node: ast.AST, path: pathlib.Path,
+             tree: ast.Module | None = None) -> list[tuple[str, frozenset[str] | None]]:
     """The modules an ``import`` statement runs, and the names it takes from each.
 
     A module bound to a name of its own -- ``from tests import _workflows as
@@ -716,8 +718,8 @@ def _imports(node: 'ast.AST', path: 'pathlib.Path',
             package = ()
         package = package[:len(package) - node.level + 1]
         module = '.'.join(package + ((module,) if module else ()))
-    found = []  # type: list[tuple[str, Optional[frozenset[str]]]]
-    names = set()  # type: set[str]
+    found: list[tuple[str, frozenset[str] | None]] = []
+    names: set[str] = set()
     for alias in node.names:
         # ``from tests import _workflows`` imports a module, not a name.
         if alias.name != '*' and _module_file(f'{module}.{alias.name}') is not None:
@@ -730,7 +732,7 @@ def _imports(node: 'ast.AST', path: 'pathlib.Path',
     return found
 
 
-def _latest_skip_comparisons(path: 'pathlib.Path', tree: 'ast.Module') -> 'frozenset[int]':
+def _latest_skip_comparisons(path: pathlib.Path, tree: ast.Module) -> frozenset[int]:
     """The comparisons, by ``id``, in each function :data:`_LATEST_SKIPS` names of ``tree``, parsed from ``path``,
     that read ``sys.version_info`` of the interpreter and nothing else."""
     try:
@@ -743,7 +745,7 @@ def _latest_skip_comparisons(path: 'pathlib.Path', tree: 'ast.Module') -> 'froze
 
 
 @functools.lru_cache(maxsize=None)
-def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 'tuple[bool, frozenset[_Region]]':
+def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[bool, frozenset[_Region]]:
     """Whether the region of ``path`` that ``names`` runs varies by interpreter itself,
     and the regions of other repository files it runs.
 
@@ -756,17 +758,17 @@ def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 't
     tree = _parse_module(path)
     if tree is None:
         return True, frozenset()
-    modules = []  # type: list[tuple[str, Optional[frozenset[str]]]]
-    files = set()  # type: set[pathlib.Path]
+    modules: list[tuple[str, frozenset[str] | None]] = []
+    files: set[pathlib.Path] = set()
     on_import, definitions = _executed_nodes(tree, names)
     skips = _latest_skip_comparisons(path, tree)
     # The roots nest -- a call inside a call that runs on import -- and overlap,
     # so each node is read once per binding, a definition's first, the one place
     # where a comparison counts.
-    seen = set()  # type: set[tuple[int, _Binding]]
+    seen: set[tuple[int, _Binding]] = set()
     for root, binding, defined in ([(root, _UNBOUND, True) for root in definitions]
                                    + [(root, binding, False) for root, binding in on_import]):
-        todo = collections.deque([root])  # type: collections.deque[ast.AST]
+        todo: collections.deque[ast.AST] = collections.deque([root])
         while todo:
             node = todo.popleft()
             if (id(node), binding) in seen:
@@ -803,7 +805,7 @@ def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 't
                        for first, second in zip(values, values[1:])):
                     return True, frozenset()
 
-    regions = {(file, None) for file in files}  # type: set[_Region]
+    regions: set[_Region] = {(file, None) for file in files}
     for module, taken in modules:
         if _is_package(module):
             return True, frozenset()
@@ -815,7 +817,7 @@ def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 't
 
 
 @functools.lru_cache(maxsize=None)
-def varies_by_interpreter(path: 'pathlib.Path | str') -> 'bool':
+def varies_by_interpreter(path: pathlib.Path | str) -> bool:
     """Whether running the module at ``path``, absolute or relative to :data:`ROOT`, may
     give another answer on another interpreter.
 
@@ -838,8 +840,8 @@ def varies_by_interpreter(path: 'pathlib.Path | str') -> 'bool':
     start = pathlib.Path(path)
     if not start.is_absolute():
         start = ROOT / start
-    seen = set()  # type: set[_Region]
-    todo = [(start.resolve(), None)]  # type: list[_Region]
+    seen: set[_Region] = set()
+    todo: list[_Region] = [(start.resolve(), None)]
     while todo:
         region = todo.pop()
         if region in seen:
@@ -852,7 +854,7 @@ def varies_by_interpreter(path: 'pathlib.Path | str') -> 'bool':
     return False
 
 
-def is_project_pin(path: 'pathlib.Path | str') -> 'bool':
+def is_project_pin(path: pathlib.Path | str) -> bool:
     """Whether ``path``, absolute or relative to :data:`ROOT`, is a project pin: a test
     module under :file:`tests/`:data:`PROJECT_PINS_DIR` whose run does not
     :func:`vary by interpreter <varies_by_interpreter>`, so ``project-tests`` runs it
@@ -870,7 +872,7 @@ def is_project_pin(path: 'pathlib.Path | str') -> 'bool':
 
 
 @functools.lru_cache(maxsize=1)
-def project_pin_paths() -> 'tuple[str, ...]':
+def project_pin_paths() -> tuple[str, ...]:
     """Every :func:`project pin <is_project_pin>`, relative to :data:`ROOT`, sorted: what
     :data:`PROJECT_PINS_SELECTOR` prints."""
     return tuple(sorted(path.relative_to(ROOT).as_posix()

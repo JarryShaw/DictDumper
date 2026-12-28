@@ -83,7 +83,7 @@ FROZENDICT = vars(builtins).get('frozendict')
 SENTINEL = vars(builtins).get('sentinel')
 
 #: Each row's label as the page writes it, and an example of each type it names.
-ROWS = {
+ROWS: dict[str, list[Any]] = {
     ':class:`str`': ['text', 'a b', 'a\u3164b', 'a\ufe0fb', 'a\U000e0100b'],
     ':class:`str` holding a lone surrogate': ['a\ud800b', 'a\udfffb', 'a\udfff\ud800b'],
     ':class:`str` holding a high surrogate directly before a low one': ['a\ud800\udc00b', 'a\udbff\udfffb'],
@@ -135,7 +135,7 @@ ROWS = {
     ':class:`enum.StrEnum`': [Name.ALICE],
     'another enumeration mixing in :class:`str`': [Mixed.BOB],
     'any other type': [object()],
-}  # type: dict[str, list[Any]]
+}
 
 #: What each reader gives back, by its type.
 JSON_FORMS = {str: 'string', bool: 'boolean', int: 'number', float: 'number', type(None): 'null', list: 'array',
@@ -165,17 +165,17 @@ NOT_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
 SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
-def plist_escaped(text: 'str') -> 'str':
+def plist_escaped(text: str) -> str:
     """``text`` with each code point XML 1.0 forbids as its ``\\uXXXX`` escape, as PLIST writes a key."""
     return NOT_XML.sub(lambda match: f'\\u{ord(match[0]):04x}', text)
 
 
-def toml_escaped(text: 'str') -> 'str':
+def toml_escaped(text: str) -> str:
     """``text`` with each surrogate as its ``\\uXXXX`` escape, as TOML and YAML write a string and a key."""
     return SURROGATE.sub(lambda match: f'\\u{ord(match[0]):04x}', text)
 
 
-def tree_escaped(text: 'str') -> 'str':
+def tree_escaped(text: str) -> str:
     """``text`` as Tree writes text and a key: each character ``str.isprintable()`` rejects spelt as :func:`json.dumps`
     spells it in the BMP, a lone surrogate's included, and as ``\\U`` and eight hex digits past it, and a backslash
     left as it is (#251, #354, #362, #370)."""
@@ -183,23 +183,23 @@ def tree_escaped(text: 'str') -> 'str':
                    else f'\\U{ord(char):08x}' for char in text)
 
 
-def paired(text: 'str') -> 'str':
+def paired(text: str) -> str:
     """``text`` with each high surrogate directly before a low one read as the character the pair encodes in UTF-16,
     as :func:`json.load` reads JSON's two escapes for them."""
     return text.encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'surrogatepass')
 
 
-def tree_keys(text: 'str') -> 'list[str]':
+def tree_keys(text: str) -> list[str]:
     """The keys Tree wrote for the flat dict under ``value``, a row each."""
     return [row.split('|-- ', 1)[1].split(' -> ', 1)[0] for row in text.split('\n')[2:] if row]
 
 
-def is_record(back: 'Any', value: 'Any') -> 'bool':
+def is_record(back: Any, value: Any) -> bool:
     """Whether ``back`` is the :func:`~dictdumper.utilities.encoding.make_object` record of ``value``."""
     return isinstance(back, dict) and back.get('type') == type(value).__name__ and 'value' in back
 
 
-def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
+def lossy(back: Any, value: Any, form: str) -> str:
     """What a reader that gave ``back`` for ``value`` read, ``form`` being its own name for ``back``."""
     if back is LEFT_OUT:
         return 'left out'
@@ -233,14 +233,14 @@ def lossy(back: 'Any', value: 'Any', form: 'str') -> 'str':
     raise AssertionError(f'no word for {value!r} read back as {back!r}: name it here and on the page')
 
 
-def same(back: 'Any', value: 'Any') -> 'bool':
+def same(back: Any, value: Any) -> bool:
     """Whether ``back`` is ``value``'s type and equal to it, a NaN equal to a NaN."""
     if type(back) is not type(value):
         return False
     return back == value or (isinstance(value, float) and math.isnan(value) and math.isnan(back))
 
 
-def dump(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
+def dump(name: str, value: Any, root: pathlib.Path) -> str:
     """The file the dumper ``name`` writes for one block holding ``value``, a carriage return kept as written."""
     path = root / f'out.{name.lower()}'
     with warnings.catch_warnings():
@@ -250,7 +250,7 @@ def dump(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
     return path.read_bytes().decode('utf-8')
 
 
-def cell(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
+def cell(name: str, value: Any, root: pathlib.Path) -> str:
     """The cell of ``value`` in the column of the dumper ``name``."""
     try:
         text = dump(name, value, root)
@@ -287,7 +287,7 @@ def cell(name: 'str', value: 'Any', root: 'pathlib.Path') -> 'str':
     return f'✅ {form}'
 
 
-def page_table(text: 'str') -> 'list[list[str]]':
+def page_table(text: str) -> list[list[str]]:
     """The header and the rows of the ``csv-table`` under ``.. _type-table:``, each a list of its cells."""
     _, found, rest = text.partition('.. _type-table:\n')
     if not found:
@@ -300,7 +300,7 @@ def page_table(text: 'str') -> 'list[list[str]]':
             for row in csv.reader([header[len('   :header: '):], *body], skipinitialspace=True)]
 
 
-def lossy_terms(text: 'str') -> 'set[str]':
+def lossy_terms(text: str) -> set[str]:
     """The bold terms each bullet under *The Lossy Mappings* opens with, before its ``--``."""
     _, found, rest = text.partition('\nThe Lossy Mappings\n')
     if not found:

@@ -40,7 +40,7 @@ from tests import _workflows
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'python_versions.py'
@@ -60,7 +60,7 @@ FIXTURE = {
 }
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/python_versions.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('python_versions', SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -72,19 +72,19 @@ def load_script() -> 'ModuleType':
 python_versions = load_script()
 
 
-def checkout() -> 'None':
+def checkout() -> None:
     """Skip the caller where :file:`.github/` is missing, as in the source distribution."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
 
 
-def live_outputs() -> 'dict[str, str]':
+def live_outputs() -> dict[str, str]:
     """Every output the script writes for the file as it stands."""
     checkout()
     return python_versions.outputs(python_versions.load())
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     checkout()
     return _workflows.load(name)
 
@@ -97,7 +97,7 @@ LIGHT = re.compile(r"\$\{\{ fromJSON\(needs\.changes\.outputs\.test-only == 'tru
                    r'(?P<cut>needs\.[\w-]+\.outputs\.[\w-]+) \|\| (?P<full>needs\.[\w-]+\.outputs\.[\w-]+)\) \}\}')
 
 
-def script_output(name: 'str', job_id: 'str', ref: 'str') -> 'str':
+def script_output(name: str, job_id: str, ref: str) -> str:
     """The script output that reference ``ref``, read in job ``job_id``, ends at.
 
     A ``needs`` reference is followed through the job it names, which must be in
@@ -121,7 +121,7 @@ def script_output(name: 'str', job_id: 'str', ref: 'str') -> 'str':
     return output
 
 
-def resolve(name: 'str', job_id: 'str', text: 'Any') -> 'Any':
+def resolve(name: str, job_id: str, text: Any) -> Any:
     """What ``text`` reads from the script's outputs, or :data:`None` if it reads none."""
     match = READ.fullmatch(str(text).strip())
     if match is None:
@@ -132,7 +132,7 @@ def resolve(name: 'str', job_id: 'str', text: 'Any') -> 'Any':
     return json.loads(values[output]) if match.group(1) else values[output]
 
 
-def matrix(name: 'str', job_id: 'str', light: 'bool' = False) -> 'dict[str, Any]':
+def matrix(name: str, job_id: str, light: bool = False) -> dict[str, Any]:
     """Job ``job_id``'s ``strategy.matrix``, each expression read from the script.
 
     A :data:`LIGHT` matrix is read as a push expands it, or with ``light`` as a
@@ -152,7 +152,7 @@ def matrix(name: 'str', job_id: 'str', light: 'bool' = False) -> 'dict[str, Any]
     return {key: resolve(name, job_id, value) if isinstance(value, str) else value for key, value in raw.items()}
 
 
-def legs(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+def legs(spec: dict[str, Any]) -> list[dict[str, Any]]:
     """The matrix combinations GitHub expands ``spec`` to, in its order.
 
     The original combinations are the base axes' product, less each one an
@@ -165,12 +165,12 @@ def legs(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
     """
     spec = dict(spec)
     include, exclude = spec.pop('include', []), spec.pop('exclude', [])
-    originals = [{}] if spec else []  # type: list[dict[str, Any]]
+    originals: list[dict[str, Any]] = [{}] if spec else []
     for key, values in spec.items():
         originals = [dict(combo, **{key: str(value)}) for combo in originals for value in values]
     originals = [combo for combo in originals
                  if not any(all(combo.get(key) == str(value) for key, value in entry.items()) for entry in exclude)]
-    added = []  # type: list[dict[str, Any]]
+    added: list[dict[str, Any]] = []
     for entry in include:
         entry = {key: str(value) if key in spec else value for key, value in entry.items()}
         matched = [combo for combo in originals
@@ -182,12 +182,12 @@ def legs(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
     return originals + added
 
 
-def setups(job: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+def setups(job: dict[str, Any]) -> list[dict[str, Any]]:
     """A job's setup-python steps."""
     return [step for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/setup-python@')]
 
 
-def toml(value: 'Any') -> 'str':
+def toml(value: Any) -> str:
     """``value`` as a TOML value, every table inline; JSON's string escapes are TOML's."""
     if isinstance(value, str):
         return json.dumps(value)
@@ -204,14 +204,14 @@ class TestTheFileAndTheScript(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = pathlib.Path(tmp.name)
 
-    def write(self, data: 'dict[str, Any]') -> 'pathlib.Path':
+    def write(self, data: dict[str, Any]) -> pathlib.Path:
         """``data`` written as a version file, one top-level key per line."""
         path = self.tmp / 'python-versions.toml'
         path.write_text(''.join(f'{json.dumps(key)} = {toml(value)}\n' for key, value in data.items()),
                         encoding='utf-8')
         return path
 
-    def main(self, *argv: 'str', github_output: 'Optional[str]' = None) -> 'tuple[int, str]':
+    def main(self, *argv: str, github_output: str | None = None) -> tuple[int, str]:
         """The script's ``main`` run in this process, with its status and stdout."""
         environ = {key: value for key, value in os.environ.items() if key != 'GITHUB_OUTPUT'}
         if github_output is not None:
@@ -222,7 +222,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
         return status, stdout.getvalue()
 
     @staticmethod
-    def parse_github_output(text: 'str') -> 'dict[str, str]':
+    def parse_github_output(text: str) -> dict[str, str]:
         """``$GITHUB_OUTPUT`` as the runner reads it: ``name=value`` lines."""
         return dict(line.split('=', 1) for line in text.splitlines())
 

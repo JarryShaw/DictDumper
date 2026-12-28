@@ -22,7 +22,8 @@ import threading
 import types
 import unittest
 import warnings
-from typing import Callable, Iterator, TextIO
+from collections.abc import Callable, Iterator
+from typing import TextIO
 from unittest import mock
 
 import dictdumper

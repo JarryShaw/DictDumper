@@ -49,7 +49,7 @@ from tests._util_floors import skip_unless_util_latest
 from tests.project.test_sync_develop import evaluate_condition
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'pages_versions.py'
@@ -107,13 +107,13 @@ GIT_CONFIG = {'commit.gpgsign': 'false', 'maintenance.auto': 'false', 'maintenan
               'gc.auto': '0', 'gc.autoDetach': 'false'}
 
 
-def shipped(path: 'pathlib.Path') -> 'None':
+def shipped(path: pathlib.Path) -> None:
     """Skip the caller where ``path`` is missing, as the source distribution leaves it out."""
     if not path.is_file():
         raise unittest.SkipTest(f'{path.relative_to(ROOT)} is not shipped in the source distribution')
 
 
-def load_script() -> 'types.ModuleType':
+def load_script() -> types.ModuleType:
     skip_unless_util_latest('util/pages_versions.py')
     spec = importlib.util.spec_from_file_location('pages_versions', SCRIPT)
     assert spec is not None and spec.loader is not None  # nosec: B101
@@ -122,13 +122,13 @@ def load_script() -> 'types.ModuleType':
     return module
 
 
-def holds(condition: 'object', context: 'dict[str, Any]', cancelled: 'bool' = False) -> 'bool':
+def holds(condition: object, context: dict[str, Any], cancelled: bool = False) -> bool:
     """Whether ``condition`` holds in ``context``, on a run ``cancelled`` or not."""
     text = str(condition).replace('always()', 'true').replace('cancelled()', 'true' if cancelled else 'false')
     return evaluate_condition(text, context)
 
 
-def github(event: 'str', run: 'Optional[dict[str, str]]' = None) -> 'dict[str, Any]':
+def github(event: str, run: dict[str, str] | None = None) -> dict[str, Any]:
     """The ``github`` context of ``event``; a ``workflow_run``'s run is a green push to ``main`` at :data:`SHA`,
     bar the fields ``run`` gives."""
     completed = {'conclusion': 'success', 'event': 'push', 'head_branch': 'main', 'head_sha': SHA, **(run or {})}
@@ -136,12 +136,12 @@ def github(event: 'str', run: 'Optional[dict[str, str]]' = None) -> 'dict[str, A
             'event': {'workflow_run': completed} if event == 'workflow_run' else {}}
 
 
-def needs(gate: 'str' = 'skipped', build: 'str' = 'success') -> 'dict[str, Any]':
+def needs(gate: str = 'skipped', build: str = 'success') -> dict[str, Any]:
     return {'gate': {'result': gate}, 'deploy-pages': {'result': build}}
 
 
 @functools.lru_cache(maxsize=1)
-def conf_code() -> 'types.CodeType':
+def conf_code() -> types.CodeType:
     """The statements of conf.py that bind one of :data:`CONF_NAMES`, or branch on one."""
     body = []
     for node in ast.parse(CONF.read_text(encoding='utf-8')).body:
@@ -152,14 +152,14 @@ def conf_code() -> 'types.CodeType':
     return compile(ast.Module(body=body, type_ignores=[]), str(CONF), 'exec')
 
 
-def conf_settings(release: 'str' = '0.8.5', **environ: 'str') -> 'dict[str, Any]':
+def conf_settings(release: str = '0.8.5', **environ: str) -> dict[str, Any]:
     """What those statements set, for ``release`` as ``dictdumper.__version__`` and ``environ`` as the environment."""
-    namespace = {'os': types.SimpleNamespace(environ=environ), 're': re, 'release': release}  # type: dict[str, Any]
+    namespace: dict[str, Any] = {'os': types.SimpleNamespace(environ=environ), 're': re, 'release': release}
     exec(conf_code(), namespace)  # nosec: B102 - conf.py's own statements
     return namespace
 
 
-def read_the_docs(version: 'str', kind: 'str', identifier: 'str') -> 'dict[str, str]':
+def read_the_docs(version: str, kind: str, identifier: str) -> dict[str, str]:
     """The variables Read the Docs sets for building ``version`` from a ``kind`` checked out as ``identifier``."""
     return {'READTHEDOCS': 'True', 'READTHEDOCS_VERSION': version, 'READTHEDOCS_VERSION_TYPE': kind,
             'READTHEDOCS_GIT_IDENTIFIER': identifier, 'READTHEDOCS_CANONICAL_URL': f'{READ_THE_DOCS}en/{version}/'}
@@ -207,7 +207,7 @@ EDITED = {'Read the Docs latest': 'develop', 'Read the Docs rtd/<tag> branch': '
           'Read the Docs pull request': 'develop'}
 
 
-def stable(environ: 'dict[str, str]') -> 'str':
+def stable(environ: dict[str, str]) -> str:
     """Where the switch's ``stable`` opens a page from: the other host's ``main`` build."""
     return SITE if environ else f'{READ_THE_DOCS}en/stable/'
 
@@ -287,11 +287,11 @@ class TestTheScript(unittest.TestCase):
             self.git('config', name, value)
         self.git('commit', '-q', '--allow-empty', '-m', 'root')
 
-    def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'None':
+    def git(self, *args: str, cwd: pathlib.Path | None = None) -> None:
         subprocess.run(['git', *args], cwd=cwd or self.repo, env=self.env, check=True,  # nosec: B603 B607
                        capture_output=True, timeout=30)
 
-    def run_script(self) -> 'subprocess.CompletedProcess[str]':
+    def run_script(self) -> subprocess.CompletedProcess[str]:
         return subprocess.run([sys.executable, str(SCRIPT), str(self.build), '--remote', str(self.repo)],  # nosec
                               capture_output=True, text=True, check=False, env=self.env, timeout=60)
 
@@ -345,8 +345,8 @@ class TestTheNotFoundPage(unittest.TestCase):
         cls.page = module.page()
         cls.VERSIONS = module.versions(['v0.8.5'])
 
-    def run_page(self, pathname: 'str', search: 'str' = '', fragment: 'str' = '',
-                 ok: 'bool' = True, offline: 'bool' = False) -> 'dict[str, Any]':
+    def run_page(self, pathname: str, search: str = '', fragment: str = '',
+                 ok: bool = True, offline: bool = False) -> dict[str, Any]:
         # Each caller skips without Node.js before its first subTest, as a skip inside one passes under pytest.
         scripts = re.findall(r'(?s)<script>(.*?)</script>', self.page)
         self.assertEqual(len(scripts), 1)
@@ -409,8 +409,8 @@ class TestTheWorkflow(unittest.TestCase):
         self.deploy = next(step for step in self.jobs['publish-pages']['steps']
                            if str(step.get('uses', '')).startswith('JamesIves/github-pages-deploy-action@'))
 
-    def runs(self, job: 'str', event: 'str', results: 'Optional[dict[str, Any]]' = None, cancelled: 'bool' = False,
-             run: 'Optional[dict[str, str]]' = None) -> 'bool':
+    def runs(self, job: str, event: str, results: dict[str, Any] | None = None, cancelled: bool = False,
+             run: dict[str, str] | None = None) -> bool:
         context = {'github': github(event, run), 'needs': needs() if results is None else results}
         return holds(self.jobs[job]['if'], context, cancelled)
 
@@ -624,25 +624,25 @@ class TestTheConf(unittest.TestCase):
 class Switch(html.parser.HTMLParser):
     """The rendered switch: its label, each entry's text, URL and whether it is current, and its note."""
 
-    def __init__(self, text: 'str') -> None:
+    def __init__(self, text: str) -> None:
         super().__init__()
-        self.nav = {}  # type: dict[str, Optional[str]]
+        self.nav: dict[str, str | None] = {}
         self.label = ''
-        self.entries = []  # type: list[tuple[str, Optional[str], bool]]
-        self.notes = []  # type: list[str]
-        self.stack = []  # type: list[tuple[str, dict[str, Optional[str]]]]
+        self.entries: list[tuple[str, str | None, bool]] = []
+        self.notes: list[str] = []
+        self.stack: list[tuple[str, dict[str, str | None]]] = []
         self.feed(text)
         self.close()
 
-    def handle_starttag(self, tag: 'str', attrs: 'list[tuple[str, Optional[str]]]') -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == 'nav':
             self.nav = dict(attrs)
         self.stack.append((tag, dict(attrs)))
 
-    def handle_endtag(self, tag: 'str') -> None:
+    def handle_endtag(self, tag: str) -> None:
         self.stack.pop()
 
-    def handle_data(self, data: 'str') -> None:
+    def handle_data(self, data: str) -> None:
         if not data.strip() or not self.stack:
             return
         tag, attrs = self.stack[-1]
@@ -663,7 +663,7 @@ class TestTheSwitch(unittest.TestCase):
     def setUp(self) -> None:
         shipped(CONF)
 
-    def render(self, context: 'dict[str, Any]', pagename: 'str') -> 'Switch':
+    def render(self, context: dict[str, Any], pagename: str) -> Switch:
         import jinja2  # pylint: disable=import-outside-toplevel
         template = jinja2.Environment(autoescape=True).from_string(TEMPLATE.read_text(encoding='utf-8'))
         return Switch(template.render(pagename=pagename, file_suffix='.html',

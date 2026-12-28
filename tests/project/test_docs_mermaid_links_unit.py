@@ -66,9 +66,9 @@ CLICK = re.compile(r'^click\s+(?P<node>\S+)\s+(?P<rest>.*)$')
 LINK = re.compile(r'^(?:href\s+)?"(?P<target>[^"]*)"(?:\s+"[^"]*")?(?:\s+_(?:self|blank|parent|top))?$')
 
 
-def _body(lines: 'list[str]', index: 'int', indent: 'int') -> 'list[str]':
+def _body(lines: list[str], index: int, indent: int) -> list[str]:
     """The lines after ``lines[index]`` up to the first non-blank one indented no deeper than ``indent``."""
-    body = []  # type: list[str]
+    body: list[str] = []
     for line in lines[index + 1:]:
         if line.strip() and len(line) - len(line.lstrip()) <= indent:
             break
@@ -76,14 +76,14 @@ def _body(lines: 'list[str]', index: 'int', indent: 'int') -> 'list[str]':
     return body
 
 
-def diagrams(text: 'str') -> 'list[list[str]]':
+def diagrams(text: str) -> list[list[str]]:
     """The statements of each ``mermaid`` directive in ``text``, stripped, blank lines dropped."""
     lines = text.splitlines()
     return [[line.strip() for line in _body(lines, index, len(match['indent'])) if line.strip()]
             for index, line in enumerate(lines) if (match := MERMAID.match(line)) is not None]
 
 
-def entry(kind: 'str', name: 'str', module: 'str | None', scope: 'str | None') -> 'str | None':
+def entry(kind: str, name: str, module: str | None, scope: str | None) -> str | None:
     """The ``id`` the Python domain gives the entry of an ``auto<kind>`` directive given ``name``, at the page's
     top level under ``module`` when ``scope`` is :data:`None`, else directly under the class or exception directive
     whose ``id`` is ``scope``; :data:`None` where autodoc finds no object or the check derives none."""
@@ -103,7 +103,7 @@ def entry(kind: 'str', name: 'str', module: 'str | None', scope: 'str | None') -
     return f'{scope}.{name}' if kind in MEMBERS and '.' not in head else None
 
 
-def anchors(text: 'str') -> 'set[str]':
+def anchors(text: str) -> set[str]:
     """The ``id`` of each indexed autodoc directive's entry in ``text``, as :func:`entry` derives it.
 
     A name at the page's top level resolves against the module the last ``module``,
@@ -115,9 +115,11 @@ def anchors(text: 'str') -> 'set[str]':
     member only ``:members:`` writes is not among them.
 
     """
-    lines, found = text.splitlines(), set()  # type: list[str], set[str]
-    module, known = None, True  # type: str | None, bool
-    scopes = []  # type: list[tuple[int, str | None]]  # each open directive's indent and, for a scope, its id
+    lines: list[str] = text.splitlines()
+    found: set[str] = set()
+    module: str | None = None
+    known: bool = True
+    scopes: list[tuple[int, str | None]] = []  # each open directive's indent and, for a scope, its id
     for index, line in enumerate(lines):
         indent = len(line) - len(line.lstrip())
         while line.strip() and scopes and scopes[-1][0] >= indent:
@@ -137,7 +139,7 @@ def anchors(text: 'str') -> 'set[str]':
         else:
             name = entry(match['kind'], match['name'], module, scopes[-1][1] if scopes else None)
         scopes.append((indent, name if match['kind'] in SCOPES and not scopes else None))
-        options = []  # type: list[str]
+        options: list[str] = []
         for option in (body.strip() for body in _body(lines, index, indent)):
             if not option.startswith(':'):
                 break
@@ -147,9 +149,9 @@ def anchors(text: 'str') -> 'set[str]':
     return found
 
 
-def faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
+def faults(page: pathlib.Path, root: pathlib.Path) -> list[str]:
     """Each ``click`` in a diagram on ``page`` that is no link to an entry a document under ``root`` writes."""
-    found = []  # type: list[str]
+    found: list[str] = []
     docname = page.relative_to(root).with_suffix('').as_posix()
     for statements in diagrams(page.read_text(encoding='utf-8')):
         for statement in statements:
@@ -178,15 +180,15 @@ def faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
 class ClickTargetTests(unittest.TestCase):
     """Each ``click`` target is the ``id`` the HTML build writes for an entry, as :func:`anchors` derives it."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
         self.pages = sorted(SOURCE_DIR.rglob('*.rst'))
 
-    def test_every_link_names_an_entry_the_build_writes(self) -> 'None':
+    def test_every_link_names_an_entry_the_build_writes(self) -> None:
         """A target the build does not write leaves its node a dead link, and ``-n`` does not see it."""
         self.assertEqual([fault for page in self.pages for fault in faults(page, SOURCE_DIR)], [])
 
-    def test_the_check_reports_each_fault(self) -> 'None':
+    def test_the_check_reports_each_fault(self) -> None:
         """A callback, an absolute target, a missing document or one above the root, a missing entry, an unindexed
         one, a member clicked by its bare name and one only ``:members:`` writes are each named, as is a name under a
         module, a class or an exception clicked by any ``id`` but the one the build writes, and an entry the check

@@ -66,12 +66,12 @@ SYNTAX_WARNINGS = {
 }
 
 
-def steps() -> 'list[dict[str, Any]]':
+def steps() -> list[dict[str, Any]]:
     """The steps of the ``compatibility`` job."""
     return workflow(WORKFLOW)['jobs'][JOB]['steps']
 
 
-def step(name: 'str' = STEP) -> 'dict[str, Any]':
+def step(name: str = STEP) -> dict[str, Any]:
     """The ``compatibility`` job's one step named ``name``."""
     found = [spec for spec in steps() if spec.get('name') == name]
     if len(found) != 1:
@@ -79,8 +79,8 @@ def step(name: 'str' = STEP) -> 'dict[str, Any]':
     return found[0]
 
 
-def run_step(spec: 'dict[str, Any]', cwd: 'pathlib.Path', tmp: 'pathlib.Path',
-             warnings: 'bool' = True) -> 'subprocess.CompletedProcess[str]':
+def run_step(spec: dict[str, Any], cwd: pathlib.Path, tmp: pathlib.Path,
+             warnings: bool = True) -> subprocess.CompletedProcess[str]:
     """Step ``spec``'s ``run:`` in ``cwd``, as the runner's bash runs it with the step's ``env``, and this
     interpreter as ``python``; with ``warnings`` false, less ``PYTHONWARNINGS``."""
     bindir = tmp / 'bin'
@@ -161,7 +161,7 @@ class TestAScriptThatDoesNotCompileFailsTheStep(unittest.TestCase):
         self.target = self.tree / 'util' / 'release_tags.py'
         self.text = self.target.read_text(encoding='utf-8')
 
-    def annotation(self, line: 'int') -> 'str':
+    def annotation(self, line: int) -> str:
         """The step's one annotation where the first script failing to compile is :attr:`target`, at ``line``."""
         return (f'::error title=util/ does not compile on {LEG}::1 scripts fail to compile, '
                 f'the first at File "util/release_tags.py", line {line}; see this step\'s log.')

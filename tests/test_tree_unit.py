@@ -604,7 +604,7 @@ class TestTreeValues(unittest.TestCase):
         dictdumper.Tree(path)({Key(): 'v'}, name=Key())
         self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
 
-    def layouts(self, writer: str, cases: 'list[tuple[object, ...]]') -> None:
+    def layouts(self, writer: str, cases: list[tuple[object, ...]]) -> None:
         """Each registered value, written by a subclass registering its type to ``writer``, against the value of the
         type that writer is named for, on a key's row, under an empty key, nested and in a list, at either width, and
         against the text a case pins after the two, if it pins one."""
@@ -916,8 +916,8 @@ class TestTreeValues(unittest.TestCase):
             Old(os.path.join(self.tmpdir, 'out.txt'))({'s': 'x'}, name='x')
 
     @staticmethod
-    def answering(answer: bool, entries: 'dict[type, str] | None' = None,
-                  asked: 'list[object] | None' = None) -> type[dictdumper.Tree]:
+    def answering(answer: bool, entries: dict[type, str] | None = None,
+                  asked: list[object] | None = None) -> type[dictdumper.Tree]:
         """A subclass registering ``entries`` whose ``check_newline`` returns ``answer`` of any value, adding each value
         it is asked of to ``asked``."""
         class Answering(dictdumper.Tree):

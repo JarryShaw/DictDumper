@@ -75,29 +75,29 @@ FAKE_GH = textwrap.dedent('''\
 ''')
 
 
-def workflow() -> 'dict[str, Any]':
+def workflow() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(NAME)
 
 
-def discussion() -> 'dict[str, Any]':
+def discussion() -> dict[str, Any]:
     return workflow()['jobs']['discussion']
 
 
-def named(name: 'str') -> 'dict[str, Any]':
+def named(name: str) -> dict[str, Any]:
     [step] = [entry for entry in discussion()['steps'] if entry.get('name') == name]
     return step
 
 
-def lookup(path: 'str', context: 'dict[str, Any]') -> 'Any':
-    value = context  # type: Any
+def lookup(path: str, context: dict[str, Any]) -> Any:
+    value: Any = context
     for key in path.split('.'):
         value = value[key]
     return value
 
 
-def holds(condition: 'str', context: 'dict[str, Any]') -> 'bool':
+def holds(condition: str, context: dict[str, Any]) -> bool:
     """Whether ``condition``, an ``always() && ...`` of comparisons, holds; :exc:`ValueError` for any other form."""
     found = re.fullmatch(r'\$\{\{ (.*) \}\}', condition.strip(), re.S)
     if found is None:
@@ -115,7 +115,7 @@ def holds(condition: 'str', context: 'dict[str, Any]') -> 'bool':
     return result
 
 
-def choose(expression: 'str', context: 'dict[str, Any]') -> 'str':
+def choose(expression: str, context: dict[str, Any]) -> str:
     """What ``expression``, an ``A == 'x' && 'y' || 'z'``, evaluates to."""
     match = CHOICE.fullmatch(expression.strip())
     if match is None:
@@ -123,7 +123,7 @@ def choose(expression: 'str', context: 'dict[str, Any]') -> 'str':
     return match['then'] if lookup(match['path'], context) == match['value'] else match['otherwise']
 
 
-def write_launcher(directory: 'pathlib.Path', name: 'str', source: 'str') -> None:
+def write_launcher(directory: pathlib.Path, name: str, source: str) -> None:
     """``directory/name``, a command running ``source`` on this interpreter."""
     script = directory / f'{name}.py'
     script.write_text(source, encoding='utf-8')
@@ -133,8 +133,8 @@ def write_launcher(directory: 'pathlib.Path', name: 'str', source: 'str') -> Non
     launcher.chmod(0o755)
 
 
-def alert(number: 'int', rule: 'str', level: 'str', security: 'str' = '', path: 'str' = 'dictdumper/a.py',
-          line: 'int' = 1) -> 'dict[str, Any]':
+def alert(number: int, rule: str, level: str, security: str = '', path: str = 'dictdumper/a.py',
+          line: int = 1) -> dict[str, Any]:
     """An alert as the code-scanning endpoint answers it, with the fields the report reads."""
     return {'number': number, 'state': 'open', 'html_url': f'https://github.com/o/r/security/code-scanning/{number}',
             'rule': {'id': rule, 'severity': level, 'security_severity_level': security or None},
@@ -170,7 +170,7 @@ class TestTheJob(unittest.TestCase):
                     self.assertIs(entry['continue-on-error'], True)
 
     @staticmethod
-    def runs(event: 'str', ref: 'str', result: 'str') -> 'bool':
+    def runs(event: str, ref: str, result: str) -> bool:
         context = {'github': {'event_name': event, 'ref': ref}, 'needs': {'analyze': {'result': result}}}
         return holds(discussion()['if'], context)
 
@@ -237,7 +237,7 @@ class TestTheJob(unittest.TestCase):
 class TestThePostStep(unittest.TestCase):
     """``Post the report to Discussions``, as ``bash -e`` runs it, with a stand-in ``python3``."""
 
-    def post(self, status: 'str', mode: 'str' = 'push', result: 'str' = 'success') -> 'list[str]':
+    def post(self, status: str, mode: str = 'push', result: str = 'success') -> list[str]:
         with tempfile.TemporaryDirectory(prefix='dictdumper-156-post-') as tmp:
             root = pathlib.Path(tmp)
             (root / 'bin').mkdir()
@@ -280,8 +280,8 @@ class TestTheReport(unittest.TestCase):
         self.output = self.root / 'output'
         self.report = self.root / 'report' / 'codeql-report.md'
 
-    def run_report(self, answer: 'Any' = None, raw: 'str' = '', result: 'str' = 'success',
-                   **extra: 'str') -> 'tuple[subprocess.CompletedProcess[str], str, str]':
+    def run_report(self, answer: Any = None, raw: str = '', result: str = 'success',
+                   **extra: str) -> tuple[subprocess.CompletedProcess[str], str, str]:
         env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'GH_'))}
         env.update(PATH=f'{self.root / "bin"}{os.pathsep}{env.get("PATH", "")}', GITHUB_REPOSITORY='o/r',
                    GH_TOKEN='token', GITHUB_OUTPUT=str(self.output), FAKE_ALERTS_LOG=str(self.log))
@@ -335,7 +335,7 @@ class TestTheReport(unittest.TestCase):
             with self.subTest(separator=separator):
                 self.check_pages(separator.join(json.dumps(page) for page in pages) + separator)
 
-    def check_pages(self, raw: 'str') -> None:
+    def check_pages(self, raw: str) -> None:
         _, report, output = self.run_report(raw=raw)
         self.assertEqual(output, 'status=warning\n')
         self.assertIn('- Analysis: `success`\n- Open code-scanning alerts: 5', report)

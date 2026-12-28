@@ -48,7 +48,7 @@ _END = r'[xo<]?(?:-{2,}[-xo>]|={2,}[=xo>]|-?\.+-[xo>]?)'
 LINK = re.compile(rf'(?<![-=.])[xo<]?(?:--|==|-\.)(?![-=.>xo])[^|]*?{_END}|{_END}|~{{3,}}')
 
 
-def statements(body: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
+def statements(body: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """A diagram's statements by line number, its header first.
 
     Directive options, front matter, blank lines, ``%%`` comments and an ``accDescr``
@@ -60,7 +60,8 @@ def statements(body: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
         lines.pop(0)
     if lines[:1] and lines[0][1] == '---':
         lines = lines[[text for _, text in lines].index('---', 1) + 1:]
-    found, described = [], False  # type: list[tuple[int, str]], bool
+    found: list[tuple[int, str]] = []
+    described: bool = False
     for number, text in lines:
         if described or DESCRIPTION.match(text):
             described = '}' not in text if described else True
@@ -69,7 +70,7 @@ def statements(body: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
     return found
 
 
-def _chain(statement: 'str') -> 'list[list[str]]':
+def _chain(statement: str) -> list[list[str]]:
     """The nodes a flowchart statement names, its quotes blanked, grouped between its links."""
     text = CLASSED.sub('', LABEL.sub(' ', statement))
     while (bare := SHAPE.sub('', text)) != text:
@@ -77,9 +78,10 @@ def _chain(statement: 'str') -> 'list[list[str]]':
     return [part.replace('&', ' ').split() for part in LINK.split(text)]
 
 
-def _closure(members: 'dict[str, set[str]]', ident: 'str') -> 'set[str]':
+def _closure(members: dict[str, set[str]], ident: str) -> set[str]:
     """A subgraph and everything in it, nested subgraphs' contents included."""
-    found, todo = set(), [ident]  # type: set[str], list[str]
+    found: set[str] = set()
+    todo: list[str] = [ident]
     while todo:
         name = todo.pop()
         if name not in found:
@@ -88,7 +90,7 @@ def _closure(members: 'dict[str, set[str]]', ident: 'str') -> 'set[str]':
     return found
 
 
-def _flowchart(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
+def _flowchart(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Each line of a flowchart, and its fault, that runs it other than top to bottom.
 
     A subgraph holds the nodes its own statements name and the subgraphs inside it,
@@ -97,12 +99,16 @@ def _flowchart(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
     Mermaid would ignore.
 
     """
-    (start, header), found = lines[0], []  # type: tuple[int, str], list[tuple[int, str]]
+    start, header = lines[0]
+    found: list[tuple[int, str]] = []
     run = header.split()[1].rstrip(';') if len(header.split()) > 1 else ''
     if run not in DOWN:
         found.append((start, f'{header}: a flowchart is TD or TB'))
-    opened, closed = [], []  # type: list[tuple[str, int, str]], list[tuple[str, int, str]]
-    named, directed, pairs = {}, set(), []  # type: dict[str, set[str]], set[str], list[tuple[str, str]]
+    opened: list[tuple[str, int, str]] = []
+    closed: list[tuple[str, int, str]] = []
+    named: dict[str, set[str]] = {}
+    directed: set[str] = set()
+    pairs: list[tuple[str, str]] = []
     for number, text in lines[1:]:
         for statement in (part.strip() for part in QUOTED.sub('""', text).split(';')):
             words, subgraph = statement.split(), SUBGRAPH.match(statement)
@@ -123,7 +129,8 @@ def _flowchart(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
                 if opened:
                     named[opened[-1][0]].update(name for group in chain for name in group)
                 pairs += [(tail, head) for left, right in zip(chain, chain[1:]) for tail in left for head in right]
-    members, claimed = {}, set()  # type: dict[str, set[str]], set[str]
+    members: dict[str, set[str]] = {}
+    claimed: set[str] = set()
     for ident, _, _ in closed:
         members[ident] = named[ident] - claimed
         claimed |= members[ident]
@@ -134,9 +141,10 @@ def _flowchart(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
     return sorted(found)
 
 
-def _state(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
+def _state(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Each line of a state diagram, and its fault, that runs it other than top to bottom; a note's text is not read."""
-    (start, header), found = lines[0], []  # type: tuple[int, str], list[tuple[int, str]]
+    start, header = lines[0]
+    found: list[tuple[int, str]] = []
     depth, top, note = 0, False, False
     for number, text in lines[1:]:
         bare = QUOTED.sub('""', text)
@@ -157,27 +165,27 @@ def _state(lines: 'list[tuple[int, str]]') -> 'list[tuple[int, str]]':
     return sorted(found)
 
 
-def flowchart_faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
+def flowchart_faults(page: pathlib.Path, root: pathlib.Path) -> list[str]:
     """The ``<path>:<line>: <statement>: <fault>`` of each line running a flowchart on ``page`` otherwise."""
     path = page.relative_to(root).as_posix()
     return [f'{path}:{number}: {fault}' for kind, body in blocks(page) if kind in FLOWCHARTS
             for number, fault in _flowchart(statements(body))]
 
 
-def state_faults(page: 'pathlib.Path', root: 'pathlib.Path') -> 'list[str]':
+def state_faults(page: pathlib.Path, root: pathlib.Path) -> list[str]:
     """The ``<path>:<line>: <statement>: <fault>`` of each line running a state diagram on ``page`` otherwise."""
     path = page.relative_to(root).as_posix()
     return [f'{path}:{number}: {fault}' for kind, body in blocks(page) if kind in STATES
             for number, fault in _state(statements(body))]
 
 
-def pages() -> 'list[pathlib.Path]':
+def pages() -> list[pathlib.Path]:
     """Each page under :file:`docs/source/`; the caller skips where the Sphinx project is not shipped."""
     docs()
     return sorted(SOURCE_DIR.rglob('*.rst'))
 
 
-def _write(scratch: 'str', name: 'str', *diagrams: 'str') -> 'pathlib.Path':
+def _write(scratch: str, name: str, *diagrams: str) -> pathlib.Path:
     """A page named ``name`` under ``scratch`` holding each of ``diagrams`` as a ``mermaid`` directive."""
     page = pathlib.Path(scratch) / name
     page.write_text(''.join(f'.. mermaid::\n\n{diagram}\n' for diagram in diagrams), encoding='utf-8')
@@ -187,16 +195,16 @@ def _write(scratch: 'str', name: 'str', *diagrams: 'str') -> 'pathlib.Path':
 class FlowchartTests(unittest.TestCase):
     """Every flowchart, and every subgraph in one, runs top down."""
 
-    def test_the_tree_has_a_flowchart(self) -> 'None':
+    def test_the_tree_has_a_flowchart(self) -> None:
         """A reading that missed every flowchart would leave the check below passing vacuously."""
         self.assertTrue([kind for page in pages() for kind, _ in blocks(page) if kind in FLOWCHARTS],
                         'no Mermaid flowchart under docs/source')
 
-    def test_every_flowchart_runs_top_down(self) -> 'None':
+    def test_every_flowchart_runs_top_down(self) -> None:
         """A horizontal flowchart, or a subgraph laid out sideways, renders too small to read."""
         self.assertEqual([fault for page in pages() for fault in flowchart_faults(page, SOURCE_DIR)], [])
 
-    def test_a_sideways_flowchart_is_named(self) -> 'None':
+    def test_a_sideways_flowchart_is_named(self) -> None:
         """An LR, RL, BT or bare header and a direction other than TB are named, past front matter and comments;
         TD, TB and a sequence diagram pass."""
         with tempfile.TemporaryDirectory() as scratch:
@@ -243,7 +251,7 @@ class FlowchartTests(unittest.TestCase):
                 'page.rst:46: flowchart BT: a flowchart is TD or TB',
             ])
 
-    def test_a_subgraph_no_link_crosses_is_named(self) -> 'None':
+    def test_a_subgraph_no_link_crosses_is_named(self) -> None:
         """A subgraph no link crosses, counting its nested subgraphs, is named unless it sets TB. A link to a
         node in it or to the subgraph, invisible, labelled, chained, with text or after a ``;``, crosses it, and
         a node stays in the subgraph that closes first, as Mermaid assigns it."""
@@ -302,16 +310,16 @@ class FlowchartTests(unittest.TestCase):
 class StateDiagramTests(unittest.TestCase):
     """Every state diagram sets ``direction TB``, and nothing in it another direction."""
 
-    def test_the_tree_has_a_state_diagram(self) -> 'None':
+    def test_the_tree_has_a_state_diagram(self) -> None:
         """A reading that missed every state diagram would leave the check below passing vacuously."""
         self.assertTrue([kind for page in pages() for kind, _ in blocks(page) if kind in STATES],
                         'no Mermaid state diagram under docs/source')
 
-    def test_every_state_diagram_runs_top_down(self) -> 'None':
+    def test_every_state_diagram_runs_top_down(self) -> None:
         """Without ``direction TB``, or with another in a composite state, it runs sideways."""
         self.assertEqual([fault for page in pages() for fault in state_faults(page, SOURCE_DIR)], [])
 
-    def test_a_sideways_state_diagram_is_named(self) -> 'None':
+    def test_a_sideways_state_diagram_is_named(self) -> None:
         """A diagram whose only ``direction TB`` is nested, and any other direction, are named; a quoted
         label's braces, a note's text and a flowchart are not read."""
         with tempfile.TemporaryDirectory() as scratch:

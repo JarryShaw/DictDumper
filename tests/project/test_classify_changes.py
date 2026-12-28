@@ -21,13 +21,12 @@ from tests import _workflows
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Optional
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'classify_changes.py'
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/classify_changes.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('classify_changes', SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -99,23 +98,23 @@ class TestTheScript(unittest.TestCase):
             self.write(path, 'x\n')
         self.commit('base')
 
-    def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'str':
+    def git(self, *args: str, cwd: pathlib.Path | None = None) -> str:
         result = subprocess.run(['git', '-c', 'commit.gpgsign=false', *args],  # nosec: B603 B607
                                 cwd=cwd or self.repo, env=self.env, capture_output=True, text=True, check=False,
                                 timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def write(self, path: 'str', text: 'str') -> None:
+    def write(self, path: str, text: str) -> None:
         file = self.repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding='utf-8')
 
-    def commit(self, message: 'str') -> None:
+    def commit(self, message: str) -> None:
         self.git('add', '-A')
         self.git('commit', '-qm', message)
 
-    def classify(self, own_pr: 'Optional[str]' = 'true') -> 'tuple[dict[str, str], str]':
+    def classify(self, own_pr: str | None = 'true') -> tuple[dict[str, str], str]:
         """The step's outputs, and what it printed."""
         output = self.root / 'github-output'
         output.write_text('', encoding='utf-8')

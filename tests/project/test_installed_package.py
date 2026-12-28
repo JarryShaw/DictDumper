@@ -40,7 +40,7 @@ from tests.project.test_python_versions import live_outputs, resolve, setups
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Optional
+    from typing import Any
 
 SCRIPT = _workflows.ROOT / 'util' / 'installed_package.py'
 WORKFLOW = 'unit-tests.yml'
@@ -60,7 +60,7 @@ TREE = {
 }
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/installed_package.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('installed_package', SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -73,7 +73,7 @@ skip_unless_util_latest('util/installed_package.py')
 installed_package = load_script()
 
 
-def job() -> 'dict[str, Any]':
+def job() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.job(WORKFLOW, JOB)
@@ -91,7 +91,7 @@ class TestTheScript(unittest.TestCase):
             (self.source / name).parent.mkdir(parents=True, exist_ok=True)
             (self.source / name).write_text(text, encoding='utf-8')
 
-    def venv(self, name: 'str', *, install: 'bool' = True) -> 'tuple[str, pathlib.Path]':
+    def venv(self, name: str, *, install: bool = True) -> tuple[str, pathlib.Path]:
         """A venv's interpreter, and its copy of the source tree, there only where ``install``."""
         home = self.root / name
         subprocess.run([sys.executable, '-m', 'venv', '--without-pip', str(home)],  # nosec: B603
@@ -104,15 +104,15 @@ class TestTheScript(unittest.TestCase):
             shutil.copytree(self.source, package)
         return python, package
 
-    def run_script(self, *pythons: 'str', source: 'Optional[pathlib.Path]' = None,
-                   **env: 'str') -> 'tuple[int, str]':
+    def run_script(self, *pythons: str, source: pathlib.Path | None = None,
+                   **env: str) -> tuple[int, str]:
         """The script's exit status and output, run from the source tree's parent with ``env`` added."""
         command = [sys.executable, str(SCRIPT), '--source', str(source or self.source), *pythons]
         done = subprocess.run(command, cwd=self.source.parent, env={**os.environ, **env},  # nosec: B603
                               capture_output=True, text=True, check=False, timeout=300)
         return done.returncode, done.stdout + done.stderr
 
-    def assertFails(self, python: 'str', title: 'str', message: 'str') -> None:
+    def assertFails(self, python: str, title: str, message: str) -> None:
         status, output = self.run_script(python)
         self.assertEqual(status, 1, output)
         self.assertIn(f'::error title={title}::{python}: {message}', output)
@@ -227,7 +227,7 @@ class TestTheProbe(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)
 
-    def assertRefused(self, source: 'str', reason: 'str', **options: 'Any') -> None:
+    def assertRefused(self, source: str, reason: str, **options: Any) -> None:
         """:func:`probe` raises :exc:`ProbeError`, naming ``reason``, on an interpreter running ``source``."""
         write_launcher(self.root, 'python', source)
         with self.assertRaises(installed_package.ProbeError) as caught:

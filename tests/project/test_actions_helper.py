@@ -38,7 +38,8 @@ from tests._workflows import HAS_YAML, NO_YAML
 from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Iterator
+    from collections.abc import Iterator
+    from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELPER = ROOT / 'util' / '_actions.py'
@@ -97,7 +98,7 @@ PROBE = ('\nimport atexit as _atexit, sys as _sys\n'
 
 
 @contextlib.contextmanager
-def captured() -> 'Iterator[io.BytesIO]':
+def captured() -> Iterator[io.BytesIO]:
     """Standard output, as the bytes written to it, :attr:`~io.TextIOWrapper.buffer` included."""
     raw = io.BytesIO()
     stream = io.TextIOWrapper(raw, encoding='utf-8', newline='\n', write_through=True)
@@ -108,7 +109,7 @@ def captured() -> 'Iterator[io.BytesIO]':
         stream.detach()  # so the wrapper, once collected, leaves ``raw`` open to read
 
 
-def imported(source: 'str') -> 'set[str]':
+def imported(source: str) -> set[str]:
     """The top-level module of each import in ``source``, a relative one as ``.``."""
     names = set()
     for node in ast.walk(ast.parse(source)):
@@ -119,7 +120,7 @@ def imported(source: 'str') -> 'set[str]':
     return names
 
 
-def imports_the_helper(source: 'str') -> 'bool':
+def imports_the_helper(source: str) -> bool:
     """Whether ``source`` imports the helper, as ``_actions`` or as ``util._actions``."""
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import) and {alias.name for alias in node.names} & {'_actions', 'util._actions'}:
@@ -131,7 +132,7 @@ def imports_the_helper(source: 'str') -> 'bool':
     return False
 
 
-def child_environ(**extra: 'str') -> 'dict[str, str]':
+def child_environ(**extra: str) -> dict[str, str]:
     """This process's environment for a child, less what a step's would not hold, with ``extra``."""
     env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'PYTHON'))}
     env.update(extra)
@@ -228,7 +229,7 @@ class TestFiles(unittest.TestCase):
         self.path = pathlib.Path(tmp.name) / 'file'
         self.path.write_bytes(b'before\n')
 
-    def read(self) -> 'bytes':
+    def read(self) -> bytes:
         return self.path.read_bytes()
 
     def test_an_output(self) -> None:
@@ -357,7 +358,7 @@ class TestScriptsImportIt(unittest.TestCase):
     def setUp(self) -> None:
         skip_unless_util_latest(*sorted(set(RUNS) - set(UTIL_FLOOR_SCRIPTS)))
 
-    def imports(self, mode: 'str') -> 'dict[str, list[str]]':
+    def imports(self, mode: str) -> dict[str, list[str]]:
         """What :data:`IMPORTS` finds of each script in ``mode``, in a fresh interpreter at the root.
 
         Not this one, where a script loaded with :file:`util/` on :data:`sys.path` may have left
@@ -431,7 +432,7 @@ class TestScriptsImportIt(unittest.TestCase):
                         self.assertEqual(output.read_text(encoding='utf-8'), 'code=true\ntest-only=false\n')
 
 
-def sparse_checkouts_missing_the_helper(spec: 'Any') -> 'list[tuple[str, list[str]]]':
+def sparse_checkouts_missing_the_helper(spec: Any) -> list[tuple[str, list[str]]]:
     """Each job of the workflow ``spec`` whose sparse checkout lists a script of :data:`RUNS` but not the helper."""
     found = []
     for job_id, job in (spec.get('jobs') or {}).items():
@@ -460,7 +461,7 @@ class TestTheStepsCheckItOut(unittest.TestCase):
         self.assertGreater(checked, 0, 'no sparse checkout was found to check')
 
     def test_the_check_sees_a_missing_helper(self) -> None:
-        def spec(*listed: 'str') -> 'Any':
+        def spec(*listed: str) -> Any:
             return {'jobs': {'j': {'steps': [{'with': {'sparse-checkout': ''.join(f'{p}\n' for p in listed)}}]}}}
 
         self.assertEqual(sparse_checkouts_missing_the_helper(spec('.github/python-versions.toml',
@@ -471,7 +472,7 @@ class TestTheStepsCheckItOut(unittest.TestCase):
 
 
 @contextlib.contextmanager
-def without_environb(**environ: 'str') -> 'Iterator[None]':
+def without_environb(**environ: str) -> Iterator[None]:
     """``os`` as Windows has it, no :data:`os.environb`, with ``environ`` set and nothing else."""
     environb = os.environb
     with mock.patch.dict(os.environ, environ, clear=True), \

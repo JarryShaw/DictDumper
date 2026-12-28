@@ -42,7 +42,7 @@ STEP = 'Check CHANGELOG.md is in step with its source entry'
 ERROR = '::error title=CHANGELOG.md has drifted::'
 
 
-def job() -> 'dict[str, Any]':
+def job() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.job(WORKFLOW, JOB)
@@ -109,7 +109,7 @@ class TestTheStep(unittest.TestCase):
         self.output = self.checkout / 'CHANGELOG.md'
         self.generated = self.output.read_text(encoding='utf-8')
 
-    def run_step(self) -> 'tuple[int, str]':
+    def run_step(self) -> tuple[int, str]:
         """The step's exit status and output."""
         script = self.root / 'step.sh'
         script.write_text(self.step['run'], encoding='utf-8')

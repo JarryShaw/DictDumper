@@ -140,7 +140,7 @@ HELPER = textwrap.dedent('''\
 ''')
 
 
-def job() -> 'dict[str, Any]':
+def job() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.job(WORKFLOW, JOB)
@@ -182,7 +182,7 @@ class TestTheSteps(unittest.TestCase):
         write_launcher(self.root / 'bin', 'python', FAKE_PYTHON)
         self.log = self.root / 'log.jsonl'
 
-    def run_steps(self, **env: 'str') -> 'tuple[str, str]':
+    def run_steps(self, **env: str) -> tuple[str, str]:
         """Each of :data:`STEPS` in turn until one fails: the one that failed, if any, and its output."""
         environ = {'PATH': f'{self.root / "bin"}{os.pathsep}{os.environ.get("PATH", "")}', 'LC_ALL': 'C',
                    'RUNNER_TEMP': str(self.root / 'runner'), 'FAKE_PYTHON_LOG': str(self.log), **env}
@@ -198,7 +198,7 @@ class TestTheSteps(unittest.TestCase):
                 return entry['name'], done.stdout + done.stderr
         return '', ''
 
-    def calls(self, *prefix: 'str') -> 'list[dict[str, Any]]':
+    def calls(self, *prefix: str) -> list[dict[str, Any]]:
         """Each run of the stand-in whose arguments start with ``prefix``."""
         found = [json.loads(line) for line in self.log.read_text(encoding='utf-8').splitlines()]
         return [call for call in found if call['args'][:len(prefix)] == list(prefix)]
@@ -230,20 +230,20 @@ class SubtestSkips(unittest.TestResult):
     def __init__(self) -> None:
         super().__init__()
         self.started = ''
-        self.inside = set()  # type: set[str]
+        self.inside: set[str] = set()
 
-    def startTest(self, test: 'unittest.TestCase') -> None:
+    def startTest(self, test: unittest.TestCase) -> None:
         super().startTest(test)
         self.started = test.id()
 
-    def addSkip(self, test: 'unittest.TestCase', reason: 'str') -> None:
+    def addSkip(self, test: unittest.TestCase, reason: str) -> None:
         super().addSkip(test, reason)
         # A subtest is a case of its own, never started; a class's or a module's skip has no case.
         if isinstance(test, unittest.TestCase) and test.id() != self.started:
             self.inside.add(self.started)
 
 
-def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
+def subtest_readers(trees: dict[str, ast.Module]) -> set[str]:
     """The modules of ``trees``, parsed and keyed by dotted name, that read :file:`.github/` inside a ``subTest``.
 
     A module does where a statement in the body of a ``with`` holding a ``subTest(...)``
@@ -265,19 +265,19 @@ def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
 
     """
     home = (_workflows.__name__, 'WORKFLOWS')
-    modules = {}  # type: dict[str, dict[str, str]]
-    names = {}  # type: dict[str, dict[str, tuple[str, str]]]
-    methods = {}  # type: dict[str, dict[str, set[tuple[str, str]]]]
-    bodies = {}  # type: dict[tuple[str, str], ast.AST]
+    modules: dict[str, dict[str, str]] = {}
+    names: dict[str, dict[str, tuple[str, str]]] = {}
+    methods: dict[str, dict[str, set[tuple[str, str]]]] = {}
+    bodies: dict[tuple[str, str], ast.AST] = {}
 
-    def resolved(key: 'tuple[str, str]') -> 'tuple[str, str]':
+    def resolved(key: tuple[str, str]) -> tuple[str, str]:
         """``key``, a module and a name in it, or ``home`` where that name holds a path under it."""
         return home if names.get(key[0], {}).get(key[1]) == home else key
 
-    def uses(module: 'str', node: 'ast.AST') -> 'set[tuple[str, str]]':
+    def uses(module: str, node: ast.AST) -> set[tuple[str, str]]:
         """What ``node``, in ``module``, uses: ``home``, and each function by its module and qualified name."""
         called = {id(call.func) for call in ast.walk(node) if isinstance(call, ast.Call)}
-        found = set()  # type: set[tuple[str, str]]
+        found: set[tuple[str, str]] = set()
         for sub in ast.walk(node):
             if isinstance(sub, ast.Name) and sub.id in names[module]:
                 key = resolved(names[module][sub.id])
@@ -317,7 +317,7 @@ def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
                         names[module][target.id] = home
 
     reach = {key: uses(key[0], body) for key, body in bodies.items()}
-    read = set()  # type: set[tuple[str, str]]
+    read: set[tuple[str, str]] = set()
     more = {home}
     while more:
         read |= more
@@ -387,7 +387,7 @@ class TestTheSkips(unittest.TestCase):
         skips the whole test there and need not be; one already listed stays allowed.
 
         """
-        trees = {}  # type: dict[str, ast.Module]
+        trees: dict[str, ast.Module] = {}
         for path in sorted((_workflows.ROOT / 'tests').rglob('*.py')):
             name = path.relative_to(_workflows.ROOT).with_suffix('')
             trees['.'.join(name.parts)] = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))

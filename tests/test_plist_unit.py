@@ -184,7 +184,7 @@ class TestPLISTFile(unittest.TestCase):
                 dictdumper.PLIST(self.path)({key: 0}, name=key)
                 self.assertEqual(load_plist(self.path), {text: {text: 0}})
 
-    def dump_warnings(self, value: dict, name: str) -> 'list[warnings.WarningMessage]':
+    def dump_warnings(self, value: dict, name: str) -> list[warnings.WarningMessage]:
         """Dump ``value`` as block ``name`` to a fresh file and return the warnings issued."""
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')

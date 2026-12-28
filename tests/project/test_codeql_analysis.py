@@ -47,7 +47,7 @@ SCANNED = ('dictdumper/json.py', 'dictdumper/__init__.py', 'util/codeql_report.p
            'Makefile', 'conda/dictdumper/meta.yaml', 'documentation.py', 'testsuite/x.py')
 
 
-def load_classifier() -> 'ModuleType':
+def load_classifier() -> ModuleType:
     """:file:`util/classify_changes.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('classify_changes', ROOT / 'util' / 'classify_changes.py')
     assert spec is not None and spec.loader is not None
@@ -56,18 +56,18 @@ def load_classifier() -> 'ModuleType':
     return module
 
 
-def workflow() -> 'dict[str, Any]':
+def workflow() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(NAME)
 
 
-def config() -> 'dict[str, Any]':
+def config() -> dict[str, Any]:
     workflow()
     return _workflows.loads((ROOT / CONFIG).read_text(encoding='utf-8'))
 
 
-def pattern(glob: 'str') -> 're.Pattern[str]':
+def pattern(glob: str) -> re.Pattern[str]:
     """A ``paths-ignore`` entry as GitHub matches it: ``**`` crosses ``/``, ``*`` does not."""
     if re.search(r'[?+\[\]!]', glob):
         raise ValueError(f'{glob!r} uses a filter character this test does not model')
@@ -75,7 +75,7 @@ def pattern(glob: 'str') -> 're.Pattern[str]':
     return re.compile('.*'.join(parts))
 
 
-def ignored(path: 'str', globs: 'list[str]') -> 'bool':
+def ignored(path: str, globs: list[str]) -> bool:
     """Whether a pull request changing ``path`` alone skips the scan."""
     return any(pattern(glob).fullmatch(path) for glob in globs)
 

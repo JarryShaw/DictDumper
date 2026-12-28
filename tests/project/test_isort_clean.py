@@ -49,7 +49,7 @@ UNEXPANDED = re.compile(r'[$`\\;&|<>(){}~#]')
 GLOB = re.compile(r'[*?[]')
 
 
-def recipe(text: 'str', target: 'str') -> 'list[tuple[int, str]]':
+def recipe(text: str, target: str) -> list[tuple[int, str]]:
     """The recipe lines of ``target`` in Makefile ``text``, numbered from 1, without their tab.
 
     A recipe line starts with a tab and follows the ``target:`` line, another recipe
@@ -58,7 +58,7 @@ def recipe(text: 'str', target: 'str') -> 'list[tuple[int, str]]':
     target with prerequisites is taken for it.
 
     """
-    found = []  # type: list[tuple[int, str]]
+    found: list[tuple[int, str]] = []
     inside = False
     for number, line in enumerate(text.splitlines(), start=1):
         if line == f'{target}:':
@@ -70,7 +70,7 @@ def recipe(text: 'str', target: 'str') -> 'list[tuple[int, str]]':
     return found
 
 
-def arguments(line: 'str', root: 'pathlib.Path' = ROOT) -> 'list[str]':
+def arguments(line: str, root: pathlib.Path = ROOT) -> list[str]:
     """isort's arguments on recipe ``line``, unquoted, each glob expanded as bash expands
     it under ``root``: sorted, without dot files. Fails on what it does not expand.
 
@@ -81,7 +81,7 @@ def arguments(line: 'str', root: 'pathlib.Path' = ROOT) -> 'list[str]':
     if WORDS.fullmatch(rest) is None:
         raise AssertionError(f'{line!r} does not split into shell words, as an unbalanced quote does not')
 
-    found = []  # type: list[str]
+    found: list[str] = []
     for word in WORD.findall(rest):
         runs = [(match.lastindex, match.group(match.lastindex or 0)) for match in RUN.finditer(word)]
         if any((kind == 3 and UNEXPANDED.search(text)) or (kind == 2 and re.search(r'[$`\\]', text))
@@ -100,7 +100,7 @@ def arguments(line: 'str', root: 'pathlib.Path' = ROOT) -> 'list[str]':
     return found
 
 
-def check(line: 'str', *extra: 'str') -> 'subprocess.CompletedProcess[str]':
+def check(line: str, *extra: str) -> subprocess.CompletedProcess[str]:
     """Recipe ``line`` as ``python -m isort --check-only``, from the root as make runs it, ``extra`` appended."""
     return subprocess.run([sys.executable, '-m', 'isort', '--check-only', *arguments(line), *extra],  # nosec: B603
                           cwd=ROOT, capture_output=True, text=True, check=False)

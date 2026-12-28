@@ -37,23 +37,23 @@ ARTIFACT = 'conda-package'
 PICK = "Pick the latest attempt's package"
 
 
-def recipe() -> 'str':
+def recipe() -> str:
     if not RECIPE.is_file():
         raise unittest.SkipTest(f'{RECIPE.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
     return RECIPE.read_text(encoding='utf-8')
 
 
-def jobs() -> 'dict[str, Any]':
+def jobs() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(WORKFLOW)['jobs']
 
 
-def step(job: 'dict[str, Any]', name: 'str') -> 'dict[str, Any]':
+def step(job: dict[str, Any], name: str) -> dict[str, Any]:
     return next(entry for entry in job['steps'] if entry.get('name') == name)
 
 
-def uses(job: 'dict[str, Any]', action: 'str') -> 'list[dict[str, Any]]':
+def uses(job: dict[str, Any], action: str) -> list[dict[str, Any]]:
     return [entry for entry in job.get('steps', []) if str(entry.get('uses', '')).startswith(action + '@')]
 
 
