@@ -274,7 +274,7 @@ def _untwinned(directory: pathlib.Path) -> tuple[list[str], list[str]]:
         return [], []
     stems = {path.stem for path in directory.glob(f'*{EXPORT}') if path.is_file()}
     exports = {stem for stem in stems if not stem.endswith(TWIN)}
-    twins = {stem[:-len(TWIN)] for stem in stems if stem.endswith(TWIN)}
+    twins = {stem.removesuffix(TWIN) for stem in stems if stem.endswith(TWIN)}
     return sorted(exports - twins), sorted(twins - exports)
 
 
@@ -389,7 +389,7 @@ def _readme_faults(text: str, root: pathlib.Path, *, tree: bool = True) -> list[
         for link in (url, *(srcset for _, srcset in sources)):
             if not link.startswith(RAW):
                 faults.append(f'{link}: not an absolute raw URL on main ({RAW})')
-            elif tree and not (root / link[len(RAW):]).is_file():
+            elif tree and not (root / link.removeprefix(RAW)).is_file():
                 faults.append(f'{link}: names no file in the tree')
     return faults
 
@@ -401,7 +401,7 @@ def _readme_untwinned(text: str) -> list[str]:
     for _, url, sources in _readme_images(text):
         if not url.startswith(diagrams) or not url.endswith(EXPORT):
             continue
-        stem = url[:-len(EXPORT)]
+        stem = url.removesuffix(EXPORT)
         if stem.endswith(TWIN):
             faults.append(f'{url}: is a dark twin, so it belongs in a <source>')
         elif (DARK, f'{stem}{TWIN}{EXPORT}') not in sources:
@@ -492,7 +492,7 @@ def _off_theme(directory: pathlib.Path,
     for path in sorted(directory.glob(f'*{SOURCE}')):
         dark = path.stem.endswith(TWIN)
         node, edge, font = (DARK_NODE, DARK_EDGE, DARK_FONT) if dark else (NODE, EDGE, FONT)
-        extra = dict(overrides.get(path.stem[:-len(TWIN)] if dark else path.stem, {}))
+        extra = dict(overrides.get(path.stem.removesuffix(TWIN), {}))
         for cell in ET.parse(path).getroot().iter('mxCell'):
             style = cell.get('style', '')
             look = _look(style)
@@ -762,7 +762,7 @@ def _twin_faults(directory: pathlib.Path) -> list[str]:
     """Each dark twin drawing other shapes than its export, or repainting a colour off :data:`DARKER`."""
     found = []
     for path in sorted(directory.glob(f'*{TWIN}{EXPORT}')):
-        export = path.with_name(f'{path.stem[:-len(TWIN)]}{EXPORT}')
+        export = path.with_name(f'{path.stem.removesuffix(TWIN)}{EXPORT}')
         if not export.is_file():
             continue
         light = ET.parse(export).getroot()
@@ -1281,7 +1281,7 @@ def _unswitched(embeds: list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]
     found = []
     for index, (page, kind, stem, alt, classes) in enumerate(shown):
         dark = stem.endswith(TWIN)
-        other, want = (stem[:-len(TWIN)], 'only-dark') if dark else (f'{stem}{TWIN}', 'only-light')
+        other, want = (stem.removesuffix(TWIN), 'only-dark') if dark else (f'{stem}{TWIN}', 'only-light')
         if (page, other) not in stems:
             found.append(f'{page}: shows {stem}{EXPORT} without {other}{EXPORT}')
         if want not in classes:

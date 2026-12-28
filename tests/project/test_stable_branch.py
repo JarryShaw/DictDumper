@@ -355,13 +355,13 @@ class FakeGh:
             raise AssertionError(f'not --jq .object.sha: {argv}')
         read = f'repos/{REPO}/git/ref/heads/'
         if method == 'GET' and path.startswith(read):
-            sha = self.refs.get(path[len(read):])
+            sha = self.refs.get(path.removeprefix(read))
             return done(stdout=f'{sha}\n') if sha is not None else done(1, stderr='gh: Not Found (HTTP 404)')
         if method == 'POST' and path == CREATE:
             self.refs[self.field(argv, 'ref')[len('refs/heads/'):]] = self.field(argv, 'sha')
             return done(stdout=self.field(argv, 'sha') + '\n')
         if method == 'PATCH' and path.startswith(CREATE + '/heads/'):
-            self.refs[path[len(CREATE + '/heads/'):]] = self.field(argv, 'sha')
+            self.refs[path.removeprefix(CREATE + '/heads/')] = self.field(argv, 'sha')
             return done(stdout=self.field(argv, 'sha') + '\n')
         raise AssertionError(f'unexpected call {argv}')
 
@@ -370,7 +370,7 @@ class FakeGh:
 
     @staticmethod
     def field(call: tuple[str, ...], name: str) -> str:
-        values = [call[index + 1][len(name) + 1:] for index, arg in enumerate(call)
+        values = [call[index + 1].removeprefix(f'{name}=') for index, arg in enumerate(call)
                   if arg in ('-f', '-F') and call[index + 1].startswith(f'{name}=')]
         assert len(values) == 1, (name, call)  # nosec: B101
         return values[0]

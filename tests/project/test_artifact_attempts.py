@@ -156,7 +156,7 @@ def problems(found: dict[str, Any]) -> list[str]:
             elif kind != 'pattern' or not matched or not all(upload.endswith(ATTEMPT) for upload in matched):
                 wrong.append(f"{where} reads {value}, matching {', '.join(matched) or 'no upload'}, not an upload "
                              'named by attempt')
-            elif value not in {upload[:-len(ATTEMPT)] + '-*' for upload in matched}:
+            elif value not in {upload.removesuffix(ATTEMPT) + '-*' for upload in matched}:
                 wrong.append(f'{where} reads {value}, which takes more than one upload')
     return wrong
 
@@ -309,7 +309,7 @@ class TestTheLatestAttempt(unittest.TestCase):
                     if landing is None:
                         (line,) = (work / 'output').read_text(encoding='utf-8').splitlines()
                         self.assertTrue(line.startswith('dir='), line)
-                        landed = pathlib.Path(line[len('dir='):])
+                        landed = pathlib.Path(line.removeprefix('dir='))
                     else:
                         landed = pathlib.Path(landing.replace('$RUNNER_TEMP', str(work / 'temp')))
                         landed = work / 'workspace' / landed

@@ -267,7 +267,7 @@ class TestItPublishesNothing(unittest.TestCase):
                 job = spec['jobs']['conda-build']
                 target = {'workflow': spec, 'job': job,
                           'step': next(found for found in job['steps'] if found.get('name') == step)}[where]
-                target.setdefault('env', {})['LEAKED'] = '${{\n' + value[len('${{ '):]
+                target.setdefault('env', {})['LEAKED'] = '${{\n' + value.removeprefix('${{ ')
                 self.assertEqual(exposed(spec), [flagged[where]])
 
     def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:

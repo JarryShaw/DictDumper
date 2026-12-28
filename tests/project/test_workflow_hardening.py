@@ -378,7 +378,7 @@ class TestConcurrencyAndCaps(unittest.TestCase):
                     calls += 1
                     with self.subTest(workflow=name, job=job_id):
                         self.assertTrue(job['uses'].startswith(LOCAL), job['uses'])
-                        self.assertIn(job['uses'][len(LOCAL):], found, 'the called workflow file does not exist')
+                        self.assertIn(job['uses'].removeprefix(LOCAL), found, 'the called workflow file does not exist')
         self.assertTrue(calls)
 
     def test_the_cap_check_exempts_a_call_alone(self) -> None:

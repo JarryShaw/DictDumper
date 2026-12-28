@@ -821,7 +821,7 @@ class FakeGh:
 
     @staticmethod
     def field(call: tuple[str, ...], name: str) -> str:
-        values = [call[index + 1][len(name) + 1:] for index, arg in enumerate(call)
+        values = [call[index + 1].removeprefix(f'{name}=') for index, arg in enumerate(call)
                   if arg in ('-f', '-F') and call[index + 1].startswith(f'{name}=')]
         assert len(values) == 1, (name, call)  # nosec: B101
         return values[0]

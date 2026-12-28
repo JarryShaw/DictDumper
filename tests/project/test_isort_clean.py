@@ -77,7 +77,7 @@ def arguments(line: str, root: pathlib.Path = ROOT) -> list[str]:
     """
     if not line.startswith(COMMAND):
         raise AssertionError(f'{line!r} does not start with {COMMAND!r}, the command this test runs')
-    rest = line[len(COMMAND):]
+    rest = line.removeprefix(COMMAND)
     if WORDS.fullmatch(rest) is None:
         raise AssertionError(f'{line!r} does not split into shell words, as an unbalanced quote does not')
 
