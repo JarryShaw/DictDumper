@@ -523,10 +523,10 @@ class UtilFloorTests(unittest.TestCase):
     imports only the standard library and other floor scripts.
 
     ``feature_version`` is best-effort on a newer interpreter: there it rejects PEP 695's
-    and PEP 758's grammar but reads PEP 701's f-strings. ``Compile the util scripts`` on
-    each Compat leg is the authoritative check of :data:`UTIL_FLOOR_SCRIPTS`, as
-    :file:`tests/project/test_compat_util_floor.py` pins; the other scripts are checked
-    exactly only where this class runs on the floor's Python.
+    and PEP 758's grammar but reads PEP 701's f-strings. ``Compile the util scripts``
+    compiles every script on each Compat leg, the floor's included, so it is the
+    authoritative check of their grammar (#595), as
+    :file:`tests/project/test_compat_util_floor.py` pins.
 
     """
 

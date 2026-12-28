@@ -543,16 +543,16 @@ workflows, so a workflow running a script outside it on such a Python fails it, 
 does a step running one on a Python the derivation cannot place (:issue:`593`); the
 module also parses each script at the 3.11 floor with
 ``ast.parse(..., feature_version=...)``. That is best-effort on a newer interpreter,
-so the authoritative check of the 3.11 scripts is ``Compile the util scripts`` in
-``python-compatibility.yml``'s ``compatibility`` job: on every leg, once the install
-succeeded, it runs ``python -m compileall -q -f`` over :file:`util/`, its ``-x``
-leaving out each other script, as ``Verify package`` compiles :mod:`dictdumper`
-(:issue:`428`), and :file:`tests/project/test_compat_util_floor.py` fails unless what
-it compiles is ``UTIL_FLOOR_SCRIPTS``. Both steps set
-``PYTHONWARNINGS=error::SyntaxWarning``, so a ``SyntaxWarning`` fails the compile
-(:issue:`585`): an invalid escape does from 3.12, and a ``return`` in ``finally`` from
-3.14. ``-f`` compiles a module whose :file:`.pyc` is fresh too, which would otherwise
-warn of nothing.
+which reads :pep:`701`'s f-strings, so the authoritative check of every script's
+grammar is ``Compile the util scripts`` in ``python-compatibility.yml``'s
+``compatibility`` job: on every leg, once the install succeeded, it runs
+``python -m compileall -q -f util``, as ``Verify package`` compiles :mod:`dictdumper`
+(:issue:`428`), so 3.11's own parser reads each script (:issue:`595`), and
+:file:`tests/project/test_compat_util_floor.py` fails if the step leaves one out.
+Both steps set ``PYTHONWARNINGS=error::SyntaxWarning``, so a ``SyntaxWarning`` fails
+the compile (:issue:`585`): an invalid escape does from 3.12, and a ``return`` in
+``finally`` from 3.14. ``-f`` compiles a module whose :file:`.pyc` is fresh too, which
+would otherwise warn of nothing.
 
 CI Reports
 ----------
