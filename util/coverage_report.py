@@ -26,9 +26,9 @@ On the job's own pull request, ``python util/coverage_report.py --base <checkout
 is the no-drop gate: :func:`base` measures the base's checkout, less the project
 pins its own :file:`tests/_pins.py` prints (:func:`selection`), and fails when
 ``TOTAL``, the step output above, is below it. A base whose :file:`pyproject.toml`
-holds no ``[tool.coverage.run]`` table predates the coverage leg (#149), as the 0.8
-line on ``main`` does at the merge of ``develop`` into it for 1.0.0, so it has no
-total to drop from: the gate passes with a notice (:func:`measures_coverage`).
+holds no ``[tool.coverage.run]`` table predates the coverage leg (#149), as v0.8.5's
+does, so it has no total to drop from: the gate passes with a notice
+(:func:`measures_coverage`).
 
 """
 

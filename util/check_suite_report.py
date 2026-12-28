@@ -40,9 +40,10 @@ attempt up to ``RUN_ATTEMPT``, re-run or kept. Each is folded into a
 ``<details>`` block, and the blocks share what room a comment leaves (:func:`fit`),
 each trimmed to its share with a link to the run.
 
-Reporting must never turn a run red: the script exits 0 whatever happens, and
-where anything goes wrong it writes a ``::warning`` and the report it can. It is
-standard library only, and reaches the API only through :program:`gh`.
+Reporting must never turn a run red. Anything that goes wrong writes a
+``::warning`` and the report it can, and the script exits 0; only a malformed
+command line exits 2, as :mod:`argparse` does. The script is standard library
+only, and reaches the API only through :program:`gh`.
 
 """
 
@@ -190,7 +191,7 @@ def tested(nodes: list[dict[str, Any]] | None, legs: re.Pattern[str]) -> bool:
 
 
 def thread(stem: str, branch: str, mode: str) -> str:
-    """The thread of ``stem``'s runs on ``branch`` in ``mode``: ``<stem>: <branch> push runs``."""
+    """``stem``'s thread on ``branch``: ``<stem>: <branch> push runs``, or ``scheduled runs`` for any other ``mode``."""
     branch = re.sub(r'[^A-Za-z0-9._/-]', '-', branch) or 'unknown'
     return f'{stem}: {branch} {"push" if mode == "push" else "scheduled"} runs'
 
