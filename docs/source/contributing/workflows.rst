@@ -538,11 +538,13 @@ images' Pythons differ by label, and a ``-latest`` label can name the older imag
 while it migrates.
 :file:`util/_actions.py` is one, as they import it. Every other script runs only on
 setup-python's ``latest``, or by hand, and may use that Python's standard library and
-typing but no syntax 3.11 cannot parse, since :file:`tests/_pins.py` parses every
-:file:`util/` script on each leg's Python; a test that loads or runs one calls
-``skip_unless_util_latest()`` from :file:`tests/_util_floors.py`, which skips it on an
-older Python. ``UTIL_FLOOR_SCRIPTS`` there lists the 3.11 scripts, each with its
-reason; :file:`tests/project/test_requires_python_floor.py` derives the set from the
+typing but no syntax 3.11 cannot parse, since :file:`tests/_pins.py` and the
+dependency reader in :file:`tests/_dependency_gates.py` take a script they cannot
+parse on a leg's Python for one that varies or reaches anything, without a word; a
+test that loads or runs one calls ``skip_unless_util_latest()`` from
+:file:`tests/_util_floors.py`, which skips it on an older Python.
+``UTIL_FLOOR_SCRIPTS`` there lists the 3.11 scripts, each with its reason;
+:file:`tests/project/test_requires_python_floor.py` derives the set from the
 workflows, so a workflow running a script outside it on such a Python fails it, as
 does a step running one on a Python the derivation cannot place (:issue:`593`); the
 module also parses each script at the 3.11 floor with
