@@ -221,6 +221,15 @@ class TestTOMLFile(unittest.TestCase):
         self.assertEqual(len(caught), 1)
         self.assertRegex(str(caught[0].message), re.escape(f'TOML text {masked!r} holds'))
 
+    def test_warning_skips_only_the_package(self) -> None:
+        """The surrogate warning points at the first frame outside :mod:`dictdumper`, so a caller in a module whose
+        name only starts with ``dictdumper`` is the one named."""
+        caller = compile("dictdumper.TOML(path)({'v': chr(0xD800)}, name='x')", 'dictdumper_ext.py', 'exec')
+        namespace = {'__name__': 'dictdumper_ext', 'dictdumper': dictdumper, 'path': self.path}
+        with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate') as caught:
+            exec(caller, namespace)  # pylint: disable=exec-used  # nosec: B102
+        self.assertEqual(caught.filename, 'dictdumper_ext.py')
+
     def test_surrogate_pair_written_as_escapes(self) -> None:
         """A high surrogate directly before a low one, whose escapes ``tomllib`` refuses too, is two escapes, warning
         that the text holds a surrogate, in a value, a key and a block name alike (#596)."""

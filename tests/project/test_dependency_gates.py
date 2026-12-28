@@ -833,7 +833,8 @@ class DependencyGateScanTests(unittest.TestCase):
         ``patch`` or ``patch.dict``, or given a function; a store, ``setattr`` or a string ``patch`` on
         ``_frozen_importlib`` or ``_frozen_importlib_external``; ``setattr`` or ``patch.object`` of what an import
         searches on :mod:`sys`, ``os.sys`` too; and :mod:`site`, which adds to it, reached by a string, as by
-        ``__import__('site')``, each refuse a probe, as a flag and inline."""
+        ``__import__('site')``, or imported under any arm of an ``if``, as under ``if TYPE_CHECKING:`` or
+        ``if False:``, each refuse a probe, as a flag and inline."""
         header = ('import builtins\nimport contextlib\nimport importlib\nimport importlib.util\nimport sys\n'
                   "import types\nfrom unittest import mock\nN = 'json'\nM = sys.modules[__name__]\n")
         rows = {
@@ -865,6 +866,8 @@ class DependencyGateScanTests(unittest.TestCase):
             "site's addsitedir called off import_module given name=": (
                 "importlib.import_module(name='site').addsitedir('/x')"),
             "site's addsitedir resolved by name": "import pkgutil\nx = pkgutil.resolve_name('site:addsitedir')",
+            'site imported under TYPE_CHECKING': 'from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import site',
+            'site imported under if False': 'if False:\n    import site',
         }
         condition = 'importlib.util.find_spec(N) is not None'
         for label, body in rows.items():

@@ -837,6 +837,12 @@ class TestShippedDumpers(unittest.TestCase):
                     cls._register(marker, repr)  # pylint: disable=protected-access
                 self.assertIs(cls.__type__[marker], repr)
 
+    def test_a_lookalike_module_is_not_shipped(self) -> None:
+        """A subclass in a module whose name only starts with ``dictdumper`` registers silently."""
+        cls = type('Mine', (dictdumper.JSON,), {'__module__': 'dictdumper_ext'})
+        with warnings.catch_warnings(action='error'):
+            cls.register(self.marker(cls), repr)
+
 
 def tag_ints(self: Dumper, o: object) -> object:
     """An ``object_hook`` tagging each :obj:`int`, though not a :obj:`bool`, with the dumper's kind."""

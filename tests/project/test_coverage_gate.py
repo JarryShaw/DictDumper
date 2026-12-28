@@ -214,7 +214,7 @@ class TestTheBaseGate(_Scratch):
                 self.assertIn(f"::error::Coverage not compared with the base: TOTAL is {total!r}", output)
 
     def test_a_base_predating_the_coverage_leg_passes_with_a_notice(self) -> None:
-        """The 0.8 line on ``main``, the base of the merge of ``develop`` for 1.0.0, configures no coverage."""
+        """A base predating the coverage leg, as v0.8.5's tree does, configures no coverage."""
         why = f'the base, {SHA[::-1][:9]}, predates the coverage leg, so it has no total to drop from'
         for pyproject in ('[project]\nname = "dictdumper"\n', '[tool.coverage.report]\nfail_under = 100\n'):
             with self.subTest(pyproject=pyproject):

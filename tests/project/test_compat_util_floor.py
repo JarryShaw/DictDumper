@@ -7,9 +7,8 @@ mid-release, as on Create Release's ``pypi`` legs. Every other script runs on
 ``ast.parse(..., feature_version=...)`` checks only best-effort on a newer Python.
 Python Compatibility's ``compatibility`` job therefore compiles all of them on every
 leg, as ``Verify package`` compiles :mod:`dictdumper`. Ported from PyPCAPKit's
-:file:`tests/project/test_compat_util_floor_2206.py` (its #2206 and #4280), which
-compiles its floor scripts on its floor's leg alone. Pinned here, of the step
-``Compile the util scripts``:
+:file:`tests/project/test_compat_util_floor_2206.py` (its #2206, #4280 and
+#4309). Pinned here, of the step ``Compile the util scripts``:
 
 * it compiles all of :file:`util/`, with no ``-x`` or path leaving a script out, so
   a script off :data:`~tests._util_floors.UTIL_FLOOR_SCRIPTS` using grammar the floor

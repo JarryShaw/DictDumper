@@ -177,6 +177,18 @@ class TestSkipsWithoutPyYAML(unittest.TestCase):
                 with self.assertRaises(unittest.SkipTest):
                     call()
 
+    def test_others_need_none(self) -> None:
+        """``pinned`` and ``versions`` read a parsed ``uses`` or the raw text, so they run without PyYAML."""
+        need_workflows()
+        expected = _workflows.versions(BIG, 'actions/checkout')
+        self.assertTrue(expected)
+        with mock.patch.object(_workflows, 'yaml', None):
+            try:
+                self.assertEqual(_workflows.versions(BIG, 'actions/checkout'), expected)
+                self.assertTrue(_workflows.pinned(f"actions/checkout@{'0' * 40}", 'actions/checkout'))
+            except unittest.SkipTest as error:
+                self.fail(f'skipped without PyYAML: {error}')
+
 
 if __name__ == '__main__':
     unittest.main()

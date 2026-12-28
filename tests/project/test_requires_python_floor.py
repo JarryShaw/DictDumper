@@ -21,8 +21,8 @@ PyPCAPKit's #4280:
 * :data:`~tests._util_floors.UTIL_FLOOR_SCRIPTS`, the scripts a matrix leg's own
   Python, a runner image's ``python3`` or conda's base ``python`` runs, as
   :func:`floor_set` derives them from the workflows, and the scripts they import, parse
-  at :data:`~tests._util_floors.UTIL_FLOOR` and import only each other and the
-  standard library;
+  at :data:`~tests._util_floors.UTIL_FLOOR` and import only each other, the
+  standard library and what :data:`FLOOR_THIRD_PARTY` allows;
 * every other :file:`util/` script runs only on setup-python's ``latest`` or by hand,
   and may use :data:`~tests._util_floors.UTIL_LATEST`'s standard library and typing,
   but only grammar :data:`~tests._util_floors.UTIL_FLOOR` parses (#586), since
