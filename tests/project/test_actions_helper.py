@@ -46,7 +46,7 @@ HELPER = ROOT / 'util' / '_actions.py'
 #: The top-level modules the helper may import, each in the standard library of
 #: every Python from :data:`~tests._util_floors.UTIL_FLOOR`: the running interpreter's
 #: :data:`sys.stdlib_module_names` would pass a newer one, such as ``annotationlib``.
-STDLIB = frozenset({'__future__', 'contextlib', 'os', 'subprocess', 'sys', 'typing', 'uuid'})
+STDLIB = frozenset({'__future__', 'collections', 'contextlib', 'os', 'subprocess', 'sys', 'typing', 'uuid'})
 #: Each script that imports the helper, sorted, with a trivial run of it that gets
 #: past its imports: ``(arguments, environment)``.
 RUNS = {

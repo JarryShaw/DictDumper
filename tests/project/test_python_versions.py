@@ -334,8 +334,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
                     for alias in node.names}
         imported |= {node.module.split('.')[0] for node in ast.walk(tree)
                      if isinstance(node, ast.ImportFrom) and node.module and not node.level}
-        self.assertLessEqual(imported, {'__future__', '_actions', 'argparse', 'json', 'os', 'pathlib', 're', 'sys',
-                                        'tomllib', 'typing', 'util'})
+        self.assertLessEqual(imported, {'__future__', '_actions', 'argparse', 'collections', 'json', 'os', 'pathlib',
+                                        're', 'sys', 'tomllib', 'typing', 'util'})
         checkout()
         found = []
         for path in sorted(_workflows.WORKFLOWS.glob('*.yml')):

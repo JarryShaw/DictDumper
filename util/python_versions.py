@@ -48,7 +48,8 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable
+    from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILE = ROOT / '.github' / 'python-versions.toml'

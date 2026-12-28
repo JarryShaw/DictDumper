@@ -33,8 +33,9 @@ import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
     from os import PathLike
-    from typing import IO, Iterator, Mapping, Sequence
+    from typing import IO
 
 __all__ = ['LEVELS', 'SUMMARY_COPY', 'escape_data', 'escape_property', 'annotation', 'annotate', 'group',
            'set_output', 'summary', 'open_summary', 'emit', 'say', 'exit_status', 'run', 'getenvb']
