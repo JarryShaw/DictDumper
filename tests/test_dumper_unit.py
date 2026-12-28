@@ -489,8 +489,9 @@ class TestFailedWrite(unittest.TestCase):
                       self.assertRaises(OSError) as context):
                     dumper(self.BIG, name='big')
                 self.assertEqual(context.exception.errno, errno.EFBIG)
-                self.assertEqual(len(context.exception.__notes__), 1)
-                self.assertIn(path, context.exception.__notes__[0])
+                failure = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), path)
+                self.assertEqual(context.exception.__notes__,
+                                 [f'{path} was not restored ({failure}); the next block that succeeds repairs it'])
                 self.assertGreater(len(self.read(path)), len(clean))
                 dumper({'n': 2}, name='second')
                 self.assertEqual(self.read(path), clean)

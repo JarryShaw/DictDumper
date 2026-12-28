@@ -171,7 +171,8 @@ class TestTreeFile(unittest.TestCase):
         for width, error in (('40', TypeError), (40.0, TypeError), (True, TypeError), (0, ValueError),
                              (-1, ValueError)):
             with self.subTest(width=width):
-                with self.assertRaisesRegex(error, re.escape(repr(width))):
+                wanted = 'takes its width as an int' if error is TypeError else 'takes a width of at least 1'
+                with self.assertRaisesRegex(error, f'^Tree {wanted}, not {re.escape(repr(width))}$'):
                     dictdumper.Tree(self.path, width=width)  # type: ignore[arg-type]
                 self.assertFalse(os.path.exists(self.path))
 
@@ -2171,6 +2172,12 @@ class TestTreeValues(unittest.TestCase):
             '        |--> abc\n'
             f'             {marks}\n'
         ))
+
+    def test_a_lone_regional_indicator_is_cut_from_what_follows(self) -> None:
+        """A regional indicator with no pair is cut from the character after it, as any other character is: the
+        pairing rule keeps only a flag's two together (#355)."""
+        self.assertEqual(self.dump({'u': 'x' * 39 + '\U0001F1FA' + 'yy'}),
+                         f'x\n  |-- u\n        |--> {"x" * 39}\U0001F1FA\n             yy\n')
 
     def test_cut_keeps_marks_without_a_base_whole(self) -> None:
         """A word of combining marks alone, longer than a row, stays whole on a row of its own, at the start of a value

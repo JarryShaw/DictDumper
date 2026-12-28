@@ -108,11 +108,14 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_layout(self) -> None:
         """A table's other keys first, then its sub-tables and arrays of tables, each after a blank line; a key
-        bare where TOML reads it so; an array, and a table in one, inline."""
+        bare where TOML reads it so; an array, and a table in one, inline; each value one space after its ``=``."""
         dumper = dictdumper.TOML(self.path)
-        dumper({'t': {'u': 1}, 'a': [{'b': 1}, {}], 'c d': [1, {'e': [], 'f': {}}], 'g': None, 'h': []}, name='x')
+        dumper({'t': {'u': 1}, 'a': [{'b': 1}, {}], 'c d': [1, {'e': [], 'f': {}}], 'g': None, 'h': [], 's': 'v',
+                'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=datetime.UTC)},
+               name='x')
         dumper({}, name='Frame 2')
-        self.assertEqual(read_text(self.path), '[x]\n"c d" = [ 1, { e = [], f = {} } ]\nh = []\n\n[x.t]\nu = 1\n\n'
+        self.assertEqual(read_text(self.path), '[x]\n"c d" = [ 1, { e = [], f = {} } ]\nh = []\ns = "v"\nk = true\n'
+                                               'd = 2020-01-31\nz = "01:02:03+00:00"\n\n[x.t]\nu = 1\n\n'
                                                '[[x.a]]\nb = 1\n\n[[x.a]]\n\n["Frame 2"]\n')
 
     def test_each_call_appends_a_table(self) -> None:
@@ -250,7 +253,8 @@ class TestTOMLFile(unittest.TestCase):
         for block, name in cases:
             with (self.subTest(block=block, name=name),
                   warnings.catch_warnings(action='ignore', category=UnicodeWarning)):
-                with self.assertRaisesRegex(ValueError, 'TOML defines a'):
+                with self.assertRaisesRegex(ValueError, r'^TOML defines a (table once, and a block is named|key once, '
+                                                        r'and the table holds) \S+ already$'):
                     dumper(block, name=name)
                 self.assertEqual(read_bytes(self.path), written)
         dumper({1: None, '1': 2}, name='other')

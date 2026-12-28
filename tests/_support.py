@@ -60,6 +60,7 @@ ROUND_TRIP = {
     'negative_float': -0.5,
     'negative_zero': -0.0,
     'tiny_float': 1e-07,
+    'fraction_exponent': 1.5e-07,
     'huge_float': 1e+100,
     'true': True,
     'false': False,

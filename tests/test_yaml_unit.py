@@ -112,6 +112,12 @@ class TestYAMLFile(unittest.TestCase):
         self.assertEqual(read_text(self.path), '---\nname: "x"\nvalue:\n  "a":\n    - "b": 1\n      "c": []\n'
                                                '    - - 2\n      - - 3\n    - {}\n  "d":\n    "e": null\n  "f": {}\n')
 
+    def test_a_value_after_an_empty_sequence_starts_its_own_row(self) -> None:
+        """A mapping or a sequence after an empty sequence in a mapping reads back, as after any other value."""
+        block = {'a': [], 'b': {'c': 1}, 'd': [], 'e': [1]}
+        dictdumper.YAML(self.path)(block, name='x')
+        self.assertEqual(documents(self.path), [{'name': 'x', 'value': block}])
+
     def test_each_call_appends_a_document(self) -> None:
         """A call leaves every byte before it as it was, and the stream reads back a document per block."""
         dumper = dictdumper.YAML(self.path)

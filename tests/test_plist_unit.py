@@ -200,8 +200,8 @@ class TestPLISTFile(unittest.TestCase):
                 self.assertEqual(len(caught), 3)
                 for item, key in zip(caught, (f'block{char}', f'a{char}b', char)):
                     self.assertIs(item.category, UnicodeWarning)
-                    self.assertIn(repr(key), str(item.message))
-                    self.assertIn(repr(key.replace(char, escape)), str(item.message))
+                    self.assertEqual(str(item.message), f'PLIST key {key!r} holds a code point XML 1.0 forbids, '
+                                                        f'written as {key.replace(char, escape)!r}')
                     # attributed to the dump call, however deep the key
                     self.assertEqual(item.filename, __file__)
                     self.assertEqual(linecache.getline(item.filename, item.lineno).strip(),

@@ -186,8 +186,8 @@ class TestAdvertisedFormats(unittest.TestCase):
         self.install('dd-first', lines='dd_formats_plugin:Lines')
         self.install('dd-second', lines='dd_formats_plugin:NotADumper')
         with self.assertRaisesRegex(FormatError,
-                                    "'lines' is advertised more than once: "
-                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper'):
+                                    "^format 'lines' is advertised more than once: "
+                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper$'):
             dictdumper.get_dumper('lines')
 
     def test_format_advertised_in_two_cases_raises(self) -> None:
@@ -195,8 +195,8 @@ class TestAdvertisedFormats(unittest.TestCase):
         self.install('dd-first', lines='dd_formats_plugin:Lines')
         self.install('dd-second', LINES='dd_formats_plugin:NotADumper')
         with self.assertRaisesRegex(FormatError,
-                                    "'Lines' is advertised more than once: "
-                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper'):
+                                    "^format 'Lines' is advertised more than once: "
+                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper$'):
             dictdumper.get_dumper('Lines')
 
     def test_entry_point_loading_no_dumper_raises(self) -> None:
