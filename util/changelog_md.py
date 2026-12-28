@@ -72,18 +72,13 @@ The script is standard library only.
 
 """
 
-from __future__ import annotations
-
 import argparse
 import ast
 import difflib
 import pathlib
 import re
 import sys
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Optional, Sequence
+from collections.abc import Sequence
 
 __all__ = ['ResidualMarkupError', 'read_toctree', 'newest', 'rfc_link', 'read_extlinks', 'extlink',
            'py_role', 'convert', 'convert_traced', 'unwrap', 'residual', 'render', 'main']
@@ -112,11 +107,14 @@ _RFC_ROLE = re.compile(r':rfc:`(\d+)(?:#([\w.-]+))?`')
 #: ``sphinx.roles._format_rfc_target``; any other anchor is shown as written.
 _RFC_ANCHORS = frozenset({'appendix', 'page', 'section'})
 
-#: The ``sphinx.ext.extlinks`` roles of ``docs/source/conf.py``, role name to
-#: ``(URL template, caption template)``. A constant rather than a read of that file,
-#: so the script works where ``conf.py`` is absent, as in a source distribution;
-#: ``tests/project/test_changelog_md.py`` fails if the two drift apart.
-EXTLINKS: dict[str, tuple[str, Optional[str]]] = {
+#: An ``extlinks`` table: role name to ``(URL template, caption template)``.
+ExtLinks = dict[str, tuple[str, str | None]]
+
+#: The ``sphinx.ext.extlinks`` roles of ``docs/source/conf.py``. A constant rather
+#: than a read of that file, so the script works where ``conf.py`` is absent, as in a
+#: source distribution; ``tests/project/test_changelog_md.py`` fails if the two drift
+#: apart.
+EXTLINKS: ExtLinks = {
     'issue': ('https://github.com/JarryShaw/DictDumper/issues/%s', '#%s'),
     'pr': ('https://github.com/JarryShaw/DictDumper/pull/%s', '#%s'),
     'discussion': ('https://github.com/JarryShaw/DictDumper/discussions/%s', '#%s'),
@@ -289,7 +287,7 @@ def rfc_link(number: str, anchor: str = '') -> str:
     return f'[{title}]({RFC_URL}{number}#{anchor})'
 
 
-def read_extlinks(conf: pathlib.Path = CONF) -> dict[str, tuple[str, Optional[str]]]:
+def read_extlinks(conf: pathlib.Path = CONF) -> ExtLinks:
     """Read the ``extlinks`` table of the Sphinx configuration, for the drift check.
 
     Parsed with :mod:`ast` rather than imported, since ``conf.py`` imports
@@ -304,8 +302,7 @@ def read_extlinks(conf: pathlib.Path = CONF) -> dict[str, tuple[str, Optional[st
     return {}
 
 
-def extlink(name: str, text: str,
-            table: Optional[dict[str, tuple[str, Optional[str]]]] = None) -> str:
+def extlink(name: str, text: str, table: ExtLinks | None = None) -> str:
     """Render one ``extlinks`` role as a Markdown link, as ``sphinx.ext.extlinks`` does.
 
     An explicit ``title <target>`` supplies both; otherwise the whole content is the
@@ -340,7 +337,7 @@ def py_role(name: str, text: str) -> str:
     if match:
         title = match.group(1)
     else:
-        title = text[1:] if text.startswith('!') else text
+        title = text.removeprefix('!')
         if PY_ROLES[name] and not title.endswith('()'):
             title += '()'
         if not text.startswith('!'):
@@ -457,7 +454,7 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
     return ''.join(out), sources
 
 
-def residual(markdown: str, sources: Optional[Sequence[tuple[int, int]]] = None) -> list[str]:
+def residual(markdown: str, sources: Sequence[tuple[int, int]] | None = None) -> list[str]:
     """Report reStructuredText left in ``markdown`` that no rule converted.
 
     Args:
@@ -525,7 +522,7 @@ def render(index: pathlib.Path = INDEX) -> str:
     return body + '\n' + TRAILER
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Write ``CHANGELOG.md``, or with ``--check`` compare it; ``1`` if it has drifted."""
     parser = argparse.ArgumentParser(
         prog='changelog_md.py',

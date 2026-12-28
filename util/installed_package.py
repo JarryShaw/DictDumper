@@ -25,8 +25,6 @@ default.
 
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import pathlib
@@ -34,15 +32,13 @@ import pathlib
 import subprocess  # nosec: B404
 import sys
 import tempfile
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Any, Optional, Sequence
 
 __all__ = ['PACKAGE', 'SOURCE', 'MARKER', 'TIMEOUT', 'PROBE', 'ProbeError', 'modules', 'probe', 'problems', 'main']
 
@@ -78,7 +74,7 @@ class ProbeError(Exception):
     """An interpreter that did not run :data:`PROBE` to its report."""
 
 
-def modules(source: 'pathlib.Path') -> 'dict[str, pathlib.Path]':
+def modules(source: pathlib.Path) -> dict[str, pathlib.Path]:
     """Each module of the source tree ``source``, by dotted name, and its path relative to ``source``."""
     found = {}
     for path in source.rglob('*.py'):
@@ -90,7 +86,7 @@ def modules(source: 'pathlib.Path') -> 'dict[str, pathlib.Path]':
     return dict(sorted(found.items()))
 
 
-def probe(python: 'str', names: 'Sequence[str]', *, timeout: 'float' = TIMEOUT) -> 'dict[str, Any]':
+def probe(python: str, names: Sequence[str], *, timeout: float = TIMEOUT) -> dict[str, Any]:
     """What :data:`PROBE` reports for ``names`` in ``python``, run under ``-I`` from a fresh temporary directory."""
     with tempfile.TemporaryDirectory(prefix='dictdumper-395-') as cwd:
         try:
@@ -110,12 +106,7 @@ def probe(python: 'str', names: 'Sequence[str]', *, timeout: 'float' = TIMEOUT) 
     return report
 
 
-def _within(path: 'pathlib.Path', root: 'pathlib.Path') -> 'bool':
-    return path == root or root in path.parents
-
-
-def problems(source: 'pathlib.Path',
-             report: 'dict[str, Any]') -> 'tuple[Optional[pathlib.Path], list[tuple[str, str]]]':
+def problems(source: pathlib.Path, report: dict[str, Any]) -> tuple[pathlib.Path | None, list[tuple[str, str]]]:
     """The installed package's directory in ``report``, from :func:`probe`, and the ``(title, message)`` of each
     way it falls short of the source tree ``source``."""
     found = report.get('modules', {})
@@ -124,7 +115,7 @@ def problems(source: 'pathlib.Path',
         error = package.get('error', 'it imported as a namespace package, with no __init__.py')
         return None, [(f'{PACKAGE} did not import', error)]
     root = pathlib.Path(package['file']).resolve().parent
-    if _within(root, source.resolve()):
+    if root.is_relative_to(source.resolve()):
         return root, [(f'{PACKAGE} imported from the source tree', f'{root} is the source tree, not an install')]
 
     failed = []
@@ -141,7 +132,7 @@ def problems(source: 'pathlib.Path',
     return root, failed
 
 
-def main(argv: 'Optional[Sequence[str]]' = None) -> 'int':
+def main(argv: Sequence[str] | None = None) -> int:
     """Probe each interpreter ``argv`` names; the exit status, 1 where any install falls short."""
     parser = argparse.ArgumentParser(description='Import dictdumper as each interpreter installed it.')
     parser.add_argument('--source', type=pathlib.Path, default=SOURCE,
