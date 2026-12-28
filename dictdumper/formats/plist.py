@@ -182,11 +182,11 @@ class PLIST(XML):
        :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a record
        (:issue:`151`).
 
-       Writes a string value holding U+FFFE, U+FFFF or a lone surrogate as
+       Writes a string value holding U+FFFE, U+FFFF or a surrogate as
        ``<data>``, and a key or a block name holding any code point XML 1.0
        forbids as its ``\\uXXXX`` escape, warning with :exc:`UnicodeWarning`.
        It wrote each raw, in a file :mod:`plistlib` could not read, but raised
-       :exc:`UnicodeEncodeError` on a lone surrogate (:issue:`172`).
+       :exc:`UnicodeEncodeError` on a surrogate (:issue:`172`).
 
        Converts an aware :class:`datetime.datetime` to UTC before writing it,
        and raises :exc:`OverflowError` on one whose UTC year falls outside

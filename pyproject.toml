@@ -83,7 +83,8 @@ test = [
     "pytest-timeout",
     "coverage",
     "isort",
-    # The ``yaml.safe_load`` cross-checks under ``tests/project/`` skip without it.
+    # The tests that parse YAML skip without it: the workflows, the
+    # repository's other YAML files and the YAML format's output.
     "PyYAML",
     # ``util/bump_version.py`` parses versions with it, and its tests import it.
     "packaging",

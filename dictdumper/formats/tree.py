@@ -68,7 +68,7 @@ def _escape(char: str) -> str:
 
     Returns:
         Its :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as
-        ``\\t``, else ``\\uXXXX`` in the BMP, a lone surrogate's included, or
+        ``\\t``, else ``\\uXXXX`` in the BMP, a surrogate's included, or
         ``\\UXXXXXXXX`` past it.
 
     """
@@ -108,7 +108,7 @@ def _text(value: object) -> str:
     Returns:
         The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``,
         each character :meth:`str.isprintable` rejects escaped, a line feed and
-        a lone surrogate among them; a backslash is left as it is (:issue:`251`,
+        a surrogate among them; a backslash is left as it is (:issue:`251`,
         :issue:`354`, :issue:`362`, :issue:`370`).
 
     """
@@ -756,8 +756,8 @@ class Tree(Dumper):
        (:issue:`139`, :issue:`140`). A :obj:`bool` value, key or block name is
        spelt ``True`` or ``False``.
 
-       Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
-       escape in a value, a key at any depth and a block name; it raised
+       Writes a surrogate, which UTF-8 cannot encode, as its ``\\uXXXX`` escape
+       in a value, a key at any depth and a block name; it raised
        :exc:`UnicodeEncodeError` (:issue:`251`).
 
        Writes a key or a block name that is a member of an enum mixing in
@@ -885,7 +885,7 @@ class Tree(Dumper):
        its own and that a row holds. Each such character was written raw, so
        an escape sequence acted on the terminal showing the file, a tab, line
        feed, carriage return, vertical tab or form feed ended a group and was
-       dropped, and a lone surrogate raised :exc:`UnicodeEncodeError`
+       dropped, and a surrogate raised :exc:`UnicodeEncodeError`
        (:issue:`489`).
 
        Writes a value of a type a subclass registers to the bytes writer with

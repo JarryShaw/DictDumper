@@ -121,9 +121,9 @@ What a ❌ cell's words mean:
    1 to 9999 raises :exc:`OverflowError`.
 *  **data, UTF-8** -- a string XML 1.0 cannot carry is written as a ``<data>`` of
    its UTF-8 encoding.
-*  **data, surrogatepass** -- a lone surrogate has no UTF-8 encoding, so the
-   ``<data>`` holds what the ``surrogatepass`` error handler encodes it to, which
-   UTF-8 does not decode.
+*  **data, surrogatepass** -- a surrogate, a high one directly before a low one
+   included, has no UTF-8 encoding, so the ``<data>`` holds what the
+   ``surrogatepass`` error handler encodes it to, which UTF-8 does not decode.
 *  **paired**, **keys paired** -- a high surrogate directly before a low one, in a
    string or a key, is written as two ``\uXXXX`` escapes, as JSON writes the
    character above U+FFFF they encode in UTF-16, so :func:`json.load` reads back that
@@ -136,7 +136,7 @@ What a ❌ cell's words mean:
    :meth:`str.isprintable` rejects but a line feed in a value Tree writes as a
    string or a date, which starts a row, written as its escape: a control, a format
    character, a separator but U+0020, a private-use or unassigned code point or a
-   lone surrogate, by the running Python's Unicode database. A backspace, tab, line
+   surrogate, by the running Python's Unicode database. A backspace, tab, line
    feed, form feed or carriage return is ``\b``, ``\t``, ``\n``, ``\f`` or ``\r``,
    as :data:`~dictdumper.utilities.escape.ESCAPE_DCT` spells it, another character
    ``\uXXXX`` in the BMP and ``\UXXXXXXXX`` past it. A backslash is not escaped.

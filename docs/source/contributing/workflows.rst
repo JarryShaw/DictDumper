@@ -531,8 +531,11 @@ gives every matrix and every single-interpreter job its version, from
 PyPCAPKit's design). A script that a matrix leg's own Python runs, or a runner image's
 own ``python3`` before any setup-python, or conda's base ``python``, keeps to 3.11's
 syntax, the oldest version :file:`.github/python-versions.toml` holds, and imports
-only the standard library and other such scripts: the images' Pythons differ by label,
-and a ``-latest`` label can name the older image while it migrates.
+only the standard library and other such scripts, with one exception:
+:file:`util/update_python_versions.py` imports ``requests`` and ``yaml`` in the
+functions its ``update`` command calls, which only setup-python's ``latest`` runs. The
+images' Pythons differ by label, and a ``-latest`` label can name the older image
+while it migrates.
 :file:`util/_actions.py` is one, as they import it. Every other script runs only on
 setup-python's ``latest``, or by hand, and may use that Python's standard library and
 typing but no syntax 3.11 cannot parse, since :file:`tests/_pins.py` parses every
