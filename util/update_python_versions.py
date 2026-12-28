@@ -745,18 +745,16 @@ def span(versions: list[str]) -> tuple[str, str] | None:
     return (versions[0], versions[-1]) if consecutive([pv.key(version)[1] for version in versions]) else None
 
 
-def listed(versions: list[str]) -> tuple[str] | None:
+def listed(versions: list[str]) -> tuple[str]:
     """``versions``, each named: ``'3.11 and 3.12'``, PyPy's without the ``pypy`` prefix."""
     names = ['.'.join(map(str, pv.key(version))) for version in versions]
-    if not names:
-        return None
     return (names[0] if len(names) == 1 else f'{", ".join(names[:-1])} and {names[-1]}',)
 
 
 def both(facts: dict[str, Any]) -> tuple[str, ...] | None:
     """The CPython span and the PyPy list, for a sentence naming both."""
     cpython, pypy = span(facts['supported']), listed(facts['pypy'])
-    return None if cpython is None or pypy is None else (*cpython, *pypy)
+    return None if cpython is None else (*cpython, *pypy)
 
 
 #: PyPy's versions, as :func:`listed` writes them.
