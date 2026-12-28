@@ -163,8 +163,7 @@ class TestTOMLFile(unittest.TestCase):
             dictdumper.TOML(self.path)({text: [text]}, name=text)
         self.assertEqual(caught.filename, __file__)
         self.assertEqual(load(self.path), {safe: {safe: [safe]}})
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             dictdumper.TOML(self.path)({safe: safe}, name='plain')
         with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate'):
             dictdumper.TOML(self.path)({'v': '\ud800'}, name='one')
@@ -249,8 +248,8 @@ class TestTOMLFile(unittest.TestCase):
         cases = [({}, '1'), ({}, 1), ({1: 1, '1': 2}, 'other'), ({'t': [{True: 1, 'True': 2}]}, 'other'),
                  ({'t': [1, {1: 1, '1': 2}]}, 'other'), ({'t': {'a\ud800': 1, 'a\\ud800': 2}}, 'other')]
         for block, name in cases:
-            with self.subTest(block=block, name=name), warnings.catch_warnings():
-                warnings.simplefilter('ignore', UnicodeWarning)
+            with (self.subTest(block=block, name=name),
+                  warnings.catch_warnings(action='ignore', category=UnicodeWarning)):
                 with self.assertRaisesRegex(ValueError, 'TOML defines a'):
                     dumper(block, name=name)
                 self.assertEqual(read_bytes(self.path), written)

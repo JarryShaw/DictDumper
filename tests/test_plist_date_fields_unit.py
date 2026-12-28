@@ -46,8 +46,7 @@ class TestPLISTDateFields(unittest.TestCase):
 
     def dump(self, value: dict, name: object = 'block') -> str:
         """Dump ``value`` as block ``name`` and return the file, ignoring the warning of a key PLIST escapes."""
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', UnicodeWarning)
+        with warnings.catch_warnings(action='ignore', category=UnicodeWarning):
             dictdumper.PLIST(self.path)(value, name=name)
         return read_text(self.path)
 

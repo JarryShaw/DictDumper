@@ -22,7 +22,7 @@ import types
 import unittest
 import uuid
 from collections.abc import Iterator
-from typing import SupportsIndex, TextIO
+from typing import Self, SupportsIndex, TextIO
 from unittest import mock
 
 import dictdumper
@@ -433,7 +433,7 @@ class TestTreeValues(unittest.TestCase):
         class Data:
             text: str
 
-            def __new__(cls, text: str) -> 'Data':
+            def __new__(cls, text: str) -> Self:
                 data = object.__new__(cls)
                 data.text = text
                 return data
@@ -459,7 +459,7 @@ class TestTreeValues(unittest.TestCase):
         class Data:
             text: str
 
-            def __new__(cls, text: str) -> 'Data':
+            def __new__(cls, text: str) -> Self:
                 data = object.__new__(cls)
                 data.text = text
                 return data

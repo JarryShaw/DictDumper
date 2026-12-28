@@ -154,15 +154,13 @@ class TestYAMLFile(unittest.TestCase):
         of a single surrogate included (#577)."""
         text = JSON_STRINGS['lone_surrogates'] + ' pair\ud83d\ude00'
         safe = text.encode('ascii', 'backslashreplace').decode()
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             dictdumper.YAML(self.path)({text: [text]}, name=text)
         self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
         self.assertEqual({str(item.message) for item in caught},
                          {f'YAML text {text!r} holds a lone surrogate, written as {safe!r}'})
         self.assertEqual(documents(self.path), [{'name': safe, 'value': {safe: [safe]}}])
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             dictdumper.YAML(self.path)({safe: safe}, name='plain')
         self.assertEqual(documents(self.path), [{'name': 'plain', 'value': {safe: safe}}])
         with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate'):

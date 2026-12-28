@@ -31,7 +31,6 @@ import collections
 import contextlib
 import decimal
 import io
-import os
 import pathlib
 import re
 import tempfile
@@ -130,9 +129,7 @@ def check(found: list[tuple[str, str, str]], root: pathlib.Path, *, tabsize: int
     namespace = {'__name__': '__guide__'} if namespace is None else namespace
     printed: str = ''
     shown: list[tuple[str, str, str]] = []
-    cwd = os.getcwd()
-    os.chdir(root)
-    try:
+    with contextlib.chdir(root):
         for language, caption, body in found:
             if language == 'default' or language.lower() in PYTHON:
                 before = texts(root)
@@ -148,8 +145,6 @@ def check(found: list[tuple[str, str, str]], root: pathlib.Path, *, tabsize: int
             elif caption:
                 written = (root / caption).read_text(encoding='utf-8')
                 shown.append((caption, body, (written if tabsize is None else written.expandtabs(tabsize)).strip('\n')))
-    finally:
-        os.chdir(cwd)
     return shown
 
 
@@ -248,8 +243,7 @@ class ExampleTests(unittest.TestCase):
             with self.subTest(page=name), tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
                 page = SOURCE_DIR / name
                 self.assertTrue(page.is_file(), f'docs/source/{name} is missing')
-                with warnings.catch_warnings(record=True) as caught:
-                    warnings.simplefilter('always')
+                with warnings.catch_warnings(record=True, action='always') as caught:
                     shown = check(blocks(page.read_text(encoding='utf-8')), pathlib.Path(tmp))
                 self.assertEqual([str(warning.message) for warning in caught
                                   if issubclass(warning.category, RegistryWarning)], [])
@@ -278,8 +272,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn(TREE[0], first, 'the first example makes no dumper for a Tree to replace')
         found.insert([caption for _, caption, _ in found].index('out.txt'), ('python', '', first.replace(*TREE)))
         self.namespace: dict[str, Any] = {'__name__': '__guide__'}
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             self.shown = check(found, self.root, tabsize=None, namespace=self.namespace)
         self.warned = [str(warning.message) for warning in caught if issubclass(warning.category, RegistryWarning)]
 

@@ -611,8 +611,8 @@ class TestTheMerge(unittest.TestCase):
         for file in (output, summary):
             file.write_text('', encoding='utf-8')
         env = dict(self.env, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
-        with mock.patch.object(sync_develop, 'run', run), mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+        with (mock.patch.object(sync_develop, 'run', run), mock.patch.dict(os.environ, env, clear=True),
+              mock.patch('sys.stdout', new_callable=io.StringIO) as stdout):
             code = sync_develop.main(['--merge', '--work-tree', str(self.work), '--run-url', 'https://run'])
         return (code, output.read_text(encoding='utf-8'), summary.read_text(encoding='utf-8'),
                 stdout.getvalue())
@@ -834,9 +834,9 @@ class TestTheScript(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = pathlib.Path(tmp, 'output')
             output.write_text('', encoding='utf-8')
-            with mock.patch.object(sync_develop, 'run', fake), \
-                    mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), \
-                    mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+            with (mock.patch.object(sync_develop, 'run', fake),
+                  mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}),
+                  mock.patch('sys.stdout', new_callable=io.StringIO) as stdout):
                 code = sync_develop.main([*args, '--repo', REPO])
             return code, output.read_text(encoding='utf-8'), stdout.getvalue(), fake
 
@@ -928,8 +928,8 @@ class TestTheScript(unittest.TestCase):
         _, _, _, kept = self.run_script('--propose', mirror=RESOLVED, status='ahead')
         self.assertEqual((kept.ref_writes(), kept.mirror), ([], RESOLVED))
         fake = FakeGh(mirror=RESOLVED, status='ahead', branch='stable')
-        with mock.patch.object(stable_branch.sync_develop, 'run', fake), \
-                mock.patch('sys.stdout', new_callable=io.StringIO):
+        with (mock.patch.object(stable_branch.sync_develop, 'run', fake),
+              mock.patch('sys.stdout', new_callable=io.StringIO)):
             self.assertEqual(stable_branch.main(['--repo', REPO]), 0)
         [moved] = fake.ref_writes()
         self.assertIn(f'repos/{REPO}/git/refs/heads/stable', moved)

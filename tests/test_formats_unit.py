@@ -308,8 +308,7 @@ class TestRegisteredFormats(unittest.TestCase):
                     message = f'{qualified(Rival)} replaces {qualified(dumper)} as {format_!r}'
                     self.assertEqual(str(context.warning), message)
                     self.assertIs(dictdumper.get_dumper(format_), Rival)
-                    with warnings.catch_warnings():
-                        warnings.simplefilter('error')
+                    with warnings.catch_warnings(action='error'):
                         register_dumper(given, dumper)
                     self.assertIs(dictdumper.get_dumper(format_), dumper)
 
@@ -369,8 +368,7 @@ class TestRegisterDumper(unittest.TestCase):
         class PriceJSON(dictdumper.JSON):
             pass
 
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             register_dumper('Price JSON', PriceJSON)
         self.assertIs(self.formats['price json'], PriceJSON)
         self.assertNotIn('Price JSON', self.formats)
@@ -383,8 +381,7 @@ class TestRegisterDumper(unittest.TestCase):
         class PriceJSON(dictdumper.JSON):
             pass
 
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             register_dumper(KeepsCase('PRICE'), PriceJSON)
         self.assertEqual(held_as(self.formats, PriceJSON), {'price': str})
         self.assertIs(dictdumper.get_dumper('price'), PriceJSON)
@@ -393,8 +390,7 @@ class TestRegisterDumper(unittest.TestCase):
             register_dumper(KeepsCase('JSON'), PriceJSON)
         message = f"{qualified(PriceJSON)} replaces {qualified(dictdumper.JSON)} as 'json'"
         self.assertEqual(str(context.warning), message)
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             register_dumper(KeepsCase('JSON'), dictdumper.JSON)
         self.assertEqual(held_as(self.formats, dictdumper.JSON), {'json': str})
 
@@ -402,8 +398,7 @@ class TestRegisterDumper(unittest.TestCase):
         class HTML(dictdumper.JSON, format='html'):
             pass
 
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             register_dumper('html', HTML)
             register_dumper('html', HTML)
         self.assertIs(dictdumper.get_dumper('html'), HTML)
@@ -446,8 +441,7 @@ class TestRegisterDumper(unittest.TestCase):
                     message = f'{qualified(other)} replaces {qualified(dumper)} as {format_!r}'
                     self.assertEqual(str(context.warning), message)
                     self.assertIs(dictdumper.get_dumper(format_), other)
-                    with warnings.catch_warnings():
-                        warnings.simplefilter('error')
+                    with warnings.catch_warnings(action='error'):
                         register_dumper(given, dumper)
                     self.assertIs(dictdumper.get_dumper(format_), dumper)
 
@@ -490,8 +484,7 @@ class TestHold(unittest.TestCase):
     def test_holder_in_another_case_is_silent(self) -> None:
         """The dumper holding a name registered again under it, in another case, changes nothing."""
         before = dict(self.formats)
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             hold('JsOn', dictdumper.JSON)
         self.assertEqual(self.formats, before)
         self.assertIs(dictdumper.get_dumper('json'), dictdumper.JSON)

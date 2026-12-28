@@ -257,8 +257,8 @@ class TestTheDownload(unittest.TestCase):
         self.assertEqual(found, [('Coverage', 'x' * csr.MAX_SUMMARY)])
 
     def test_gh_that_cannot_run_is_the_reason(self) -> None:
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(csr.subprocess, 'run', side_effect=OSError('no gh on PATH')):
+        with (tempfile.TemporaryDirectory() as directory,
+              mock.patch.object(csr.subprocess, 'run', side_effect=OSError('no gh on PATH'))):
             self.assertEqual(csr.download('JarryShaw/DictDumper', '99', '1', pathlib.Path(directory)),
                              ([], 'gh could not run: no gh on PATH'))
 

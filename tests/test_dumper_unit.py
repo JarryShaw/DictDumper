@@ -484,9 +484,9 @@ class TestFailedWrite(unittest.TestCase):
                 dumper({'n': 1}, name='first')
                 before = self.read(path)
                 opened: list[str] = []
-                with file_size_limit(self, len(before) + 1000), \
-                        mock.patch('dictdumper.dumper.open', full_after_first, create=True), \
-                        self.assertRaises(OSError) as context:
+                with (file_size_limit(self, len(before) + 1000),
+                      mock.patch('dictdumper.dumper.open', full_after_first, create=True),
+                      self.assertRaises(OSError) as context):
                     dumper(self.BIG, name='big')
                 self.assertEqual(context.exception.errno, errno.EFBIG)
                 self.assertEqual(len(context.exception.__notes__), 1)
@@ -642,8 +642,7 @@ class TestRegistry(unittest.TestCase):
     def test_subclass_replaces_an_inherited_entry_silently(self) -> None:
         """Subclassing is how an entry is overridden: silent, and the shipped dumper keeps its own (#165)."""
         hexed = type('Hexed', (dictdumper.JSON,), {})
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             hexed.register(bytes, bytes.hex)
         path = os.path.join(self.tmpdir, 'hexed.json')
         hexed(path)({'b': b'hi'}, name='a')
@@ -656,8 +655,7 @@ class TestRegistry(unittest.TestCase):
             with self.subTest(base=base.__name__):
                 local = type('Local', (base,), {})
                 inherited = dict(base.__type__)
-                with warnings.catch_warnings():
-                    warnings.simplefilter('error')
+                with warnings.catch_warnings(action='error'):
                     for type_ in (tuple, int):
                         local.register(type_, repr)
                 self.assertEqual(local.__type__, {tuple: repr, int: repr})
@@ -812,8 +810,7 @@ class TestShippedDumpers(unittest.TestCase):
     def test_a_clash_on_a_shipped_dumper_warns_twice(self) -> None:
         """Registering a type a shipped dumper holds warns that it ships, and that it replaces the entry."""
         self.addCleanup(dictdumper.JSON.__type__.__setitem__, bytes, dictdumper.JSON.__type__[bytes])
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             dictdumper.JSON.register(bytes, bytes.hex)
         self.assertCountEqual([str(item.message) for item in caught], [
             'JSON ships with dictdumper: register on a subclass, which leaves it untouched',
@@ -824,8 +821,7 @@ class TestShippedDumpers(unittest.TestCase):
 
     def test_registering_on_a_shipped_dumper_still_works(self) -> None:
         marker = self.marker(dictdumper.JSON)
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RegistryWarning)
+        with warnings.catch_warnings(action='ignore', category=RegistryWarning):
             dictdumper.JSON.register(marker, lambda o: 'marked')
         path = os.path.join(self.tmpdir, 'out.json')
         dictdumper.JSON(path)({'m': marker()}, name='a')
@@ -836,8 +832,7 @@ class TestShippedDumpers(unittest.TestCase):
         for cls in SHIPPED:
             with self.subTest(cls=cls.__name__):
                 marker = self.marker(cls)
-                with warnings.catch_warnings():
-                    warnings.simplefilter('error')
+                with warnings.catch_warnings(action='error'):
                     cls._register(marker, repr)  # pylint: disable=protected-access
                 self.assertIs(cls.__type__[marker], repr)
 

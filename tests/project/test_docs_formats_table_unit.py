@@ -243,8 +243,8 @@ def same(back: Any, value: Any) -> bool:
 def dump(name: str, value: Any, root: pathlib.Path) -> str:
     """The file the dumper ``name`` writes for one block holding ``value``, a carriage return kept as written."""
     path = root / f'out.{name.lower()}'
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', UnicodeWarning)  # PLIST escaping a key (#172), TOML and YAML a surrogate
+    # PLIST escaping a key (#172), TOML and YAML a surrogate
+    with warnings.catch_warnings(action='ignore', category=UnicodeWarning):
         FORMATS[name](str(path))({'value': value}, name='block')
     # NOTE: decoded as written, since universal newlines would read a carriage return as a line feed (#316).
     return path.read_bytes().decode('utf-8')

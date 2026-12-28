@@ -391,8 +391,8 @@ class TestReleaseConda(Scratch):
         # No DICTDUMPER_PYTHON_VERSION: one package serves every Python (#384).
         env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_CONDA_OS': runner, 'GITHUB_OUTPUT': str(self.output)}
         printed = io.StringIO()
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
-                mock.patch.object(release_conda, 'fetch', return_value=fetched) as fetch:
+        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
+              mock.patch.object(release_conda, 'fetch', return_value=fetched) as fetch):
             status = release_conda.main(['leg'])
         fetch.assert_called_once_with('https://api.anaconda.org/release/jarryshaw/dictdumper/1.0.0')
         return status, printed.getvalue()
@@ -420,8 +420,8 @@ class TestReleaseConda(Scratch):
             self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
         self.assertEqual(sleep.call_count, len(release_conda.WAITS))
         refused = release_conda.urllib.error.HTTPError(release_conda.ANACONDA_URL, 404, 'Not Found', {}, None)
-        with self.subTest(error='HTTPError'), mock.patch.object(release_conda.time, 'sleep'), \
-                mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=refused):
+        with (self.subTest(error='HTTPError'), mock.patch.object(release_conda.time, 'sleep'),
+              mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=refused)):
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (404, None))
         # read() answers (0, None) for a thread that raised too, so request() is read directly, over each failure it
         # meets: OSErrors, json.load()'s JSONDecodeError (a ValueError) and HTTPExceptions that are no OSError (#415).
@@ -444,8 +444,8 @@ class TestReleaseConda(Scratch):
     def fetched(self, *answers: Any) -> tuple[tuple[int, Any], int, list[float]]:
         """:func:`release_conda.fetch`'s answer, its reads and its waits, over :func:`opener`'s ``answers``."""
         urlopen = opener(*answers)
-        with mock.patch.object(release_conda.urllib.request, 'urlopen', urlopen), \
-                mock.patch.object(release_conda.time, 'sleep') as sleep:
+        with (mock.patch.object(release_conda.urllib.request, 'urlopen', urlopen),
+              mock.patch.object(release_conda.time, 'sleep') as sleep):
             answer = release_conda.fetch(release_conda.ANACONDA_URL)
         return answer, urlopen.call_count, [call.args[0] for call in sleep.call_args_list]
 
@@ -482,9 +482,9 @@ class TestReleaseConda(Scratch):
         def wait(seconds: float) -> None:
             clock[0] += seconds
 
-        with mock.patch.object(release_conda, 'read', side_effect=lagging) as read, \
-                mock.patch.object(release_conda.time, 'monotonic', side_effect=lambda: clock[0]), \
-                mock.patch.object(release_conda.time, 'sleep', side_effect=wait) as sleep:
+        with (mock.patch.object(release_conda, 'read', side_effect=lagging) as read,
+              mock.patch.object(release_conda.time, 'monotonic', side_effect=lambda: clock[0]),
+              mock.patch.object(release_conda.time, 'sleep', side_effect=wait) as sleep):
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (503, None))
         self.assertEqual([call.args[1] for call in read.call_args_list],
                          [deadline, deadline - cost - 1, deadline - 2 * cost - 3])
@@ -500,8 +500,8 @@ class TestReleaseConda(Scratch):
             release.wait(60)
             return 200, REPLY
 
-        with mock.patch.object(release_conda, 'request', side_effect=stalled) as request, \
-                mock.patch.object(release_conda, 'DEADLINE', 0.5):
+        with (mock.patch.object(release_conda, 'request', side_effect=stalled) as request,
+              mock.patch.object(release_conda, 'DEADLINE', 0.5)):
             start = time.monotonic()
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (0, None))
             elapsed = time.monotonic() - start

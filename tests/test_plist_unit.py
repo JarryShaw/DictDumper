@@ -34,7 +34,7 @@ import time
 import unittest
 import unittest.mock
 import warnings
-from typing import SupportsIndex
+from typing import Self, SupportsIndex
 
 import dictdumper
 import dictdumper.utilities.escape
@@ -186,8 +186,7 @@ class TestPLISTFile(unittest.TestCase):
 
     def dump_warnings(self, value: dict, name: str) -> list[warnings.WarningMessage]:
         """Dump ``value`` as block ``name`` to a fresh file and return the warnings issued."""
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             dictdumper.PLIST(self.path)(value, name=name)
         return caught
 
@@ -226,8 +225,7 @@ class TestPLISTFile(unittest.TestCase):
         """Under an ``error`` filter the escape raises, and the file keeps its earlier blocks."""
         dumper = dictdumper.PLIST(self.path)
         dumper({'a': 1}, name='kept')
-        with warnings.catch_warnings():
-            warnings.simplefilter('error', UnicodeWarning)
+        with warnings.catch_warnings(action='error', category=UnicodeWarning):
             with self.assertRaises(UnicodeWarning):
                 dumper({'b\x00': 2}, name='dropped')
         self.assertEqual(load_plist(self.path), {'kept': {'a': 1}})
@@ -246,8 +244,7 @@ class TestEscapeKey(unittest.TestCase):
 
     def test_non_string_keys_are_their_str(self) -> None:
         """A key that is no ``str`` is escaped as its ``str()``, with no warning."""
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             self.assertEqual(dictdumper.utilities.escape.escape_key(1), '1')
             self.assertEqual(dictdumper.utilities.escape.escape_key(b'<&>'), "b'&lt;&amp;&gt;'")
         self.assertEqual(caught, [])
@@ -318,7 +315,7 @@ class TestPLISTValues(unittest.TestCase):
         block name are: one whose ``replace()`` escapes the text it inserts, as ``markupsafe.Markup``'s does, is
         escaped once, and one written as ``<data>`` holds its UTF-8 encoding (#474)."""
         class Escaping(str):
-            def replace(self, old: str, new: str, count: SupportsIndex = -1) -> 'Escaping':
+            def replace(self, old: str, new: str, count: SupportsIndex = -1) -> Self:
                 return type(self)(str.replace(self, old, new.replace('&', '&amp;'), count))
 
             def encode(self, encoding: str = 'utf-8', errors: str = 'strict') -> bytes:

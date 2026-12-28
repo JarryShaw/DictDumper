@@ -472,8 +472,8 @@ class TestTheStepsCheckItOut(unittest.TestCase):
 def without_environb(**environ: str) -> Iterator[None]:
     """``os`` as Windows has it, no :data:`os.environb`, with ``environ`` set and nothing else."""
     environb = os.environb
-    with mock.patch.dict(os.environ, environ, clear=True), \
-            mock.patch.object(os, 'supports_bytes_environ', False):
+    with (mock.patch.dict(os.environ, environ, clear=True),
+          mock.patch.object(os, 'supports_bytes_environ', False)):
         del os.environb
         try:
             yield

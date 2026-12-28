@@ -29,7 +29,7 @@ import unittest
 import uuid
 import zoneinfo
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Self
 
 import dictdumper
 # NOTE: a project pin imports these from tests._bash, since importing this module
@@ -204,7 +204,7 @@ TYPE_MIXIN_MEMBERS = {
 class Box:
     """A type an enumeration can mix in, with no ``__str__`` of its own."""
 
-    def __new__(cls, *args: object) -> 'Box':
+    def __new__(cls, *args: object) -> Self:
         return object.__new__(cls)
 
 

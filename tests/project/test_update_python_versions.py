@@ -649,10 +649,10 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         (root / upv.TIER_FILE).write_text('latest = "3.14"\n\n[versions.cpython]\n"3.14" = { tier = "supported" }\n\n'
                                           '[versions.pypy]\n"pypy3.12" = { tier = "supported" }\n', encoding='utf-8')
         # The images and the labels compute_plan reads from the tree, as the context above holds them.
-        with mock.patch.object(upv, 'parse_images', return_value=images), \
-                mock.patch.object(upv, 'load_workflows', return_value={}), \
-                mock.patch.object(upv, 'workflow_labels', return_value=labels), \
-                self.assertRaisesRegex(ValueError, 'no version would be supported'):
+        with (mock.patch.object(upv, 'parse_images', return_value=images),
+              mock.patch.object(upv, 'load_workflows', return_value={}),
+              mock.patch.object(upv, 'workflow_labels', return_value=labels),
+              self.assertRaisesRegex(ValueError, 'no version would be supported')):
             upv.compute_plan(root, sources)
 
 
@@ -1300,9 +1300,9 @@ class TestTheGitAndGhChecks(unittest.TestCase):
     def test_a_repository_that_names_none_is_refused_by_name(self) -> None:
         for env in ({}, {'GITHUB_REPOSITORY': 'x'}, {'GITHUB_REPOSITORY': 'a/b/c'}):
             repo = env.get('GITHUB_REPOSITORY', '')
-            with self.subTest(repo=repo), self.environ(**env), \
-                    self.assertRaisesRegex(RuntimeError, '^' + re.escape(f'$GITHUB_REPOSITORY {repo!r} names no '
-                                                                         'repository') + '$'):
+            with (self.subTest(repo=repo), self.environ(**env),
+                  self.assertRaisesRegex(RuntimeError, '^' + re.escape(f'$GITHUB_REPOSITORY {repo!r} names no '
+                                                                       'repository') + '$')):
                 upv.repository()
         with self.environ(GITHUB_REPOSITORY=REPO):
             self.assertEqual(upv.repository(), REPO)

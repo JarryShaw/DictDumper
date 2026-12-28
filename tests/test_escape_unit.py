@@ -9,7 +9,7 @@ import json
 import unittest
 import warnings
 from collections.abc import Iterator
-from typing import SupportsIndex
+from typing import Self, SupportsIndex
 from xml.sax.saxutils import escape  # nosec: B406 # escape() quotes text and parses no XML
 
 from dictdumper.utilities.escape import encode_string, encode_xml, escape_key
@@ -18,7 +18,7 @@ from dictdumper.utilities.escape import encode_string, encode_xml, escape_key
 class Escaping(str):
     """A ``str`` whose ``replace()`` escapes the text it inserts, as ``markupsafe.Markup``'s does."""
 
-    def replace(self, old: str, new: str, count: SupportsIndex = -1) -> 'Escaping':
+    def replace(self, old: str, new: str, count: SupportsIndex = -1) -> Self:
         return type(self)(str.replace(self, old, new.replace('&', '&amp;'), count))
 
 
@@ -87,8 +87,7 @@ class TestStrSubclasses(unittest.TestCase):
         escaped = 'a\\u0000b'
         for value in (Representing(text), Spelt(Representing(text))):
             with self.subTest(type=type(value).__name__):
-                with warnings.catch_warnings(record=True) as caught:
-                    warnings.simplefilter('always')
+                with warnings.catch_warnings(record=True, action='always') as caught:
                     self.assertEqual(escape_key(value), escaped)
                 self.assertEqual(len(caught), 1)
                 self.assertIs(caught[0].category, UnicodeWarning)
