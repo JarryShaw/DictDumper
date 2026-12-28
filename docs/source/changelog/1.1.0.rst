@@ -43,10 +43,10 @@ Added
   ``? "key"`` and then ``: value``; :class:`bytes` are ``!!binary``, a date or a
   datetime a timestamp, save a datetime whose UTC offset holds a fraction of a
   minute, a string, a NaN or infinite float ``.nan``, ``.inf`` or ``-.inf``, and
-  ``None`` ``null``. A lone surrogate is written as the text of its ``\uXXXX``
-  escape, warning with :exc:`UnicodeWarning`, since libyaml refuses the escape. A
-  document cut short can load, as data the block did not hold (:issue:`220`,
-  :pr:`563`, :issue:`576`, :issue:`577`, :pr:`578`).
+  ``None`` ``null``. A surrogate, a high one directly before a low one included, is
+  written as the text of its ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`,
+  since libyaml refuses the escape. A document cut short can load, as data the block
+  did not hold (:issue:`220`, :pr:`563`, :issue:`576`, :issue:`577`, :pr:`578`).
 
 * :class:`~dictdumper.formats.toml.TOML` writes each block as a table of its own,
   ``["Frame 1"]``, which :func:`tomllib.load` reads. In a table, a :class:`dict` is
@@ -57,9 +57,9 @@ Added
   value is ``None`` is left out, and so is ``None`` in an array. A block named as an
   earlier one, a second unnamed one included, or holding two keys of one spelling in
   a table, such as ``1`` and ``'1'``, raises :exc:`ValueError` and leaves the file as
-  it was, since TOML defines a table or a key once. A lone surrogate is written as
-  the text of its ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`
-  (:issue:`221`, :pr:`565`).
+  it was, since TOML defines a table or a key once. A surrogate, a high one directly
+  before a low one included, is written as the text of its ``\uXXXX`` escape, warning
+  with :exc:`UnicodeWarning` (:issue:`221`, :pr:`565`).
 
 * On Python 3.15, every format writes a :class:`frozendict` in a block as it writes
   a :class:`dict`, and a :class:`sentinel` as a record of its :func:`repr`, Tree as
