@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#238: every Unit Tests job reaching a ``skipUnless`` dependency gate installs what it needs.
 
 :mod:`tests._dependency_gates` derives the gates, what each needs, and which jobs reach
@@ -32,15 +31,11 @@ import tempfile
 import textwrap
 import threading
 import unittest
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _dependency_gates, _workflows
 from tests._dependency_gates import Gate, Job
 from tests._workflows import HAS_YAML, NO_YAML
-
-if TYPE_CHECKING:
-    from typing import Optional
 
 #: What :func:`~tests._dependency_gates.pytest_jobs` reads off the workflow.
 JOBS = {
@@ -115,19 +110,17 @@ class Tests(unittest.TestCase):
 '''
 
 
-def workflow() -> 'None':
+def workflow() -> None:
     """Skip the caller where the workflow is missing, as the source distribution leaves it out."""
     if not _dependency_gates.WORKFLOW.is_file():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
 
 
-def scratch(case: 'unittest.TestCase') -> 'pathlib.Path':
-    tmpdir = tempfile.TemporaryDirectory(prefix='dictdumper-238-')  # pylint: disable=consider-using-with
-    case.addCleanup(tmpdir.cleanup)
-    return pathlib.Path(tmpdir.name)
+def scratch(case: unittest.TestCase) -> pathlib.Path:
+    return pathlib.Path(case.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-238-')))
 
 
-def write_module(directory: 'pathlib.Path', name: 'str', source: 'str') -> 'pathlib.Path':
+def write_module(directory: pathlib.Path, name: str, source: str) -> pathlib.Path:
     """``source``, dedented and without its leading newline, so its line numbers read off the literal."""
     path = directory / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -135,9 +128,9 @@ def write_module(directory: 'pathlib.Path', name: 'str', source: 'str') -> 'path
     return path
 
 
-def fresh(case: 'unittest.TestCase') -> 'None':
+def fresh(case: unittest.TestCase) -> None:
     """Clear the readers' caches now and once ``case`` ends, so a doctored input neither reads stale nor leaks."""
-    def clear() -> 'None':
+    def clear() -> None:
         for name in CACHED:
             getattr(_dependency_gates, name).cache_clear()
         for scans in _dependency_gates._SCANS.values():
@@ -148,13 +141,11 @@ def fresh(case: 'unittest.TestCase') -> 'None':
     case.addCleanup(clear)
 
 
-def patch(case: 'unittest.TestCase', name: 'str', value: 'object') -> 'None':
-    patcher = mock.patch.object(_dependency_gates, name, value)
-    patcher.start()
-    case.addCleanup(patcher.stop)
+def patch(case: unittest.TestCase, name: str, value: object) -> None:
+    case.enterContext(mock.patch.object(_dependency_gates, name, value))
 
 
-def suite(case: 'unittest.TestCase', files: 'dict[str, str]') -> 'pathlib.Path':
+def suite(case: unittest.TestCase, files: dict[str, str]) -> pathlib.Path:
     """A scratch repository whose ``tests/`` holds ``files``, read in place of the suite until ``case`` ends."""
     root = scratch(case)
     for name, source in files.items():
@@ -165,7 +156,7 @@ def suite(case: 'unittest.TestCase', files: 'dict[str, str]') -> 'pathlib.Path':
     return root
 
 
-def imported(case: 'unittest.TestCase', root: 'pathlib.Path') -> 'str':
+def imported(case: unittest.TestCase, root: pathlib.Path) -> str:
     """What ``N`` of ``tests/test_read.py`` under ``root``, a :func:`suite`, holds once a fresh interpreter imports it,
     ``tests`` made a package for it."""
     (root / 'tests' / '__init__.py').write_text('', encoding='utf-8')
@@ -176,7 +167,7 @@ def imported(case: 'unittest.TestCase', root: 'pathlib.Path') -> 'str':
     return run.stdout.strip()
 
 
-def doctored_workflow(case: 'unittest.TestCase', old: 'str', new: 'str') -> 'pathlib.Path':
+def doctored_workflow(case: unittest.TestCase, old: str, new: str) -> pathlib.Path:
     """A copy of the workflow with ``old``, which must still be there, replaced by ``new`` once."""
     text = _dependency_gates.WORKFLOW.read_text(encoding='utf-8')
     case.assertIn(old, text, f'{old!r} is no longer in the workflow')
@@ -185,7 +176,7 @@ def doctored_workflow(case: 'unittest.TestCase', old: 'str', new: 'str') -> 'pat
     return path
 
 
-def doctored_pyproject(case: 'unittest.TestCase', old: 'str', new: 'str') -> 'None':
+def doctored_pyproject(case: unittest.TestCase, old: str, new: str) -> None:
     """Read a copy of :file:`pyproject.toml` with ``old`` replaced by ``new`` once, until ``case`` ends."""
     text = _dependency_gates.PYPROJECT.read_text(encoding='utf-8')
     case.assertIn(old, text, f'{old!r} is no longer in pyproject.toml')
@@ -195,14 +186,14 @@ def doctored_pyproject(case: 'unittest.TestCase', old: 'str', new: 'str') -> 'No
     patch(case, 'PYPROJECT', path)
 
 
-def one_job(case: 'unittest.TestCase', extras: 'str') -> 'pathlib.Path':
+def one_job(case: unittest.TestCase, extras: str) -> pathlib.Path:
     path = scratch(case) / 'unit-tests.yml'
     path.write_text(ONE_JOB.format(extras=extras), encoding='utf-8')
     return path
 
 
-def readings(case: 'unittest.TestCase', header: 'str',
-             condition: 'str') -> 'tuple[frozenset[str], Optional[frozenset[str]]]':
+def readings(case: unittest.TestCase, header: str,
+             condition: str) -> tuple[frozenset[str], frozenset[str] | None]:
     """What ``condition`` requires as the flag and as the inline gate of :data:`GATED`; :data:`None` for the
     inline one where it probes nothing and so is no gate."""
     module = write_module(scratch(case), 'test_read.py', GATED.format(header=header, condition=condition))
@@ -749,7 +740,7 @@ class DependencyGateScanTests(unittest.TestCase):
                     fallback + "functools.partial(delattr, importlib.util, '_find_spec')()", literal),
             },
         }
-        spelt = {}  # type: dict[str, tuple[str, str]]
+        spelt: dict[str, tuple[str, str]] = {}
         for family, cases in families.items():
             for label, (body, condition) in cases.items():
                 if re.search(r'\bsys\b', body):
@@ -1779,12 +1770,12 @@ class DependencyGateScanTests(unittest.TestCase):
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         body = 'def f():\n    a = b\n    b = a\n    a.isinstance = 1'
 
-        def read(gate: 'str', found: 'list[tuple[frozenset[str], Optional[frozenset[str]]]]') -> 'None':
+        def read(gate: str, found: list[tuple[frozenset[str], frozenset[str] | None]]) -> None:
             found.append(readings(self, header + body, gate))
 
         for gate in gates:
             with self.subTest(gate=gate):
-                found = []  # type: list[tuple[frozenset[str], Optional[frozenset[str]]]]
+                found: list[tuple[frozenset[str], frozenset[str] | None]] = []
                 reader = threading.Thread(target=read, args=(gate, found), daemon=True)
                 reader.start()
                 reader.join(60)
@@ -3973,12 +3964,12 @@ class DependencyGateScanTests(unittest.TestCase):
         key = "{''.join(['__pa', 'th__']): [__file__[:-8] + 'alt']}"
         mid = "import tests.mid as mid\nmock.patch.object(mid.t3, 'N', 'yaml').start()"
 
-        def moved(other: 'str') -> 'dict[str, str]':
+        def moved(other: str) -> dict[str, str]:
             return {'other.py': other, 'mid.py': 'import tests.other\nimport tests.third as t3\n',
                     'third.py': 'x = 1\n',
                     'alt/third.py': "import sys\nsys.modules['tests.third'] = sys.modules['tests.test_read']\n"}
 
-        def searched(change: 'str') -> 'dict[str, str]':
+        def searched(change: str) -> dict[str, str]:
             return {'sub/third.py': swap, 'other.py': f'import os\nimport sys\n{change}\nimport third\n'}
 
         cases = {
@@ -6810,7 +6801,7 @@ class DependencyGateCoverageTests(unittest.TestCase):
 
     def test_each_exclusion_still_describes_a_gap_that_is_really_there(self) -> None:
         """Exactly, so an entry outliving its gap fails rather than hiding the next one."""
-        derived = {}  # type: dict[str, dict[str, tuple[str, ...]]]
+        derived: dict[str, dict[str, tuple[str, ...]]] = {}
         for gap in _dependency_gates.dependency_gate_gaps():
             derived.setdefault(gap.flag, {})[gap.job] = gap.missing
         for flag, exclusion in sorted(_dependency_gates.DEPENDENCY_GATE_EXCLUSIONS.items()):

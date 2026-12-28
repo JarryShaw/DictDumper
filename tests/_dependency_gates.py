@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Which Unit Tests job installs the dependency each ``skipUnless`` gate asks for (#238).
 
 A test gated on an optional dependency that no job installs does not fail: it
@@ -242,7 +241,8 @@ from tests._workflows import ROOT, WORKFLOWS
 
 if TYPE_CHECKING:
     import pathlib
-    from typing import Any, Callable, Iterable, Iterator, Optional, Union
+    from collections.abc import Callable, Iterable, Iterator
+    from typing import Any
 
 __all__ = [
     'TESTS', 'WORKFLOW', 'PYPROJECT', 'INSTALL', 'SELECTED', 'IGNORED', 'CORE', 'MODULE_PROVIDERS',
@@ -287,7 +287,7 @@ MODULE_PROVIDERS = {
 #: a ``shutil.which`` or ``os.name`` condition probes no module, so it reads as
 #: requiring nothing and needs an entry here; the same condition written inline is no
 #: gate the scan sees.
-NON_DISTRIBUTION_FLAGS = {}  # type: dict[str, str]
+NON_DISTRIBUTION_FLAGS: dict[str, str] = {}
 
 
 class Exclusion(NamedTuple):
@@ -296,9 +296,9 @@ class Exclusion(NamedTuple):
     #: Job name -> the top-level packages it knowingly does not install. Checked for
     #: equality with what :func:`dependency_gate_gaps` derives, so an entry that stops
     #: being true fails rather than silencing the next gap.
-    dark: 'dict[str, tuple[str, ...]]'
+    dark: dict[str, tuple[str, ...]]
     #: Why the dependency is not installed.
-    reason: 'str'
+    reason: str
 
 
 #: Sdist tests runs the suite from the sdist, whose :file:`docs/` holds only the changelog pages.
@@ -321,62 +321,62 @@ class Requirement(NamedTuple):
     """One requirement string of an extra."""
 
     #: PEP 503 normalised distribution name.
-    name: 'str'
+    name: str
     #: Extras asked of it, as ``{'socks'}`` for ``requests[socks]``.
-    extras: 'frozenset[str]'
+    extras: frozenset[str]
     #: The environment marker, for diagnostics only.
-    marker: 'Optional[str]'
+    marker: str | None
     #: The requirement as :file:`pyproject.toml` spells it.
-    text: 'str'
+    text: str
 
 
 class Gate(NamedTuple):
     """One ``skipUnless`` gate in the suite."""
 
     #: The flag, as ``'HAS_JINJA2'``, or an inline condition's source text.
-    flag: 'str'
+    flag: str
     #: Module holding the decorator, relative to the repository root.
-    module: 'str'
+    module: str
     #: Line the decorated definition starts on.
-    lineno: 'int'
+    lineno: int
     #: Enclosing class, for a method or class gate alike; :data:`None` for a function.
-    class_name: 'Optional[str]'
+    class_name: str | None
     #: The decorated function, or :data:`None` for a class gate.
-    func_name: 'Optional[str]'
+    func_name: str | None
     #: The module name a ``<module>.HAS_*`` gate reads its flag through, as ``'_workflows'``.
-    via: 'Optional[str]' = None
+    via: str | None = None
 
 
 class Job(NamedTuple):
     """A job of :data:`WORKFLOW` that runs pytest."""
 
     #: Job name as the workflow spells it.
-    name: 'str'
+    name: str
     #: Extras of its install line, in order.
-    extras: 'tuple[str, ...]'
+    extras: tuple[str, ...]
     #: The paths its pytest step collects; ``tests``, the ``testpaths``, where it names none.
-    paths: 'tuple[str, ...]'
+    paths: tuple[str, ...]
     #: The paths it leaves out with ``--ignore``.
-    ignored: 'tuple[str, ...]' = ()
+    ignored: tuple[str, ...] = ()
     #: What it does with the project pins :func:`tests._pins.project_pin_paths`
     #: prints: ``'run'`` runs them, ``'ignored'`` leaves each out, ``''`` asks for none.
-    pins: 'str' = ''
+    pins: str = ''
 
 
 class Gap(NamedTuple):
     """Gated tests a job reaches without installing what they are gated on."""
 
     #: The flag.
-    flag: 'str'
+    flag: str
     #: The job that reaches them.
-    job: 'str'
+    job: str
     #: Top-level packages the job does not install, sorted.
-    missing: 'tuple[str, ...]'
+    missing: tuple[str, ...]
     #: The gates, by module and line.
-    gates: 'tuple[Gate, ...]'
+    gates: tuple[Gate, ...]
 
 
-def requirement_key(text: 'str') -> 'Requirement':
+def requirement_key(text: str) -> Requirement:
     """Split one requirement string into a :class:`Requirement`.
 
     Not a PEP 508 parser: a name, optional bracketed extras, an optional specifier
@@ -396,7 +396,7 @@ def requirement_key(text: 'str') -> 'Requirement':
     return Requirement(name, extras, marker.strip() or None, text)
 
 
-def provided_by(requirements: 'tuple[Requirement, ...]', provider: 'str') -> 'bool':
+def provided_by(requirements: tuple[Requirement, ...], provider: str) -> bool:
     """Whether ``requirements`` installs ``provider``, itself spelt as a requirement.
 
     Asymmetric on extras: ``requests[socks]`` provides ``requests``, while plain
@@ -408,7 +408,7 @@ def provided_by(requirements: 'tuple[Requirement, ...]', provider: 'str') -> 'bo
                for candidate in requirements)
 
 
-def _strip_comment(line: 'str') -> 'str':
+def _strip_comment(line: str) -> str:
     """``line`` up to its first ``#`` outside a double-quoted string."""
     quoted = False
     for index, char in enumerate(line):
@@ -419,7 +419,7 @@ def _strip_comment(line: 'str') -> 'str':
     return line
 
 
-def _toml_array(text: 'str', name: 'str') -> 'Optional[tuple[Requirement, ...]]':
+def _toml_array(text: str, name: str) -> tuple[Requirement, ...] | None:
     """The ``name = [ ... ]`` array of double-quoted strings in ``text``.
 
     Bracket-counted after stripping comments, since ``"requests[socks]"`` holds a
@@ -431,7 +431,7 @@ def _toml_array(text: 'str', name: 'str') -> 'Optional[tuple[Requirement, ...]]'
         return None
 
     depth = 0
-    body = []  # type: list[str]
+    body: list[str] = []
     for line in text[match.end() - 1:].splitlines(keepends=True):
         stripped = _strip_comment(line)
         body.append(stripped)
@@ -441,7 +441,7 @@ def _toml_array(text: 'str', name: 'str') -> 'Optional[tuple[Requirement, ...]]'
     return tuple(requirement_key(item) for item in re.findall(r'"([^"]*)"', ''.join(body)))
 
 
-def _toml_section(text: 'str', header: 'str') -> 'str':
+def _toml_section(text: str, header: str) -> str:
     """The body of TOML table ``header``, up to the next table header."""
     match = re.search(rf'(?ms)^\[{re.escape(header)}\]\n(.*?)(?=^\[|\Z)', text)
     if match is None:
@@ -450,7 +450,7 @@ def _toml_section(text: 'str', header: 'str') -> 'str':
 
 
 @functools.lru_cache(maxsize=1)
-def declared_requirements() -> 'dict[str, tuple[Requirement, ...]]':
+def declared_requirements() -> dict[str, tuple[Requirement, ...]]:
     """Extra name -> its requirements, with :data:`CORE` for ``[project] dependencies``."""
     text = PYPROJECT.read_text(encoding='utf-8')
 
@@ -467,7 +467,7 @@ def declared_requirements() -> 'dict[str, tuple[Requirement, ...]]':
     return declared
 
 
-def _top_level_providers(module: 'str') -> 'tuple[str, ...]':
+def _top_level_providers(module: str) -> tuple[str, ...]:
     """:data:`MODULE_PROVIDERS`' entry for ``module``'s top-level package, or a failure naming the fix."""
     top_level = module.partition('.')[0]
     try:
@@ -483,7 +483,7 @@ def _top_level_providers(module: 'str') -> 'tuple[str, ...]':
 
 
 @functools.lru_cache(maxsize=None)
-def extras_providing(module: 'str') -> 'frozenset[str]':
+def extras_providing(module: str) -> frozenset[str]:
     """Every extra, or :data:`CORE`, whose requirements make ``module`` importable.
 
     Empty for a mapped module no extra carries, so every job reaching its gate is a
@@ -491,7 +491,7 @@ def extras_providing(module: 'str') -> 'frozenset[str]':
 
     """
     declared = declared_requirements()
-    satisfying = set()  # type: set[str]
+    satisfying: set[str] = set()
     for provider in _top_level_providers(module):
         if provider == CORE:
             satisfying.add(CORE)
@@ -539,23 +539,23 @@ class _Binding(NamedTuple):
     """One binding of a name, as :func:`_bindings` finds them."""
 
     #: Where it is, so that the bindings of a scope are read in the order Python runs them.
-    position: 'tuple[int, int]'
+    position: tuple[int, int]
     #: What binds the name: a ``Name`` target, a ``def`` or ``class``, an import, a capture, a ``global``.
-    node: 'ast.AST'
+    node: ast.AST
     #: What a plain assignment binds the name to, or what a ``for`` loop runs it over; :data:`None` for any other.
-    value: 'Optional[ast.expr]'
+    value: ast.expr | None
     #: Whether :attr:`value` is what a ``for`` loop runs the name over.
-    iterates: 'bool'
+    iterates: bool
 
 
 class _Helper(NamedTuple):
     """A module-level helper, as :func:`_scan` finds them."""
 
     #: Its ``def``, or the ``lambda`` its name is bound to.
-    node: 'ast.FunctionDef | ast.Lambda'
+    node: ast.FunctionDef | ast.Lambda
     #: What each defaulted parameter's default holds, read where Python evaluates it: in the module, never in a
     #: caller.
-    defaults: 'dict[str, tuple[str, ...]]'
+    defaults: dict[str, tuple[str, ...]]
 
 
 class _Module(NamedTuple):
@@ -563,39 +563,39 @@ class _Module(NamedTuple):
     since Python resolves them in the module, never in the caller."""
 
     #: What each name bound at module level holds, as :func:`_scope_strings` reads it.
-    names: 'dict[str, tuple[str, ...]]'
+    names: dict[str, tuple[str, ...]]
     #: Each name bound at module level to a ``def``, a ``class`` or a ``lambda``, and its :class:`_Helper`;
     #: :data:`None` for one this scan cannot follow, so that a call of it is :data:`_UNREAD`.
-    helpers: 'dict[str, Optional[_Helper]]'
+    helpers: dict[str, _Helper | None]
     #: Names bound only to a probe, the :func:`~tests._pins.call_aliases` of :data:`_PROBES`.
-    probes: 'dict[str, frozenset[str]]'
+    probes: dict[str, frozenset[str]]
     #: The names bound once at module level and rebound nowhere: by no ``global`` elsewhere, as no attribute of
     #: anything, by no :func:`patch <_patched>` of the module, and through no namespace :func:`_namespace_written`
     #: finds reached or ``from ... import *``.
-    settled: 'frozenset[str]'
+    settled: frozenset[str]
     #: Each ``def`` and ``class``, by ``id``, and the names bound in the scopes around it short of the module,
     #: where its decorators are evaluated.
-    around: 'dict[int, frozenset[str]]'
+    around: dict[int, frozenset[str]]
     #: Names bound only to ``skipUnless``, its :func:`~tests._pins.call_aliases`.
-    skippers: 'dict[str, frozenset[str]]'
+    skippers: dict[str, frozenset[str]]
     #: The names and dotted chains of attributes calling a probe that holds it, each with the one it holds
     #: (:func:`_probe_names`); a call of a probe by any other is read as one of a module it cannot read.
-    trusted: 'dict[str, frozenset[str]]'
+    trusted: dict[str, frozenset[str]]
 
 
-def _module_probes(node: 'ast.AST', probes: 'dict[str, frozenset[str]]') -> 'bool':
+def _module_probes(node: ast.AST, probes: dict[str, frozenset[str]]) -> bool:
     """Whether ``node`` is a call asking whether a module is importable: one of :data:`_PROBES` called as an
     attribute, through ``getattr``, or by a name of ``probes``, their :func:`~tests._pins.call_aliases`."""
     return isinstance(node, ast.Call) and bool(_pins.referenced(node.func, _PROBES, probes))
 
 
-def _trusted(node: 'ast.Call', module: '_Module') -> 'bool':
+def _trusted(node: ast.Call, module: _Module) -> bool:
     """Whether the probe ``node`` calls is one, by a name or chain of :attr:`_Module.trusted`."""
     func = node.func.value if isinstance(node.func, ast.NamedExpr) else node.func
     return bool(module.trusted.get(_probe_key(func) or ''))
 
 
-def _probe_key(node: 'ast.AST') -> 'Optional[str]':
+def _probe_key(node: ast.AST) -> str | None:
     """The name or dotted chain of attributes ``node`` spells, as ``importlib.util.find_spec``, a ``getattr`` of one
     by a constant name too, which :func:`_getattrs` has rewritten so; :data:`None` for anything else."""
     return _dotted(node)
@@ -607,7 +607,7 @@ _PROBE_PATHS = {'importlib.util.find_spec': 'find_spec', 'importlib.import_modul
 _PROBE_MODULES = frozenset(path.rpartition('.')[0] for path in _PROBE_PATHS)
 
 
-def _import_paths(tree: 'ast.Module') -> 'dict[str, list[str]]':
+def _import_paths(tree: ast.Module) -> dict[str, list[str]]:
     """Each name ``tree`` binds by an import, in any scope, with the dotted name each import binds it to, ``''``
     for a relative one: ``importlib`` for ``import importlib.util``, ``importlib.util.find_spec`` for ``from
     importlib.util import find_spec``; read once per tree, as :func:`_name_bindings` is."""
@@ -627,7 +627,7 @@ def _import_paths(tree: 'ast.Module') -> 'dict[str, list[str]]':
     return found
 
 
-def _paths_of(name: 'str', tree: 'ast.Module', seen: 'frozenset[str]' = frozenset()) -> 'Optional[list[str]]':
+def _paths_of(name: str, tree: ast.Module, seen: frozenset[str] = frozenset()) -> list[str] | None:
     """The dotted names ``name`` holds where ``tree`` binds it, in any scope, only by imports, or once by an
     assignment of a chain of attributes off such a name, as ``u = importlib.util``; :data:`None` otherwise."""
     bound = _name_bindings(tree).get(name, ())
@@ -659,7 +659,7 @@ _MACHINERY_BUILTINS = frozenset({
     'vars'})
 
 
-def _builtins_path(path: 'str') -> 'bool':
+def _builtins_path(path: str) -> bool:
     """Whether the dotted ``path`` :func:`_reach` gives may name :mod:`builtins` or its namespace: one with a part
     ``builtins`` or ``__builtins__``, as ``unittest.mock.builtins`` and ``os.__builtins__`` have, or one this scan
     cannot spell (``*``), or one off an attribute of :data:`_BUILTINS_HELD`, as ``enum.bltns`` (#550)."""
@@ -668,7 +668,7 @@ def _builtins_path(path: 'str') -> 'bool':
         '.'.join(parts[:index]) in _BUILTINS_HELD for index in range(2, len(parts) + 1))
 
 
-def _selves(tree: 'ast.Module') -> 'list[str]':
+def _selves(tree: ast.Module) -> list[str]:
     """The first positional parameter, with no default, of each method of each class of ``tree`` outside a
     ``staticmethod``: its ``self``, or ``cls``."""
     return [(method.args.posonlyargs or method.args.args)[0].arg for klass in ast.walk(tree)
@@ -679,15 +679,16 @@ def _selves(tree: 'ast.Module') -> 'list[str]':
                         for decorator in method.decorator_list)]
 
 
-def _builtins_owner(node: 'ast.AST', tree: 'ast.Module', own: 'str',
-                    selves: 'list[str]') -> 'Optional[bool]':
+def _builtins_owner(node: ast.AST, tree: ast.Module, own: str,
+                    selves: list[str]) -> bool | None:
     """Whether ``node`` of ``tree``, the module ``own`` is the last part of the name of, is :mod:`builtins` or its
     namespace: :data:`True` where :func:`_reach` traces it to a path :func:`_builtins_path` reads so, as an import of
     :mod:`builtins`, an alias, ``inspect.builtins``, ``from enum import bltns``, ``sys.modules['builtins']`` and
     ``print.__self__`` are, by a name bound once to one too; :data:`None` where this scan cannot trace it, as a
     parameter, which may be either; :data:`False` else, and for a chain off a name bound only as one of ``selves``,
     a method's ``self`` (#562, #550)."""
-    bound, seen = _name_bindings(tree), set()  # type: dict[str, tuple[Optional[ast.expr], ...]], set[str]
+    bound: dict[str, tuple[ast.expr | None, ...]] = _name_bindings(tree)
+    seen: set[str] = set()
     while True:
         paths = _reach(node, tree, own)
         if paths is not None:
@@ -704,7 +705,7 @@ def _builtins_owner(node: 'ast.AST', tree: 'ast.Module', own: 'str',
         node = values[0]
 
 
-def _builtins_set(tree: 'ast.Module', own: 'str') -> 'bool':
+def _builtins_set(tree: ast.Module, own: str) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, may set or delete one of
     :data:`_MACHINERY_BUILTINS` on what :func:`_builtins_owner` traces to :mod:`builtins`, so that a probe may find
     nothing it would, as ``builtins.isinstance = ...`` makes ``PathFinder`` find nothing (#550): by a store or ``del``
@@ -718,14 +719,14 @@ def _builtins_set(tree: 'ast.Module', own: 'str') -> 'bool':
     setters = _call_aliases(tree, frozenset({'setattr', 'delattr'}))
     selves = _selves(tree)
 
-    def held(node: 'Optional[ast.AST]') -> 'bool':
+    def held(node: ast.AST | None) -> bool:
         return node is not None and _builtins_owner(node, tree, own, selves) is True
 
-    def named(node: 'Optional[ast.AST]') -> 'bool':
+    def named(node: ast.AST | None) -> bool:
         spelt = _spelt(node, own)
         return spelt is None or spelt in _MACHINERY_BUILTINS
 
-    def under(node: 'Optional[ast.AST]') -> 'Optional[str]':  # the last part of a string naming builtins first
+    def under(node: ast.AST | None) -> str | None:  # the last part of a string naming builtins first
         spelt = _spelt(node, own)
         owner, _, name = (spelt or '').replace(':', '.').rpartition('.')
         return name if spelt is not None and _builtins_path(owner) else None
@@ -766,7 +767,7 @@ def _builtins_set(tree: 'ast.Module', own: 'str') -> 'bool':
     return False
 
 
-def _gc_reached(tree: 'ast.Module', own: 'str') -> 'bool':
+def _gc_reached(tree: ast.Module, own: str) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, may reach :mod:`gc`, whose
     ``get_objects`` and ``get_referents`` find every namespace, of :mod:`sys`, of :mod:`importlib.util` and of
     :mod:`builtins` among them: by an import of it, or by a call given, or an item keyed by, a string spelling it or
@@ -784,7 +785,7 @@ def _gc_reached(tree: 'ast.Module', own: 'str') -> 'bool':
     return False
 
 
-def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
+def _runs_unread(tree: ast.Module, own: str) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, may run code that changes what a probe
     finds through one of :data:`_RUNNERS`, where :func:`_namespace_written` reads one as writing the module's namespace,
     which refuses a flag alone: one reached any way but called with a namespace of its own, as
@@ -804,28 +805,30 @@ def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
     :func:`_code_text` does not resolve, as a parameter, a name bound twice, an item of a container, a code object held
     in a name or a call of anything but ``str`` or such a ``def``, is not followed, as :func:`_namespace_written` does
     not follow it."""
-    def naming(node: 'ast.AST') -> 'bool':
+    def naming(node: ast.AST) -> bool:
         return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in _CODE_RUNNERS
 
-    def builtin(node: 'ast.AST') -> 'bool':  # builtins, or what this scan cannot trace (#550)
+    def builtin(node: ast.AST) -> bool:  # builtins, or what this scan cannot trace (#550)
         return _builtins_owner(node, current, own, _selves(current)) is not False
 
-    def compiling(node: 'Optional[ast.AST]') -> 'bool':
+    def compiling(node: ast.AST | None) -> bool:
         func = node.func if isinstance(node, ast.Call) else None
         return (isinstance(func, ast.Name) and func.id == 'compile'
                 or isinstance(func, ast.Attribute) and func.attr == 'compile' and builtin(func.value))
 
-    def source(node: 'ast.Call') -> 'Optional[ast.AST]':
+    def source(node: ast.Call) -> ast.AST | None:
         return node.args[0] if node.args else next(
             (keyword.value for keyword in node.keywords if keyword.arg == 'source'), None)
 
-    def spaces(call: 'ast.Call') -> 'list[Optional[ast.AST]]':
+    def spaces(call: ast.Call) -> list[ast.AST | None]:
         return [call.args[index] if len(call.args) > index else next(
             (keyword.value for keyword in call.keywords if keyword.arg == name), None)
             for index, name in ((1, 'globals'), (2, 'locals'))]
 
-    body, todo, seen = list(tree.body), [tree], set()  # type: list[ast.stmt], list[ast.Module], set[str]
-    rebound = set()  # type: set[str]
+    body: list[ast.stmt] = list(tree.body)
+    todo: list[ast.Module] = [tree]
+    seen: set[str] = set()
+    rebound: set[str] = set()
     while todo:
         current = todo.pop()
         bound = _name_bindings(current)
@@ -835,13 +838,13 @@ def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
                 and isinstance(node.func, (ast.Name, ast.Attribute))
                 and (node.func.id if isinstance(node.func, ast.Name) else node.func.attr) in _RUNNERS]
         handed = {id(space) for run in runs for space in spaces(run) if space is not None}
-        loads = {}  # type: dict[str, list[ast.Name]]
+        loads: dict[str, list[ast.Name]] = {}
         for node in ast.walk(current):
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
                 loads.setdefault(node.id, []).append(node)
         stored = _replaced_attributes(current, own)
 
-        def binding(space: 'Optional[ast.AST]', named: 'bool' = True) -> 'Optional[frozenset[str]]':
+        def binding(space: ast.AST | None, named: bool = True) -> frozenset[str] | None:
             if space is None:
                 return frozenset()
             if isinstance(space, ast.Dict):
@@ -856,8 +859,10 @@ def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
                 return binding(values[0], False)
             return None
 
-        codes = []  # type: list[tuple[Optional[ast.AST], Optional[frozenset[str]]]]
-        exempt, given, running = set(), set(), {id(run) for run in runs}  # type: set[int], set[int], set[int]
+        codes: list[tuple[ast.AST | None, frozenset[str] | None]] = []
+        exempt: set[int] = set()
+        given: set[int] = set()
+        running: set[int] = {id(run) for run in runs}
         for node in ast.walk(current):
             if not isinstance(node, ast.Call):
                 continue
@@ -917,7 +922,7 @@ def _runs_unread(tree: 'ast.Module', own: 'str') -> 'bool':
 _CODE_RUNNERS = _RUNNERS | frozenset({'compile'})
 
 
-def _code_text(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str') -> 'Optional[str]':
+def _code_text(node: ast.AST | None, tree: ast.Module, own: str) -> str | None:
     """The string ``node``, code a runner of ``tree``, the module ``own`` is the last part of the name of, is given,
     holds where it is a constant: what :func:`_spelt` spells of it, an f-string, ``%``, ``str.format`` or ``+`` too,
     once each name in it bound once, by an assignment, to such a string and stored by nothing
@@ -928,21 +933,21 @@ def _code_text(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str') -> 'Op
     nothing; :data:`None` for anything else, as a parameter, a name bound twice, an item of a container, a class
     attribute, ``str.replace`` or any other call."""
     bound, stored = _name_bindings(tree), _replaced_attributes(tree, own)
-    defs = {}  # type: dict[str, list[ast.FunctionDef]]
+    defs: dict[str, list[ast.FunctionDef]] = {}
     for item in ast.walk(tree):
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
             defs.setdefault(item.name, []).append(item)  # type: ignore[arg-type]
 
-    def kept(name: 'str', names: 'frozenset[str]') -> 'bool':
+    def kept(name: str, names: frozenset[str]) -> bool:
         return name not in names and not stored & {'*', name}
 
-    def string(value: 'Optional[ast.AST]', names: 'frozenset[str]') -> 'Optional[Union[str, bytes]]':
+    def string(value: ast.AST | None, names: frozenset[str]) -> str | bytes | None:
         found = None if value is None else put(copy.deepcopy(value), names)
         if isinstance(found, ast.Constant) and isinstance(found.value, bytes):
             return found.value
         return None if found is None else _spelt(found, own)
 
-    def constant(item: 'ast.AST', names: 'frozenset[str]') -> 'Optional[Union[str, bytes]]':
+    def constant(item: ast.AST, names: frozenset[str]) -> str | bytes | None:
         if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load) and kept(item.id, names):
             values = bound.get(item.id, ())
             return string(values[0], names | {item.id}) if len(values) == 1 and values[0] is not None else None
@@ -970,13 +975,13 @@ def _code_text(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str') -> 'Op
             return None
         return string(body[0].value, names | {called})
 
-    def put(item: 'ast.AST', names: 'frozenset[str]') -> 'ast.AST':
+    def put(item: ast.AST, names: frozenset[str]) -> ast.AST:
         class Put(ast.NodeTransformer):
-            def visit_Name(self, node: 'ast.Name') -> 'ast.AST':
+            def visit_Name(self, node: ast.Name) -> ast.AST:
                 found = constant(node, names)
                 return node if found is None else ast.Constant(value=found)
 
-            def visit_Call(self, node: 'ast.Call') -> 'ast.AST':
+            def visit_Call(self, node: ast.Call) -> ast.AST:
                 found = constant(node, names)
                 return self.generic_visit(node) if found is None else ast.Constant(value=found)
         return Put().visit(item)
@@ -990,8 +995,8 @@ def _code_text(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str') -> 'Op
         return None
 
 
-def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled: 'frozenset[str]',
-                 rebound: 'set[str]') -> 'dict[str, frozenset[str]]':
+def _probe_names(tree: ast.Module, own: str, top: frozenset[str], settled: frozenset[str],
+                 rebound: set[str]) -> dict[str, frozenset[str]]:
     """The names and dotted chains of attributes ``tree``, the module ``own`` is the last part of the name of, calls one
     of :data:`_PROBES` by where they hold it, each with the one it holds: a chain off a name bound, in any scope, only
     by imports, or once by an assignment of such a chain (:func:`_paths_of`), and neither patched nor set as an
@@ -1010,16 +1015,16 @@ def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled:
     cannot read."""
     replaced = _replaced_attributes(tree, own)
     bound = _name_bindings(tree)
-    swapped = []  # type: list[bool]
+    swapped: list[bool] = []
 
-    def entries() -> 'bool':
+    def entries() -> bool:
         if not swapped:
             swapped.append(bool(_context(tree, own)[0].written) or _importlib_touched(tree, own)
                            or _path_changed(tree) or _machinery_used(tree, own) or _machinery_shadowed(tree)
                            or _builtins_set(tree, own) or _gc_reached(tree, own) or _runs_unread(tree, own))
         return swapped[0]
 
-    def probe(paths: 'Iterable[str]') -> 'frozenset[str]':
+    def probe(paths: Iterable[str]) -> frozenset[str]:
         paths = list(paths)
         held = {_PROBE_PATHS.get(path) for path in paths}
         parts = {part for path in paths for part in path.split('.') if part}
@@ -1027,10 +1032,10 @@ def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled:
             return frozenset()
         return frozenset(held)  # type: ignore[arg-type]
 
-    def paths_of(name: 'str') -> 'Optional[list[str]]':
+    def paths_of(name: str) -> list[str] | None:
         return None if name in rebound else _paths_of(name, tree)
 
-    found = {}  # type: dict[str, frozenset[str]]
+    found: dict[str, frozenset[str]] = {}
     for node in ast.walk(tree):
         key = _probe_key(node) if isinstance(node, ast.Attribute) else None
         head, _, rest = (key or '').partition('.')
@@ -1039,7 +1044,7 @@ def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled:
         if held:
             found[key] = held  # type: ignore[index]
     while True:
-        more = {}  # type: dict[str, frozenset[str]]
+        more: dict[str, frozenset[str]] = {}
         for name, values in bound.items():
             if name in found or len(values) != 1 or name in rebound or name in top and name not in settled:
                 continue
@@ -1058,7 +1063,7 @@ def _probe_names(tree: 'ast.Module', own: 'str', top: 'frozenset[str]', settled:
 _MACHINERY = frozenset({'importlib', '_frozen_importlib', '_frozen_importlib_external', '_imp', 'zipimport'})
 
 
-def _machinery_shadowed(tree: 'ast.Module') -> 'bool':
+def _machinery_shadowed(tree: ast.Module) -> bool:
     """Whether ``tree`` binds a name an import binds to :mod:`sys`, ``os.sys`` among them, to a module of
     :data:`_MACHINERY` or to what one holds any other way too, in any scope, as a parameter, a loop's or a
     comprehension's target or a local does, as ``import sys as s`` and ``def h(s): ...`` do, since a chain off that
@@ -1070,7 +1075,7 @@ def _machinery_shadowed(tree: 'ast.Module') -> 'bool':
         for name, paths in _import_paths(tree).items())
 
 
-def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
+def _importlib_touched(tree: ast.Module, own: str) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, may set or delete an attribute of
     :mod:`importlib`, of a module under it, as ``importlib.util._find_spec = ...`` does, of another module of
     :data:`_MACHINERY`, as ``_frozen_importlib._gcd_import = ...``, which is ``importlib._bootstrap``'s, does, or of
@@ -1087,7 +1092,7 @@ def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
     fetchers = _call_aliases(tree, _IMPORTERS | _RESOLVERS)
     bound = _name_bindings(tree)
 
-    def fetched(node: 'Optional[ast.AST]', seen: 'frozenset[str]' = frozenset()) -> 'Optional[str]':
+    def fetched(node: ast.AST | None, seen: frozenset[str] = frozenset()) -> str | None:
         while isinstance(node, ast.Attribute):  # the first part of what a call of an importer gives, by any name
             node = node.value
         if isinstance(node, ast.Name) and node.id not in seen:
@@ -1099,7 +1104,7 @@ def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
         spelt = _spelt(node.args[0], own)
         return '*' if spelt is None else spelt.replace(':', '.').partition('.')[0]
 
-    def under(node: 'Optional[ast.AST]') -> 'bool':
+    def under(node: ast.AST | None) -> bool:
         if isinstance(node, ast.Attribute) and node.attr == '__dict__':
             node = node.value
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'vars' and node.args:
@@ -1111,7 +1116,7 @@ def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
         return bool(paths) and any(path.partition('.')[0] in _MACHINERY | {'*'}
                                    for path in paths) or fetched(node) in _MACHINERY | {'*'}  # type: ignore[union-attr]
 
-    def naming(node: 'Optional[ast.AST]') -> 'bool':
+    def naming(node: ast.AST | None) -> bool:
         spelt = _spelt(node, own)
         return spelt is not None and spelt.replace(':', '.').partition('.')[0] in _MACHINERY
 
@@ -1147,7 +1152,7 @@ def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
     return False
 
 
-def _replaced_attributes(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
+def _replaced_attributes(tree: ast.Module, own: str) -> frozenset[str]:
     """The attributes ``tree``, the module ``own`` is the last part of the name of, may set on a module holding one
     of :data:`_PROBES`, ``*`` standing for any: each it stores or deletes as one, sets by ``setattr`` or ``delattr``,
     as the last part of a string target ``patch`` is given, as the attribute ``patch.object`` is given or a keyword
@@ -1163,19 +1168,19 @@ def _replaced_attributes(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
         patchers = {name: held for name, held in patchers.items() if name != 'patch'}  # a helper of its own
     setting = frozenset({'setattr', 'delattr'})
     setters = _call_aliases(tree, setting)
-    found = set()  # type: set[str]
+    found: set[str] = set()
 
-    def named(node: 'Optional[ast.AST]') -> 'str':
+    def named(node: ast.AST | None) -> str:
         spelt = _spelt(node, own)
         return '*' if spelt is None else spelt.replace(':', '.').rpartition('.')[2]
 
-    def holding(node: 'Optional[ast.AST]') -> 'bool':
+    def holding(node: ast.AST | None) -> bool:
         dotted = _dotted(node)
         head, _, rest = (dotted or '').partition('.')
         paths = _paths_of(head, tree) if dotted else None
         return paths is None or any(f'{path}.{rest}'.rstrip('.') in _PROBE_MODULES for path in paths)
 
-    def owner(node: 'ast.AST') -> 'Optional[ast.AST]':
+    def owner(node: ast.AST) -> ast.AST | None:
         if isinstance(node, ast.Attribute) and node.attr == '__dict__':
             return node.value
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -1183,7 +1188,7 @@ def _replaced_attributes(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
             return node.args[0] if node.func.id == 'vars' and node.args else ast.Name(id=own, ctx=ast.Load())
         return None
 
-    def setting_on(target: 'Optional[ast.AST]', name: 'str') -> 'None':
+    def setting_on(target: ast.AST | None, name: str) -> None:
         if name != '*' or holding(target):
             found.add(name)
 
@@ -1233,7 +1238,7 @@ def _replaced_attributes(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     return frozenset(found)
 
 
-def _scope_nodes(statements: 'Iterable[ast.AST]') -> 'Iterator[ast.AST]':
+def _scope_nodes(statements: Iterable[ast.AST]) -> Iterator[ast.AST]:
     """Each node of the scope whose statements are ``statements``: none of the body of a ``def``, ``lambda`` or
     ``class`` in it, nor a comprehension's target, which bind names of a scope of their own, but their name,
     decorators, defaults and bases, and a ``:=`` in a comprehension, which bind names of this one."""
@@ -1252,7 +1257,7 @@ def _scope_nodes(statements: 'Iterable[ast.AST]') -> 'Iterator[ast.AST]':
             todo.extend(ast.iter_child_nodes(node))
 
 
-def _bindings(statements: 'list[ast.stmt] | list[ast.expr]') -> 'dict[str, list[_Binding]]':
+def _bindings(statements: list[ast.stmt] | list[ast.expr]) -> dict[str, list[_Binding]]:
     """Every binding of each name the scope of ``statements`` binds, in the order Python runs them.
 
     A plain assignment, annotated or not, binds its value, and a ``for`` loop the iterable it runs a plain name
@@ -1262,7 +1267,7 @@ def _bindings(statements: 'list[ast.stmt] | list[ast.expr]') -> 'dict[str, list[
     the binding it lets in is written in a scope this one does not read.
 
     """
-    targets = {}  # type: dict[int, tuple[ast.expr, bool]]
+    targets: dict[int, tuple[ast.expr, bool]] = {}
     nodes = list(_scope_nodes(statements))
     for node in nodes:
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
@@ -1272,9 +1277,9 @@ def _bindings(statements: 'list[ast.stmt] | list[ast.expr]') -> 'dict[str, list[
         elif isinstance(node, (ast.For, ast.AsyncFor)) and isinstance(node.target, ast.Name):
             targets[id(node.target)] = (node.iter, True)
 
-    found = {}  # type: dict[str, list[_Binding]]
+    found: dict[str, list[_Binding]] = {}
 
-    def bind(name: 'str', node: 'ast.AST') -> 'None':
+    def bind(name: str, node: ast.AST) -> None:
         value, iterates = targets.get(id(node), (None, False))
         position = (getattr(node, 'lineno', 0), getattr(node, 'col_offset', 0))
         found.setdefault(name, []).append(_Binding(position, node, value, iterates))
@@ -1301,15 +1306,15 @@ def _bindings(statements: 'list[ast.stmt] | list[ast.expr]') -> 'dict[str, list[
     return found
 
 
-def _parameter_names(spec: 'ast.arguments') -> 'list[str]':
+def _parameter_names(spec: ast.arguments) -> list[str]:
     """Every parameter ``spec`` declares, its ``*args`` and ``**kwargs`` among them."""
     return [parameter.arg for parameter in (*spec.posonlyargs, *spec.args, *spec.kwonlyargs, spec.vararg, spec.kwarg)
             if parameter is not None]
 
 
-def _scope_strings(bindings: 'dict[str, list[_Binding]]', outer: 'dict[str, tuple[str, ...]]',
-                   parameters: 'Optional[dict[str, tuple[str, ...]]]' = None,
-                   unsettled: 'Iterable[str]' = ()) -> 'dict[str, tuple[str, ...]]':
+def _scope_strings(bindings: dict[str, list[_Binding]], outer: dict[str, tuple[str, ...]],
+                   parameters: dict[str, tuple[str, ...]] | None = None,
+                   unsettled: Iterable[str] = ()) -> dict[str, tuple[str, ...]]:
     """``outer``, with what each name of a scope's ``bindings``, and each of its ``parameters``, holds there.
 
     A name bound there once holds what that binding binds it to: for a plain assignment, a string, a tuple of
@@ -1334,7 +1339,7 @@ def _scope_strings(bindings: 'dict[str, list[_Binding]]', outer: 'dict[str, tupl
     return scope
 
 
-def _fresh(node: 'Optional[ast.AST]', fresh: 'frozenset[str]') -> 'bool':
+def _fresh(node: ast.AST | None, fresh: frozenset[str]) -> bool:
     """Whether ``node`` is a namespace of its own: a dict display or comprehension, a ``dict()`` call, or a name of
     ``fresh``."""
     return (isinstance(node, (ast.Dict, ast.DictComp))
@@ -1342,7 +1347,7 @@ def _fresh(node: 'Optional[ast.AST]', fresh: 'frozenset[str]') -> 'bool':
             or isinstance(node, ast.Name) and node.id in fresh)
 
 
-def _compilers(tree: 'ast.Module', bound: 'dict[str, tuple[Optional[ast.expr], ...]]') -> 'frozenset[str]':
+def _compilers(tree: ast.Module, bound: dict[str, tuple[ast.expr | None, ...]]) -> frozenset[str]:
     """How ``tree``, whose names ``bound`` binds as :func:`~tests._pins.name_bindings` reads them, calls the builtin
     ``compile`` and :func:`ast.parse`, whose mode names a runner and runs nothing: ``compile`` where no binding of
     it is written, ``ast.parse`` where each binding of ``ast`` is an ``import ast``, and each where no attribute
@@ -1352,7 +1357,7 @@ def _compilers(tree: 'ast.Module', bound: 'dict[str, tuple[Optional[ast.expr], .
               if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load)}
     imports = [alias for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
                if (alias.asname or alias.name.partition('.')[0]) == 'ast']
-    found = set()  # type: set[str]
+    found: set[str] = set()
     if 'compile' not in bound and 'compile' not in stored:
         found.add('compile')
     if (imports and len(imports) == len(bound.get('ast', ())) and 'parse' not in stored
@@ -1361,7 +1366,7 @@ def _compilers(tree: 'ast.Module', bound: 'dict[str, tuple[Optional[ast.expr], .
     return frozenset(found)
 
 
-def _namespace_written(tree: 'ast.Module') -> 'bool':
+def _namespace_written(tree: ast.Module) -> bool:
     """Whether ``tree`` may rebind a module-level name with no binding of it written: wherever it names one of
     :data:`_NAMESPACE_WRITERS`, :data:`_RUNNERS` or :data:`_NAMESPACES`, called or not, by name, as an attribute,
     as what a ``from`` import imports, or as a string a call is given or a subscript takes, as ``getattr``,
@@ -1384,20 +1389,20 @@ def _namespace_written(tree: 'ast.Module') -> 'bool':
     return found
 
 
-def _writes_namespace(tree: 'ast.Module', reads: 'bool' = True) -> 'bool':
+def _writes_namespace(tree: ast.Module, reads: bool = True) -> bool:
     """What :func:`_namespace_written` reads ``tree`` as, read afresh; with ``reads`` false, by its writers and
     runners alone, ``vars`` only given nothing and no ``__dict__``, as :func:`_rebound_builtins` reads it."""
     named = _NAMESPACE_WRITERS | _RUNNERS if reads else _NAMESPACE_WRITERS - {'vars'} | _RUNNERS
     reached = named | (_NAMESPACES if reads else _NAMESPACES - {'__dict__'})
 
-    def naming(node: 'ast.AST') -> 'bool':
+    def naming(node: ast.AST) -> bool:
         return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in reached
 
     bound = _name_bindings(tree)
     compilers = _compilers(tree, bound)
     fresh = frozenset(name for name, values in bound.items()
                       if values and all(_fresh(value, frozenset()) for value in values))
-    own = set()  # type: set[int]
+    own: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute)):
             called = node.func.id if isinstance(node.func, ast.Name) else node.func.attr
@@ -1425,13 +1430,13 @@ def _writes_namespace(tree: 'ast.Module', reads: 'bool' = True) -> 'bool':
     return False
 
 
-def _own_name(path: 'pathlib.Path') -> 'str':
+def _own_name(path: pathlib.Path) -> str:
     """The last part of the dotted name the module at ``path`` is imported as: its package's, for an
     ``__init__.py``."""
     return path.parent.name if path.stem == '__init__' else path.stem
 
 
-def _names_module(text: 'object', own: 'str') -> 'bool':
+def _names_module(text: object, own: str) -> bool:
     """Whether ``text`` is a dotted module name whose last part is ``own``, and no :data:`_RAISES` string."""
     return isinstance(text, str) and '\0' not in text and (text == own or text.endswith(f'.{own}'))
 
@@ -1441,7 +1446,7 @@ def _names_module(text: 'object', own: 'str') -> 'bool':
 _RAISES = '\0'
 
 
-def _converted(value: 'str', conversion: 'Optional[str]') -> 'str':
+def _converted(value: str, conversion: str | None) -> str:
     """``value`` as the ``!`` ``conversion`` of a replacement field turns it."""
     if conversion in (None, 's'):
         return value
@@ -1450,7 +1455,7 @@ def _converted(value: 'str', conversion: 'Optional[str]') -> 'str':
     raise ValueError(conversion)
 
 
-def _placed(value: 'Optional[str]', render: 'Callable[[str], str]', width: 'int') -> 'Optional[str]':
+def _placed(value: str | None, render: Callable[[str], str], width: int) -> str | None:
     """``value`` as ``render`` places it in a field at least ``width`` wide: ``value`` itself where ``render``
     leaves a string of ``max(len(value), width)`` characters as it is, since ``value`` may stand for the module's
     full name, of which only the last part is known here and which may be longer, so any width, and a precision no
@@ -1465,7 +1470,7 @@ def _placed(value: 'Optional[str]', render: 'Callable[[str], str]', width: 'int'
         return _RAISES
 
 
-def _field(value: 'Optional[str]', conversion: 'Optional[str]', spec: 'Optional[str]') -> 'Optional[str]':
+def _field(value: str | None, conversion: str | None, spec: str | None) -> str | None:
     """``value`` :func:`placed <_placed>` by a replacement field of ``conversion`` and format ``spec``."""
     if spec is None:
         return None
@@ -1474,8 +1479,8 @@ def _field(value: 'Optional[str]', conversion: 'Optional[str]', spec: 'Optional[
                    int(width.group(1) or 0) if width else 0)
 
 
-def _formatted(template: 'Optional[str]', args: 'list[Optional[str]]',
-               keywords: 'dict[str, Optional[str]]') -> 'Optional[str]':
+def _formatted(template: str | None, args: list[str | None],
+               keywords: dict[str, str | None]) -> str | None:
     """What ``template.format(*args, **keywords)`` gives, each field :func:`placed <_field>`; :data:`None` where a
     field names an attribute or an item, or nests a field in its spec, and :data:`_RAISES` where it raises."""
     if template is None:
@@ -1510,8 +1515,8 @@ _CONVERSIONS = frozenset('diouxXeEfFgGcrsa%')
 _CONVERSION_SPEC = re.compile(r'[-+ #0]*(\*|\d*)(?:\.(?:\*|\d*))?[hlL]?')
 
 
-def _interpolated(template: 'Optional[str]',
-                  operand: 'Optional[Union[str, list[Optional[str]], dict[str, Optional[str]]]]') -> 'Optional[str]':
+def _interpolated(template: str | None,
+                  operand: str | list[str | None] | dict[str, str | None] | None) -> str | None:
     """What ``template % operand`` gives, ``operand`` the values of a tuple display, as a list, or of a dict display
     of string keys, as a dict, the string any other operand spells, or :data:`None` for one it cannot spell, which
     may hold anything: each ``%s``, ``%r`` and ``%a`` :func:`placed <_placed>`, ``%c`` of a string of one character
@@ -1529,10 +1534,12 @@ def _interpolated(template: 'Optional[str]',
     """
     if template is None:
         return None
-    pieces, index = [], 0  # type: list[tuple[str, Optional[str], re.Match[str], str]], int
+    pieces: list[tuple[str, str | None, re.Match[str], str]] = []
+    index: int = 0
     while '%' in template[index:]:
         start = template.index('%', index)
-        at, key = start + 1, None  # type: int, Optional[str]
+        at: int = start + 1
+        key: str | None = None
         if template.startswith('(', at):
             depth, at = 1, at + 1
             while at < len(template) and depth:
@@ -1556,7 +1563,7 @@ def _interpolated(template: 'Optional[str]',
     if isinstance(operand, dict):
         raises = sum((key is None) + stars for key, stars in taking) > 1
     else:
-        given = [operand] if isinstance(operand, str) else list(operand)  # type: list[Optional[str]]
+        given: list[str | None] = [operand] if isinstance(operand, str) else list(operand)
         raises = len(given) != sum(1 + stars for _, stars in taking) or any(key is not None for key, _ in taking)
     vague = False
     parts = []
@@ -1570,8 +1577,8 @@ def _interpolated(template: 'Optional[str]',
             if key is not None and key not in operand:
                 raises = True
                 continue
-            value = operand if key is None else operand[key]  # type: Optional[Union[str, dict[str, Optional[str]]]]
-            widths = [operand] * stars  # type: list[object]
+            value: str | dict[str, str | None] | None = operand if key is None else operand[key]
+            widths: list[object] = [operand] * stars
         else:
             widths = [given.pop(0) if given else None for _ in range(stars)]
             value = given.pop(0) if given else None
@@ -1593,9 +1600,9 @@ def _interpolated(template: 'Optional[str]',
     return ''.join(parts) + template[index:]  # type: ignore[arg-type]
 
 
-def _spread(values: 'list[ast.expr]') -> 'Optional[list[ast.expr]]':
+def _spread(values: list[ast.expr]) -> list[ast.expr] | None:
     """``values`` with each ``*`` of a list or tuple display spread out, or :data:`None` where one stars another."""
-    spread = []  # type: list[ast.expr]
+    spread: list[ast.expr] = []
     for value in values:
         if not isinstance(value, ast.Starred):
             spread.append(value)
@@ -1606,10 +1613,10 @@ def _spread(values: 'list[ast.expr]') -> 'Optional[list[ast.expr]]':
     return spread
 
 
-def _entries(keywords: 'list[ast.keyword]') -> 'Optional[list[tuple[str, ast.expr]]]':
+def _entries(keywords: list[ast.keyword]) -> list[tuple[str, ast.expr]] | None:
     """``keywords`` with each ``**`` of a dict display of string keys spread out, or :data:`None` where one
     spreads another."""
-    entries = []  # type: list[tuple[str, ast.expr]]
+    entries: list[tuple[str, ast.expr]] = []
     for keyword in keywords:
         if keyword.arg is not None:
             entries.append((keyword.arg, keyword.value))
@@ -1622,7 +1629,7 @@ def _entries(keywords: 'list[ast.keyword]') -> 'Optional[list[tuple[str, ast.exp
     return entries
 
 
-def _spelt(node: 'Optional[ast.AST]', own: 'str') -> 'Optional[str]':
+def _spelt(node: ast.AST | None, own: str) -> str | None:
     """The string ``node`` spells, ``own`` standing for ``__name__``, ``__spec__.name`` and ``__loader__.name``: a
     constant; or what is built of such strings by ``+``, by an f-string, by ``str.format``, called
     on its template or as ``str.format(template, ...)``, or by ``%`` of one, a tuple or a dict of them, each field
@@ -1635,7 +1642,7 @@ def _spelt(node: 'Optional[ast.AST]', own: 'str') -> 'Optional[str]':
             and isinstance(node.value, ast.Name) and node.value.id in ('__spec__', '__loader__')):
         return own
     if isinstance(node, ast.JoinedStr):
-        parts = []  # type: list[Optional[str]]
+        parts: list[str | None] = []
         for value in node.values:
             if not isinstance(value, ast.FormattedValue):
                 parts.append(_spelt(value, own))
@@ -1683,7 +1690,7 @@ def _spelt(node: 'Optional[ast.AST]', own: 'str') -> 'Optional[str]':
     return None
 
 
-def _dotted(node: 'Optional[ast.AST]') -> 'Optional[str]':
+def _dotted(node: ast.AST | None) -> str | None:
     """The dotted name a chain of attributes of a name spells, as ``tests.test_read``; :data:`None` for any other."""
     if isinstance(node, ast.Name):
         return node.id
@@ -1693,7 +1700,7 @@ def _dotted(node: 'Optional[ast.AST]') -> 'Optional[str]':
     return None
 
 
-def _maybe_module(node: 'Optional[ast.AST]', own: 'str') -> 'bool':
+def _maybe_module(node: ast.AST | None, own: str) -> bool:
     """Whether the string ``node`` holds may name the module itself: it :func:`spells <_spelt>` its name, or it is
     one this scan cannot spell, which may hold any."""
     spelt = _spelt(node, own)
@@ -1704,8 +1711,8 @@ def _maybe_module(node: 'Optional[ast.AST]', own: 'str') -> 'bool':
 _LOOKUPS = frozenset({'get', '__getitem__', 'setdefault', 'pop'})
 
 
-def _the_module(node: 'Optional[ast.AST]', modules: 'frozenset[str]', tables: 'frozenset[str]',
-                importers: 'dict[str, frozenset[str]]', own: 'str') -> 'bool':
+def _the_module(node: ast.AST | None, modules: frozenset[str], tables: frozenset[str],
+                importers: dict[str, frozenset[str]], own: str) -> bool:
     """Whether ``node`` may be the module itself, ``own`` the last part of its name: a dotted name :func:`naming
     <_names_module>` it, as an import binds it; its entry in ``sys.modules``, or in a name of ``tables``, subscripted
     or looked up by a method of :data:`_LOOKUPS`, called as an attribute or got by ``getattr``, or what
@@ -1716,8 +1723,8 @@ def _the_module(node: 'Optional[ast.AST]', modules: 'frozenset[str]', tables: 'f
     if isinstance(node, ast.Attribute) and _names_module(_dotted(node), own):
         return True
     if isinstance(node, ast.Subscript):
-        key = node.slice  # type: Optional[ast.AST]
-        table = node.value  # type: ast.AST
+        key: ast.AST | None = node.slice
+        table: ast.AST = node.value
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _LOOKUPS:
         key, table = (node.args[0] if node.args else None), node.func.value
     elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Call) and isinstance(node.func.func, ast.Name)
@@ -1745,33 +1752,33 @@ class _Owners(NamedTuple):
     """What :func:`_foreign` and :func:`_clean` read of a module to tell a ``patch.object`` owner from it."""
 
     #: The names bound to the module itself, as :func:`_patched` finds them.
-    modules: 'frozenset[str]'
+    modules: frozenset[str]
     #: The names bound to ``sys.modules``.
-    tables: 'frozenset[str]'
+    tables: frozenset[str]
     #: The names bound to one of :data:`_IMPORTERS`, as :func:`~tests._pins.call_aliases` finds them.
-    importers: 'dict[str, frozenset[str]]'
+    importers: dict[str, frozenset[str]]
     #: Every name bound anywhere in the module.
-    bound: 'frozenset[str]'
+    bound: frozenset[str]
     #: Each name only imports bind, or imports and constants, and the dotted name each import binds it to: ``a``
     #: for ``import a.b``, ``a.b`` for ``import a.b as c`` and ``from a import b``, and ``.a.b`` for ``from .a
     #: import b``, its dots kept.
-    paths: 'dict[str, tuple[str, ...]]'
+    paths: dict[str, tuple[str, ...]]
     #: Each ``def`` and ``class`` of the module bound once.
-    defined: 'frozenset[str]'
+    defined: frozenset[str]
     #: Each module-level ``def``, or ``lambda`` a name is bound to, bound once: what a call of it runs.
-    helpers: 'dict[str, ast.AST]'
+    helpers: dict[str, ast.AST]
     #: What each other name bound once holds.
-    values: 'dict[str, ast.expr]'
+    values: dict[str, ast.expr]
     #: The attributes the module may set, on any object, to what may be the module itself, ``*`` standing for any,
     #: as :func:`_loose` reads them.
-    loose: 'frozenset[str]'
+    loose: frozenset[str]
     #: The entries of ``sys.modules``, or of a name of :attr:`tables`, the module may set, ``*`` standing for any,
     #: as :func:`_written` reads them.
-    written: 'frozenset[str]'
+    written: frozenset[str]
     #: The objects the module may change, as :func:`_mutated` names them.
-    mutated: 'frozenset[str]'
+    mutated: frozenset[str]
     #: The names bound only to a new dict, as :func:`_new_dicts` reads them.
-    dicts: 'frozenset[str]' = frozenset()
+    dicts: frozenset[str] = frozenset()
 
 
 #: The builtin that sets an attribute of what it is given.
@@ -1781,7 +1788,7 @@ _SETTERS = frozenset({'setattr'})
 _READERS = frozenset({'get', '__getitem__', '__contains__', 'pop'})
 
 
-def _mapping_keys(values: 'Optional[ast.expr]', keywords: 'Iterable[ast.keyword]') -> 'set[str]':
+def _mapping_keys(values: ast.expr | None, keywords: Iterable[ast.keyword]) -> set[str]:
     """The keys a mapping ``values`` and ``keywords`` set, as ``dict.update`` takes them: each keyword, and each
     string key of a dict display; ``*`` for any other ``values``, and for a ``**``."""
     keys = {keyword.arg or '*' for keyword in keywords}
@@ -1793,7 +1800,7 @@ def _mapping_keys(values: 'Optional[ast.expr]', keywords: 'Iterable[ast.keyword]
     return keys
 
 
-def _dict_keys(call: 'ast.Call') -> 'frozenset[str]':
+def _dict_keys(call: ast.Call) -> frozenset[str]:
     """The keys ``patch.dict`` ``call`` sets: each keyword but its options, and each string key of a dict display
     given as ``values``; ``*`` for any other ``values``, a ``**``, or a ``clear`` that may be true."""
     values = call.args[1] if len(call.args) > 1 else next(
@@ -1807,7 +1814,7 @@ def _dict_keys(call: 'ast.Call') -> 'frozenset[str]':
     return frozenset(keys)
 
 
-def _method(node: 'ast.Call', patch: 'frozenset[str]', patchers: 'dict[str, frozenset[str]]') -> 'Optional[str]':
+def _method(node: ast.Call, patch: frozenset[str], patchers: dict[str, frozenset[str]]) -> str | None:
     """The attribute of :mod:`unittest.mock`'s ``patch`` ``node`` calls, ``''`` for ``patch`` itself; :data:`None`
     where it calls neither."""
     func = node.func
@@ -1816,7 +1823,7 @@ def _method(node: 'ast.Call', patch: 'frozenset[str]', patchers: 'dict[str, froz
     return '' if _pins.referenced(func, patch, patchers) else None
 
 
-def _argument(node: 'ast.Call', index: 'int', name: 'str') -> 'Optional[ast.expr]':
+def _argument(node: ast.Call, index: int, name: str) -> ast.expr | None:
     """What ``node`` passes at position ``index``, or as ``name=``."""
     return node.args[index] if len(node.args) > index else next(
         (keyword.value for keyword in node.keywords if keyword.arg == name), None)
@@ -1828,7 +1835,7 @@ def _argument(node: 'ast.Call', index: 'int', name: 'str') -> 'Optional[ast.expr
 _WORST = {'builtins': 'setattr', 'sys': 'modules'}
 
 
-def _member(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', own: 'str') -> 'frozenset[str]':
+def _member(node: ast.AST | None, paths: dict[str, tuple[str, ...]], own: str) -> frozenset[str]:
     """The attributes a ``getattr`` call ``node`` may get: the name it is given, as :func:`_spelt` spells it, or,
     for one it cannot spell, the attribute of :data:`_WORST` of the module an import binds what it is off to, and,
     for one given its object or name through ``*`` or ``**`` (:func:`_unpacked`), each of them; none for anything
@@ -1848,20 +1855,20 @@ def _member(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', own:
     return frozenset(found) - {''}
 
 
-def _unpacked(node: 'ast.Call') -> 'bool':
+def _unpacked(node: ast.Call) -> bool:
     """Whether the call ``node`` is given its object or the name it gets through a ``*``, or, short of both, a
     ``**``, as ``getattr(*a)`` is, so that neither is read."""
     return any(isinstance(arg, ast.Starred) for arg in node.args[:2]) or len(node.args) < 2 and any(
         keyword.arg is None for keyword in node.keywords)
 
 
-def _system(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]') -> 'bool':
+def _system(node: ast.AST | None, paths: dict[str, tuple[str, ...]]) -> bool:
     """Whether ``node`` is a name only an import of :mod:`sys` binds."""
     return isinstance(node, ast.Name) and set(paths.get(node.id, ())) == {'sys'}
 
 
-def _sys_like(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', names: 'frozenset[str]',
-              defs: 'Optional[dict[str, list[ast.AST]]]' = None, seen: 'frozenset[str]' = frozenset()) -> 'bool':
+def _sys_like(node: ast.AST | None, paths: dict[str, tuple[str, ...]], names: frozenset[str],
+              defs: dict[str, list[ast.AST]] | None = None, seen: frozenset[str] = frozenset()) -> bool:
     """Whether ``node`` may be :mod:`sys`, as :func:`_written` reads a module of this repository: a name :func:`_system`
     reads or one of ``names`` (:func:`_sys_names`), an attribute ``sys`` of anything, an item a key spelling ``sys``
     takes, as off ``sys.modules`` or ``vars(os)``, a call that may fetch it (:func:`_fetches_sys`), an item or ``get``
@@ -1875,10 +1882,10 @@ def _sys_like(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', na
     holding it, gives is not read."""
     defs = {} if defs is None else defs
 
-    def like(value: 'Optional[ast.AST]', also: 'frozenset[str]' = frozenset()) -> 'bool':
+    def like(value: ast.AST | None, also: frozenset[str] = frozenset()) -> bool:
         return _sys_like(value, paths, names, defs, seen | also)
 
-    def member(owner: 'ast.AST', attr: 'str', called: 'bool') -> 'bool':
+    def member(owner: ast.AST, attr: str, called: bool) -> bool:
         key = f'{getattr(owner, "id", "")}.{attr}'
         return isinstance(owner, ast.Name) and key not in seen and any(
             isinstance(value, ast.expr) and not called and like(value, frozenset({key}))
@@ -1927,7 +1934,7 @@ def _sys_like(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', na
     return False
 
 
-def _fetches_sys(node: 'ast.AST') -> 'bool':
+def _fetches_sys(node: ast.AST) -> bool:
     """Whether ``node`` is a call of one of :data:`_IMPORTERS`, :data:`_RESOLVERS` or :data:`_FETCHERS`, by its own
     name, bare or as an attribute, that may give :mod:`sys`: one given a name it cannot spell, or one of ``sys``, as
     ``getattr(os, 'sys')``, ``import_module('sys')`` and ``locate('os.sys')`` are, or a getter of
@@ -1947,8 +1954,8 @@ def _fetches_sys(node: 'ast.AST') -> 'bool':
     return spelt is None or 'sys' in spelt.replace(':', '.').split('.')
 
 
-def _sys_names(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
-               ) -> 'tuple[frozenset[str], dict[str, list[ast.AST]]]':
+def _sys_names(tree: ast.Module, paths: dict[str, tuple[str, ...]],
+               ) -> tuple[frozenset[str], dict[str, list[ast.AST]]]:
     """The names ``tree`` binds, in any scope, to what :func:`may be sys <_sys_like>`, as ``s = sys`` binds ``s``,
     and, with ``()`` after them, those of a ``def`` what it returns or yields may be, as ``def g(): return sys``
     binds ``g``, or of a name bound to a ``lambda`` whose body may be, as ``g = lambda: sys`` binds it, through one
@@ -1957,7 +1964,7 @@ def _sys_names(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
     module may hold :mod:`sys`, and, with ``[]`` after them, those bound once to one (#550); and each ``def`` and
     ``class`` it binds, by name."""
     bound = _name_bindings(tree)
-    defs = {}  # type: dict[str, list[ast.AST]]
+    defs: dict[str, list[ast.AST]] = {}
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             defs.setdefault(node.name, []).append(node)
@@ -1983,9 +1990,9 @@ def _sys_names(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
         found |= more
 
 
-def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, frozenset[str]]',
-             own: 'str', paths: 'dict[str, tuple[str, ...]]', strict: 'bool' = False,
-             foreign: 'frozenset[str]' = frozenset()) -> 'frozenset[str]':
+def _written(tree: ast.Module, tables: frozenset[str], patchers: dict[str, frozenset[str]],
+             own: str, paths: dict[str, tuple[str, ...]], strict: bool = False,
+             foreign: frozenset[str] = frozenset()) -> frozenset[str]:
     """The entries ``tree`` may set in ``sys.modules``, reached as an attribute ``modules``, through ``getattr``
     (:func:`_member`) or a name of ``tables``, or as the target ``patch.dict`` is given: a string naming an attribute
     ``modules``, spelt in place or bound once to a name, or anything it cannot spell but what is plainly a mapping
@@ -2007,7 +2014,7 @@ def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, 
     held_by, defs = _sys_names(tree, paths) if strict else (frozenset(), {})
     stored = _stored(tree, patch, patchers, own)
     dicts = _new_dicts(tree, stored)
-    keys = set()  # type: set[str]
+    keys: set[str] = set()
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and _replaces_finder(node, patch, patchers, own, bound, paths, tables, stored)
                 or isinstance(node, ast.Attribute) and node.attr in _FINDERS - {'modules'}
@@ -2060,7 +2067,7 @@ def _written(tree: 'ast.Module', tables: 'frozenset[str]', patchers: 'dict[str, 
     return frozenset(keys)
 
 
-def _namespace_owner(node: 'ast.AST') -> 'Optional[ast.AST]':
+def _namespace_owner(node: ast.AST) -> ast.AST | None:
     """What ``node`` is the namespace of, as ``vars(sys)`` and ``sys.__dict__`` are of ``sys``; :data:`None` for
     anything else."""
     if isinstance(node, ast.Attribute) and node.attr == '__dict__':
@@ -2071,7 +2078,7 @@ def _namespace_owner(node: 'ast.AST') -> 'Optional[ast.AST]':
     return None
 
 
-def _space(node: 'Optional[ast.AST]') -> 'Optional[ast.AST]':
+def _space(node: ast.AST | None) -> ast.AST | None:
     """What ``node`` is the namespace of, or a ``copy()`` of one is, as :func:`_namespace_owner` reads one, as
     ``os.__dict__.copy()`` is of ``os``; :data:`None` for anything else."""
     if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'copy'
@@ -2080,7 +2087,7 @@ def _space(node: 'Optional[ast.AST]') -> 'Optional[ast.AST]':
     return None if node is None else _namespace_owner(node)
 
 
-def _builtins_space(node: 'ast.AST') -> 'bool':
+def _builtins_space(node: ast.AST) -> bool:
     """Whether ``node`` is ``__builtins__``, the namespace of :mod:`builtins` in any module pytest imports, as an
     attribute of anything, or an item a key spelling it takes, by ``get`` too, as ``os.__builtins__`` and
     ``f.__globals__['__builtins__']`` are (#550)."""
@@ -2090,13 +2097,13 @@ def _builtins_space(node: 'ast.AST') -> 'bool':
             or isinstance(node, ast.Subscript) and _spelt(node.slice, '\0') == '__builtins__')
 
 
-def _stored(tree: 'ast.Module', patch: 'frozenset[str]', patchers: 'dict[str, frozenset[str]]',
-            own: 'str') -> 'frozenset[str]':
+def _stored(tree: ast.Module, patch: frozenset[str], patchers: dict[str, frozenset[str]],
+            own: str) -> frozenset[str]:
     """The attributes ``tree`` sets or deletes on any object, by the names it spells: by a store or ``del``, by
     ``setattr``, as ``patch.object`` and ``patch.multiple`` name them, and as the last part of a ``patch`` target;
     none for a name it cannot spell."""
     setters = _call_aliases(tree, _SETTERS)
-    stored = set()  # type: set[Optional[str]]
+    stored: set[str | None] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load):
             stored.add(node.attr)
@@ -2114,9 +2121,9 @@ def _stored(tree: 'ast.Module', patch: 'frozenset[str]', patchers: 'dict[str, fr
     return frozenset(name for name in stored if name)
 
 
-def _replaces_finder(node: 'ast.Call', patch: 'frozenset[str]', patchers: 'dict[str, frozenset[str]]', own: 'str',
-                     bound: 'dict[str, tuple[Optional[ast.expr], ...]]', paths: 'dict[str, tuple[str, ...]]',
-                     tables: 'frozenset[str]', stored: 'frozenset[str]') -> 'bool':
+def _replaces_finder(node: ast.Call, patch: frozenset[str], patchers: dict[str, frozenset[str]], own: str,
+                     bound: dict[str, tuple[ast.expr | None, ...]], paths: dict[str, tuple[str, ...]],
+                     tables: frozenset[str], stored: frozenset[str]) -> bool:
     """Whether the call ``node`` is a patch that may replace an attribute of :data:`_FINDERS`, as ``modules`` of
     ``sys`` or ``__import__`` of ``builtins``, off whatever owner, so that an import or a string target may find
     anything: ``patch`` given a target whose last part is one, or that it cannot spell; ``patch.object`` given one as
@@ -2143,7 +2150,7 @@ def _replaces_finder(node: 'ast.Call', patch: 'frozenset[str]', patchers: 'dict[
 _FINDER_HOLDERS = frozenset({'sys', 'builtins', 'importlib', 'pkgutil'})
 
 
-def _finder_holder(node: 'Optional[ast.AST]', own: 'str', paths: 'dict[str, tuple[str, ...]]') -> 'bool':
+def _finder_holder(node: ast.AST | None, own: str, paths: dict[str, tuple[str, ...]]) -> bool:
     """Whether ``node``, the owner ``patch.object`` or ``patch.multiple`` is given, may be a module of
     :data:`_FINDER_HOLDERS`: a string :func:`spelt <_spelt>` whose last part names one, a chain of attributes off a
     name only imports bind whose dotted name ends in one, as ``importlib.sys`` does, and anything else but a string
@@ -2156,9 +2163,9 @@ def _finder_holder(node: 'Optional[ast.AST]', own: 'str', paths: 'dict[str, tupl
                                     in _FINDER_HOLDERS for path in paths[head])
 
 
-def _namespace(node: 'Optional[ast.AST]', own: 'str', bound: 'dict[str, tuple[Optional[ast.expr], ...]]',
-               paths: 'dict[str, tuple[str, ...]]', tables: 'frozenset[str]', stored: 'frozenset[str]',
-               seen: 'frozenset[str]' = frozenset()) -> 'bool':
+def _namespace(node: ast.AST | None, own: str, bound: dict[str, tuple[ast.expr | None, ...]],
+               paths: dict[str, tuple[str, ...]], tables: frozenset[str], stored: frozenset[str],
+               seen: frozenset[str] = frozenset()) -> bool:
     """Whether ``node``, given ``patch.dict`` as its target, may be the namespace of an object: an attribute
     ``__dict__``, a call of ``vars``, a string :func:`spelt <_spelt>` whose last part is ``__dict__``, as
     ``'sys.__dict__'`` is, anything else it cannot spell but a name, a constant or what is plainly a mapping
@@ -2182,14 +2189,14 @@ def _namespace(node: 'Optional[ast.AST]', own: 'str', bound: 'dict[str, tuple[Op
     return node is not None and not isinstance(node, ast.Constant) and not _mapping(node, paths, tables, stored)
 
 
-def _outside(name: 'str', paths: 'dict[str, tuple[str, ...]]') -> 'bool':
+def _outside(name: str, paths: dict[str, tuple[str, ...]]) -> bool:
     """Whether only imports bind ``name``, as ``paths`` holds them, each absolute and of what is no module of this
     repository (:func:`_repository`), as ``from os import environ`` is."""
     return name in paths and all(not path.startswith('.') and _repository(tuple(path.split('.'))) is None
                                  for path in paths[name])
 
 
-def _new_dicts(tree: 'ast.Module', stored: 'frozenset[str]') -> 'frozenset[str]':
+def _new_dicts(tree: ast.Module, stored: frozenset[str]) -> frozenset[str]:
     """The names every binding of which, in any scope of ``tree``, binds a new dict: a dict display or
     comprehension, or a call of the builtin ``dict``, which ``tree`` binds no other way; none where ``tree`` imports
     ``*`` or may rebind a name with no binding of it written (:func:`_namespace_written`), nor one of ``stored``,
@@ -2202,8 +2209,8 @@ def _new_dicts(tree: 'ast.Module', stored: 'frozenset[str]') -> 'frozenset[str]'
         and value.func.id == 'dict' and 'dict' not in bound for value in values))
 
 
-def _mapping(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', tables: 'frozenset[str]',
-             stored: 'frozenset[str]', dicts: 'frozenset[str]' = frozenset()) -> 'bool':
+def _mapping(node: ast.AST | None, paths: dict[str, tuple[str, ...]], tables: frozenset[str],
+             stored: frozenset[str], dicts: frozenset[str] = frozenset()) -> bool:
     """Whether ``node``, given ``patch.dict`` as its target, is plainly a mapping rather than a string that may name
     ``sys.modules``: a dict display or comprehension, a call of ``globals``, ``vars``, ``locals`` or ``dict``, a
     name of ``tables`` or of ``dicts`` (:func:`_new_dicts`), a chain of attributes off a name only imports of what is
@@ -2229,7 +2236,7 @@ def _mapping(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', tab
         and isinstance(value.func, ast.Name) and value.func.id == 'dict' for value in values) for values in held)
 
 
-def _held(parts: 'tuple[str, ...]') -> 'Optional[tuple[ast.expr, ...]]':
+def _held(parts: tuple[str, ...]) -> tuple[ast.expr, ...] | None:
     """What the dotted ``parts``, an import's path and a chain of attributes off it, hold where they reach a name a
     module of this repository binds (:func:`_repository`): each value a binding of it there holds, one bound to a
     name of that module followed to what that holds, in turn. :data:`None` where they reach more than one attribute
@@ -2245,7 +2252,9 @@ def _held(parts: 'tuple[str, ...]') -> 'Optional[tuple[ast.expr, ...]]':
     bound = _name_bindings(parsed[1])
     if '*' in bound:
         return None
-    todo, seen, held = [found[1][0]], {found[1][0]}, []  # type: list[str], set[str], list[ast.expr]
+    todo: list[str] = [found[1][0]]
+    seen: set[str] = {found[1][0]}
+    held: list[ast.expr] = []
     while todo:
         name = todo.pop()
         values = bound.get(name, ())
@@ -2260,7 +2269,7 @@ def _held(parts: 'tuple[str, ...]') -> 'Optional[tuple[ast.expr, ...]]':
     return tuple(held) or None
 
 
-def _affected(name: 'str', written: 'frozenset[str]') -> 'bool':
+def _affected(name: str, written: frozenset[str]) -> bool:
     """Whether an import of the dotted ``name`` may find an entry of ``written``: one under its first part."""
     return '*' in written or name.partition('.')[0] in {key.partition('.')[0] for key in written}
 
@@ -2281,12 +2290,12 @@ _NEW = (ast.Constant, ast.JoinedStr, ast.Dict, ast.List, ast.Set, ast.Tuple, ast
         ast.SetComp, ast.GeneratorExp, ast.Lambda)
 
 
-def _plain(value: 'Optional[ast.AST]', own: 'str', paths: 'dict[str, tuple[str, ...]]',
-           values: 'dict[str, ast.expr]', written: 'frozenset[str]') -> 'bool':
+def _plain(value: ast.AST | None, own: str, paths: dict[str, tuple[str, ...]],
+           values: dict[str, ast.expr], written: frozenset[str]) -> bool:
     """Whether ``value`` is plainly not the module itself: one of :data:`_NEW`, or a chain of attributes off a name
     only imports bind, absolute and of no module of this repository (:func:`_repository`), none of whose parts names
     the module nor an entry of ``written``, through a name ``values`` binds to such a value too."""
-    seen = set()  # type: set[str]
+    seen: set[str] = set()
     dotted = None if isinstance(value, _NEW) else _dotted(value)
     while dotted is not None:
         head, _, rest = dotted.partition('.')
@@ -2304,13 +2313,13 @@ def _plain(value: 'Optional[ast.AST]', own: 'str', paths: 'dict[str, tuple[str, 
     return isinstance(value, _NEW)
 
 
-def _settable(name: 'str') -> 'str':
+def _settable(name: str) -> str:
     """``name`` as an attribute set: ``*`` where it is one of :data:`_LOOKUP`, which changes how any is found."""
     return '*' if name in _LOOKUP else name
 
 
-def _given_names(node: 'Optional[ast.AST]', parents: 'dict[int, ast.AST]', tree: 'ast.Module',
-                 helpers: 'dict[str, ast.AST]', own: 'str') -> 'frozenset[str]':
+def _given_names(node: ast.AST | None, parents: dict[int, ast.AST], tree: ast.Module,
+                 helpers: dict[str, ast.AST], own: str) -> frozenset[str]:
     """The names ``node`` may hold where it names an attribute: the string it :func:`spells <_spelt>`; for a
     parameter of the module-level ``def`` around it that the ``def`` binds no other way, the string each call of
     the ``def`` in ``tree`` passes it, or its default; ``*`` for any other, and where the ``def`` is reached but by
@@ -2332,7 +2341,7 @@ def _given_names(node: 'Optional[ast.AST]', parents: 'dict[int, ast.AST]', tree:
                     if default is not None)
     if node.id not in positional and node.id not in (arg.arg for arg in spec.kwonlyargs):
         return frozenset({'*'})
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for use in ast.walk(tree):
         if not (isinstance(use, ast.Name) and use.id == function.name and isinstance(use.ctx, ast.Load)):
             continue
@@ -2350,9 +2359,9 @@ def _given_names(node: 'Optional[ast.AST]', parents: 'dict[int, ast.AST]', tree:
     return frozenset(found)
 
 
-def _loose(tree: 'ast.Module', own: 'str', paths: 'dict[str, tuple[str, ...]]', values: 'dict[str, ast.expr]',
-           helpers: 'dict[str, ast.AST]', patchers: 'dict[str, frozenset[str]]',
-           written: 'frozenset[str]') -> 'frozenset[str]':
+def _loose(tree: ast.Module, own: str, paths: dict[str, tuple[str, ...]], values: dict[str, ast.expr],
+           helpers: dict[str, ast.AST], patchers: dict[str, frozenset[str]],
+           written: frozenset[str]) -> frozenset[str]:
     """The attributes ``tree`` may set, on any object, to what may be the module itself, ``*`` standing for any.
 
     Each attribute an attribute store sets, or ``setattr``, also as a ``getattr`` of :mod:`builtins` by a name this
@@ -2373,9 +2382,9 @@ def _loose(tree: 'ast.Module', own: 'str', paths: 'dict[str, tuple[str, ...]]', 
                 if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])}
     setters = _call_aliases(tree, _SETTERS)
-    loose = set()  # type: set[str]
+    loose: set[str] = set()
 
-    def store(name: 'Optional[ast.AST]', value: 'Optional[ast.AST]') -> 'None':
+    def store(name: ast.AST | None, value: ast.AST | None) -> None:
         names = frozenset(map(_settable, _given_names(name, parents, tree, helpers, own)))
         if '*' in names:
             loose.add('*')
@@ -2435,10 +2444,10 @@ _READING = frozenset({'str', 'repr', 'int', 'bool', 'len', 'isinstance', 'issubc
                       'importlib.import_module', 'importlib.util.find_spec', 'importlib.util.spec_from_file_location'})
 
 
-def _rooted(node: 'Optional[ast.AST]') -> 'Optional[str]':
+def _rooted(node: ast.AST | None) -> str | None:
     """The object a chain of attributes and items ``node`` reaches through its first item, by the dotted name of
     the name it starts at and the attributes before that item; :data:`None` where it starts at no name."""
-    links = []  # type: list[ast.AST]
+    links: list[ast.AST] = []
     while isinstance(node, (ast.Attribute, ast.Subscript)):
         links.append(node)
         node = node.value
@@ -2452,7 +2461,7 @@ def _rooted(node: 'Optional[ast.AST]') -> 'Optional[str]':
     return '.'.join(parts)
 
 
-def _touches(dotted: 'str', chains: 'Iterable[str]') -> 'bool':
+def _touches(dotted: str, chains: Iterable[str]) -> bool:
     """Whether the dotted ``dotted`` reaches into, or holds, one of ``chains``: one is the other's first parts."""
     parts = dotted.split('.')
     return any(parts[:len(other)] == other or other[:len(parts)] == parts for other in (c.split('.') for c in chains))
@@ -2466,8 +2475,8 @@ _INERT_PATH = frozenset({'resolve', 'absolute', 'parent', 'parents', 'name', 'st
                          'with_name', 'joinpath', 'expanduser'})
 
 
-def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
-             helpers: 'dict[str, ast.AST]') -> 'frozenset[str]':
+def _mutated(tree: ast.Module, paths: dict[str, tuple[str, ...]],
+             helpers: dict[str, ast.AST]) -> frozenset[str]:
     """The objects ``tree`` may change, by :func:`_rooted`'s dotted names.
 
     An object is changed where an item is set on or deleted from it, or a method of :data:`_MUTATORS` is called on
@@ -2480,12 +2489,12 @@ def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
     by a method of :data:`_LOOKUPS`, put in a display or what a helper it is bound to the result of returns is
     changed the same way. An operand, a test, an index, a return and what a statement discards only read it."""
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-    found = set()  # type: set[str]
-    escaped = set()  # type: set[str]
-    aliases = {}  # type: dict[str, set[str]]
+    found: set[str] = set()
+    escaped: set[str] = set()
+    aliases: dict[str, set[str]] = {}
     bindings = _name_bindings(tree)
 
-    def inert(value: 'Optional[ast.AST]', seen: 'frozenset[str]') -> 'bool':
+    def inert(value: ast.AST | None, seen: frozenset[str]) -> bool:
         if isinstance(value, ast.Name):
             return value.id not in seen and steady(value.id, seen | {value.id})
         if isinstance(value, ast.BinOp):
@@ -2505,7 +2514,7 @@ def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
         dotted = _dotted(value) or ''
         return isinstance(value, (ast.Constant, ast.JoinedStr, ast.Lambda)) or dotted.partition('.')[0] in paths
 
-    def steady(name: 'str', seen: 'frozenset[str]') -> 'bool':
+    def steady(name: str, seen: frozenset[str]) -> bool:
         values = bindings.get(name, ())
         return bool(values) and all(
             name in paths if value is None else (_dotted(value) or '') in paths.get(name, ()) or inert(value, seen)
@@ -2513,21 +2522,21 @@ def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
 
     fixed = frozenset(name for name in bindings if steady(name, frozenset({name})))
 
-    def escape(roots: 'set[str]') -> 'None':
+    def escape(roots: set[str]) -> None:
         escaped.update(root for root in roots if root.partition('.')[0] not in fixed)
 
-    def bind(target: 'ast.AST', roots: 'set[str]') -> 'None':
+    def bind(target: ast.AST, roots: set[str]) -> None:
         for name in ast.walk(target):
             if isinstance(name, ast.Name):
                 aliases.setdefault(name.id, set()).update(roots)
 
-    def reading(call: 'ast.Call') -> 'bool':
+    def reading(call: ast.Call) -> bool:
         head, _, rest = (_dotted(call.func) or '').partition('.')
         if head in paths:
             return all('.'.join(part for part in (path, rest) if part) in _READING for path in paths[head])
         return not rest and head in _READING
 
-    def place(top: 'ast.AST', roots: 'set[str]') -> 'None':
+    def place(top: ast.AST, roots: set[str]) -> None:
         parent = parents.get(id(top))
         if isinstance(parent, (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.Starred, ast.BoolOp)) or isinstance(
                 parent, ast.IfExp) and parent.test is not top:
@@ -2553,12 +2562,12 @@ def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
                                      ast.Subscript, ast.Lambda, ast.Call)):
             escape(roots)
 
-    def returned(helper: 'ast.AST') -> 'set[str]':
+    def returned(helper: ast.AST) -> set[str]:
         values = [helper.body] if isinstance(helper, ast.Lambda) else [  # type: ignore[attr-defined]
             node.value for node in ast.walk(helper) if isinstance(node, (ast.Return, ast.Yield)) and node.value]
-        roots = set()  # type: set[str]
+        roots: set[str] = set()
         for node in (node for value in values for node in ast.walk(value) if isinstance(node, ast.Name)):
-            top = node  # type: ast.AST
+            top: ast.AST = node
             while isinstance(parents.get(id(top)), ast.Attribute) and parents[id(top)].value is top:
                 top = parents[id(top)]
             call = parents.get(id(top))
@@ -2582,7 +2591,7 @@ def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
                 escape(returned(helpers[node.value.func.id]))
         if not (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)):
             continue
-        top = node  # type: ast.AST
+        top: ast.AST = node
         while (isinstance(parents.get(id(top)), (ast.Attribute, ast.Subscript)) and parents[id(top)].value is top
                and isinstance(parents[id(top)].ctx, ast.Load)):
             top = parents[id(top)]
@@ -2607,11 +2616,11 @@ def _mutated(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]',
         escaped |= wider
 
 
-def _owners(tree: 'ast.Module', bound: 'dict[str, tuple[Optional[ast.expr], ...]]', modules: 'frozenset[str]',
-            tables: 'frozenset[str]', importers: 'dict[str, frozenset[str]]',
-            patchers: 'dict[str, frozenset[str]]', own: 'str') -> '_Owners':
+def _owners(tree: ast.Module, bound: dict[str, tuple[ast.expr | None, ...]], modules: frozenset[str],
+            tables: frozenset[str], importers: dict[str, frozenset[str]],
+            patchers: dict[str, frozenset[str]], own: str) -> _Owners:
     """The :class:`_Owners` of ``tree``, which binds each name to what ``bound`` holds."""
-    imports = {}  # type: dict[str, list[str]]
+    imports: dict[str, list[str]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -2624,8 +2633,8 @@ def _owners(tree: 'ast.Module', bound: 'dict[str, tuple[Optional[ast.expr], ...]
     paths = {name: tuple(found) for name, found in imports.items()
              if len(found) + sum(isinstance(value, ast.Constant) for value in bound[name]) == len(bound[name])}
     once = frozenset(name for name, values in bound.items() if len(values) == 1)
-    helpers = {node.name: node for node in tree.body
-               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}  # type: dict[str, ast.AST]
+    helpers: dict[str, ast.AST] = {node.name: node for node in tree.body
+                                   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
     helpers.update((target.id, node.value) for node in tree.body if isinstance(node, ast.Assign)
                    and isinstance(node.value, ast.Lambda) for target in node.targets if isinstance(target, ast.Name))
     helpers = {name: node for name, node in helpers.items() if name in once}
@@ -2640,12 +2649,13 @@ def _owners(tree: 'ast.Module', bound: 'dict[str, tuple[Optional[ast.expr], ...]
                    _new_dicts(tree, _stored(tree, frozenset({'patch'}), patchers, own)))
 
 
-def _foreign_tables(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]') -> 'frozenset[str]':
+def _foreign_tables(tree: ast.Module, paths: dict[str, tuple[str, ...]]) -> frozenset[str]:
     """The names and chains of attributes ``tree`` reads off a name ``paths`` holds only imports of, that lead to
     a name another module of this repository binds and :func:`_repository_reaches` reads as perhaps a patcher, as
     ``d = sys.modules`` is, so that they may be ``sys.modules``: ``o.d`` after ``import tests.o as o``, and ``d``
     after ``from tests.o import d``."""
-    found, checked = set(), set()  # type: set[str], set[str]
+    found: set[str] = set()
+    checked: set[str] = set()
     for node in ast.walk(tree):
         dotted = _dotted(node) if isinstance(node, (ast.Name, ast.Attribute)) else None
         head, _, rest = (dotted or '').partition('.')
@@ -2659,7 +2669,7 @@ def _foreign_tables(tree: 'ast.Module', paths: 'dict[str, tuple[str, ...]]') -> 
     return frozenset(found)
 
 
-def _context(tree: 'ast.Module', own: 'str') -> 'tuple[_Owners, dict[str, frozenset[str]]]':
+def _context(tree: ast.Module, own: str) -> tuple[_Owners, dict[str, frozenset[str]]]:
     """The :class:`_Owners` of ``tree``, read for the module ``own`` is the last part of the name of, and the names
     ``tree`` calls :mod:`unittest.mock`'s ``patch`` by, ``patch`` itself unless the module binds it otherwise."""
     patch = frozenset({'patch'})
@@ -2683,13 +2693,15 @@ def _context(tree: 'ast.Module', own: 'str') -> 'tuple[_Owners, dict[str, frozen
     return _owners(tree, bound, modules, tables, importers, patchers, own), patchers
 
 
-def _repository(parts: 'tuple[str, ...]') -> 'Optional[tuple[Optional[pathlib.Path], tuple[str, ...]]]':
+def _repository(parts: tuple[str, ...]) -> tuple[pathlib.Path | None, tuple[str, ...]] | None:
     """Where the dotted ``parts`` lead where the first names a module or package of this repository, a ``.py``
     file or a directory at :data:`~tests._workflows.ROOT`: the source of the deepest module they name, as an import
     finds it, :data:`None` for a package with no ``__init__.py``, and the attributes of it the rest name.
     :data:`None` where the first names none. A name a package's ``__init__.py`` binds, or where it imports ``*``,
     is an attribute of it, not its submodule."""
-    base, source, package = ROOT, None, True  # type: pathlib.Path, Optional[pathlib.Path], bool
+    base: pathlib.Path = ROOT
+    source: pathlib.Path | None = None
+    package: bool = True
     for index, part in enumerate(parts):
         if index and source is not None and package:
             parsed = _parse(source)
@@ -2709,7 +2721,7 @@ def _repository(parts: 'tuple[str, ...]') -> 'Optional[tuple[Optional[pathlib.Pa
 
 
 @functools.lru_cache(maxsize=None)
-def _repository_owners(source: 'pathlib.Path', own: 'str') -> 'Optional[_Owners]':
+def _repository_owners(source: pathlib.Path, own: str) -> _Owners | None:
     """The :class:`_Owners` of the module of this repository at ``source``, read for the module ``own`` is the last
     part of the name of; :data:`None` where it cannot be read."""
     parsed = _parse(source)
@@ -2717,7 +2729,7 @@ def _repository_owners(source: 'pathlib.Path', own: 'str') -> 'Optional[_Owners]
 
 
 @functools.lru_cache(maxsize=None)
-def _repository_writes(source: 'pathlib.Path') -> 'bool':
+def _repository_writes(source: pathlib.Path) -> bool:
     """Whether the module of this repository at ``source`` may set an entry of ``sys.modules``: by its own
     statements (:func:`_own_writes`), or through a module of this repository an import in it, or in one it imports
     so in turn, may run (:func:`_imported_sources`)."""
@@ -2732,10 +2744,11 @@ def _repository_writes(source: 'pathlib.Path') -> 'bool':
     return False
 
 
-def _module_sources(parts: 'tuple[str, ...]') -> 'frozenset[pathlib.Path]':
+def _module_sources(parts: tuple[str, ...]) -> frozenset[pathlib.Path]:
     """The sources of this repository an import of the dotted ``parts`` runs: each package's ``__init__.py`` on the
     way and the module they name, as far as they lead to one at :data:`~tests._workflows.ROOT`."""
-    base, found = ROOT, set()  # type: pathlib.Path, set[pathlib.Path]
+    base: pathlib.Path = ROOT
+    found: set[pathlib.Path] = set()
     for part in parts:
         if (base / part).is_dir():
             base = base / part
@@ -2755,7 +2768,7 @@ _PACKAGE_NAMES = frozenset({'__package__', '__spec__', '__path__'})
 _FETCHERS = frozenset({'getattr'}) | _GETTERS | _UNREAD_GETTERS
 
 
-def _repackaged(tree: 'ast.Module') -> 'bool':
+def _repackaged(tree: ast.Module) -> bool:
     """Whether ``tree`` may change where an import resolves, its own relative one or another module's: where it binds
     a name of :data:`_PACKAGE_NAMES`, declares one ``global`` or ``nonlocal``, stores one as an attribute or reads
     ``__spec__`` or ``__path__`` at all, whose attributes and items may be set, gives a call one as a keyword or
@@ -2774,11 +2787,11 @@ def _repackaged(tree: 'ast.Module') -> 'bool':
     globals, which it only reads (:func:`_unglobbed`), or reaches a getter of :data:`_FETCHERS` or a name holding
     ``patch``, through which it may set one by a name it cannot spell."""
 
-    def naming(node: 'ast.AST') -> 'bool':
+    def naming(node: ast.AST) -> bool:
         spelt = _spelt(node, '') if isinstance(node, ast.expr) else None
         return spelt is not None and any(name in spelt for name in _PACKAGE_NAMES)
 
-    def unspelt(node: 'Optional[ast.AST]') -> 'bool':
+    def unspelt(node: ast.AST | None) -> bool:
         return node is None or isinstance(node, ast.Starred) or _spelt(node, '') is None
 
     selves = {id(name) for klass in ast.walk(tree) if isinstance(klass, ast.ClassDef) for method in klass.body
@@ -2786,9 +2799,9 @@ def _repackaged(tree: 'ast.Module') -> 'bool':
               for first in [(method.args.posonlyargs or method.args.args)[0].arg]
               for name in ast.walk(method) if isinstance(name, ast.Name) and name.id == first}
 
-    swapped = []  # type: list[bool]
+    swapped: list[bool] = []
 
-    def module_like(node: 'Optional[ast.AST]') -> 'bool':
+    def module_like(node: ast.AST | None) -> bool:
         if not isinstance(node, ast.Name):
             return True
         if id(node) in selves:
@@ -2856,8 +2869,8 @@ def _repackaged(tree: 'ast.Module') -> 'bool':
         for node in ast.walk(tree)))
 
 
-def _instance_only(klass: 'ast.ClassDef', method: 'Union[ast.FunctionDef, ast.AsyncFunctionDef]',
-                   tree: 'ast.Module') -> 'bool':
+def _instance_only(klass: ast.ClassDef, method: ast.FunctionDef | ast.AsyncFunctionDef,
+                   tree: ast.Module) -> bool:
     """Whether the first parameter of ``method``, of the class ``klass`` of ``tree``, names an instance of it
     wherever ``tree`` runs it: a plain method, no decorator on it or on the class, no metaclass or keyword, no name
     Python makes static or a class method, its first parameter bound nowhere else in it, and each attribute of its
@@ -2881,7 +2894,7 @@ def _instance_only(klass: 'ast.ClassDef', method: 'Union[ast.FunctionDef, ast.As
               and (node.args.posonlyargs or node.args.args)}
     bound = _name_bindings(tree)
 
-    def made(node: 'Optional[ast.AST]') -> 'bool':
+    def made(node: ast.AST | None) -> bool:
         return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in classes
 
     for node in ast.walk(tree):
@@ -2895,13 +2908,13 @@ def _instance_only(klass: 'ast.ClassDef', method: 'Union[ast.FunctionDef, ast.As
     return True
 
 
-def _unglobbed(tree: 'ast.Module') -> 'ast.Module':
+def _unglobbed(tree: ast.Module) -> ast.Module:
     """``tree``, or, where an ``__import__`` call, by any name, is given ``globals()`` as its globals, second or by
     keyword, a copy of it with ``__name__`` given in its place, as :func:`_repackaged` reads it."""
 
-    def spots(node: 'ast.AST') -> 'list[tuple[list[ast.expr], int]]':
+    def spots(node: ast.AST) -> list[tuple[list[ast.expr], int]]:
         importers = _pins.call_aliases(node, frozenset({'__import__'}))  # type: ignore[arg-type]
-        found = []  # type: list[tuple[list[ast.expr], int]]
+        found: list[tuple[list[ast.expr], int]] = []
         for call in ast.walk(node):
             if isinstance(call, ast.Call) and _pins.referenced(call.func, frozenset({'__import__'}), importers):
                 values = [keyword for keyword in call.keywords if keyword.arg == 'globals']
@@ -2934,7 +2947,7 @@ _PATH_COPIERS = frozenset({'len', 'list', 'tuple', 'set', 'frozenset', 'sorted',
                            'all', 'enumerate', 'reversed', 'iter', 'dict'})
 
 
-def _path_changed(tree: 'ast.Module') -> 'bool':
+def _path_changed(tree: ast.Module) -> bool:
     """Whether ``tree`` may change where an import finds a module, so that one by a name of no module of this
     repository, as ``import third``, may run one: where it reaches an attribute of :data:`_SEARCHED` off what :func:`may
     be sys <_sys_like>` any way but reading it, by an item, a method of :data:`_PATH_READERS`, one of :data:`_MATCHING`
@@ -2957,10 +2970,10 @@ def _path_changed(tree: 'ast.Module') -> 'bool':
     setters = _call_aliases(tree, frozenset({'setattr', 'delattr'}))
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
 
-    def searched(name: 'Optional[str]') -> 'bool':
+    def searched(name: str | None) -> bool:
         return name is None or name in _SEARCHED
 
-    def read(node: 'ast.AST', parent: 'Optional[ast.AST]') -> 'bool':
+    def read(node: ast.AST, parent: ast.AST | None) -> bool:
         return (isinstance(parent, ast.Subscript) and parent.value is node and isinstance(parent.ctx, ast.Load)
                 or isinstance(parent, ast.Attribute) and parent.attr in _PATH_READERS and (
                     parent.attr not in _MATCHING or _left_alone(parents.get(id(parent)), parent.attr, tree, '')
@@ -3035,7 +3048,7 @@ _MODULE_READERS = frozenset({'vars', 'getattr', 'hasattr', 'isinstance', 'id', '
 _TRUSTED = _KEY_READERS | _VALUE_READERS | _MODULE_READERS | {'dict'}
 
 
-def _rebound_builtins(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
+def _rebound_builtins(tree: ast.Module, own: str) -> frozenset[str]:
     """The names of :data:`_TRUSTED` that ``tree``, the module ``own`` is the last part of the name of, may rebind,
     which :func:`_read_only` then does not trust as the builtin: each bound in any scope, as
     :func:`tests._pins.name_bindings` reads a binding, a parameter, other than one of a ``lambda`` its body only returns
@@ -3084,7 +3097,7 @@ def _rebound_builtins(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     return found
 
 
-def _uncalled_parameters(tree: 'ast.Module') -> 'dict[str, int]':
+def _uncalled_parameters(tree: ast.Module) -> dict[str, int]:
     """How many times each name is a parameter of a ``lambda`` of ``tree`` whose body never calls it, only returning
     it, as in ``(lambda len: len)(1)``, for a name no ``def`` and no ``lambda`` calling it has as a parameter, which
     then rebinds no reader, as JarryShaw/PyPCAPKit#4260 reads one. A body calls one where it loads it anywhere but
@@ -3092,7 +3105,8 @@ def _uncalled_parameters(tree: 'ast.Module') -> 'dict[str, int]':
     a display, an operand or an attribute's owner, since what it is given or what holds it may call it, or stores
     it, and calls each where it names :data:`_CODE_RUNNERS` or :data:`_SCOPES`, since the code run or a namespace of
     the scope reaches each, as ``exec('len(x)')`` and ``exec(code, {'len': len})`` do."""
-    found, kept = {}, set()  # type: dict[str, int], set[str]
+    found: dict[str, int] = {}
+    kept: set[str] = set()
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             continue
@@ -3103,7 +3117,7 @@ def _uncalled_parameters(tree: 'ast.Module') -> 'dict[str, int]':
             kept.update(names)
             continue
         returned = {id(node.body)}
-        called = set()  # type: set[str]
+        called: set[str] = set()
         for item in ast.walk(node.body):
             if isinstance(item, ast.Lambda):
                 returned.add(id(item.body))
@@ -3124,7 +3138,7 @@ def _uncalled_parameters(tree: 'ast.Module') -> 'dict[str, int]':
 _SCOPES = frozenset({'locals', 'vars', 'globals'})
 
 
-def _namespace_stored(tree: 'ast.Module', own: 'str', trusted: 'frozenset[str]') -> 'bool':
+def _namespace_stored(tree: ast.Module, own: str, trusted: frozenset[str]) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, may store into a namespace a
     ``__dict__`` or ``vars`` given one reaches, or into a value of it, as :func:`_rebound_builtins` reads it:
     wherever it names ``vars`` other than called, or ``__dict__`` as a string or as what a ``from`` import imports,
@@ -3140,8 +3154,8 @@ def _namespace_stored(tree: 'ast.Module', own: 'str', trusted: 'frozenset[str]')
     readers = (_KEY_READERS | _VALUE_READERS) & trusted
     values = _VALUE_READERS & trusted
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-    loads = {}  # type: dict[str, list[ast.Name]]
-    spelt = set()  # type: set[str]
+    loads: dict[str, list[ast.Name]] = {}
+    spelt: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             loads.setdefault(node.id, []).append(node)
@@ -3154,7 +3168,7 @@ def _namespace_stored(tree: 'ast.Module', own: 'str', trusted: 'frozenset[str]')
         elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
             spelt.add(node.target.id)
 
-    def alias(node: 'ast.AST', parent: 'Optional[ast.AST]') -> 'Optional[list[str]]':
+    def alias(node: ast.AST, parent: ast.AST | None) -> list[str] | None:
         if isinstance(parent, (ast.Assign, ast.AnnAssign)) and node is parent.value:
             targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
             if len(targets) != 1:
@@ -3170,7 +3184,7 @@ def _namespace_stored(tree: 'ast.Module', own: 'str', trusted: 'frozenset[str]')
             return None
         return names
 
-    def held(node: 'ast.AST', aliased: 'bool' = True) -> 'bool':
+    def held(node: ast.AST, aliased: bool = True) -> bool:
         parent = parents.get(id(node))
         if isinstance(parent, ast.Call) and any(arg is node for arg in parent.args):
             return isinstance(parent.func, ast.Name) and parent.func.id in values
@@ -3179,7 +3193,7 @@ def _namespace_stored(tree: 'ast.Module', own: 'str', trusted: 'frozenset[str]')
         names = alias(node, parent) if aliased else None
         return names is not None and all(held(load, aliased=False) for name in names for load in loads.get(name, ()))
 
-    def read(node: 'ast.AST', copy: 'bool' = False, aliased: 'bool' = True) -> 'bool':
+    def read(node: ast.AST, copy: bool = False, aliased: bool = True) -> bool:
         parent = parents.get(id(node))
         spread = isinstance(parent, ast.keyword) and parent.arg is None
         if isinstance(parent, ast.keyword):
@@ -3224,7 +3238,7 @@ def _namespace_stored(tree: 'ast.Module', own: 'str', trusted: 'frozenset[str]')
     return False
 
 
-def _unbound_classes(classes: 'list[ast.expr]', tree: 'ast.Module', own: 'str') -> 'bool':
+def _unbound_classes(classes: list[ast.expr], tree: ast.Module, own: str) -> bool:
     """Whether ``classes``, what ``isinstance`` or ``issubclass`` is given beside what it checks in ``tree``, the
     module ``own`` is the last part of the name of, are one each, a name ``tree`` binds nowhere or by imports alone,
     a chain of attributes off one, or a tuple of them, none of which it stores, in a module :func:`_hooked` reads
@@ -3234,7 +3248,7 @@ def _unbound_classes(classes: 'list[ast.expr]', tree: 'ast.Module', own: 'str') 
     bindings = _name_bindings(tree)
     imports = _import_paths(tree)
 
-    def plain(node: 'ast.expr') -> 'bool':
+    def plain(node: ast.expr) -> bool:
         if isinstance(node, ast.Tuple):
             return all(map(plain, node.elts))
         root, *attrs = (_dotted(node) or '.').split('.')
@@ -3250,7 +3264,7 @@ def _unbound_classes(classes: 'list[ast.expr]', tree: 'ast.Module', own: 'str') 
 _HOOKS = frozenset({'__instancecheck__', '__subclasscheck__', '__subclasshook__'})
 
 
-def _hooked(tree: 'ast.Module', own: 'str') -> 'bool':
+def _hooked(tree: ast.Module, own: str) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, may give a class one of
     :data:`_HOOKS`: where it names one anywhere, by a ``def``, a name, an attribute, a keyword or an import, or in a
     string; gives ``setattr``, ``delattr``, a ``__setattr__`` or ``__delattr__``, ``patch`` or ``patch.object`` a
@@ -3261,7 +3275,7 @@ def _hooked(tree: 'ast.Module', own: 'str') -> 'bool':
     patchers = _call_aliases(tree, patch)
     setters = _call_aliases(tree, frozenset({'setattr', 'delattr'}))
 
-    def unspelt(node: 'Optional[ast.AST]') -> 'bool':
+    def unspelt(node: ast.AST | None) -> bool:
         return node is None or _spelt(node, own) is None
 
     for node in ast.walk(tree):
@@ -3306,7 +3320,7 @@ def _hooked(tree: 'ast.Module', own: 'str') -> 'bool':
     return False
 
 
-def _left_alone(call: 'ast.Call', attr: 'str', tree: 'ast.Module', own: 'str') -> 'bool':
+def _left_alone(call: ast.Call, attr: str, tree: ast.Module, own: str) -> bool:
     """Whether ``call``, of the method ``attr`` of a list or a mapping in ``tree``, the module ``own`` is the last
     part of the name of, leaves it as it is: one of :data:`_LEAVING`, given only what :func:`_settled` reads where
     it is one of :data:`_COMPARING` or :data:`_MATCHING`, since the method of what it is given is given each item
@@ -3315,7 +3329,7 @@ def _left_alone(call: 'ast.Call', attr: 'str', tree: 'ast.Module', own: 'str') -
         _settled(arg, tree, own) for arg in call.args))
 
 
-def _settled(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str') -> 'bool':
+def _settled(node: ast.AST | None, tree: ast.Module, own: str) -> bool:
     """Whether ``node`` of ``tree``, the module ``own`` is the last part of the name of, is a constant, a display
     of them, or a name bound once to a string :func:`spelt <_spelt>` that :func:`_replaced_attributes` reads no
     store of, whose methods are Python's own."""
@@ -3330,7 +3344,7 @@ def _settled(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str') -> 'bool
     return isinstance(node, ast.Constant)
 
 
-def _compared_alone(node: 'ast.AST', compare: 'ast.Compare', tree: 'ast.Module', own: 'str') -> 'bool':
+def _compared_alone(node: ast.AST, compare: ast.Compare, tree: ast.Module, own: str) -> bool:
     """Whether ``compare`` gives ``node``, one of its operands, to no other operand's method, in ``tree``, the module
     ``own`` is the last part of the name of: beside each operand next to it, by ``is`` or ``is not``, or by any other
     operator beside a constant only, since a reflected method or the right side's ``__contains__`` is given it; on
@@ -3354,12 +3368,12 @@ def _compared_alone(node: 'ast.AST', compare: 'ast.Compare', tree: 'ast.Module',
     return True
 
 
-def _machinery_path(path: 'str') -> 'bool':
+def _machinery_path(path: str) -> bool:
     """Whether the dotted ``path`` names :mod:`sys`, a module of :data:`_MACHINERY` or one under :mod:`importlib`."""
     return path == 'sys' or path in _MACHINERY or path.startswith('importlib.') and path[10:] in _IMPORTLIB_MODULES
 
 
-def _machinery_value(path: 'str') -> 'bool':
+def _machinery_value(path: str) -> bool:
     """Whether the dotted ``path`` names an attribute of a module of :func:`_machinery_path`, one of
     :data:`_PROBED` off :mod:`sys`, any other off one of the import machinery, as ``importlib.util.find_spec``."""
     owner, _, attr = path.rpartition('.')
@@ -3367,8 +3381,8 @@ def _machinery_value(path: 'str') -> 'bool':
         owner != 'sys' or attr in _PROBED or attr == '*')
 
 
-def _reach(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str',
-           seen: 'frozenset[str]' = frozenset()) -> 'Optional[frozenset[str]]':
+def _reach(node: ast.AST | None, tree: ast.Module, own: str,
+           seen: frozenset[str] = frozenset()) -> frozenset[str] | None:
     """The dotted names ``node`` of ``tree``, the module ``own`` is the last part of the name of, may be, ``*`` for a
     part this scan cannot spell: a name bound only by imports, or once to what it reads; an attribute, an item or a
     ``getattr`` of one, an item or ``get`` of what ``vars()`` or a ``__dict__`` is the namespace of, or a ``copy()`` of
@@ -3377,13 +3391,13 @@ def _reach(node: 'Optional[ast.AST]', tree: 'ast.Module', own: 'str',
     ``sys`` of anything is :mod:`sys`, as ``os.sys`` is, one ``__builtins__`` is :mod:`builtins`, as ``os.__builtins__``
     is, and so is the ``__self__`` of a builtin function the module never binds, as ``print.__self__`` (#550).
     :data:`None` for anything else."""
-    def reach(child: 'Optional[ast.AST]') -> 'Optional[frozenset[str]]':
+    def reach(child: ast.AST | None) -> frozenset[str] | None:
         return _reach(child, tree, own, seen)
 
-    def held(value: 'ast.AST') -> 'Optional[frozenset[str]]':  # what an item of it is off, a copy of a namespace's too
+    def held(value: ast.AST) -> frozenset[str] | None:  # what an item of it is off, a copy of a namespace's too
         return reach(_space(value) if _namespace_owner(value) is None and _space(value) is not None else value)
 
-    def joined(base: 'Optional[frozenset[str]]', key: 'Optional[ast.AST | str]') -> 'Optional[frozenset[str]]':
+    def joined(base: frozenset[str] | None, key: ast.AST | str | None) -> frozenset[str] | None:
         spelt = _spelt(key, own) if isinstance(key, ast.AST) else key
         part = '*' if spelt is None else spelt
         if part in ('sys', '__builtins__'):
@@ -3430,26 +3444,26 @@ class _Flow(NamedTuple):
     """What :func:`_read_only` follows a use through, in one module."""
 
     #: The module, and the last part of its name.
-    tree: 'ast.Module'
-    own: 'str'
+    tree: ast.Module
+    own: str
     #: Each node's parent, by ``id``.
-    parents: 'dict[int, ast.AST]'
+    parents: dict[int, ast.AST]
     #: Each name's loads.
-    loads: 'dict[str, list[ast.Name]]'
+    loads: dict[str, list[ast.Name]]
     #: The names, and as what, already followed.
-    seen: 'set[tuple[str, str]]'
+    seen: set[tuple[str, str]]
     #: The names bound to ``patch`` and to ``setattr`` or ``delattr``.
-    patchers: 'dict[str, frozenset[str]]'
-    setters: 'dict[str, frozenset[str]]'
+    patchers: dict[str, frozenset[str]]
+    setters: dict[str, frozenset[str]]
     #: The names augmented, and those spelt as an attribute or a string, which a name bound once cannot follow.
-    spelt: 'set[str]'
+    spelt: set[str]
     #: The names each value is bound to by an assignment of one target, plain, annotated, unpacked or with ``:=``.
-    binds: 'dict[int, list[ast.Name]]'
+    binds: dict[int, list[ast.Name]]
     #: The names of :data:`_TRUSTED` the module may rebind (:func:`_rebound_builtins`).
-    shadowed: 'frozenset[str]'
+    shadowed: frozenset[str]
 
 
-def _read_only(node: 'ast.AST', kind: 'str', flow: '_Flow') -> 'bool':
+def _read_only(node: ast.AST, kind: str, flow: _Flow) -> bool:
     """Whether what ``node`` is, as ``kind``, is only read where it is used, after JarryShaw/PyPCAPKit@ea18afa's
     ``_Trust._read_only`` (#562): a ``namespace``, ``vars()`` or a ``__dict__``, a ``value`` out of one or off one
     of the import machinery (:func:`_machinery_value`), a ``copy`` of a namespace, or a ``module``; each use not
@@ -3474,10 +3488,10 @@ def _read_only(node: 'ast.AST', kind: 'str', flow: '_Flow') -> 'bool':
     parent = parents.get(id(node))
     grand = parents.get(id(parent)) if parent is not None else None
 
-    def follow(child: 'ast.AST', also: 'str') -> 'bool':
+    def follow(child: ast.AST, also: str) -> bool:
         return _read_only(child, also, flow)
 
-    def bound(names: 'Iterable[ast.AST]', also: 'str') -> 'bool':
+    def bound(names: Iterable[ast.AST], also: str) -> bool:
         for name in names:
             if not isinstance(name, ast.Name) or name.id in flow.spelt:
                 return False
@@ -3487,7 +3501,7 @@ def _read_only(node: 'ast.AST', kind: 'str', flow: '_Flow') -> 'bool':
                     return False
         return True
 
-    def given(call: 'ast.Call') -> 'bool':
+    def given(call: ast.Call) -> bool:
         return (_method(call, frozenset({'patch'}), flow.patchers) is not None
                 or bool(_pins.referenced(call.func, frozenset({'setattr', 'delattr'}), flow.setters)))
 
@@ -3591,7 +3605,7 @@ def _read_only(node: 'ast.AST', kind: 'str', flow: '_Flow') -> 'bool':
     return False
 
 
-def _machinery_used(tree: 'ast.Module', own: 'str') -> 'bool':
+def _machinery_used(tree: ast.Module, own: str) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, uses :mod:`sys`, one of the import
     machinery or one under :mod:`importlib` (:func:`_machinery_path`), the namespace of one, ``vars()`` or a
     ``__dict__``, a copy of it or a value out of it, or a value off one, the probe too, other than as
@@ -3633,7 +3647,7 @@ def _machinery_used(tree: 'ast.Module', own: 'str') -> 'bool':
     reaching = _reaches_own_namespace(tree, flow.parents, own)
     selves = _selves(tree)
 
-    def namespace(node: 'ast.AST', seen: 'frozenset[str]' = frozenset()) -> 'Optional[ast.AST]':
+    def namespace(node: ast.AST, seen: frozenset[str] = frozenset()) -> ast.AST | None:
         if not isinstance(node, ast.Name):  # the builtins' by ``__builtins__`` is its own owner (#550)
             return node if _builtins_space(node) else _namespace_owner(node)
         values = bound.get(node.id, ())
@@ -3679,7 +3693,7 @@ _OWN_NAMESPACE = frozenset({'globals', 'locals', 'f_locals', 'f_globals', 'f_bac
                             'import_module', 'getmodule', 'resolve_name', 'locate', '__main__'})
 
 
-def _reaches_own_namespace(tree: 'ast.Module', parents: 'dict[int, ast.AST]', own: 'str') -> 'bool':
+def _reaches_own_namespace(tree: ast.Module, parents: dict[int, ast.AST], own: str) -> bool:
     """Whether ``tree``, the module ``own`` is the last part of the name of, each node's parent by ``id`` in
     ``parents``, may reach a namespace of its own or a frame's, by a name of :data:`_OWN_NAMESPACE` or ``vars``
     uncalled or given nothing, through which a name bound to a namespace may be reached unnamed, as ``globals()['d']``
@@ -3707,7 +3721,7 @@ def _reaches_own_namespace(tree: 'ast.Module', parents: 'dict[int, ast.AST]', ow
     return False
 
 
-def _held_read(node: 'ast.AST', flow: '_Flow', reaching: 'bool') -> 'bool':
+def _held_read(node: ast.AST, flow: _Flow, reaching: bool) -> bool:
     """Whether ``node``, the namespace of :mod:`builtins` or of an owner :func:`_reach` cannot trace, is only read
     where it is: an item of it loaded, or ``get`` or ``__getitem__`` called on it, by a key :func:`_spelt` spells, as
     ``getattr`` of that key reads, one of :data:`_HELD_READS` called on it, a ``copy`` of it read so in turn, the
@@ -3746,7 +3760,7 @@ def _held_read(node: 'ast.AST', flow: '_Flow', reaching: 'bool') -> 'bool':
 
 
 @functools.lru_cache(maxsize=None)
-def _imported_sources(source: 'pathlib.Path') -> 'Optional[frozenset[pathlib.Path]]':
+def _imported_sources(source: pathlib.Path) -> frozenset[pathlib.Path] | None:
     """The sources of this repository an import anywhere in the module at ``source`` may run: an ``import``, a ``from``
     import, relative ones resolved against its package, and one of :data:`_IMPORTERS` or :data:`_LOADERS`, as
     ``pkgutil.resolve_name``, ``pydoc.locate`` and ``runpy.run_module``, given a string it spells, first or by
@@ -3773,7 +3787,7 @@ def _imported_sources(source: 'pathlib.Path') -> 'Optional[frozenset[pathlib.Pat
     importers = _call_aliases(parsed[1], _IMPORTERS | _LOADERS)
     runners = _call_aliases(parsed[1], _RUN_ANY)
     parents = {id(child): parent for parent in ast.walk(parsed[1]) for child in ast.iter_child_nodes(parent)}
-    found = set()  # type: set[pathlib.Path]
+    found: set[pathlib.Path] = set()
     for node in ast.walk(parsed[1]):
         parent = parents.get(id(node))
         if (isinstance(node, ast.expr) and isinstance(getattr(node, 'ctx', ast.Load()), ast.Load)
@@ -3832,20 +3846,20 @@ def _imported_sources(source: 'pathlib.Path') -> 'Optional[frozenset[pathlib.Pat
 
 
 @functools.lru_cache(maxsize=None)
-def _own_writes(source: 'pathlib.Path') -> 'bool':
+def _own_writes(source: pathlib.Path) -> bool:
     """Whether the module of this repository at ``source`` may set an entry of ``sys.modules`` by its own
     statements (:func:`_tree_writes`), or cannot be read."""
     parsed = _parse(source)
     return parsed is None or _tree_writes(parsed[1])
 
 
-def _tree_writes(tree: 'ast.Module') -> 'bool':
+def _tree_writes(tree: ast.Module) -> bool:
     """Whether ``tree`` may set an entry of ``sys.modules`` by its own statements, as :func:`_written` reads it
     ``strict``, a name ``from sys import modules`` binds among its tables and a ``patch`` of its own, as
     :func:`_context` reads one, no patcher; a store or a patch replacing ``__import__`` reads as setting any."""
     patch = frozenset({'patch'})
     bound = _name_bindings(tree)
-    imports = {}  # type: dict[str, list[str]]
+    imports: dict[str, list[str]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -3867,8 +3881,8 @@ def _tree_writes(tree: 'ast.Module') -> 'bool':
     return bool(_written(tree, tables, patchers, '', paths, strict=True))
 
 
-def _where_bound(parts: 'tuple[str, ...]', own: 'str', seen: 'frozenset[str]',
-                 read: 'Callable[[ast.AST, str, _Owners, tuple[str, ...], frozenset[str]], bool]') -> 'bool':
+def _where_bound(parts: tuple[str, ...], own: str, seen: frozenset[str],
+                 read: Callable[[ast.AST, str, _Owners, tuple[str, ...], frozenset[str]], bool]) -> bool:
     """Whether what the dotted ``parts`` reach, an import reaching the first, passes ``read``: anything off a
     module of no package of this repository does, and a module of one; an attribute of one is ``read`` in its
     source, the rest of ``parts`` its chain, where no cycle leads back to it. None does where a module of this
@@ -3903,7 +3917,7 @@ _CALLS = frozenset({'str', 'repr', 'int', 'bool', 'len', 'tuple', 'list', 'dict'
 _METHODS = frozenset({'exec_module', 'resolve'})
 
 
-def _given(helper: 'ast.AST', call: 'Optional[ast.Call]') -> 'ast.AST':
+def _given(helper: ast.AST, call: ast.Call | None) -> ast.AST:
     """``helper`` as ``call`` runs it: each parameter bound only as one, given a constant by ``call``, replaced by
     it."""
     if call is None:
@@ -3916,7 +3930,7 @@ def _given(helper: 'ast.AST', call: 'Optional[ast.Call]') -> 'ast.AST':
                and isinstance(value, ast.Constant)}
 
     class Given(ast.NodeTransformer):
-        def visit_Name(self, node: 'ast.Name') -> 'ast.AST':
+        def visit_Name(self, node: ast.Name) -> ast.AST:
             if node.id in strings:
                 return ast.copy_location(ast.Constant(strings[node.id]), node)
             return node
@@ -3924,7 +3938,7 @@ def _given(helper: 'ast.AST', call: 'Optional[ast.Call]') -> 'ast.AST':
     return Given().visit(copy.deepcopy(helper)) if strings else helper
 
 
-def _stringy(node: 'ast.AST') -> 'bool':
+def _stringy(node: ast.AST) -> bool:
     """Whether ``node`` builds a string: an f-string, a ``+`` or ``%`` with a string on its left or right, or
     ``str.format`` or ``str.join`` called on a string or on ``str``."""
     if isinstance(node, ast.JoinedStr):
@@ -3937,14 +3951,14 @@ def _stringy(node: 'ast.AST') -> 'bool':
                  or isinstance(node.func.value, ast.Name) and node.func.value.id == 'str'))
 
 
-def _own_locals(node: 'ast.AST') -> 'frozenset[str]':
+def _own_locals(node: ast.AST) -> frozenset[str]:
     """The names a ``def`` or ``lambda`` binds in its own scope, its parameters among them, but none it declares
     ``global`` or ``nonlocal``; none for anything else, whose names are the module's. A name bound in a scope
     within, of a ``def``, ``lambda``, ``class`` or comprehension, is not one of them."""
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         return frozenset()
     names = set(_parameter_names(node.args))
-    declared = set()  # type: set[str]
+    declared: set[str] = set()
     for inner in _scope_nodes(node.body if isinstance(node.body, list) else [node.body]):
         if isinstance(inner, ast.Name) and not isinstance(inner.ctx, ast.Load):
             names.add(inner.id)
@@ -3960,7 +3974,7 @@ def _own_locals(node: 'ast.AST') -> 'frozenset[str]':
     return frozenset(names - declared)
 
 
-def _callable(call: 'ast.Call', local: 'frozenset[str]', owners: '_Owners') -> 'bool':
+def _callable(call: ast.Call, local: frozenset[str], owners: _Owners) -> bool:
     """Whether a helper whose locals are ``local`` may make ``call``: one building a string (:func:`_stringy`); of a
     helper of ``owners``, which is read in turn, or ``getattr``; of one of :data:`_CALLS`, a builtin the module does
     not bind or the dotted name an import binds a name to, with the attributes off it; or of a method of
@@ -3980,8 +3994,8 @@ def _callable(call: 'ast.Call', local: 'frozenset[str]', owners: '_Owners') -> '
     return isinstance(func, ast.Attribute) and func.attr in _METHODS
 
 
-def _clean_import(name: 'ast.AST', own: 'str', owners: '_Owners', chain: 'tuple[str, ...]',
-                  seen: 'frozenset[str]') -> 'bool':
+def _clean_import(name: ast.AST, own: str, owners: _Owners, chain: tuple[str, ...],
+                  seen: frozenset[str]) -> bool:
     """Whether a helper reading the ``chain`` of attributes off the import ``name`` reads nothing that may be the
     module itself: no relative import, no import with a part naming the module or one of :data:`_REACHING`, and,
     off a module of this repository, an attribute :func:`clean <_clean>` where it is bound."""
@@ -3993,7 +4007,7 @@ def _clean_import(name: 'ast.AST', own: 'str', owners: '_Owners', chain: 'tuple[
     return True
 
 
-def _clean(node: 'ast.AST', own: 'str', owners: '_Owners', seen: 'frozenset[str]' = frozenset()) -> 'bool':
+def _clean(node: ast.AST, own: str, owners: _Owners, seen: frozenset[str] = frozenset()) -> bool:
     """Whether ``node``, and each helper of ``owners`` it calls by name, gives nothing that is the module itself or
     holds it, so far as this scan can tell: it reads none of :data:`_REACHING`, no name of ``owners.modules``, no
     attribute or string with a part naming the module, no attribute of ``owners.loose``, an import only as
@@ -4020,7 +4034,8 @@ def _clean(node: 'ast.AST', own: 'str', owners: '_Owners', seen: 'frozenset[str]
             return False
         if isinstance(inner, ast.Name) and inner.id not in local:
             name, call = inner.id, calls.get(id(inner))
-            chain, above = [], parents.get(id(inner))  # type: list[str], Optional[ast.AST]
+            chain: list[str] = []
+            above: ast.AST | None = parents.get(id(inner))
             while isinstance(above, ast.Attribute):
                 chain.append(above.attr)
                 above = parents.get(id(above))
@@ -4053,15 +4068,15 @@ def _clean(node: 'ast.AST', own: 'str', owners: '_Owners', seen: 'frozenset[str]
     return True
 
 
-def _chained(node: 'Optional[ast.AST]') -> 'Optional[ast.AST]':
+def _chained(node: ast.AST | None) -> ast.AST | None:
     """What a chain of attributes and items ``node`` is starts at."""
     while isinstance(node, (ast.Attribute, ast.Subscript)):
         node = node.value
     return node
 
 
-def _imported(path: 'str', own: 'str', owners: '_Owners', chain: 'tuple[str, ...]',
-              seen: 'frozenset[str]') -> 'bool':
+def _imported(path: str, own: str, owners: _Owners, chain: tuple[str, ...],
+              seen: frozenset[str]) -> bool:
     """Whether the ``chain`` of attributes off what an import of the dotted ``path`` binds is not the module
     itself: the import absolute, no part of ``path`` naming the module, no part after its first an attribute of
     ``owners.loose``, no entry of ``owners.written`` it may find (:func:`_affected`), and, off a module of this
@@ -4071,7 +4086,7 @@ def _imported(path: 'str', own: 'str', owners: '_Owners', chain: 'tuple[str, ...
             and not _affected(path, owners.written) and _where_bound(parts, own, seen, _foreign))
 
 
-def _target(text: 'str', own: 'str', owners: '_Owners') -> 'bool':
+def _target(text: str, own: str, owners: _Owners) -> bool:
     """Whether what the dotted string ``text`` names, as :func:`pkgutil.resolve_name` finds a target of
     :mod:`unittest.mock`, is not the module itself, as :func:`_foreign` reads the chain of its other parts off a name
     an import of its first binds, a ``:`` parting two as a ``.`` does. Through a part :func:`naming the module
@@ -4093,8 +4108,8 @@ def _target(text: 'str', own: 'str', owners: '_Owners') -> 'bool':
     return '*' not in owners.loose and _imported(parts[0], own, owners, tuple(parts[1:]), frozenset())
 
 
-def _foreign(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners', chain: 'tuple[str, ...]' = (),
-             seen: 'frozenset[str]' = frozenset()) -> 'bool':
+def _foreign(node: ast.AST | None, own: str, owners: _Owners, chain: tuple[str, ...] = (),
+             seen: frozenset[str] = frozenset()) -> bool:
     """Whether ``node``, then the attributes ``chain`` names, which :func:`_the_module` does not take for the module
     itself, is not it, so far as this scan can tell. None of ``chain``, nor a name ``node`` is, may be an attribute
     of ``owners.loose``, since each is an attribute of an object a store may set, the name one of the module's;
@@ -4122,7 +4137,8 @@ def _foreign(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners', chain: 't
             return own not in chain and _clean(value, own, owners)
         return value is not None and name not in seen and _foreign(value, own, owners, chain, seen | {name})
     if isinstance(node, ast.Subscript):
-        key, table = node.slice, node.value  # type: Optional[ast.AST], Optional[ast.AST]
+        key: ast.AST | None = node.slice
+        table: ast.AST | None = node.value
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _LOOKUPS:
         key, table = (node.args[0] if node.args else None), node.func.value
         if len(node.args) > 1 and not _foreign(node.args[1], own, owners, chain, seen):
@@ -4148,20 +4164,20 @@ def _foreign(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners', chain: 't
 _MOCKS = frozenset({'unittest.mock', 'mock'})
 
 
-def _mocked(node: 'Optional[ast.AST]', owners: '_Owners') -> 'bool':
+def _mocked(node: ast.AST | None, owners: _Owners) -> bool:
     """Whether ``node`` is a dotted name off an import that spells one of :data:`_MOCKS`."""
     head, _, rest = (_dotted(node) or '').partition('.')
     return any('.'.join(part for part in (path, rest) if part) in _MOCKS for path in owners.paths.get(head, ()))
 
 
-def _patching(name: 'object', mocked: 'bool') -> 'bool':
+def _patching(name: object, mocked: bool) -> bool:
     """Whether ``name`` is an attribute that may patch, other than :mod:`unittest.mock`'s own ``patch`` where
     ``mocked`` says it hangs off that: one holding ``patch``, as ``_patch_object`` and ``patcher`` do, or one this
     scan cannot spell."""
     return not isinstance(name, str) or 'patch' in name and not (name == 'patch' and mocked)
 
 
-def _repository_name(path: 'str', name: 'object', owners: '_Owners', own: 'str') -> 'bool':
+def _repository_name(path: str, name: object, owners: _Owners, own: str) -> bool:
     """Whether the attribute ``name`` of what an import of the dotted ``path`` binds is no patcher, so far as this
     scan can tell: the import absolute, of no entry :attr:`written <_Owners.written>`, no part after its first an
     attribute of ``owners.loose``, and ``path`` a module of this repository (:func:`_repository`); then ``name`` a
@@ -4188,7 +4204,7 @@ def _repository_name(path: 'str', name: 'object', owners: '_Owners', own: 'str')
 _PATCHING = frozenset({'unittest', 'mock', 'sys', 'importlib', 'builtins'})
 
 
-def _top_bindings(tree: 'ast.Module | ast.ClassDef') -> 'dict[str, list[ast.AST]]':
+def _top_bindings(tree: ast.Module | ast.ClassDef) -> dict[str, list[ast.AST]]:
     """Each name ``tree``, a module or a ``class`` body, binds at its top level, and each statement or value
     binding it: a ``def`` or ``class``, an ``import``, the value of an assignment, or the statement binding it any
     other way, as the ``global`` statement in a ``def`` of a module does; read once per tree, as
@@ -4201,7 +4217,7 @@ def _top_bindings(tree: 'ast.Module | ast.ClassDef') -> 'dict[str, list[ast.AST]
     assigned = {id(target): node.value for node in scope if isinstance(node, (ast.Assign, ast.AnnAssign))
                 and node.value is not None
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])}
-    top = {}  # type: dict[str, list[ast.AST]]
+    top: dict[str, list[ast.AST]] = {}
     for node in scope:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             top.setdefault(node.name, []).append(node)
@@ -4234,7 +4250,7 @@ _RESOLVING = frozenset({'getattr'}).union(_PATCHING, _FETCHING, _REACHING, _GETT
                                           _LOADERS, _RUN_ANY, _NAMESPACE_WRITERS, _NAMESPACES, _FINDERS)
 
 
-def _resolving(named: 'Optional[str]') -> 'bool':
+def _resolving(named: str | None) -> bool:
     """Whether ``pkgutil.resolve_name`` given the string ``named``, :data:`None` for one it cannot spell, may get a
     patcher or a way to one: where it is :data:`None`, cannot be built (:data:`_RAISES`), or has a part, a ``:``
     parting it too, of :data:`_RESOLVING` or holding ``patch``, as ``'os.sys.modules'`` and
@@ -4244,17 +4260,17 @@ def _resolving(named: 'Optional[str]') -> 'bool':
 
 
 #: The sources :func:`_set_on` is reading, one through another, each with the module it reads for.
-_SELF_READING = set()  # type: set[tuple[pathlib.Path, str]]
+_SELF_READING: set[tuple[pathlib.Path, str]] = set()
 
 
 @functools.lru_cache(maxsize=None)
-def _self_set(source: 'pathlib.Path') -> 'frozenset[str]':
+def _self_set(source: pathlib.Path) -> frozenset[str]:
     """The names the module of this repository at ``source`` may set on itself, as :func:`_set_on` reads them."""
     return _set_on(source, _own_name(source))
 
 
 @functools.lru_cache(maxsize=None)
-def _set_on(source: 'pathlib.Path', own: 'str') -> 'frozenset[str]':
+def _set_on(source: pathlib.Path, own: str) -> frozenset[str]:
     """The names the module of this repository at ``source`` may set on the module ``own`` is the last part of the
     name of, itself or another, ``*`` standing for any: an attribute
     it stores or deletes on what :func:`_the_module` reads as the module, one ``patch.object`` given the module
@@ -4275,10 +4291,10 @@ def _set_on(source: 'pathlib.Path', own: 'str') -> 'frozenset[str]':
         owners, patchers = _context(tree, own)
         setters = _call_aliases(tree, frozenset({'setattr', 'delattr'}))
 
-        def module(value: 'Optional[ast.AST]') -> 'bool':
+        def module(value: ast.AST | None) -> bool:
             return _the_module(value, owners.modules, owners.tables, owners.importers, own)
 
-        found = set()  # type: set[str]
+        found: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load) and module(node.value):
                 found.add(node.attr)
@@ -4315,11 +4331,11 @@ def _set_on(source: 'pathlib.Path', own: 'str') -> 'frozenset[str]':
 
 
 @functools.lru_cache(maxsize=None)
-def _spellings(root: 'pathlib.Path') -> 'dict[str, frozenset[pathlib.Path]]':
+def _spellings(root: pathlib.Path) -> dict[str, frozenset[pathlib.Path]]:
     """Each word, as Python reads an identifier, the text of a module under ``root`` an import may run spells, with
     the modules spelling it; ``*`` for one that cannot be read. An import runs no module under a directory whose
     name starts with a dot."""
-    index = {}  # type: dict[str, set[pathlib.Path]]
+    index: dict[str, set[pathlib.Path]] = {}
     for entry in sorted(root.iterdir()):
         if entry.name.startswith('.'):
             continue
@@ -4337,13 +4353,13 @@ def _spellings(root: 'pathlib.Path') -> 'dict[str, frozenset[pathlib.Path]]':
     return {word: frozenset(files) for word, files in index.items()}
 
 
-def _repository_bound(name: 'str', paths: 'dict[str, tuple[str, ...]]') -> 'bool':
+def _repository_bound(name: str, paths: dict[str, tuple[str, ...]]) -> bool:
     """Whether an import of a module of this repository binds ``name``, ``paths`` holding each name imports bind,
     or a relative one, whose package is not read here."""
     return any(path.startswith('.') or _repository(tuple(path.split('.'))) is not None for path in paths.get(name, ()))
 
 
-def _others_set(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
+def _others_set(tree: ast.Module, own: str) -> frozenset[str]:
     """The names of the module ``tree`` is, ``own`` the last part of its name, that another module of this
     repository it may run may set on it (:func:`_set_on`), ``*`` standing for any (#547): one that an absolute
     import runs, or a string naming a module of this repository, as a ``patch`` target or what
@@ -4356,7 +4372,8 @@ def _others_set(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     as ``o.mark(sys.modules[__name__])`` may."""
     spelling = _spellings(ROOT)
     spelt = spelling.get(own, frozenset()) | spelling.get('*', frozenset())
-    roots, unread = set(), False  # type: set[pathlib.Path], bool
+    roots: set[pathlib.Path] = set()
+    unread: bool = False
     owners = _context(tree, own)[0]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -4388,7 +4405,7 @@ def _others_set(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
             continue
         todo.extend(found - seen)
         seen |= found
-    names = set()  # type: set[str]
+    names: set[str] = set()
     for source in sorted(spelt):
         parsed = _parse(source)
         if (unread or source in seen) and not (parsed is not None and parsed[1] is tree):
@@ -4397,8 +4414,8 @@ def _others_set(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
 
 
 @functools.lru_cache(maxsize=None)
-def _patcher_free(source: 'pathlib.Path', name: 'Optional[str]' = None,
-                  seen: 'frozenset[tuple[pathlib.Path, Optional[str]]]' = frozenset()) -> 'bool':
+def _patcher_free(source: pathlib.Path, name: str | None = None,
+                  seen: frozenset[tuple[pathlib.Path, str | None]] = frozenset()) -> bool:
     """Whether the name ``name`` the module of this repository at ``source`` binds, or every name it binds where
     ``name`` is :data:`None`, may be no patcher nor reach one, as :data:`_PATCHING` holds them, so far as the
     module's own top-level statements tell: the module can be read, binds no module ``__getattr__``, no alias of
@@ -4454,8 +4471,8 @@ def _patcher_free(source: 'pathlib.Path', name: 'Optional[str]' = None,
     return True
 
 
-def _reaches_free(node: 'ast.AST', source: 'pathlib.Path', alias: 'str', top: 'dict[str, list[ast.AST]]',
-                  seen: 'frozenset[tuple[pathlib.Path, Optional[str]]]') -> 'bool':
+def _reaches_free(node: ast.AST, source: pathlib.Path, alias: str, top: dict[str, list[ast.AST]],
+                  seen: frozenset[tuple[pathlib.Path, str | None]]) -> bool:
     """Whether the value ``node`` the module of this repository at ``source`` binds ``alias`` to, or the body of a
     ``def`` it calls, reaches no patcher, as :func:`_patcher_free` reads one: it reads no name or attribute holding
     ``patch`` or of :data:`_FETCHING`, reaches ``getattr`` only as a call of it by a constant name, imports no module of
@@ -4490,7 +4507,7 @@ def _reaches_free(node: 'ast.AST', source: 'pathlib.Path', alias: 'str', top: 'd
             continue
         if (source, read.id) in seen or not _patcher_free(source, read.id, seen | {(source, alias)}):
             return False
-        chain = read  # type: ast.AST
+        chain: ast.AST = read
         while isinstance(parents.get(id(chain)), ast.Attribute):
             chain = parents[id(chain)]
         parts = tuple((_dotted(chain) or read.id).split('.'))
@@ -4516,22 +4533,22 @@ class _Sources(NamedTuple):
     """What :func:`_reaching` reads a module's names through, as :func:`_sources` finds it, and what it has read."""
 
     #: What each name is bound to, a value and whether an item of it, or an import's dotted name.
-    bound: 'dict[str, list[tuple[ast.expr | str, bool]]]'
+    bound: dict[str, list[tuple[ast.expr | str, bool]]]
     #: The names some binding of which may reach a patcher a module of this repository binds (:func:`_mentions`).
-    tainted: 'set[str]'
+    tainted: set[str]
     #: What holds each node of the module, by its :func:`id`.
-    parents: 'dict[int, ast.AST]'
+    parents: dict[int, ast.AST]
     #: What :func:`_reaching` has read each name as, with the chain off it and whether ``held``, so far.
-    read: 'dict[tuple[str, tuple[str, ...], bool], bool]'
+    read: dict[tuple[str, tuple[str, ...], bool], bool]
     #: What :func:`_imports_reach` has read each dotted name as, with the chain off it and whether ``held``.
-    imports: 'dict[tuple[str, tuple[str, ...], bool], bool]'
+    imports: dict[tuple[str, tuple[str, ...], bool], bool]
     #: The names :func:`_reaching` is reading, and those of them read on the way, as none so far.
-    pending: 'set[tuple[str, tuple[str, ...], bool]]'
-    peeked: 'set[tuple[str, tuple[str, ...], bool]]'
+    pending: set[tuple[str, tuple[str, ...], bool]]
+    peeked: set[tuple[str, tuple[str, ...], bool]]
     #: How often a name read on the way as none has turned out to reach one.
-    flips: 'list[int]'
+    flips: list[int]
     #: The names the module calls :mod:`unittest.mock`'s ``patch`` by (:func:`_context`).
-    patchers: 'dict[str, frozenset[str]]'
+    patchers: dict[str, frozenset[str]]
 
 
 #: What a chain :func:`_reaching` follows holds for an item, as no attribute can be named.
@@ -4548,7 +4565,7 @@ _CHAINED = 8
 _DEEPEST = 100
 
 
-def _repository_call(node: 'ast.Call', owners: '_Owners', own: 'str', sources: '_Sources') -> 'bool':
+def _repository_call(node: ast.Call, owners: _Owners, own: str, sources: _Sources) -> bool:
     """Whether what the call ``node`` calls may be a patcher, or ``getattr``, a module of this repository binds, so
     that what the call does is not read, as :func:`_reaching` reads it through what ``sources`` (:func:`_sources`)
     binds each name to; none where it :func:`mentions <_mentions>` no such patcher. Where a name read on the way as
@@ -4566,8 +4583,8 @@ def _repository_call(node: 'ast.Call', owners: '_Owners', own: 'str', sources: '
             return found
 
 
-def _reaching(node: 'ast.AST', rest: 'tuple[str, ...]', held: 'bool', owners: '_Owners', own: 'str',
-              sources: '_Sources') -> 'bool':
+def _reaching(node: ast.AST, rest: tuple[str, ...], held: bool, owners: _Owners, own: str,
+              sources: _Sources) -> bool:
     """Whether what ``node`` evaluates to, the chain ``rest`` off it, of attributes and items (:data:`_ITEM`), or what
     may be got off or out of that where ``held``, may be a patcher or ``getattr`` a module of this repository binds:
     through a chain off a name an import binds (:func:`_imports_reach`), off a module an ``import_module`` or
@@ -4584,7 +4601,7 @@ def _reaching(node: 'ast.AST', rest: 'tuple[str, ...]', held: 'bool', owners: '_
     x.y``, and a name read through :data:`_DEEPEST` others; a name no binding of which :func:`mentions <_mentions>` such
     a patcher, in turn, it reads as none. A name it is reading already, read again with the same chain, is read as none
     so far (:class:`_Sources`)."""
-    links = []  # type: list[str]
+    links: list[str] = []
     while isinstance(node, (ast.Attribute, ast.Subscript)) and _entry(node, owners) is None:
         links.append(_ITEM if isinstance(node, ast.Subscript) else node.attr)  # type: ignore[union-attr]
         node = node.value
@@ -4651,7 +4668,7 @@ def _reaching(node: 'ast.AST', rest: 'tuple[str, ...]', held: 'bool', owners: '_
     return _within(node, rest, held, owners, own, sources)
 
 
-def _getting(node: 'ast.Call', method: 'str', owners: '_Owners', sources: '_Sources') -> 'bool':
+def _getting(node: ast.Call, method: str, owners: _Owners, sources: _Sources) -> bool:
     """Whether a method of :data:`_STARTING` off what the call ``node`` of ``patch``, or of its attribute ``method``,
     makes may run what leads to a patcher a module of this repository binds: where the call, anything it is given
     but the owner of ``patch.object`` or ``patch.multiple``, :func:`mentions <_mentions>` one, as ``new_callable``,
@@ -4674,7 +4691,7 @@ def _getting(node: 'ast.Call', method: 'str', owners: '_Owners', sources: '_Sour
 
 
 @functools.lru_cache(maxsize=None)
-def _getattr_bound(source: 'pathlib.Path') -> 'bool':
+def _getattr_bound(source: pathlib.Path) -> bool:
     """Whether the module of this repository at ``source`` may have a module ``__getattr__`` or another class: it
     cannot be read, binds ``__getattr__`` or imports ``*`` at its top level, may set ``__getattr__`` or
     ``__class__`` on itself (:func:`_self_set`), or writes its namespace any way but giving ``__import__``
@@ -4687,8 +4704,8 @@ def _getattr_bound(source: 'pathlib.Path') -> 'bool':
             or _namespace_written(_unglobbed(parsed[1])))
 
 
-def _within(node: 'ast.AST', rest: 'tuple[str, ...]', held: 'bool', owners: '_Owners', own: 'str',
-            sources: '_Sources') -> 'bool':
+def _within(node: ast.AST, rest: tuple[str, ...], held: bool, owners: _Owners, own: str,
+            sources: _Sources) -> bool:
     """Whether what ``node``, a call, a ``lambda`` or another expression :func:`_reaching` reads as what may be got
     off or out of anything it holds, evaluates to, the chain ``rest`` off it, or what may be got off or out of that
     where ``held``, may be a patcher or ``getattr`` a module of this repository binds: a name an import binds only,
@@ -4717,7 +4734,7 @@ def _within(node: 'ast.AST', rest: 'tuple[str, ...]', held: 'bool', owners: '_Ow
     return False
 
 
-def _imports_reach(path: 'str', rest: 'tuple[str, ...]', held: 'bool', sources: '_Sources') -> 'bool':
+def _imports_reach(path: str, rest: tuple[str, ...], held: bool, sources: _Sources) -> bool:
     """Whether the chain ``rest`` off what an import of the dotted ``path`` binds, or what may be got off or out of
     that where ``held``, may be a patcher a module of this repository binds, as :func:`_leads` reads it: a relative
     import may; read once for each in ``sources``."""
@@ -4727,7 +4744,7 @@ def _imports_reach(path: 'str', rest: 'tuple[str, ...]', held: 'bool', sources: 
     return sources.imports[key]
 
 
-def _leads(parts: 'tuple[str, ...]', rest: 'tuple[str, ...]', held: 'bool') -> 'bool':
+def _leads(parts: tuple[str, ...], rest: tuple[str, ...], held: bool) -> bool:
     """Whether the chain ``rest`` off what the dotted ``parts`` name, or what may be got off or out of that where
     ``held``, may be a patcher a module of this repository binds: the attributes before its first item lead through
     one of this repository (:func:`_repository`) to what :func:`_repository_reaches` cannot tell from one, an item
@@ -4737,7 +4754,7 @@ def _leads(parts: 'tuple[str, ...]', rest: 'tuple[str, ...]', held: 'bool') -> '
     return found is not None and _repository_reaches(found, held or head < len(rest))
 
 
-def _sources(tree: 'ast.Module', owners: '_Owners', patchers: 'dict[str, frozenset[str]]') -> '_Sources':
+def _sources(tree: ast.Module, owners: _Owners, patchers: dict[str, frozenset[str]]) -> _Sources:
     """What each name ``tree``, whose :class:`_Owners` are ``owners`` and which calls ``patch`` by ``patchers``, binds,
     in any scope, is bound to, for :func:`_reaching`: the value of an assignment, a ``:=`` or an annotated one, element
     by element where a tuple or list is unpacked from one as long, else as an item of it (``True``), as for an augmented
@@ -4748,9 +4765,9 @@ def _sources(tree: 'ast.Module', owners: '_Owners', patchers: 'dict[str, frozens
     :func:`mentions <_mentions>` what may lead to a patcher a module of this repository binds, through a tainted name
     too, or imports from one (:func:`_tainting`), but for a name only imports bind, which :func:`_reaching` reads with
     the chain off it."""
-    found = {}  # type: dict[str, list[tuple[ast.expr | str, bool]]]
+    found: dict[str, list[tuple[ast.expr | str, bool]]] = {}
 
-    def bind(target: 'ast.AST', value: 'ast.expr', element: 'bool') -> 'None':
+    def bind(target: ast.AST, value: ast.expr, element: bool) -> None:
         if isinstance(target, ast.Name):
             found.setdefault(target.id, []).append((value, element))
         elif isinstance(target, ast.Starred):
@@ -4804,10 +4821,12 @@ def _sources(tree: 'ast.Module', owners: '_Owners', patchers: 'dict[str, frozens
         sources.tainted.update(more)
 
 
-def _gives(node: 'Union[ast.FunctionDef, ast.AsyncFunctionDef]') -> 'list[ast.expr]':
+def _gives(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.expr]:
     """What a call of the ``def`` ``node`` may give, as :func:`_sources` reads it: the value of each ``return``, and
     a tuple of the value of each ``yield`` and, unpacked, of each ``yield from``, none in a scope within it."""
-    returned, yielded, todo = [], [], list(node.body)  # type: list[ast.expr], list[ast.expr], list[ast.AST]
+    returned: list[ast.expr] = []
+    yielded: list[ast.expr] = []
+    todo: list[ast.AST] = list(node.body)
     while todo:
         each = todo.pop()
         if isinstance(each, (ast.Return, ast.Yield, ast.YieldFrom)) and each.value is not None:
@@ -4820,13 +4839,13 @@ def _gives(node: 'Union[ast.FunctionDef, ast.AsyncFunctionDef]') -> 'list[ast.ex
     return [*returned, *([ast.Tuple(yielded, ast.Load())] if yielded else [])]
 
 
-def _tainting(path: 'str') -> 'bool':
+def _tainting(path: str) -> bool:
     """Whether an import of the dotted ``path`` may bind what reaches a module of this repository: a relative one, or
     one whose first part names one (:func:`_repository`)."""
     return path.startswith('.') or _repository((path.partition('.')[0],)) is not None
 
 
-def _mentions(node: 'ast.AST', owners: '_Owners', sources: '_Sources') -> 'bool':
+def _mentions(node: ast.AST, owners: _Owners, sources: _Sources) -> bool:
     """Whether anything within ``node`` may lead to a patcher a module of this repository binds, followed on or not:
     a name ``sources`` taints; or what an import binds only, an entry of ``sys.modules`` (:func:`_entry`) or a module
     an ``import_module`` or ``__import__`` call gives (:func:`_called_module`), with the chain off it
@@ -4847,7 +4866,7 @@ def _mentions(node: 'ast.AST', owners: '_Owners', sources: '_Sources') -> 'bool'
     return False
 
 
-def _off(parts: 'tuple[str, ...]', chain: 'tuple[str, ...]') -> 'bool':
+def _off(parts: tuple[str, ...], chain: tuple[str, ...]) -> bool:
     """Whether the chain ``chain`` off what the dotted ``parts`` name, followed on or not, may lead to a patcher a
     module of this repository binds: where it takes an item, what may be got out of what the attributes before it
     lead to (:func:`_leads`); else what they lead to or anything off or out of that, past each module on the way
@@ -4866,10 +4885,10 @@ def _off(parts: 'tuple[str, ...]', chain: 'tuple[str, ...]') -> 'bool':
     return False
 
 
-def _climbed(node: 'ast.AST', parents: 'dict[int, ast.AST]') -> 'tuple[str, ...]':
+def _climbed(node: ast.AST, parents: dict[int, ast.AST]) -> tuple[str, ...]:
     """The chain off ``node`` that ``parents`` holds it in, of attributes and items (:data:`_ITEM`), as
     :func:`_reaching` reads such a chain."""
-    chain = []  # type: list[str]
+    chain: list[str] = []
     parent = parents.get(id(node))
     while isinstance(parent, (ast.Attribute, ast.Subscript)) and parent.value is node:
         chain.append(_ITEM if isinstance(parent, ast.Subscript) else parent.attr)
@@ -4877,7 +4896,7 @@ def _climbed(node: 'ast.AST', parents: 'dict[int, ast.AST]') -> 'tuple[str, ...]
     return tuple(chain)
 
 
-def _entry(node: 'ast.AST', owners: '_Owners') -> 'Optional[tuple[str, ...]]':
+def _entry(node: ast.AST, owners: _Owners) -> tuple[str, ...] | None:
     """The dotted name of the entry of ``sys.modules`` the subscript ``node`` reads, off ``sys`` or a name of
     :attr:`_Owners.tables`, ``()`` for a key it cannot spell; :data:`None` for anything else, and for a key built of
     ``__name__``, which the module itself is read as."""
@@ -4890,7 +4909,7 @@ def _entry(node: 'ast.AST', owners: '_Owners') -> 'Optional[tuple[str, ...]]':
     return () if named is None else None if '\0' in named else tuple(named.split('.'))
 
 
-def _called_module(node: 'ast.AST', importers: 'dict[str, frozenset[str]]', own: 'str') -> 'Optional[tuple[str, ...]]':
+def _called_module(node: ast.AST, importers: dict[str, frozenset[str]], own: str) -> tuple[str, ...] | None:
     """The dotted name of the module the call ``node`` of one of :data:`_IMPORTERS`, as an attribute or by a name
     of ``importers``, returns: the one it is given, as :func:`_spelt` spells it with ``own`` for ``__name__``, or,
     for ``__import__`` given no ``fromlist`` or an empty one, its first part; ``()`` where it cannot tell, as for a
@@ -4918,7 +4937,7 @@ def _called_module(node: 'ast.AST', importers: 'dict[str, frozenset[str]]', own:
     return parts if isinstance(listed, (ast.List, ast.Tuple, ast.Set)) and listed.elts else ()
 
 
-def _repository_reaches(found: 'tuple[Optional[pathlib.Path], tuple[str, ...]]', held: 'bool') -> 'bool':
+def _repository_reaches(found: tuple[pathlib.Path | None, tuple[str, ...]], held: bool) -> bool:
     """Whether what the attributes ``found[1]`` of the module of this repository at ``found[0]`` lead to, or an
     element of it where ``held``, may be a patcher, as :func:`_value_reaches` reads it past each module an import
     on the way binds (:func:`_chain_ends`). A module, a ``def`` or ``class`` called, and, for an attribute or
@@ -4937,9 +4956,9 @@ def _repository_reaches(found: 'tuple[Optional[pathlib.Path], tuple[str, ...]]',
     return False
 
 
-def _chain_ends(found: 'tuple[Optional[pathlib.Path], tuple[str, ...]]',
-                seen: 'frozenset[tuple[pathlib.Path, Optional[str]]]',
-                ) -> 'list[tuple[Optional[pathlib.Path], tuple[str, ...]]]':
+def _chain_ends(found: tuple[pathlib.Path | None, tuple[str, ...]],
+                seen: frozenset[tuple[pathlib.Path, str | None]],
+                ) -> list[tuple[pathlib.Path | None, tuple[str, ...]]]:
     """Where the attributes ``found[1]`` of the module of this repository at ``found[0]`` lead, past each name on
     the way that is :func:`free of a patcher <_patcher_free>` and every binding of which imports a module of this
     repository (:func:`_imported_modules`), or is another name of the module (:func:`_aliases`), as ``o.third.q``
@@ -4960,13 +4979,13 @@ def _chain_ends(found: 'tuple[Optional[pathlib.Path], tuple[str, ...]]',
                      for end in _chain_ends((there, (*names, *rest[1:])), seen | {(source, rest[0])}))]
 
 
-def _imported_from(source: 'pathlib.Path', name: 'str') -> 'list[tuple[pathlib.Path, tuple[str, ...]]]':
+def _imported_from(source: pathlib.Path, name: str) -> list[tuple[pathlib.Path, tuple[str, ...]]]:
     """Where the module of this repository at ``source`` may get ``name`` from another of this repository by a
     ``from`` import binding it, as the source of that module and the attributes of it the import names, as
     ``from tests.helper import t`` gets ``t`` of ``tests.helper``, and by a star import of one, as its ``name``."""
     parsed = _parse(source)
     top = _top_bindings(parsed[1]) if parsed is not None else {}
-    found = []  # type: list[tuple[pathlib.Path, tuple[str, ...]]]
+    found: list[tuple[pathlib.Path, tuple[str, ...]]] = []
     for binding in [*top.get(name, []), *top.get('*', [])]:
         if not isinstance(binding, ast.ImportFrom) or binding.level or not binding.module:
             continue
@@ -4982,7 +5001,7 @@ def _imported_from(source: 'pathlib.Path', name: 'str') -> 'list[tuple[pathlib.P
     return found
 
 
-def _aliases(source: 'pathlib.Path', name: 'str') -> 'tuple[str, ...]':
+def _aliases(source: pathlib.Path, name: str) -> tuple[str, ...]:
     """The names of the module of this repository at ``source`` that it binds ``name`` to, where every binding of
     it at its top level is another name, as ``t = third`` is, and it imports no ``*``; none otherwise."""
     parsed = _parse(source)
@@ -4992,7 +5011,7 @@ def _aliases(source: 'pathlib.Path', name: 'str') -> 'tuple[str, ...]':
         isinstance(binding, ast.Name) for binding in bindings) else ()
 
 
-def _bound_module(node: 'ast.AST', tree: 'ast.Module') -> 'tuple[str, ...]':
+def _bound_module(node: ast.AST, tree: ast.Module) -> tuple[str, ...]:
     """The dotted name of the module of this repository a call ``node`` in ``tree`` of one of :data:`_IMPORTERS`
     returns, as :func:`_called_module` reads it, ``()`` for anything else."""
     module = _called_module(node, _call_aliases(tree, _IMPORTERS), '')
@@ -5000,13 +5019,13 @@ def _bound_module(node: 'ast.AST', tree: 'ast.Module') -> 'tuple[str, ...]':
     return module if found is not None and not found[1] else ()  # type: ignore[return-value]
 
 
-def _imported_modules(source: 'pathlib.Path', name: 'str') -> 'tuple[tuple[str, ...], ...]':
+def _imported_modules(source: pathlib.Path, name: str) -> tuple[tuple[str, ...], ...]:
     """The dotted names of the modules of this repository the module at ``source`` binds ``name`` to, where an
     absolute ``import`` or ``from`` import of one, or a value :func:`_bound_module` reads as one, is every binding
     of it at its top level, and it imports no ``*``; none otherwise."""
     parsed = _parse(source)
     top = _top_bindings(parsed[1]) if parsed is not None else {}
-    modules = []  # type: list[tuple[str, ...]]
+    modules: list[tuple[str, ...]] = []
     for binding in top.get(name, []) if '*' not in top else []:
         if parsed is not None and _bound_module(binding, parsed[1]):
             module = _bound_module(binding, parsed[1])
@@ -5025,8 +5044,8 @@ def _imported_modules(source: 'pathlib.Path', name: 'str') -> 'tuple[tuple[str, 
     return tuple(modules)
 
 
-def _value_reaches(source: 'pathlib.Path', rest: 'tuple[str, ...]',
-                   seen: 'frozenset[tuple[pathlib.Path, Optional[str]]]') -> 'bool':
+def _value_reaches(source: pathlib.Path, rest: tuple[str, ...],
+                   seen: frozenset[tuple[pathlib.Path, str | None]]) -> bool:
     """Whether what the attributes ``rest`` of the module of this repository at ``source`` lead to may be a
     patcher: where the name ``rest[0]`` is not :func:`free of one <_patcher_free>`, as ``q = mock.patch.object``,
     ``g = getattr`` and ``T = (mock.patch.object,)`` are not, nor is a name of a module calling ``setattr``; and,
@@ -5049,9 +5068,9 @@ def _value_reaches(source: 'pathlib.Path', rest: 'tuple[str, ...]',
         for binding in classes)
 
 
-def _class_reaches(node: 'ast.ClassDef', rest: 'tuple[str, ...]', source: 'pathlib.Path',
-                   top: 'dict[str, list[ast.AST]]', seen: 'frozenset[tuple[pathlib.Path, Optional[str]]]',
-                   read: 'frozenset[str]' = frozenset()) -> 'bool':
+def _class_reaches(node: ast.ClassDef, rest: tuple[str, ...], source: pathlib.Path,
+                   top: dict[str, list[ast.AST]], seen: frozenset[tuple[pathlib.Path, str | None]],
+                   read: frozenset[str] = frozenset()) -> bool:
     """Whether what the body of the ``class`` ``node`` of the module at ``source``, which binds ``top`` at its top
     level, binds ``rest[0]`` to, then the rest off it, may be a patcher: a class with decorators may; a value that
     :func:`reaches one <_reaches_free>` may, or that reads a name the body binds to what may, as ``a =
@@ -5084,7 +5103,7 @@ def _class_reaches(node: 'ast.ClassDef', rest: 'tuple[str, ...]', source: 'pathl
 
 
 @functools.lru_cache(maxsize=None)
-def _def_names(source: 'pathlib.Path') -> 'tuple[frozenset[str], frozenset[str], frozenset[str]]':
+def _def_names(source: pathlib.Path) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     """The names the module of this repository at ``source`` binds at its top level only to a ``def`` or
     ``class``, those it binds only to one or to what a call returns, but a call of one of :data:`_IMPORTERS` that
     may return a module of this repository (:func:`_foreign_call`), one, by any name, of what gets an object by a
@@ -5108,7 +5127,7 @@ def _def_names(source: 'pathlib.Path') -> 'tuple[frozenset[str], frozenset[str],
                       if bound and all(isinstance(each, ast.ClassDef) for each in bound)))
 
 
-def _patching_repository(node: 'ast.Call', tree: 'ast.Module', patchers: 'dict[str, frozenset[str]]') -> 'bool':
+def _patching_repository(node: ast.Call, tree: ast.Module, patchers: dict[str, frozenset[str]]) -> bool:
     """Whether the call ``node`` in ``tree``, which calls ``patch`` by ``patchers``, is one of :mod:`unittest.mock`'s
     ``patch`` or of an attribute of it that may patch a module of this repository: given ``*`` or ``**``; a string
     target, or ``patch.dict`` a string, it cannot spell or whose first part names a module of this repository
@@ -5127,7 +5146,7 @@ def _patching_repository(node: 'ast.Call', tree: 'ast.Module', patchers: 'dict[s
     return not _imported_outside(_dotted(target), tree)
 
 
-def _imported_outside(dotted: 'Optional[str]', tree: 'ast.Module') -> 'bool':
+def _imported_outside(dotted: str | None, tree: ast.Module) -> bool:
     """Whether the dotted chain ``dotted`` holds what an import of a module outside this repository binds: off a
     name ``tree`` binds, in any scope, only by such imports, where ``tree`` imports ``*`` nowhere, which may bind it
     to anything, and, for a chain, gives that name bare to nothing, as ``mock.patch.object(os, 't', m)`` and
@@ -5153,14 +5172,14 @@ def _imported_outside(dotted: 'Optional[str]', tree: 'ast.Module') -> 'bool':
     return True
 
 
-def _foreign_call(node: 'ast.Call', importers: 'dict[str, frozenset[str]]') -> 'bool':
+def _foreign_call(node: ast.Call, importers: dict[str, frozenset[str]]) -> bool:
     """Whether the call ``node`` is no call of one of :data:`_IMPORTERS` that may return a module of this
     repository: none, or one :func:`_called_module` reads as returning what is no module of it."""
     module = _called_module(node, importers, '')
     return module is None or bool(module) and _repository(module) is None
 
 
-def _unpatching(node: 'Optional[ast.AST]', name: 'object', owners: '_Owners', own: 'str') -> 'bool':
+def _unpatching(node: ast.AST | None, name: object, owners: _Owners, own: str) -> bool:
     """Whether the attribute ``name`` off ``node`` is no patcher, as :func:`_repository_name` reads it: ``node``
     a dotted chain off a name only imports bind, each import a module of this repository with the chain."""
     head, _, rest = (_dotted(node) or '').partition('.')
@@ -5168,8 +5187,8 @@ def _unpatching(node: 'Optional[ast.AST]', name: 'object', owners: '_Owners', ow
                                                          owners, own) for path in owners.paths[head])
 
 
-def _dict_reaches(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners',
-                  bound: 'dict[str, tuple[Optional[ast.expr], ...]]') -> 'bool':
+def _dict_reaches(node: ast.AST | None, own: str, owners: _Owners,
+                  bound: dict[str, tuple[ast.expr | None, ...]]) -> bool:
     """Whether the ``in_dict`` ``node`` given ``patch.dict`` may be the namespace of the module itself.
     ``globals()`` and ``locals()`` are, and a ``__dict__``, or what ``vars`` gives, of what is not :func:`foreign
     <_foreign>`. ``sys.modules`` itself is not, nor a name bound only to a new dict (:attr:`_Owners.dicts`), nor a
@@ -5191,7 +5210,7 @@ def _dict_reaches(node: 'Optional[ast.AST]', own: 'str', owners: '_Owners',
     return not _foreign(node, own, owners)
 
 
-def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
+def _patched(tree: ast.Module, own: str) -> frozenset[str]:
     """The names of the module itself, ``own`` the last part of its name, that ``tree`` patches through
     :mod:`unittest.mock`, ``*`` standing for any: the attribute ``patch.object`` is given with :func:`the module
     <_the_module>`, each keyword ``patch.multiple`` is given with it or a string naming it, and the last part of a
@@ -5222,7 +5241,7 @@ def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
     sources = _sources(tree, owners, patchers)
     modules, tables, importers = owners.modules, owners.tables, owners.importers
 
-    patched = {'*'} if loose or any(
+    patched: set[str] = {'*'} if loose or any(
         isinstance(node, ast.Attribute) and _patching(node.attr, _mocked(node.value, owners))
         and not _unpatching(node.value, node.attr, owners, own)
         or isinstance(node, ast.ImportFrom) and any(
@@ -5236,8 +5255,8 @@ def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
                                              and isinstance(node.args[1], ast.Constant))
         and not _unpatching(node.args[0], _spelt(node.args[1], own), owners, own)
         or isinstance(node, ast.Call) and _repository_call(node, owners, own, sources)
-        for node in ast.walk(tree)) else set()  # type: set[str]
-    called = set()  # type: set[int]
+        for node in ast.walk(tree)) else set()
+    called: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             called.update((id(node.func), id(getattr(node.func, 'value', node.func))))
@@ -5292,7 +5311,7 @@ def _patched(tree: 'ast.Module', own: 'str') -> 'frozenset[str]':
 _UNROLLED = 64
 
 
-def _unrolled(tree: 'ast.Module') -> 'tuple[list[ast.Module], frozenset[str]]':
+def _unrolled(tree: ast.Module) -> tuple[list[ast.Module], frozenset[str]]:
     """Copies of ``tree``, one for each choice of a string for each loop :func:`_loops` reads whose name is given
     ``getattr``, as :func:`_getattrs` spells one, in which each read of the name it finds holds the string chosen, so
     that each is read as the constant is; and the names so spelt. ``[tree]`` and none where there is no such loop, or
@@ -5309,7 +5328,7 @@ def _unrolled(tree: 'ast.Module') -> 'tuple[list[ast.Module], frozenset[str]]':
     if not loops or choices > _UNROLLED:
         return [tree], frozenset()
     index = {id(node): at for at, node in enumerate(ast.walk(tree))}
-    copies = []  # type: list[ast.Module]
+    copies: list[ast.Module] = []
     for chosen in itertools.product(*(strings for _, strings, _ in loops)):
         copied = copy.deepcopy(tree)
         nodes = list(ast.walk(copied))
@@ -5318,7 +5337,7 @@ def _unrolled(tree: 'ast.Module') -> 'tuple[list[ast.Module], frozenset[str]]':
     return copies, frozenset(name for name, _, _ in loops)
 
 
-def _loops(tree: 'ast.Module') -> 'list[tuple[str, tuple[str, ...], list[ast.Name]]]':
+def _loops(tree: ast.Module) -> list[tuple[str, tuple[str, ...], list[ast.Name]]]:
     """Each ``for`` loop of ``tree`` binding a name over a tuple or list display of strings :func:`spelt <_spelt>` but
     of ``__name__``, none of them, that loop its one binding in its scope, the ``def`` around it or the module, no
     ``class`` body between, where ``tree`` names it in no ``global`` or ``nonlocal`` and stores or deletes no attribute
@@ -5330,7 +5349,7 @@ def _loops(tree: 'ast.Module') -> 'list[tuple[str, tuple[str, ...], list[ast.Nam
     declared = {name for node in ast.walk(tree) if isinstance(node, (ast.Global, ast.Nonlocal)) for name in node.names}
     stored = {node.attr for node in ast.walk(tree)
               if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load)}
-    found = []  # type: list[tuple[str, tuple[str, ...], list[ast.Name]]]
+    found: list[tuple[str, tuple[str, ...], list[ast.Name]]] = []
     for loop in ast.walk(tree):
         if not (isinstance(loop, ast.For) and isinstance(loop.target, ast.Name)
                 and isinstance(loop.iter, (ast.Tuple, ast.List)) and loop.iter.elts):
@@ -5343,7 +5362,8 @@ def _loops(tree: 'ast.Module') -> 'list[tuple[str, tuple[str, ...], list[ast.Nam
                 or len(_name_bindings(tree if scope is None else scope).get(name, ())) != 1
                 or any(string is None or '\0' in string for string in strings)):
             continue
-        reads, todo = [], [*loop.body, *loop.orelse]  # type: list[ast.Name], list[ast.AST]
+        reads: list[ast.Name] = []
+        todo: list[ast.AST] = [*loop.body, *loop.orelse]
         while todo:
             node = todo.pop()
             if isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, ast.Load):
@@ -5357,20 +5377,20 @@ def _loops(tree: 'ast.Module') -> 'list[tuple[str, tuple[str, ...], list[ast.Nam
 class _Spelt(ast.NodeTransformer):
     """What :func:`_unrolled` spells the reads of a loop's name in a copy of a module with."""
 
-    def __init__(self, spelt: 'dict[int, str]') -> 'None':
+    def __init__(self, spelt: dict[int, str]) -> None:
         self.spelt = spelt
 
-    def visit_Name(self, node: 'ast.Name') -> 'ast.AST':  # noqa: N802
+    def visit_Name(self, node: ast.Name) -> ast.AST:  # noqa: N802
         """``node``, or the string it is spelt as."""
         string = self.spelt.get(id(node))
         return node if string is None else ast.copy_location(ast.Constant(value=string), node)
 
 
-def _around(tree: 'ast.Module') -> 'dict[int, frozenset[str]]':
+def _around(tree: ast.Module) -> dict[int, frozenset[str]]:
     """Each ``def`` and ``class`` of ``tree``, by ``id``, and the names bound in the scopes around it short of the
     module: a ``class`` body's, as its methods' decorators read them, and a function's, its parameters too."""
-    found = {}  # type: dict[int, frozenset[str]]
-    todo = [(statement, frozenset()) for statement in tree.body]  # type: list[tuple[ast.AST, frozenset[str]]]
+    found: dict[int, frozenset[str]] = {}
+    todo: list[tuple[ast.AST, frozenset[str]]] = [(statement, frozenset()) for statement in tree.body]
     while todo:
         node, around = todo.pop()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
@@ -5385,7 +5405,7 @@ def _around(tree: 'ast.Module') -> 'dict[int, frozenset[str]]':
     return found
 
 
-def _scan(tree: 'ast.Module', own: 'str') -> '_Module':
+def _scan(tree: ast.Module, own: str) -> _Module:
     """What the gates of ``tree``, the module ``own`` is the last part of the name of, are read through, as
     :func:`_scanned` reads it, once per tree, name and :data:`ROOT` until :data:`_SCANS` is cleared. :func:`_parse`
     gives one tree for one source, and the other modules under a root, which a scan reads too, are taken not to
@@ -5399,7 +5419,7 @@ def _scan(tree: 'ast.Module', own: 'str') -> '_Module':
     return found
 
 
-def _scanned(tree: 'ast.Module', own: 'str') -> '_Module':
+def _scanned(tree: ast.Module, own: str) -> _Module:
     """What the gates of ``tree``, the module ``own`` is the last part of the name of, are read through.
 
     A module-level name holds what :func:`_scope_strings` reads of its one binding, where it is :attr:`settled
@@ -5437,7 +5457,7 @@ def _scanned(tree: 'ast.Module', own: 'str') -> '_Module':
     top = {id(statement) for statement in tree.body if isinstance(statement, ast.FunctionDef)}
     top.update(id(target) for statement in tree.body if isinstance(statement, (ast.Assign, ast.AnnAssign))
                for target in (statement.targets if isinstance(statement, ast.Assign) else [statement.target]))
-    helpers = {}  # type: dict[str, Optional[_Helper]]
+    helpers: dict[str, _Helper | None] = {}
     for name, bound in bindings.items():
         defined = [binding for binding in bound
                    if isinstance(binding.node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
@@ -5452,7 +5472,7 @@ def _scanned(tree: 'ast.Module', own: 'str') -> '_Module':
                    _probe_names(tree, own, frozenset(bindings), stuck, reset))
 
 
-def _defaults(spec: 'ast.arguments', names: 'dict[str, tuple[str, ...]]') -> 'dict[str, tuple[str, ...]]':
+def _defaults(spec: ast.arguments, names: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
     """Each defaulted parameter of ``spec``, and what its default holds, read through ``names``."""
     positional = [*spec.posonlyargs, *spec.args]
     pairs = [*zip(positional[len(positional) - len(spec.defaults):], spec.defaults),
@@ -5461,15 +5481,15 @@ def _defaults(spec: 'ast.arguments', names: 'dict[str, tuple[str, ...]]') -> 'di
     return {parameter.arg: _value(default, names) for parameter, default in pairs}
 
 
-def _shadowed(helpers: 'dict[str, Optional[_Helper]]', names: 'Iterable[str]') -> 'dict[str, Optional[_Helper]]':
+def _shadowed(helpers: dict[str, _Helper | None], names: Iterable[str]) -> dict[str, _Helper | None]:
     """``helpers``, each a scope binds a name of its own over mapped to :data:`None`, since a call of that name
     calls what the scope binds, which this scan does not follow."""
     names = frozenset(names)
     return {name: None if name in names else helper for name, helper in helpers.items()}
 
 
-def _bound(target: 'ast.expr', iterable: 'ast.expr',
-           names: 'dict[str, tuple[str, ...]]') -> 'dict[str, tuple[str, ...]]':
+def _bound(target: ast.expr, iterable: ast.expr,
+           names: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
     """``names`` with a comprehension's variables bound: a plain name to each string of what it runs over, the
     names of a target it unpacks into to nothing."""
     scope = {**names, **{name.id: () for name in ast.walk(target) if isinstance(name, ast.Name)}}
@@ -5478,7 +5498,7 @@ def _bound(target: 'ast.expr', iterable: 'ast.expr',
     return scope
 
 
-def _strings(node: 'ast.expr', names: 'dict[str, tuple[str, ...]]') -> 'tuple[str, ...]':
+def _strings(node: ast.expr, names: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
     """The string ``node`` is, or any one of several: a constant, what a name holding no tuple holds, or any string
     of the tuple a name holds, for an element or a slice of it. Nothing for anything else: a part of a string, or a
     tuple where a string is asked for."""
@@ -5493,7 +5513,7 @@ def _strings(node: 'ast.expr', names: 'dict[str, tuple[str, ...]]') -> 'tuple[st
     return ()
 
 
-def _value(node: 'ast.expr', names: 'dict[str, tuple[str, ...]]') -> 'tuple[str, ...]':
+def _value(node: ast.expr, names: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
     """What binding a name to ``node`` makes it hold: a tuple of strings as a :class:`_Sequence`, what a name
     holds, else the :func:`strings <_strings>` of it. A list holds nothing, since it may change after."""
     if isinstance(node, ast.Tuple):
@@ -5503,12 +5523,12 @@ def _value(node: 'ast.expr', names: 'dict[str, tuple[str, ...]]') -> 'tuple[str,
     return _strings(node, names)
 
 
-def _elements(node: 'ast.Tuple | ast.List', names: 'dict[str, tuple[str, ...]]') -> 'tuple[str, ...]':
+def _elements(node: ast.Tuple | ast.List, names: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
     """The strings of a tuple or list literal, an element it cannot read as :data:`_UNREAD`."""
     return tuple(name for element in node.elts for name in _strings(element, names) or (_UNREAD,))
 
 
-def _string_sequence(node: 'ast.expr', names: 'dict[str, tuple[str, ...]]') -> 'tuple[str, ...]':
+def _string_sequence(node: ast.expr, names: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
     """The strings a loop over ``node`` runs a name through: the :func:`elements <_elements>` of a tuple or list
     literal, or of the tuple a name holds; nothing for anything else, a string among them."""
     if isinstance(node, (ast.Tuple, ast.List)):
@@ -5517,13 +5537,13 @@ def _string_sequence(node: 'ast.expr', names: 'dict[str, tuple[str, ...]]') -> '
     return tuple(held) if isinstance(held, _Sequence) else ()
 
 
-def _string_args(node: 'ast.Call', names: 'dict[str, tuple[str, ...]]') -> 'Iterator[str]':
+def _string_args(node: ast.Call, names: dict[str, tuple[str, ...]]) -> Iterator[str]:
     """String arguments of ``node`` passed by position, a name resolved through ``names``."""
     for arg in node.args:
         yield from _strings(arg, names)
 
 
-def _probed_names(node: 'ast.Call', names: 'dict[str, tuple[str, ...]]') -> 'tuple[str, ...]':
+def _probed_names(node: ast.Call, names: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
     """The modules a probe asks for, passed first or as ``name=``, never its ``package``; :data:`_UNREAD` where
     that cannot be read, as through a ``*``."""
     module = node.args[0] if node.args else next(
@@ -5531,8 +5551,8 @@ def _probed_names(node: 'ast.Call', names: 'dict[str, tuple[str, ...]]') -> 'tup
     return (() if module is None else _strings(module, names)) or (_UNREAD,)
 
 
-def _parameters(helper: '_Helper', call: 'ast.Call',
-                names: 'dict[str, tuple[str, ...]]') -> 'dict[str, tuple[str, ...]]':
+def _parameters(helper: _Helper, call: ast.Call,
+                names: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
     """What each parameter of ``helper`` holds where ``call`` calls it: the :func:`value <_value>` of the argument
     passed to it by position or by keyword, read in the caller's ``names``, else its :attr:`~_Helper.defaults`
     entry. A ``*args`` holds the arguments left over, as a :class:`_Sequence`, one it cannot read as
@@ -5543,7 +5563,7 @@ def _parameters(helper: '_Helper', call: 'ast.Call',
     unpacked = (any(isinstance(arg, ast.Starred) for arg in call.args)
                 or any(keyword.arg is None for keyword in call.keywords))
 
-    passed = {}  # type: dict[str, ast.expr]
+    passed: dict[str, ast.expr] = {}
     for parameter, arg in zip(positional, call.args):
         if isinstance(arg, ast.Starred):
             break
@@ -5553,7 +5573,7 @@ def _parameters(helper: '_Helper', call: 'ast.Call',
         if parameter.arg in keywords:
             passed.setdefault(parameter.arg, keywords[parameter.arg])
 
-    held = {}  # type: dict[str, tuple[str, ...]]
+    held: dict[str, tuple[str, ...]] = {}
     for parameter in [*positional, *spec.kwonlyargs]:
         if parameter.arg in passed:
             held[parameter.arg] = _value(passed[parameter.arg], names)
@@ -5567,7 +5587,7 @@ def _parameters(helper: '_Helper', call: 'ast.Call',
     return held
 
 
-def _compared_with_none(node: 'ast.AST') -> 'Optional[tuple[ast.expr, bool]]':
+def _compared_with_none(node: ast.AST) -> tuple[ast.expr, bool] | None:
     """The operand ``node`` compares with :data:`None`, and whether the comparison negates it.
 
     ``x is None`` and ``x == None`` negate ``x``, as ``not x`` does; ``x is not None``
@@ -5599,7 +5619,7 @@ def _compared_with_none(node: 'ast.AST') -> 'Optional[tuple[ast.expr, bool]]':
     return None
 
 
-def _falsy(value: 'Optional[ast.expr]') -> 'bool':
+def _falsy(value: ast.expr | None) -> bool:
     """Whether ``return value`` certainly returns something falsy: a bare ``return``, a falsy constant, or an
     empty tuple, list or dict."""
     if value is None:
@@ -5611,7 +5631,7 @@ def _falsy(value: 'Optional[ast.expr]') -> 'bool':
     return isinstance(value, ast.Dict) and not value.keys
 
 
-def _escapes(node: 'ast.AST', looped: 'bool' = False) -> 'bool':
+def _escapes(node: ast.AST, looped: bool = False) -> bool:
     """Whether ``node`` may leave the code around it other than by a falsy return or by running on: by a truthy
     or computed return, a ``raise``, or a ``break`` or ``continue`` of a loop outside ``node``, ``looped`` once
     inside one. A nested ``def`` is not entered, since its ``return`` is not the helper's; a ``lambda`` holds none."""
@@ -5630,7 +5650,7 @@ def _escapes(node: 'ast.AST', looped: 'bool' = False) -> 'bool':
     return any(_escapes(child, looped) for child in ast.iter_child_nodes(node))
 
 
-def _ends_falsy(body: 'list[ast.stmt]') -> 'bool':
+def _ends_falsy(body: list[ast.stmt]) -> bool:
     """Whether every way through ``body`` ends in a falsy return: its last statement is one, or an ``if``
     whose branches both end so, and nothing before it :func:`escapes <_escapes>`."""
     if not body or any(_escapes(statement) for statement in body[:-1]):
@@ -5641,14 +5661,14 @@ def _ends_falsy(body: 'list[ast.stmt]') -> 'bool':
     return isinstance(last, ast.Return) and _falsy(last.value)
 
 
-def _early_out(node: 'ast.If') -> 'bool':
+def _early_out(node: ast.If) -> bool:
     """Whether ``node`` is an early-out guard, ``if T:`` over a body that :func:`ends in a falsy return
     <_ends_falsy>` every way through it, as ``return False`` does: past it the code runs only where ``T``
     is false, and the helper is falsy wherever ``T`` holds."""
     return _ends_falsy(node.body)
 
 
-def _exits(body: 'list[ast.stmt]') -> 'bool':
+def _exits(body: list[ast.stmt]) -> bool:
     """Whether every way through ``body`` leaves it by a ``return``, a ``raise``, a ``break`` or a ``continue``: its
     last statement does, or is an ``if`` whose branches both do."""
     if not body:
@@ -5659,7 +5679,7 @@ def _exits(body: 'list[ast.stmt]') -> 'bool':
     return isinstance(last, (ast.Return, ast.Raise, ast.Break, ast.Continue))
 
 
-def _probe_value(node: 'ast.expr', module: '_Module') -> 'bool':
+def _probe_value(node: ast.expr, module: _Module) -> bool:
     """Whether ``node`` is built of probes alone, by ``not``, ``and``, ``or`` and comparisons with :data:`None`, so
     that whatever would make it false is a probe this scan reads, as ``find_spec('b') is not None`` is."""
     compared = _compared_with_none(node)
@@ -5672,7 +5692,7 @@ def _probe_value(node: 'ast.expr', module: '_Module') -> 'bool':
     return _module_probes(node, module.probes)
 
 
-def _leaves(node: 'ast.AST', module: '_Module') -> 'list[ast.Call]':
+def _leaves(node: ast.AST, module: _Module) -> list[ast.Call]:
     """The probes the :func:`probe value <_probe_value>` ``node`` is built of."""
     compared = _compared_with_none(node)
     if compared is not None:
@@ -5684,13 +5704,13 @@ def _leaves(node: 'ast.AST', module: '_Module') -> 'list[ast.Call]':
     return [node] if isinstance(node, ast.Call) and _module_probes(node, module.probes) else []
 
 
-def _asked(probe: 'ast.Call') -> 'str':
+def _asked(probe: ast.Call) -> str:
     """The module ``probe`` asks for, where a string names it, else ``*``."""
     given = probe.args[0] if probe.args else None
     return given.value if isinstance(given, ast.Constant) and isinstance(given.value, str) else '*'
 
 
-def _guards(nodes: 'Iterable[ast.AST]', module: '_Module') -> 'frozenset[str]':
+def _guards(nodes: Iterable[ast.AST], module: _Module) -> frozenset[str]:
     """The modules the probes in ``nodes`` ask for, by :func:`_asked`, other than one a ``return`` gives as its
     :func:`probe value <_probe_value>`: what the way to a ``return`` may already have settled."""
     every = [inner for node in nodes for inner in ast.walk(node)]
@@ -5700,7 +5720,7 @@ def _guards(nodes: 'Iterable[ast.AST]', module: '_Module') -> 'frozenset[str]':
                      if isinstance(node, ast.Call) and _module_probes(node, module.probes) and id(node) not in returned)
 
 
-def _may_hold(body: 'list[ast.stmt]', module: '_Module', guards: 'frozenset[str]' = frozenset()) -> 'bool':
+def _may_hold(body: list[ast.stmt], module: _Module, guards: frozenset[str] = frozenset()) -> bool:
     """Whether the helper may be true by a way through ``body``, the arm a test picks with the statements it runs on
     into, so far as this scan reads it: a ``return`` there of a true constant, or of a :func:`probe value
     <_probe_value>` asking for none of ``guards``, where no other probe in ``body`` may have settled it first. An
@@ -5723,7 +5743,7 @@ def _may_hold(body: 'list[ast.stmt]', module: '_Module', guards: 'frozenset[str]
                and not {_asked(probe) for probe in _leaves(node.value, module)} & (guards | {'*'}) for node in returns)
 
 
-def _never_true(node: 'ast.expr', module: '_Module') -> 'bool':
+def _never_true(node: ast.expr, module: _Module) -> bool:
     """Whether ``node`` is never true: ``import_module`` under a ``not`` or compared ``is None``, since it raises
     rather than return :data:`None` and a module is never false, or an ``and`` holding one, or an ``or`` of them."""
     if isinstance(node, ast.BoolOp):
@@ -5736,9 +5756,9 @@ def _never_true(node: 'ast.expr', module: '_Module') -> 'bool':
         'import_module' in _pins.referenced(compared[0].func, _PROBES, module.probes))
 
 
-def _walk_scope(body: 'list[ast.stmt]') -> 'Iterator[ast.AST]':
+def _walk_scope(body: list[ast.stmt]) -> Iterator[ast.AST]:
     """Every node of ``body`` outside the ``def``, ``class`` and ``lambda`` in it."""
-    todo = list(body)  # type: list[ast.AST]
+    todo: list[ast.AST] = list(body)
     while todo:
         node = todo.pop()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
@@ -5747,9 +5767,9 @@ def _walk_scope(body: 'list[ast.stmt]') -> 'Iterator[ast.AST]':
         todo.extend(ast.iter_child_nodes(node))
 
 
-def _assigned(node: 'ast.AST') -> 'frozenset[str]':
+def _assigned(node: ast.AST) -> frozenset[str]:
     """The names a plain, annotated or augmented assignment, or a ``:=``, binds a value in ``node``'s own scope."""
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for inner in _scope_nodes([node]):
         if isinstance(inner, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
             targets = inner.targets if isinstance(inner, ast.Assign) else [inner.target]
@@ -5757,13 +5777,13 @@ def _assigned(node: 'ast.AST') -> 'frozenset[str]':
     return frozenset(found)
 
 
-def _loaded(body: 'list[ast.stmt] | list[ast.expr]') -> 'frozenset[str]':
+def _loaded(body: list[ast.stmt] | list[ast.expr]) -> frozenset[str]:
     """The names ``body`` reads anywhere, in a scope nested in it too."""
     return frozenset(node.id for statement in body for node in ast.walk(statement)
                      if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load))
 
 
-def _nullable(node: 'ast.expr', module: '_Module') -> 'bool':
+def _nullable(node: ast.expr, module: _Module) -> bool:
     """Whether ``node`` is :data:`None` wherever it is false, so that ``node is None`` is ``not node``: a probe, or
     :data:`None` itself; an ``and`` of such operands; or an ``or`` whose last operand is one, as any operand before
     it is the value only where true."""
@@ -5781,7 +5801,7 @@ def _nullable(node: 'ast.expr', module: '_Module') -> 'bool':
 _IMPORT_ERRORS = frozenset({'ImportError', 'ModuleNotFoundError', 'Exception', 'BaseException'})
 
 
-def _catches_import(handler: 'ast.ExceptHandler') -> 'bool':
+def _catches_import(handler: ast.ExceptHandler) -> bool:
     """Whether ``handler`` may catch the :exc:`ImportError` of an absent module: a bare ``except``, or one naming
     :data:`_IMPORT_ERRORS`, alone or in a tuple."""
     kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
@@ -5790,14 +5810,14 @@ def _catches_import(handler: 'ast.ExceptHandler') -> 'bool':
         or isinstance(kind, ast.Attribute) and kind.attr in _IMPORT_ERRORS for kind in kinds)
 
 
-def _caught_falsy(body: 'list[ast.stmt]', module: '_Module',
-                  tail: 'Optional[tuple[ast.stmt, ...]]' = ()) -> 'frozenset[int]':
+def _caught_falsy(body: list[ast.stmt], module: _Module,
+                  tail: tuple[ast.stmt, ...] | None = ()) -> frozenset[int]:
     """The ``import_module`` probes of ``body``, by ``id``, in a ``try`` each of whose handlers :func:`catching
     <_catches_import>` it ends the helper falsy: every way through it ends in a :func:`falsy return <_ends_falsy>`,
     or, where ``tail``, the statements after it to the helper's end, is known, none of it, of ``tail`` or of the
     ``finally`` may :func:`escape <_escapes>`, so it runs off the end. A loop's body runs on into its next pass, so
     its ``tail`` is unknown, as is a ``try``'s inside another."""
-    found = set()  # type: set[int]
+    found: set[int] = set()
     for index, statement in enumerate(body):
         after = None if tail is None else (*body[index + 1:], *tail)
         if isinstance(statement, (ast.Try, ast.TryStar)):
@@ -5823,11 +5843,11 @@ def _caught_falsy(body: 'list[ast.stmt]', module: '_Module',
     return frozenset(found)
 
 
-def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]', helpers: 'dict[str, Optional[_Helper]]',
-                    module: '_Module', negated: 'bool' = False, seen: 'frozenset[str]' = frozenset(),
-                    *, want_negated: 'bool' = False, used: 'frozenset[str]' = frozenset(),
-                    against_none: 'bool' = False, rest: 'tuple[ast.stmt, ...]' = (),
-                    guards: 'frozenset[str]' = frozenset(), caught: 'frozenset[int]' = frozenset()) -> 'Iterator[str]':
+def _probed_modules(node: ast.AST, names: dict[str, tuple[str, ...]], helpers: dict[str, _Helper | None],
+                    module: _Module, negated: bool = False, seen: frozenset[str] = frozenset(),
+                    *, want_negated: bool = False, used: frozenset[str] = frozenset(),
+                    against_none: bool = False, rest: tuple[ast.stmt, ...] = (),
+                    guards: frozenset[str] = frozenset(), caught: frozenset[int] = frozenset()) -> Iterator[str]:
     """Module names ``node`` requires importable, its names holding what ``names`` says and its calls reaching
     ``helpers``; with ``want_negated``, those it asks to be absent instead.
 
@@ -5875,19 +5895,19 @@ def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]', helper
     module cannot be read yields :data:`_UNREAD`.
 
     """
-    def walk(child: 'ast.AST', scope: 'dict[str, tuple[str, ...]]' = names,
-             inner: 'dict[str, Optional[_Helper]]' = helpers, flipped: 'bool' = negated,
-             reached: 'frozenset[str]' = seen, read: 'frozenset[str]' = used,
-             none: 'bool' = against_none, after: 'tuple[ast.stmt, ...]' = (),
-             guarded: 'frozenset[str]' = guards, catching: 'frozenset[int]' = caught) -> 'Iterator[str]':
+    def walk(child: ast.AST, scope: dict[str, tuple[str, ...]] = names,
+             inner: dict[str, _Helper | None] = helpers, flipped: bool = negated,
+             reached: frozenset[str] = seen, read: frozenset[str] = used,
+             none: bool = against_none, after: tuple[ast.stmt, ...] = (),
+             guarded: frozenset[str] = guards, catching: frozenset[int] = caught) -> Iterator[str]:
         return _probed_modules(child, scope, inner, module, flipped, reached, want_negated=want_negated, used=read,
                                against_none=none, rest=after, guards=guarded, caught=catching)
 
-    def block(statements: 'list[ast.stmt]', then: 'tuple[ast.stmt, ...]' = (), **options: 'Any') -> 'Iterator[str]':
+    def block(statements: list[ast.stmt], then: tuple[ast.stmt, ...] = (), **options: Any) -> Iterator[str]:
         for index, statement in enumerate(statements):
             yield from walk(statement, after=(*statements[index + 1:], *then), **options)
 
-    def fields(skipped: 'Optional[ast.AST]' = None, then: 'tuple[ast.stmt, ...]' = ()) -> 'Iterator[str]':
+    def fields(skipped: ast.AST | None = None, then: tuple[ast.stmt, ...] = ()) -> Iterator[str]:
         for name, value in ast.iter_fields(node):
             if value is skipped:
                 continue
@@ -6002,8 +6022,8 @@ def _probed_modules(node: 'ast.AST', names: 'dict[str, tuple[str, ...]]', helper
     yield from fields(then=rest)
 
 
-def _alternatives(expression: 'ast.expr', names: 'dict[str, tuple[str, ...]]',
-                  helpers: 'dict[str, Optional[_Helper]]', module: '_Module') -> 'Optional[tuple[frozenset[str], ...]]':
+def _alternatives(expression: ast.expr, names: dict[str, tuple[str, ...]],
+                  helpers: dict[str, _Helper | None], module: _Module) -> tuple[frozenset[str], ...] | None:
     """The modules each side of a top-level ``or`` of probes requires, or :data:`None`.
 
     A side probing nothing can be true without any module, so the ``or`` reads as none.
@@ -6020,17 +6040,17 @@ class _Reading(NamedTuple):
     """What one flag definition or inline condition probes."""
 
     #: The modules it needs importable.
-    requires: 'frozenset[str]'
+    requires: frozenset[str]
     #: The module sets any one of which suffices, for a top-level ``or``.
-    alternatives: 'Optional[tuple[frozenset[str], ...]]'
+    alternatives: tuple[frozenset[str], ...] | None
 
 
 #: What a gate this scan cannot read reads as: requiring nothing, so that the classification check refuses it.
 _UNREAD_READING = _Reading(frozenset(), None)
 
 
-def _read(expression: 'ast.expr', names: 'dict[str, tuple[str, ...]]', helpers: 'dict[str, Optional[_Helper]]',
-          module: '_Module') -> '_Reading':
+def _read(expression: ast.expr, names: dict[str, tuple[str, ...]], helpers: dict[str, _Helper | None],
+          module: _Module) -> _Reading:
     """What ``expression`` probes; nothing at all where a probe it needs present or absent, on either side of an
     ``and`` or an ``or``, cannot be read, as though it probed nothing else."""
     guards = _guards([expression], module)
@@ -6041,8 +6061,8 @@ def _read(expression: 'ast.expr', names: 'dict[str, tuple[str, ...]]', helpers: 
     return _Reading(requires, _alternatives(expression, names, helpers, module))
 
 
-def _gate_scope(module: '_Module',
-                node: 'ast.AST') -> 'tuple[dict[str, tuple[str, ...]], dict[str, Optional[_Helper]]]':
+def _gate_scope(module: _Module,
+                node: ast.AST) -> tuple[dict[str, tuple[str, ...]], dict[str, _Helper | None]]:
     """What the names and helpers of a decorator of ``node`` resolve to: the module's, but those a scope around
     ``node`` binds, which hold nothing, and a call of which cannot be read."""
     around = module.around[id(node)]
@@ -6050,23 +6070,23 @@ def _gate_scope(module: '_Module',
 
 
 #: What :func:`_name_bindings` has read, by tree, each entry dropped with its tree.
-_BINDINGS = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[str, tuple[Any, ...]]]
+_BINDINGS: weakref.WeakKeyDictionary[ast.AST, dict[str, tuple[Any, ...]]] = weakref.WeakKeyDictionary()
 #: What :func:`_scan` has read, by tree, then by the module's name and :data:`ROOT`; stale once a module under that
 #: root changes, so the tests clear it, at every root but the repository's, around each test that doctors an input.
-_SCANS = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[tuple[str, Any], Any]]
+_SCANS: weakref.WeakKeyDictionary[ast.AST, dict[tuple[str, Any], Any]] = weakref.WeakKeyDictionary()
 #: What :func:`_call_aliases` has read, by tree, then by the functions it was given.
-_ALIASES = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[frozenset[str], Any]]
+_ALIASES: weakref.WeakKeyDictionary[ast.AST, dict[frozenset[str], Any]] = weakref.WeakKeyDictionary()
 #: What :func:`_top_bindings` has read, by tree or ``class``.
-_TOPS = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[str, list[ast.AST]]]
+_TOPS: weakref.WeakKeyDictionary[ast.AST, dict[str, list[ast.AST]]] = weakref.WeakKeyDictionary()
 #: What :func:`_namespace_written` has read, by tree.
-_WRITTEN = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, bool]
+_WRITTEN: weakref.WeakKeyDictionary[ast.AST, bool] = weakref.WeakKeyDictionary()
 #: What :func:`_rebound_builtins` has read, by tree, then by the module's last name.
-_REBOUND = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[str, frozenset[str]]]
+_REBOUND: weakref.WeakKeyDictionary[ast.AST, dict[str, frozenset[str]]] = weakref.WeakKeyDictionary()
 #: What :func:`_import_paths` has read, by tree.
-_IMPORT_PATHS = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[ast.AST, dict[str, list[str]]]
+_IMPORT_PATHS: weakref.WeakKeyDictionary[ast.AST, dict[str, list[str]]] = weakref.WeakKeyDictionary()
 
 
-def _parse(path: 'pathlib.Path') -> 'Optional[tuple[str, ast.Module]]':
+def _parse(path: pathlib.Path) -> tuple[str, ast.Module] | None:
     """``path``'s source and tree, its ``getattr`` calls by any other way :func:`spelt as such <_getattrs>`, or
     :data:`None` where it cannot be read or parsed. It is parsed once per path and source (:func:`_parsed`), and
     no reader changes it, so each sees the same tree."""
@@ -6078,7 +6098,7 @@ def _parse(path: 'pathlib.Path') -> 'Optional[tuple[str, ast.Module]]':
 
 
 @functools.lru_cache(maxsize=None)
-def _parsed(path: 'pathlib.Path', source: 'str') -> 'Optional[tuple[str, ast.Module]]':
+def _parsed(path: pathlib.Path, source: str) -> tuple[str, ast.Module] | None:
     """``source``, read from ``path``, and its tree as :func:`_parse` gives it; :data:`None` where it cannot be
     parsed."""
     try:
@@ -6087,7 +6107,7 @@ def _parsed(path: 'pathlib.Path', source: 'str') -> 'Optional[tuple[str, ast.Mod
         return None
 
 
-def _name_bindings(tree: 'ast.AST') -> 'dict[str, tuple[Optional[ast.expr], ...]]':
+def _name_bindings(tree: ast.AST) -> dict[str, tuple[ast.expr | None, ...]]:
     """:func:`tests._pins.name_bindings` of ``tree``, read once per tree, since no reader changes a tree:
     :func:`_getattrs`, which rewrites one in place, reads :mod:`tests._pins` itself, before any reader sees it."""
     found = _BINDINGS.get(tree)
@@ -6096,7 +6116,7 @@ def _name_bindings(tree: 'ast.AST') -> 'dict[str, tuple[Optional[ast.expr], ...]
     return found
 
 
-def _call_aliases(tree: 'ast.AST', functions: 'frozenset[str]') -> 'dict[str, frozenset[str]]':
+def _call_aliases(tree: ast.AST, functions: frozenset[str]) -> dict[str, frozenset[str]]:
     """:func:`tests._pins.call_aliases` of ``functions`` in ``tree``, read once per tree, as :func:`_name_bindings`
     is."""
     read = _ALIASES.setdefault(tree, {})
@@ -6109,18 +6129,18 @@ def _call_aliases(tree: 'ast.AST', functions: 'frozenset[str]') -> 'dict[str, fr
 class _Getattrs(ast.NodeTransformer):
     """What :func:`_getattrs` rewrites ``tree`` with."""
 
-    def __init__(self, tree: 'ast.Module') -> 'None':
+    def __init__(self, tree: ast.Module) -> None:
         self.aliases = {name: _pins.call_aliases(tree, frozenset({name}))
                         for name in ('getattr', 'partial', 'reduce', 'attrgetter', 'methodcaller')}
-        self.bound = {name: values[0] for name, values in _pins.name_bindings(tree).items()
-                      if len(values) == 1 and isinstance(values[0], ast.Call)
-                      and self.made(values[0]) is not None}  # type: dict[str, ast.Call]
+        self.bound: dict[str, ast.Call] = {name: values[0] for name, values in _pins.name_bindings(tree).items()
+                                           if len(values) == 1 and isinstance(values[0], ast.Call)
+                                           and self.made(values[0]) is not None}
 
-    def held(self, node: 'ast.AST', name: 'str') -> 'bool':
+    def held(self, node: ast.AST, name: str) -> bool:
         """Whether ``node`` evaluates to the function ``name``, as :func:`tests._pins.referenced` reads it."""
         return name in _pins.referenced(node, frozenset({name}), self.aliases[name])
 
-    def made(self, node: 'ast.Call') -> 'Optional[str]':
+    def made(self, node: ast.Call) -> str | None:
         """Which of ``partial`` of ``getattr``, of one in turn too, ``attrgetter`` and ``methodcaller`` the call
         ``node`` makes."""
         if self.held(node.func, 'partial') and node.args and (
@@ -6130,19 +6150,19 @@ class _Getattrs(ast.NodeTransformer):
         return next((name for name in ('attrgetter', 'methodcaller') if self.held(node.func, name) and node.args),
                     None)
 
-    def reduced(self, node: 'ast.Call') -> 'bool':
+    def reduced(self, node: ast.Call) -> bool:
         """Whether the call ``node`` is ``functools.reduce`` of ``getattr``, its start given third or as
         ``initial=``."""
         return (self.held(node.func, 'reduce') and bool(node.args) and self.held(node.args[0], 'getattr')
                 and all(keyword.arg == 'initial' for keyword in node.keywords)
                 and len(node.args) + len(node.keywords) in (2, 3) and len(node.args) >= 2)
 
-    def visit_Call(self, node: 'ast.Call') -> 'ast.AST':  # noqa: N802
+    def visit_Call(self, node: ast.Call) -> ast.AST:  # noqa: N802
         self.generic_visit(node)
         dropped = [node.func, node.args[0]] if self.reduced(node) else [node.func]
         if any(isinstance(part, ast.NamedExpr) for root in dropped for part in ast.walk(root)):
             return node
-        maker = node.func  # type: ast.AST
+        maker: ast.AST = node.func
         if isinstance(maker, ast.Name) and maker.id in self.bound:
             maker = copy.deepcopy(self.bound[maker.id])
         made = self.made(maker) if isinstance(maker, ast.Call) else None
@@ -6153,7 +6173,7 @@ class _Getattrs(ast.NodeTransformer):
                 maker = maker.args[0]
                 if maker.keywords:
                     return node
-            found = _got(_call('getattr', [*maker.args[1:], *given], node.keywords))  # type: ast.AST
+            found: ast.AST = _got(_call('getattr', [*maker.args[1:], *given], node.keywords))
         elif made == 'attrgetter' and len(node.args) == 1 and not node.keywords:
             found = _dotted_got(node.args[0], maker.args[0])
             if len(maker.args) > 1:
@@ -6183,31 +6203,31 @@ class _Getattrs(ast.NodeTransformer):
             return node
         return ast.fix_missing_locations(ast.copy_location(found, node))
 
-    def visit_Subscript(self, node: 'ast.Subscript') -> 'ast.AST':  # noqa: N802
+    def visit_Subscript(self, node: ast.Subscript) -> ast.AST:  # noqa: N802
         self.generic_visit(node)
         if isinstance(node.ctx, ast.Load) and _builtins(node.value) and _builtin(node.slice) is not None:
             return ast.copy_location(ast.Name(id=_builtin(node.slice), ctx=ast.Load()), node)
         return node
 
 
-def _builtins(node: 'ast.AST') -> 'bool':
+def _builtins(node: ast.AST) -> bool:
     """Whether ``node`` is ``__builtins__``, the dict of the builtins in any module pytest imports."""
     return isinstance(node, ast.Name) and node.id == '__builtins__'
 
 
-def _builtin(node: 'ast.AST') -> 'Optional[str]':
+def _builtin(node: ast.AST) -> str | None:
     """The identifier :func:`_spelt` spells ``node`` as, a key of ``__builtins__`` read as the builtin it names;
     :data:`None` for any other."""
     spelt = _spelt(node, '\0')
     return spelt if spelt is not None and spelt.isidentifier() and not keyword.iskeyword(spelt) else None
 
 
-def _call(name: 'str', args: 'list[ast.expr]', keywords: 'list[ast.keyword]') -> 'ast.Call':
+def _call(name: str, args: list[ast.expr], keywords: list[ast.keyword]) -> ast.Call:
     """A call of the builtin ``name``, given ``args`` and ``keywords``."""
     return ast.Call(func=ast.Name(id=name, ctx=ast.Load()), args=args, keywords=keywords)
 
 
-def _got(node: 'ast.Call') -> 'ast.expr':
+def _got(node: ast.Call) -> ast.expr:
     """The ``getattr`` call ``node`` as the attribute it gets, where it is given two arguments and no keyword, the
     second an identifier :func:`spelt <_spelt>` of constants, as ``getattr(mock, 'pat' + 'ch')`` is ``mock.patch``;
     ``node`` itself else."""
@@ -6218,7 +6238,7 @@ def _got(node: 'ast.Call') -> 'ast.expr':
     return node
 
 
-def _dotted_got(node: 'ast.expr', name: 'ast.expr') -> 'ast.expr':
+def _dotted_got(node: ast.expr, name: ast.expr) -> ast.expr:
     """What ``attrgetter`` given ``name`` gets off ``node``: each part of a dotted name it :func:`spells <_spelt>`
     in turn, a ``getattr`` by ``name`` itself where it cannot spell one."""
     spelt = _spelt(name, '\0')
@@ -6229,7 +6249,7 @@ def _dotted_got(node: 'ast.expr', name: 'ast.expr') -> 'ast.expr':
     return node
 
 
-def _getattr_loose(tree: 'ast.Module') -> 'bool':
+def _getattr_loose(tree: ast.Module) -> bool:
     """Whether ``tree``, as :func:`_getattrs` rewrites it, still reaches ``getattr``, ``operator.attrgetter`` or
     ``operator.methodcaller`` any way but a call of it that rewrite reads, so that what it gets is not read: as
     anything but what a call calls or the value an assignment outside a ``class`` body binds a name bound only to it
@@ -6250,7 +6270,7 @@ def _getattr_loose(tree: 'ast.Module') -> 'bool':
     names = set(reader.bound).union(*(reader.aliases[maker] for maker in makers))
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
 
-    def bound_value(node: 'ast.AST') -> 'bool':
+    def bound_value(node: ast.AST) -> bool:
         parent = parents.get(id(node))
         if not (isinstance(parent, (ast.Assign, ast.AnnAssign)) and parent.value is node and all(
                 isinstance(target, ast.Name) and target.id in names
@@ -6262,7 +6282,7 @@ def _getattr_loose(tree: 'ast.Module') -> 'bool':
                 return not isinstance(parent, ast.ClassDef)
         return True
 
-    def resolved(node: 'ast.expr') -> 'bool':
+    def resolved(node: ast.expr) -> bool:
         if not _pins.referenced(node, _RESOLVERS, resolvers):
             return False
         parent = parents.get(id(node))
@@ -6296,7 +6316,7 @@ def _getattr_loose(tree: 'ast.Module') -> 'bool':
                for node in ast.walk(tree))
 
 
-def _getattrs(tree: 'ast.Module') -> 'ast.Module':
+def _getattrs(tree: ast.Module) -> ast.Module:
     """``tree``, each ``getattr`` it calls by any other way rewritten in place as a call of ``getattr`` by that name,
     as the rest of this scan reads one: by a name :func:`~tests._pins.call_aliases` binds to it, as ``g =
     getattr``, ``from builtins import getattr as ga`` or an attribute ``getattr`` called, ``builtins.getattr``;
@@ -6310,7 +6330,7 @@ def _getattrs(tree: 'ast.Module') -> 'ast.Module':
     return _Getattrs(tree).visit(tree)
 
 
-def _module_readings(path: 'pathlib.Path') -> 'tuple[dict[str, _Reading], dict[str, _Reading]]':
+def _module_readings(path: pathlib.Path) -> tuple[dict[str, _Reading], dict[str, _Reading]]:
     """The ``HAS_*`` flags a module defines, and its inline gates, each read once. A flag bound more than once, or
     rebound, and two inline gates of one source text reading differently, read as :data:`_UNREAD_READING`, since
     which binding a gate sees is not followed."""
@@ -6320,7 +6340,7 @@ def _module_readings(path: 'pathlib.Path') -> 'tuple[dict[str, _Reading], dict[s
     source, tree = parsed
 
     module = _scan(tree, _own_name(path))
-    definitions = {}  # type: dict[str, _Reading]
+    definitions: dict[str, _Reading] = {}
     for node in tree.body:
         if isinstance(node, ast.Assign):
             for target in node.targets:
@@ -6328,7 +6348,7 @@ def _module_readings(path: 'pathlib.Path') -> 'tuple[dict[str, _Reading], dict[s
                     definitions[target.id] = (_read(node.value, module.names, module.helpers, module)
                                               if target.id in module.settled else _UNREAD_READING)
 
-    inline = {}  # type: dict[str, _Reading]
+    inline: dict[str, _Reading] = {}
     for scope, _ in _decorated(tree):
         names, helpers = _gate_scope(module, scope)
         for condition in _skip_unless_conditions(scope, module):
@@ -6338,29 +6358,29 @@ def _module_readings(path: 'pathlib.Path') -> 'tuple[dict[str, _Reading], dict[s
     return definitions, inline
 
 
-def module_flag_requirements(path: 'pathlib.Path') -> 'dict[str, frozenset[str]]':
+def module_flag_requirements(path: pathlib.Path) -> dict[str, frozenset[str]]:
     """``HAS_*`` flags this module defines, and the modules each requires."""
     return {flag: reading.requires for flag, reading in _module_readings(path)[0].items()}
 
 
-def module_inline_requirements(path: 'pathlib.Path') -> 'dict[str, frozenset[str]]':
+def module_inline_requirements(path: pathlib.Path) -> dict[str, frozenset[str]]:
     """This module's inline gates, by source text, and the modules each requires."""
     return {label: reading.requires for label, reading in _module_readings(path)[1].items()}
 
 
-def module_flag_alternatives(path: 'pathlib.Path') -> 'dict[str, tuple[frozenset[str], ...]]':
+def module_flag_alternatives(path: pathlib.Path) -> dict[str, tuple[frozenset[str], ...]]:
     """Flags and inline gates of this module needing any one of several module sets."""
     definitions, inline = _module_readings(path)
     return {name: reading.alternatives for name, reading in {**definitions, **inline}.items()
             if reading.alternatives is not None}
 
 
-def _flag_imports(tree: 'ast.Module', own: 'str') -> 'dict[str, str]':
+def _flag_imports(tree: ast.Module, own: str) -> dict[str, str]:
     """``HAS_*`` flags ``tree``, the module ``own`` is the last part of the name of, imports by name at module level,
     and the path of the module each came from, where that import is the flag's one binding there and nothing rebinds
     it."""
     settled = _scan(tree, own).settled
-    imported = {}  # type: dict[str, str]
+    imported: dict[str, str] = {}
     for node in _scope_nodes(tree.body):
         if isinstance(node, ast.ImportFrom) and node.module is not None:
             for alias in node.names:
@@ -6369,12 +6389,12 @@ def _flag_imports(tree: 'ast.Module', own: 'str') -> 'dict[str, str]':
     return imported
 
 
-def _module_imports(tree: 'ast.Module', own: 'str') -> 'dict[str, str]':
+def _module_imports(tree: ast.Module, own: str) -> dict[str, str]:
     """Names ``tree``, the module ``own`` is the last part of the name of, binds at module level to another module
     of the repository, and that module's path, where that import is the name's one binding there and nothing rebinds
     it."""
     settled = _scan(tree, own).settled
-    bound = {}  # type: dict[str, str]
+    bound: dict[str, str] = {}
     for node in _scope_nodes(tree.body):
         if isinstance(node, ast.ImportFrom) and node.module is not None and not node.level:
             for alias in node.names:
@@ -6383,7 +6403,7 @@ def _module_imports(tree: 'ast.Module', own: 'str') -> 'dict[str, str]':
             # A plain `import a.b` binds `a`, which holds no flag.
             bound.update((alias.asname, alias.name) for alias in node.names if alias.asname)
 
-    found = {}  # type: dict[str, str]
+    found: dict[str, str] = {}
     for name, module in bound.items():
         if name not in settled:
             continue
@@ -6396,16 +6416,16 @@ def _module_imports(tree: 'ast.Module', own: 'str') -> 'dict[str, str]':
 
 
 @functools.lru_cache(maxsize=1)
-def _suite_readings() -> 'dict[str, dict[str, _Reading]]':
+def _suite_readings() -> dict[str, dict[str, _Reading]]:
     """Every module's flags and inline gates, keyed by path; the two never share a name."""
-    readings = {}  # type: dict[str, dict[str, _Reading]]
+    readings: dict[str, dict[str, _Reading]] = {}
     for path in sorted(TESTS.rglob('*.py')):
         definitions, inline = _module_readings(path)
         readings[path.relative_to(ROOT).as_posix()] = {**definitions, **inline}
     return readings
 
 
-def _resolved(field: 'str') -> 'dict[tuple[str, str], Any]':
+def _resolved(field: str) -> dict[tuple[str, str], Any]:
     """``(module, flag)`` -> ``field`` of its :class:`_Reading`, through any import."""
     readings = _suite_readings()
     resolved = {(relative, name): getattr(reading, field)
@@ -6431,7 +6451,7 @@ def _resolved(field: 'str') -> 'dict[tuple[str, str], Any]':
 
 
 @functools.lru_cache(maxsize=1)
-def flag_requirements() -> 'dict[tuple[str, str], frozenset[str]]':
+def flag_requirements() -> dict[tuple[str, str], frozenset[str]]:
     """``(module, flag)`` -> the modules that flag needs importable.
 
     Keyed per module, since one flag name may probe different modules in two of
@@ -6444,17 +6464,17 @@ def flag_requirements() -> 'dict[tuple[str, str], frozenset[str]]':
 
 
 @functools.lru_cache(maxsize=1)
-def flag_alternatives() -> 'dict[tuple[str, str], tuple[frozenset[str], ...]]':
+def flag_alternatives() -> dict[tuple[str, str], tuple[frozenset[str], ...]]:
     """``(module, flag)`` -> the module sets any one of which the flag needs, for an ``or``."""
     return {key: value for key, value in _resolved('alternatives').items() if value is not None}
 
 
 @functools.lru_cache(maxsize=1)
-def gated_scopes() -> 'tuple[Gate, ...]':
+def gated_scopes() -> tuple[Gate, ...]:
     """Every ``skipUnless`` gate in a ``test_*.py`` module, the modules pytest collects. Any other module of
     ``tests`` reaching ``skipUnless`` at all is refused (:func:`_stray_skips`), since a gate it makes, on a base
     class or through a helper a test module calls, is read nowhere."""
-    gates = []  # type: list[Gate]
+    gates: list[Gate] = []
     for path in sorted(TESTS.rglob('*.py')):
         relative = path.relative_to(ROOT).as_posix()
         if path.name.startswith('test_'):
@@ -6466,7 +6486,7 @@ def gated_scopes() -> 'tuple[Gate, ...]':
     return tuple(gates)
 
 
-def module_gates(path: 'pathlib.Path', relative: 'Optional[str]' = None) -> 'tuple[Gate, ...]':
+def module_gates(path: pathlib.Path, relative: str | None = None) -> tuple[Gate, ...]:
     """The gates of one module, in source order."""
     parsed = _parse(path)
     if parsed is None:
@@ -6475,13 +6495,13 @@ def module_gates(path: 'pathlib.Path', relative: 'Optional[str]' = None) -> 'tup
 
     module = _scan(tree, _own_name(path))
     _stray_skips(tree, relative or path.as_posix(), module)
-    gates = []  # type: list[Gate]
+    gates: list[Gate] = []
     for node, class_name in _decorated(tree):
         gates.extend(_gates_of(node, relative or path.as_posix(), class_name, source, module))
     return tuple(sorted(gates, key=lambda gate: (gate.lineno, gate.flag)))
 
 
-def _decorated(tree: 'ast.Module') -> 'Iterator[tuple[ast.AST, Optional[str]]]':
+def _decorated(tree: ast.Module) -> Iterator[tuple[ast.AST, str | None]]:
     """Each class, method and module-level function, with the class it is in."""
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
@@ -6499,7 +6519,7 @@ def _decorated(tree: 'ast.Module') -> 'Iterator[tuple[ast.AST, Optional[str]]]':
 _SKIPS = frozenset({'skipUnless'})
 
 
-def _skip_unless(node: 'ast.AST', module: '_Module') -> 'Iterator[ast.Call]':
+def _skip_unless(node: ast.AST, module: _Module) -> Iterator[ast.Call]:
     """The ``skipUnless`` decorators of one definition: each a call of it as an attribute, through ``getattr`` of a
     name :func:`_getattrs` spells, or by a name of :attr:`_Module.skippers`."""
     for decorator in node.decorator_list:  # type: ignore[attr-defined]
@@ -6507,7 +6527,7 @@ def _skip_unless(node: 'ast.AST', module: '_Module') -> 'Iterator[ast.Call]':
             yield decorator
 
 
-def _stray_skips(tree: 'ast.Module', relative: 'str', module: 'Optional[_Module]') -> 'None':
+def _stray_skips(tree: ast.Module, relative: str, module: _Module | None) -> None:
     """Refuse ``skipUnless`` reached in ``tree`` any way but as :func:`_skip_unless` reads it, on what
     :func:`_decorated` yields, or as the binding of a name of :attr:`_Module.skippers`: through
     ``functools.partial``, called in place of ``@``, returned by a helper, decorating a nested ``def``, as an
@@ -6519,7 +6539,7 @@ def _stray_skips(tree: 'ast.Module', relative: 'str', module: 'Optional[_Module]
     ``globals()['su'] = f`` does, read anywhere, the decorator named where it is one, or in a module pytest does
     not collect, ``module`` :data:`None`, at all; since a gate it makes is read nowhere."""
     skippers = _call_aliases(tree, _SKIPS) if module is None else module.skippers
-    allowed = set()  # type: set[int]
+    allowed: set[int] = set()
     if module is not None:
         allowed.update(id(decorator.func) for node, _ in _decorated(tree) for decorator in _skip_unless(node, module))
         allowed.update(id(value) for name, values in _name_bindings(tree).items() if name in skippers
@@ -6555,7 +6575,7 @@ def _stray_skips(tree: 'ast.Module', relative: 'str', module: 'Optional[_Module]
                                  f'scan reads no gate it makes, so decorate the test with it by a name bound to it')
 
 
-def _condition(decorator: 'ast.Call') -> 'Optional[ast.expr]':
+def _condition(decorator: ast.Call) -> ast.expr | None:
     """The condition a ``skipUnless`` is given, first or as ``condition=``; :data:`None` where a ``*`` or ``**``
     argument hides it."""
     if decorator.args and not isinstance(decorator.args[0], ast.Starred):
@@ -6563,7 +6583,7 @@ def _condition(decorator: 'ast.Call') -> 'Optional[ast.expr]':
     return next((keyword.value for keyword in decorator.keywords if keyword.arg == 'condition'), None)
 
 
-def _skip_unless_conditions(node: 'ast.AST', module: '_Module') -> 'Iterator[ast.expr]':
+def _skip_unless_conditions(node: ast.AST, module: _Module) -> Iterator[ast.expr]:
     """The condition of each ``skipUnless`` decorating one definition."""
     for decorator in _skip_unless(node, module):
         condition = _condition(decorator)
@@ -6571,21 +6591,21 @@ def _skip_unless_conditions(node: 'ast.AST', module: '_Module') -> 'Iterator[ast
             yield condition
 
 
-def _label(source: 'str', condition: 'ast.expr') -> 'str':
+def _label(source: str, condition: ast.expr) -> str:
     """An inline condition's source text, on one line."""
     return ' '.join((ast.get_source_segment(source, condition) or '').split())
 
 
-def _probes(condition: 'ast.expr', names: 'dict[str, tuple[str, ...]]', helpers: 'dict[str, Optional[_Helper]]',
-            module: '_Module') -> 'bool':
+def _probes(condition: ast.expr, names: dict[str, tuple[str, ...]], helpers: dict[str, _Helper | None],
+            module: _Module) -> bool:
     """Whether ``condition`` itself asks for a module, rather than only naming a flag: one it needs, or one it asks
     to be absent that cannot be read."""
     return (next(_probed_modules(condition, names, helpers, module), None) is not None
             or _UNREAD in _probed_modules(condition, names, helpers, module, want_negated=True))
 
 
-def _gates_of(node: 'ast.AST', relative: 'str', class_name: 'Optional[str]', source: 'str',
-              module: '_Module') -> 'Iterator[Gate]':
+def _gates_of(node: ast.AST, relative: str, class_name: str | None, source: str,
+              module: _Module) -> Iterator[Gate]:
     """The gates decorating one class or function: each ``HAS_*`` it names, bare or as
     ``<module>.HAS_*``, and its condition where that probes a module itself. A flag, or
     the module it is read through, that a scope around the decorator binds as well is
@@ -6596,7 +6616,8 @@ def _gates_of(node: 'ast.AST', relative: 'str', class_name: 'Optional[str]', sou
     for decorator in _skip_unless(node, module):
         for inner in ast.walk(decorator):
             if isinstance(inner, ast.Name) and inner.id.startswith('HAS_'):
-                flag, via = inner.id, None  # type: str, Optional[str]
+                flag: str = inner.id
+                via: str | None = None
             elif (isinstance(inner, ast.Attribute) and inner.attr.startswith('HAS_')
                   and isinstance(inner.value, ast.Name)):
                 flag, via = inner.attr, inner.value.id
@@ -6614,7 +6635,7 @@ def _gates_of(node: 'ast.AST', relative: 'str', class_name: 'Optional[str]', sou
             yield Gate(_label(source, condition), relative, lineno, class_name, func_name)
 
 
-def job_sections(text: 'str') -> 'dict[str, str]':
+def job_sections(text: str) -> dict[str, str]:
     """Every top-level job of a workflow, as name -> its text, up to the next job."""
     body = re.search(r'(?ms)^jobs:\n(.*)\Z', text)
     if body is None:
@@ -6623,7 +6644,7 @@ def job_sections(text: 'str') -> 'dict[str, str]':
             for match in re.finditer(r'(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)', body.group(1))}
 
 
-def _selection(name: 'str', step: 'str') -> 'tuple[tuple[str, ...], tuple[str, ...], str]':
+def _selection(name: str, step: str) -> tuple[tuple[str, ...], tuple[str, ...], str]:
     """The paths the ``run:`` script of a pytest step collects, those it ignores, and
     what it does with the project pins, as :class:`Job` holds them.
 
@@ -6631,8 +6652,8 @@ def _selection(name: 'str', step: 'str') -> 'tuple[tuple[str, ...], tuple[str, .
     a computed ``--ignore``, and runs them otherwise. An ``echo`` line selects nothing.
 
     """
-    paths = []  # type: list[str]
-    ignored = []  # type: list[str]
+    paths: list[str] = []
+    ignored: list[str] = []
     computed = False
     script = step.partition('run:')[2].splitlines()
     for token in ' '.join(line for line in script if not line.lstrip().startswith('echo ')).split():
@@ -6651,7 +6672,7 @@ def _selection(name: 'str', step: 'str') -> 'tuple[tuple[str, ...], tuple[str, .
     return tuple(dict.fromkeys(paths)) or default, tuple(dict.fromkeys(ignored)), pins
 
 
-def pytest_jobs(workflow: 'Optional[pathlib.Path]' = None) -> 'tuple[Job, ...]':
+def pytest_jobs(workflow: pathlib.Path | None = None) -> tuple[Job, ...]:
     """The jobs of ``workflow``, :data:`WORKFLOW` by default, that run pytest.
 
     Read off the comment-stripped text, the selection off the one step that runs
@@ -6660,7 +6681,7 @@ def pytest_jobs(workflow: 'Optional[pathlib.Path]' = None) -> 'tuple[Job, ...]':
 
     """
     text = (workflow or WORKFLOW).read_text(encoding='utf-8')
-    jobs = []  # type: list[Job]
+    jobs: list[Job] = []
     for name, section in job_sections(text).items():
         code = ''.join(line for line in section.splitlines(keepends=True) if not line.lstrip().startswith('#'))
         if 'python -m pytest' not in code:
@@ -6680,11 +6701,11 @@ def pytest_jobs(workflow: 'Optional[pathlib.Path]' = None) -> 'tuple[Job, ...]':
     return tuple(jobs)
 
 
-def _under(module: 'str', roots: 'tuple[str, ...]') -> 'bool':
+def _under(module: str, roots: tuple[str, ...]) -> bool:
     return any(module == root or module.startswith(root.rstrip('/') + '/') for root in roots)
 
 
-def job_reaches(job: 'Job', gate: 'Gate') -> 'bool':
+def job_reaches(job: Job, gate: Gate) -> bool:
     """Whether ``job`` collects the tests ``gate`` guards: under a path it selects, and none it
     ignores, or a project pin it runs."""
     pin = bool(job.pins) and _pins.is_project_pin(gate.module)
@@ -6693,11 +6714,11 @@ def job_reaches(job: 'Job', gate: 'Gate') -> 'bool':
     return _under(gate.module, job.paths) and not _under(gate.module, job.ignored) and not pin
 
 
-def dependency_gate_gaps(workflow: 'Optional[pathlib.Path]' = None) -> 'tuple[Gap, ...]':
+def dependency_gate_gaps(workflow: pathlib.Path | None = None) -> tuple[Gap, ...]:
     """Every gated test a pytest job reaches without its dependency, per ``(flag, job)``."""
     requirements = flag_requirements()
     alternatives = flag_alternatives()
-    gaps = {}  # type: dict[tuple[str, str], tuple[set[str], list[Gate]]]
+    gaps: dict[tuple[str, str], tuple[set[str], list[Gate]]] = {}
 
     for job in pytest_jobs(workflow):
         available = frozenset(job.extras) | {CORE}
@@ -6721,7 +6742,7 @@ def dependency_gate_gaps(workflow: 'Optional[pathlib.Path]' = None) -> 'tuple[Ga
                  for (flag, job), (missing, gates) in sorted(gaps.items()))
 
 
-def describe_gap(gap: 'Gap') -> 'str':
+def describe_gap(gap: Gap) -> str:
     """A failure message naming the flag, the job, the fix, and the gates that skip."""
     extras = sorted(set().union(*(extras_providing(module) for module in gap.missing)))
     where = '\n'.join(
