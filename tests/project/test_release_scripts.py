@@ -2,7 +2,8 @@
 
 * :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of
   a scratch bare repository, standing in for ``origin``.
-* :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``.
+* :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``,
+  and its ``--jq`` filter with ``jq`` over a release's assets.
 * :class:`TestReleaseConda` reads stand-in Anaconda replies, retried through a
   stand-in opener as ``curl --retry 3`` retries, within the ``conda`` job's cap
   (#425), runs ``build`` against a stand-in ``conda``, and ``downloaded`` over a
@@ -254,6 +255,17 @@ class TestReleaseTags(Scratch):
                 self.assertEqual(set(after) - set(before), set() if hidden else {'refs/tags/conda-1.0.0+0'})
 
 
+#: What ``release view`` writes for a release holding the source distribution and a
+#: partial upload, as :data:`ASSETS` gives them.
+VIEW = 'dictdumper-1.0.0.tar.gz\tuploaded\npartial.whl\tstarter\n'
+#: The assets ``gh release view --json assets`` writes for that release, some fields left out.
+ASSETS = {'assets': [
+    {'apiUrl': 'https://api.github.com/repos/JarryShaw/DictDumper/releases/assets/1', 'contentType': 'application/gzip',
+     'downloadCount': 3, 'label': 'Source distribution', 'name': 'dictdumper-1.0.0.tar.gz', 'size': 52034,
+     'state': 'uploaded'},
+    {'apiUrl': 'https://api.github.com/repos/JarryShaw/DictDumper/releases/assets/2', 'contentType': 'application/zip',
+     'downloadCount': 0, 'label': '', 'name': 'partial.whl', 'size': 0, 'state': 'starter'},
+]}
 #: A ``gh`` that logs its arguments, prints ``$GH_VIEW`` for ``release view``,
 #: and exits ``$GH_VIEW_STATUS`` or ``$GH_UPLOAD_STATUS``.
 FAKE_GH = '''\
@@ -285,9 +297,18 @@ class TestReleaseUpload(Scratch):
     def calls(self) -> list[str]:
         return self.log.read_text(encoding='utf-8').splitlines()
 
+    @unittest.skipIf(shutil.which('jq') is None, 'needs jq')
+    def test_the_filter_reads_each_assets_name_and_state(self) -> None:
+        """:data:`~util.release_upload.ASSETS_JQ`, run with ``jq -r`` as gh runs a ``--jq``, over :data:`ASSETS`."""
+        jq = [str(shutil.which('jq')), '-r', release_upload.ASSETS_JQ]
+        done = subprocess.run(jq, input=json.dumps(ASSETS), capture_output=True, text=True, check=True,  # nosec: B603
+                              timeout=30)
+        self.assertEqual(done.stdout, VIEW)
+        self.assertEqual(release_upload.states(done.stdout),
+                         {'dictdumper-1.0.0.tar.gz': 'uploaded', 'partial.whl': 'starter'})
+
     def test_each_state_is_handled(self) -> None:
-        view = 'dictdumper-1.0.0.tar.gz\tuploaded\npartial.whl\tstarter\n'
-        result = self.upload('dist/*', view)
+        result = self.upload('dist/*', VIEW)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         repo = '--repo JarryShaw/DictDumper'
         self.assertEqual(self.calls(), [

@@ -12,6 +12,9 @@
   cleans the whole site. Its pins and token rules are
   :mod:`tests.project.test_actions_pinned`'s and
   :mod:`tests.project.test_workflow_hardening`'s.
+* :class:`TestTheNewerBuildCheck` runs ``Check gh-pages holds no newer build``
+  against a stand-in ``gh`` applying the step's ``--jq`` with ``jq``: only a build
+  behind the one gh-pages holds skips the publish.
 * :class:`TestTheConf` runs the statements of :file:`docs/source/conf.py` that
   follow the host, and checks the sidebar against furo's own where furo is
   installed (#244). :class:`TestTheSwitch` renders the sidebar template with each
@@ -45,6 +48,7 @@ import urllib.parse
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import FAKE_GH, bash_argv
 from tests._util_floors import skip_unless_util_latest
 from tests.project.test_sync_develop import evaluate_condition
 
@@ -533,6 +537,81 @@ class TestTheWorkflow(unittest.TestCase):
         tree = ast.parse(CONF.read_text(encoding='utf-8'))
         self.assertNotIn('html_extra_path', {target.id for node in tree.body for target in getattr(node, 'targets', [])
                                              if isinstance(target, ast.Name)})
+
+
+@unittest.skipIf(shutil.which('jq') is None or shutil.which('bash') is None or os.name == 'nt',
+                 'needs jq, bash and a POSIX shell')
+class TestTheNewerBuildCheck(unittest.TestCase):
+    """The step under ``bash -e``, as a step with no ``shell:`` runs, against :data:`tests._bash.FAKE_GH`."""
+
+    REPOSITORY = 'JarryShaw/DictDumper'
+    #: The call reading the build gh-pages holds, and the one comparing it with :data:`SHA`'s.
+    HEAD = f'api repos/{REPOSITORY}/commits/gh-pages --jq .commit.message'
+    COMPARE = f'api repos/{REPOSITORY}/compare/{OTHER}...{SHA} --jq .status'
+
+    def setUp(self) -> None:
+        shipped(_workflows.WORKFLOWS / PAGES)
+        (step,) = [step for step in _workflows.steps(PAGES, 'publish-pages') if step.get('id') == 'fresh']
+        self.assertEqual(step['name'], 'Check gh-pages holds no newer build')
+        self.assertNotIn('shell', step)
+        self.script = step['run']
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-159-')))
+        (self.tmp / 'bin').mkdir()
+        (self.tmp / 'bin' / 'gh').write_text(FAKE_GH, encoding='utf-8')
+        (self.tmp / 'bin' / 'gh').chmod(0o755)
+        (self.tmp / 'replies').mkdir()
+
+    def check(self, message: str | None, status: str | None) -> tuple[subprocess.CompletedProcess[str], list[str], str]:
+        """The step where gh-pages' head commit says ``message`` and the compare ``status``, ``None`` for a 404.
+
+        Returns:
+            The finished step, its ``gh`` calls, and what it wrote to ``$GITHUB_OUTPUT``.
+
+        """
+        replies = self.tmp / 'replies'
+        for reply in replies.iterdir():
+            reply.unlink()
+        prefix = f'GET-repos_{self.REPOSITORY.replace("/", "_")}'
+        if message is not None:
+            (replies / f'{prefix}_commits_gh-pages.json').write_text(
+                json.dumps({'sha': '3' * 40, 'commit': {'message': message}}), encoding='utf-8')
+        if status is not None:
+            (replies / f'{prefix}_compare_{OTHER}...{SHA}.json').write_text(
+                json.dumps({'status': status, 'ahead_by': 1, 'behind_by': 1}), encoding='utf-8')
+        calls, output = self.tmp / 'calls', self.tmp / 'output'
+        calls.write_text('', encoding='utf-8')
+        output.write_text('', encoding='utf-8')
+        jq = os.path.dirname(shutil.which('jq') or '')
+        env = {'PATH': f'{self.tmp / "bin"}:{jq}:/usr/bin:/bin', 'LC_ALL': 'C', 'GH_TOKEN': 'token',
+               'GITHUB_REPOSITORY': self.REPOSITORY, 'GITHUB_SHA': SHA, 'GITHUB_OUTPUT': str(output),
+               'CALLS': str(calls), 'REPLIES': str(replies)}
+        done = subprocess.run(bash_argv('-e', '-c', self.script, executable=str(shutil.which('bash'))),  # nosec: B603
+                              env=env, capture_output=True, text=True, check=False, timeout=60)
+        return done, calls.read_text(encoding='utf-8').splitlines(), output.read_text(encoding='utf-8')
+
+    def test_only_a_build_behind_the_published_one_is_held(self) -> None:
+        """gh-pages' head names the build it holds, and the compare of that commit with this one decides.
+
+        Anything else publishes: a build ahead of it or beside it, a head naming no build or this one, and a failed
+        call.
+        """
+        marker = f'Publish the documentation of {OTHER}'
+        for case, message, status, calls, publish in (
+                ('behind', marker, 'behind', [self.HEAD, self.COMPARE], 'false'),
+                ('ahead', marker, 'ahead', [self.HEAD, self.COMPARE], 'true'),
+                ('diverged', marker, 'diverged', [self.HEAD, self.COMPARE], 'true'),
+                ('compare fails', marker, None, [self.HEAD, self.COMPARE], 'true'),
+                ('no marker line', f'Update the docs\n\n{marker}.', 'behind', [self.HEAD], 'true'),
+                ('this build', f'Publish the documentation of {SHA}', 'behind', [self.HEAD], 'true'),
+                ('no gh-pages', None, 'behind', [self.HEAD], 'true'),
+        ):
+            with self.subTest(case=case):
+                done, made, output = self.check(message, status)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual((made, output), (calls, f'publish={publish}\n'))
+                held = (f'::notice title=Newer documentation already published::gh-pages holds the build of {OTHER}, '
+                        f'which {SHA} is behind on main, so this older build is not published\n')
+                self.assertEqual(done.stdout, held if publish == 'false' else '')
 
 
 class TestTheConf(unittest.TestCase):

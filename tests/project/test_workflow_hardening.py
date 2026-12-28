@@ -15,7 +15,9 @@ them, so a workflow added there is held to them all.
   ``pull_request_target``, whose own pins are :mod:`tests.project.test_milestone`
   and :mod:`tests.project.test_project_status`. Coverage Comment checks out nothing,
   stops on a head sha or run attempt of another shape before its first ``gh`` call,
-  and renders its comment from the artifact's numbers alone.
+  and renders its comment from the artifact's numbers alone. Run against a
+  stand-in ``gh`` applying its ``--jq`` with ``jq``, it comments on the open pull
+  request whose head is the run's, by number, and on no other.
 * :class:`TestConcurrencyAndCaps`: Unit Tests', Python Compatibility's and
   Coverage Comment's runs supersede each other only on a pull request, and
   every job has a ``timeout-minutes`` but a call of a reusable workflow, which
@@ -39,18 +41,22 @@ workflow through a function their fault rows break.
 
 from __future__ import annotations
 
+import json
 import os
+import pathlib
 import re
+import shlex
 import shutil
 import subprocess  # nosec: B404
+import sys
+import tempfile
 import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
-from tests._bash import bash_argv
+from tests._bash import FAKE_GH, bash_argv
 
 if TYPE_CHECKING:
-    import pathlib
     from collections.abc import Callable, Iterator
     from typing import Any
 
@@ -339,6 +345,59 @@ class TestUntrustedInput(unittest.TestCase):
                 done = subprocess.run(bash_argv('-e', '-c', guards), env={**env, **change},  # nosec: B603 B607
                                       capture_output=True, text=True, check=False, timeout=30)
                 self.assertEqual((done.returncode, done.stdout), (status, output), done.stderr)
+
+    @unittest.skipIf(shutil.which('jq') is None or shutil.which('bash') is None or os.name == 'nt',
+                     'needs jq, bash and a POSIX shell')
+    def test_coverage_comment_comments_on_the_open_pr_whose_head_is_the_runs(self) -> None:
+        """The step under ``bash -e``, as a step with no ``shell:`` runs, against :data:`tests._bash.FAKE_GH`.
+
+        The API lists the open pull requests from the run's head branch, and the step takes the number of the one at
+        the run's head sha.
+        """
+        (step,) = workflow('coverage-comment.yml')['jobs']['comment']['steps']
+        self.assertNotIn('shell', step)
+        repo, head, older = 'JarryShaw/DictDumper', '0123456789abcdef' * 2 + '01234567', 'fedcba98' * 5
+        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
+        (tmp / 'bin').mkdir()
+        for name, source in (('gh', FAKE_GH), ('python3', f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')):
+            (tmp / 'bin' / name).write_text(source, encoding='utf-8')
+            (tmp / 'bin' / name).chmod(0o755)
+        summary = tmp / 'artifacts' / 'coverage-summary-1' / 'coverage-summary.json'
+        summary.parent.mkdir(parents=True)
+        summary.write_text(json.dumps({'tests': 'success', 'total': 100.0, 'python': '3.15',
+                                       'modules': [['dictdumper/dumper.py', 10, 0, 4, 0, 100.0]]}), encoding='utf-8')
+        replies, runner, calls = tmp / 'replies', tmp / 'runner', tmp / 'calls'
+        replies.mkdir()
+        runner.mkdir()
+        prefix = f'repos_{repo.replace("/", "_")}'
+        (replies / f'GET-{prefix}_issues_7_comments.json').write_text('[]', encoding='utf-8')
+        (replies / f'POST-{prefix}_issues_7_comments.json').write_text('{}', encoding='utf-8')
+        jq = os.path.dirname(shutil.which('jq') or '')
+        env = {**{name: 'x' for name in step['env']}, 'PATH': f'{tmp / "bin"}:{jq}:/usr/bin:/bin', 'LC_ALL': 'C',
+               'REPO': repo, 'RUN_ID': '51336728506', 'RUN_ATTEMPT': '1', 'RUN_CONCLUSION': 'success',
+               'HEAD_SHA': head, 'HEAD_OWNER': 'octo', 'HEAD_BRANCH': 'feature', 'RUNNER_TEMP': str(runner),
+               'CALLS': str(calls), 'REPLIES': str(replies), 'ARTIFACTS': str(tmp / 'artifacts')}
+        pull = {'number': 7, 'id': 3141592653, 'state': 'open', 'head': {'label': 'octo:feature', 'sha': head}}
+        lookup = f'api -X GET repos/{repo}/pulls -f state=open -f head=octo:feature'
+        commented = [lookup,
+                     f'run download 51336728506 --repo {repo} --pattern coverage-summary-* --dir {runner}/coverage',
+                     f'api --paginate repos/{repo}/issues/7/comments',
+                     f'api -X POST repos/{repo}/issues/7/comments -F body=@{runner}/body.md']
+        for case, pulls, made in (('at the head', [pull], commented),
+                                  ('at an older sha', [{**pull, 'head': {**pull['head'], 'sha': older}}], [lookup]),
+                                  ('none open', [], [lookup])):
+            with self.subTest(case=case):
+                (replies / f'GET-{prefix}_pulls.json').write_text(json.dumps(pulls), encoding='utf-8')
+                calls.write_text('', encoding='utf-8')
+                argv = bash_argv('-e', '-c', step['run'], executable=str(shutil.which('bash')))
+                done = subprocess.run(argv, env=env, capture_output=True, text=True, check=False,  # nosec: B603
+                                      timeout=60)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                # Each call's --jq is the step's own, which the stand-in applies.
+                lines = calls.read_text(encoding='utf-8').splitlines()
+                self.assertEqual([call.partition(' --jq ')[0] for call in lines], made)
+                notice = f'::notice::No open PR has {head} as its head; nothing to comment on.\n'
+                self.assertEqual(done.stdout, '' if made == commented else notice)
 
     def test_the_artifacts_reach_coverage_comment_by_name(self) -> None:
         steps = workflow('unit-tests.yml')['jobs']['coverage']['steps']
