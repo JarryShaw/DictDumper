@@ -59,24 +59,34 @@ fails instead, from a chain derived link by link:
    binds no name a probe is called through by a star import, binds no name an
    import binds to :mod:`sys` or a module of the import machinery any other way too
    (:func:`_machinery_shadowed`), sets no builtin the import machinery loads, as
-   ``isinstance``, on what may be :mod:`builtins` (:func:`_builtins_owner`), as
-   ``print.__self__``, ``inspect.builtins`` or an alias, by a store, ``setattr`` or
-   a patch (:func:`_builtins_set`), and uses the namespace of :mod:`builtins`, or of
+   ``isinstance``, on what :func:`_builtins_owner` traces to :mod:`builtins`, as
+   ``print.__self__``, ``inspect.builtins`` or an alias, or a string naming it, by a
+   store, ``setattr`` or a patch (:func:`_builtins_set`), and uses the namespace of
+   :mod:`builtins`, or of
    an owner :func:`_reach` cannot trace, only as :func:`_held_read` reads one, an
    item or ``get`` of it by a key it spells read as ``getattr`` of that key, a name
    bound to it only where the module reaches
    neither its own namespace nor a frame's nor spells that name, after
    JarryShaw/PyPCAPKit#4267, ``os.sys`` read as :mod:`sys` (#562), an item or
-   ``get`` of any namespace by a key this scan cannot spell, and ``values`` or
-   ``items`` of it, read as ``getattr`` by such a key (#550), wherever in the
-   module, in the code ``exec``, ``eval`` or ``compile`` is given too, ``compile``
-   off what may be :mod:`builtins` too (#550), as :func:`_runs_unread` reads it.
+   ``get`` by a key this scan cannot spell, and ``values`` or ``items``, of the
+   namespace of :mod:`builtins` or of an owner it cannot trace, or of any namespace
+   where an attribute of :data:`_SEARCHED` of what it gives is reached any way but
+   reading it, as :func:`_path_changed` reads one, since that may be :mod:`sys`, as
+   ``getattr`` by such a key may be (#550), wherever in the module, in the code
+   ``exec``, ``eval`` or ``compile`` is given too, ``compile`` off what may be
+   :mod:`builtins` too (#550), as :func:`_runs_unread` reads it. ``patch.multiple``
+   given a string target reads as setting a member of :mod:`sys` or of the import
+   machinery only where it is a probe or one of :data:`_FINDERS` (``sys.modules``,
+   ``__import__``, ``import_module`` or ``resolve_name``), and a builtin the import
+   machinery loads only where the string names :mod:`builtins`, so
+   ``patch.multiple('sys', meta_path=[])`` reads (#550).
    Any other call of one, as after ``importlib.util.find_spec = ...`` or
    ``importlib.util = ...``, or of ``find_spec`` bound twice or by a ``def``,
    probes a module this scan cannot read. Every probe refuses where the module
-   reaches :mod:`gc`, which finds every namespace, by an import or a call given a
-   string spelling it or a name in it, as ``import_module('gc')``, in code a runner
-   is given too, a call giving out no object, as ``gc.collect()``, included
+   reaches :mod:`gc`, which finds every namespace, by an import, or a call given, or
+   an item keyed by, a string spelling it or a name in it, as
+   ``import_module('gc')``, in code a runner is given too, a call giving out no
+   object, as ``gc.collect()``, included
    (:func:`_gc_reached`, #550). A helper's free names and the helpers it calls
    resolve in the module, never in its caller, as Python resolves them. A name holds
    a string, or a
@@ -146,6 +156,10 @@ tests.test_x import su`` is, are invisible here, so a dependency gate is written
 a ``skipUnless`` step 1 reads.
 Environment markers are not evaluated: an extra counts as installing everything it
 lists.
+This scan reads a test module as written, so a reach routed through other code is
+outside it: another module's attribute or a call's result other than those named
+here, as ``timeit.gc`` or ``functools.partial(__import__, 'sys')()``, a frame's
+``f_builtins``, or a string another module runs, as ``timeit.timeit`` does (#550).
 
 A store or patch another module of this repository makes on this one, at import or
 in a function, is read where this one runs it, by an absolute import, through one it
@@ -697,7 +711,8 @@ def _builtins_set(tree: 'ast.Module', own: 'str') -> 'bool':
     of it as an attribute, augmented too, ``setattr``, ``delattr``, ``__setattr__`` or ``__delattr__``,
     ``patch.object`` or ``patch.multiple``, of a string naming :mod:`builtins` too, a string target ``patch`` is given,
     as ``'builtins.isinstance'``, or ``patch.dict`` of a string naming its ``__dict__``, a name this scan cannot spell
-    standing for any. A store on an owner it cannot trace sets none, as ``ns.id = 1`` does not."""
+    standing for any but as the target ``patch.multiple`` is given. A store on an owner it cannot trace sets none, as
+    ``ns.id = 1`` does not, nor does ``patch.dict`` given ``'os.__builtins__'``."""
     patch = frozenset({'patch'})
     patchers = _call_aliases(tree, patch)
     setters = _call_aliases(tree, frozenset({'setattr', 'delattr'}))
@@ -1064,8 +1079,8 @@ def _importlib_touched(tree: 'ast.Module', own: 'str') -> 'bool':
     or off a call of :data:`_IMPORTERS` or :data:`_RESOLVERS` by any name given one's name, or one this scan cannot
     spell, which may be any, or a name bound once to such a call, as ``__import__('_imp').find_frozen = None`` and
     ``x = import_module('_imp')`` are (#550), by a store, a ``del``, ``setattr``, ``delattr``, a patch of any kind or
-    through its ``__dict__`` or ``vars()``; by a string target naming one; or so in a string a runner
-    (:data:`_RUNNERS`) is given."""
+    through its ``__dict__`` or ``vars()``; by a string target naming one, but the one ``patch.multiple`` is given, as
+    ``patch.multiple('_imp', find_frozen=None)`` is; or so in a string a runner (:data:`_RUNNERS`) is given."""
     patch = frozenset({'patch'})
     patchers = _call_aliases(tree, patch)
     setters = _call_aliases(tree, frozenset({'setattr', 'delattr'}))
@@ -1354,8 +1369,8 @@ def _namespace_written(tree: 'ast.Module') -> 'bool':
     ``ast.parse`` is given, as :func:`_compilers` finds them. A runner called with a namespace of its own as its
     globals, a :func:`fresh <_fresh>` one or a name every binding of which binds one, binds none of the module's
     names. What only a computation reaches is not followed: a string computed, or held in a name or a container,
-    or a module the code a runner runs imports; what :mod:`gc` may find refuses every probe instead
-    (:func:`_gc_reached`).
+    or a module the code a runner runs imports; what :mod:`gc` may find, where the module reaches it by an import, or a
+    call given, or an item keyed by, a string spelling it, refuses every probe instead (:func:`_gc_reached`).
 
     It refuses more than it must, since a module is written or not as a whole: one reaching any object's
     ``__dict__``, its own or not, refuses each of its flags and each gate reading a name of it, as ``M = 'yaml'``
@@ -1913,8 +1928,8 @@ def _sys_like(node: 'Optional[ast.AST]', paths: 'dict[str, tuple[str, ...]]', na
 
 
 def _fetches_sys(node: 'ast.AST') -> 'bool':
-    """Whether ``node`` is a call, by any name, of one of :data:`_IMPORTERS`, :data:`_RESOLVERS` or
-    :data:`_FETCHERS` that may give :mod:`sys`: one given a name it cannot spell, or one of ``sys``, as
+    """Whether ``node`` is a call of one of :data:`_IMPORTERS`, :data:`_RESOLVERS` or :data:`_FETCHERS`, by its own
+    name, bare or as an attribute, that may give :mod:`sys`: one given a name it cannot spell, or one of ``sys``, as
     ``getattr(os, 'sys')``, ``import_module('sys')`` and ``locate('os.sys')`` are, or a getter of
     :data:`_UNREAD_GETTERS` beside ``getattr_static``, as ``inspect.getmembers``, given anything."""
     if not isinstance(node, ast.Call):
@@ -2928,8 +2943,9 @@ def _path_changed(tree: 'ast.Module') -> 'bool':
     ``list.insert(sys.path, ...)`` and ``sys.path.__init__(...)`` do; imports one of them by name or ``*`` from
     :mod:`sys`, or imports :mod:`site` at all, by a string too, whose ``addsitedir`` and ``main`` add to it and run
     ``.pth`` files; changes one by ``setattr`` or ``delattr``, or a patch of any kind naming it or given a name it
-    cannot spell, off what may be ``sys`` or by a string target ``patch`` cannot read as off anything else, wherever in
-    the module it is."""
+    cannot spell, off what may be ``sys`` but a string ``patch.multiple`` is given, as
+    ``patch.multiple('sys', meta_path=[])`` is, or by a string target ``patch`` cannot read as off anything else,
+    wherever in the module it is."""
     bound = _name_bindings(tree)
     paths = {name: tuple(found) for name, found in _import_paths(tree).items()}
     names, defs = _sys_names(tree, paths)
