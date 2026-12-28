@@ -753,6 +753,7 @@ class ConditionTests(unittest.TestCase):
         context = {'a': {'b-c': 'X'}, 'needs': {'v': {'result': 'skipped'}}}
         for condition, expected in (("${{ 'SUCCESS' == 'success' }}", True), ("${{ 'it''s' == 'IT''S' }}", True),
                                     ("${{ startsWith('V1.5.0', 'v') }}", True),
+                                    ("${{ startsWith('v1.5.0', 'V') }}", True),
                                     ("${{ contains('conda-1.5.0+0', 'CONDA-') }}", True),
                                     ('${{ contains(fromJSON(\'["success","skipped"]\'), needs.v.result) }}', True),
                                     ('${{ contains(fromJSON(\'["success","skipped"]\'), \'failure\') }}', False),
@@ -766,9 +767,10 @@ class ConditionTests(unittest.TestCase):
                 self.assertIs(evaluate_condition(condition, context), expected)
 
     def test_a_form_outside_the_subset_raises(self) -> None:
-        for condition in ('${{ toJSON(github) }}', '${{ case(true, 1) }}', '${{ always(1) }}',
-                          '${{ github.ref == }}', '${{ (github.ref }}', "${{ github.ref 'x' }}", '${{ a ~ b }}',
-                          '${{ && }}', "${{ github.ref }} == ${{ 'x' }}"):
+        for condition in ('${{ toJSON(github) }}', '${{ case(true) }}', '${{ case(true, 1) }}',
+                          "${{ case(true, 'a', false, 'b') }}", '${{ always(1) }}', '${{ github.ref == }}',
+                          '${{ (github.ref }}', "${{ github.ref 'x' }}", '${{ a ~ b }}', '${{ && }}',
+                          "${{ github.ref }} == ${{ 'x' }}"):
             with self.subTest(condition=condition), self.assertRaises(UnsupportedExpression):
                 outcomes(condition, {})
         for status in ('cancelled', 'success', 'failure'):
