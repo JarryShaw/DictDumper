@@ -10,8 +10,8 @@
 * :class:`TestDependabotCanBuildTheEditable`: the ``pip`` job's Pipfile installs this
   checkout editable, which builds from :file:`pyproject.toml` alone: no
   :file:`setup.py`, and a static ``readme`` (#433).
-* :class:`TestPyUpKeepsNoConfig`: PyUp is disconnected (#127), so PyPCAPKit's
-  turned-off :file:`.pyup.yml` is not ported.
+* :class:`TestPyUpOpensNoUpdates`: :file:`.pyup.yml` turns PyUp's update pull
+  requests off, and lists no requirements file that turns them back on (#604).
 
 """
 
@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
 ROOT = _workflows.ROOT
 DEPENDABOT = ROOT / '.github' / 'dependabot.yml'
+#: PyUp's configuration.
+PYUP = ROOT / '.pyup.yml'
 #: Every ecosystem configured.
 ECOSYSTEMS = ['github-actions', 'pip']
 #: What the ``pip`` entry watches: :file:`pyproject.toml` and the :file:`Pipfile`,
@@ -224,12 +226,24 @@ class TestDependabotCanBuildTheEditable(unittest.TestCase):
                 self.assertEqual(editable_build_faults(root), faults)
 
 
-class TestPyUpKeepsNoConfig(unittest.TestCase):
+class TestPyUpOpensNoUpdates(unittest.TestCase):
+    """PyUp's update pull requests are off, and nothing in its file turns one back on."""
 
-    def test_there_is_no_pyup_yml(self) -> None:
-        """Outside a checkout, an absent file proves nothing."""
+    def setUp(self) -> None:
         checkout()
-        self.assertFalse((ROOT / '.pyup.yml').exists(), 'PyUp is disconnected (#127): drop its config')
+        self.assertTrue(PYUP.is_file(), f'{PYUP.name} is missing, so PyUp runs on its defaults')
+        self.config = _workflows.loads(PYUP.read_text(encoding='utf-8'))
+
+    def test_the_global_update_is_off(self) -> None:
+        self.assertIs(self.config.get('update'), False)
+
+    def test_no_requirements_file_overrides_it(self) -> None:
+        """A listed file takes its own ``update``, which defaults to ``all``."""
+        for item in self.config.get('requirements') or []:
+            with self.subTest(item=item):
+                self.assertIsInstance(item, dict)
+                (options,) = item.values()
+                self.assertIs(options.get('update'), False)
 
 
 if __name__ == '__main__':
