@@ -74,10 +74,18 @@ Actors and Roles
      - The workflows on :doc:`workflows`, read at job level.
      - Settles readiness by itself: green is necessary, not sufficient.
 
-**One GitHub account posts everything.** The coordinator posts under the owner's
-login, so a comment from it may be either's. Every brief says so, and that labels are
-set by hand, so no agent reads them as automation. The coordinator tells the two apart
-by the ids of its own posts, which it records.
+**The coordinator writes to GitHub as a GitHub App**, *DictDumper Agent*, installed
+on this repository alone and a bypass actor on the ``main`` and ``develop`` rulesets
+(:issue:`601`). Its comments, labels, issues and pull requests, its cancels and
+re-runs of Actions runs, and its pushes, to ``main``, ``develop`` or a pull
+request's branch, go out as ``dictdumper-agent[bot]``, so a reader tells its posts
+from the owner's by their author. Every commit the coordinator or an agent writes
+names the bot as author and committer, as the owner ruled on :issue:`601`. The
+coordinator acts with an installation token minted on its host from the App's
+private key, which never leaves the host. Its posts from before the App are under
+the owner's login, so on an older thread the author does not tell the two apart.
+Labels are set by hand, so no agent reads them as automation. The coordinator knows
+its own posts by their ids, which it records.
 
 The Board Sweep
 ---------------

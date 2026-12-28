@@ -77,11 +77,11 @@ class Dumper(abc.ABC):
     * :meth:`register`, per class, adds or replaces the entry for a type: an
       encoder returning a value the dumper writes, such as a :meth:`make_object`
       record. An entry reaches the subclasses of the dumper it is registered on,
-      so registering on a built-in dumper, as ``JSON.register`` or
+      so registering on a class dictdumper ships, as ``JSON.register`` or
       ``Dumper.register``, changes it for the whole process and warns with
       :exc:`~dictdumper.utilities.warnings.RegistryWarning`. Register on a
       subclass instead: its entry overrides its base's silently, and the
-      built-in dumper keeps its entries.
+      shipped class keeps its entries.
     * :meth:`object_hook`, per instance, converts each value inside a block, but
       not the block itself, before its entry is looked up.
     * :meth:`default`, per instance, converts a value no entry takes, so never
