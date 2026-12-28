@@ -3,8 +3,9 @@
 * :class:`TestTheRules` recomputes the versions from the sources saved under
   :file:`tests/project/python_versions_fixtures/`, taken from the live sources
   and trimmed to what the rules read, in a scratch tree. Nothing is fetched.
-* :class:`TestTheImageTableAndTheLabels` reads the runner-images table and the
-  labels the workflows install the versions on.
+* :class:`TestTheImageTableAndTheLabels` reads the runner-images table, the
+  labels the workflows install the versions on, and the contexts the rulesets
+  require.
 * :class:`TestTheVersionFile` rewrites the file line by line.
 * :class:`TestTheProse` feeds the prose rewriters text they cannot rewrite, each
   problem said by its exact text.
@@ -452,6 +453,16 @@ class TestTheRules(_Tree):
         self.assertIn('CI tests CPython 3.11–3.15 and PyPy 3.13.', texts['README.md'])
         self.assertIn('CI tests CPython 3.11–3.15 and\n   PyPy 3.13.', texts['docs/source/index.rst'])
 
+    def test_pypy_releases_are_ordered_as_numbers(self) -> None:
+        """PyPy 8.10.0 follows 8.9.0, as the newest stable release and as the newest build of its line."""
+        self.pypy('8.9.0', '3.13.1')
+        self.pypy('8.10.0', '3.13.2')
+        plan, _ = self.plan()
+        self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']], [
+            ('pypy3.12', None, 'not in PyPy 8.10.0; its newest stable build is PyPy 8.1.1'),
+            ('pypy3.13', {'tier': 'supported'}, 'in PyPy 8.10.0, the newest stable release'),
+        ])
+
     def test_a_pypy_pre_release_is_held(self) -> None:
         self.pypy('8.2.0rc1', '3.13.0', stable=False)
         plan, _ = self.plan()
@@ -508,7 +519,7 @@ class TestTheRules(_Tree):
 
 
 class TestTheImageTableAndTheLabels(unittest.TestCase):
-    """The runner-images table, and the labels read from the workflows."""
+    """The runner-images table, and the labels and the required contexts read from the workflows."""
 
     TABLE = textwrap.dedent('''\
         | Image | Architecture | YAML Label | Included Software |
@@ -599,6 +610,42 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^' + re.escape("w.yml other runs on '${{ inputs.runner }}', "
                                                                 'which this cannot read') + '$'):
             upv.workflow_labels({'w.yml': {'jobs': jobs}})
+
+    def test_a_reference_ending_at_no_output_of_the_script_reads_nothing(self) -> None:
+        """A job output read through ``fromJSON`` or written as no expression, or a step running another
+        command, holds no output of the script: a job installing it installs nothing from the file, and legs
+        named from it are refused."""
+        name, job_id = upv.REQUIRED_JOB
+        read = '${{ steps.read.outputs.compatibility }}'
+
+        def workflows(output: str, run: str, reader: dict[str, Any]) -> dict[str, Any]:
+            # ``python-versions`` runs ``run`` as step ``read`` and hands on ``output``, which ``reader`` reads.
+            hands_on = {'runs-on': 'ubuntu-latest', 'outputs': {'compatibility': output},
+                        'steps': [{'id': 'read', 'run': run}]}
+            return {name: {'jobs': {'python-versions': hands_on, job_id: reader}}}
+
+        installs = {'runs-on': 'ubuntu-latest', 'steps': [{'uses': 'actions/setup-python@x', 'with': {
+            'python-version': '${{ needs.python-versions.outputs.compatibility }}'}}]}
+        legs = {'name': 'Compat Python ${{ matrix.python-version }}',
+                'strategy': {'matrix': '${{ fromJSON(needs.python-versions.outputs.compatibility) }}'}}
+        data = tomllib.loads(TIER_TEXT)
+        self.assertEqual(upv.workflow_labels(workflows(read, upv.SCRIPT_STEP, installs)),
+                         {'supported': ['ubuntu-latest'], 'latest': []})
+        self.assertEqual(upv.required_contexts(workflows(read, upv.SCRIPT_STEP, legs), data),
+                         ['Required checks passed', *(f'Compat Python 3.{minor}' for minor in range(11, 16))])
+        cases = {
+            'a job output read through fromJSON': ('${{ fromJSON(steps.read.outputs.compatibility) }}',
+                                                   upv.SCRIPT_STEP),
+            'a job output that is no expression': ('steps.read.outputs.compatibility', upv.SCRIPT_STEP),
+            'a step running another command': (read, 'python3 util/python_versions.py'),
+        }
+        for label, (output, run) in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaisesRegex(ValueError, '^found no job installing a version from the file$'):
+                    upv.workflow_labels(workflows(output, run, installs))
+                with self.assertRaisesRegex(ValueError, f'^{re.escape(f"{name} {job_id}")} names its legs from '
+                                                        'no matrix the file writes$'):
+                    upv.required_contexts(workflows(output, run, legs), data)
 
     def test_only_the_version_becoming_latest_waits_for_a_latest_labels_build(self) -> None:
         """3.16 waits for its Windows build, as ``latest`` would be it, and so does each version below it that
@@ -1245,6 +1292,26 @@ class TestTheCommands(_Tree):
         text, warned = upv.render_report(manual, dict(base, CHANGED='false'))
         self.assertTrue(warned)
         self.assertIn('- Versions: unchanged\n- manual: README.md: a problem\n', text)
+
+    def test_legs_read_through_no_output_of_the_script_are_one_error(self) -> None:
+        """Each way the compatibility legs' matrix ends at no output of the script stops ``update`` by name."""
+        path = self.root / upv.WORKFLOW_DIR / upv.REQUIRED_JOB[0]
+        text = path.read_text(encoding='utf-8')
+        read = 'compatibility: ${{ steps.read.outputs.compatibility }}'
+        cases = {
+            'a job output read through fromJSON': (read,
+                                                   'compatibility: ${{ fromJSON(steps.read.outputs.compatibility) }}'),
+            'a job output that is no expression': (read, 'compatibility: steps.read.outputs.compatibility'),
+            'a step running another command': (f'run: {upv.SCRIPT_STEP}', 'run: python3 util/python_versions.py'),
+        }
+        for label, (old, new) in cases.items():
+            with self.subTest(case=label):
+                self.assertEqual(text.count(old), 1)
+                path.write_text(text.replace(old, new), encoding='utf-8')
+                status, printed = self.main('update', '--sources', str(self.saved))
+                self.assertEqual((status, printed), (1, '::error title=Cannot update the Python versions::ValueError: '
+                                                        f'{" ".join(upv.REQUIRED_JOB)} names its legs from no matrix '
+                                                        'the file writes\n'))
 
     def test_a_failure_is_one_error_and_exit_1(self) -> None:
         status, printed = self.main('update', '--sources', str(self.tmp / 'nowhere'))

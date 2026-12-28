@@ -174,7 +174,9 @@ OTHER = {'number': 11, 'title': 'Backlog', 'state': 'open', 'closed_at': None}
 #: v1.5 after its final tag, while ``__version__`` still names it.
 V15_CLOSED = dict(V15, state='closed', closed_at=created(2500))
 V17 = {'number': 13, 'title': 'DictDumper v1.7', 'state': 'open', 'closed_at': None}
+V18_CLOSED = {'number': 19, 'title': 'DictDumper v1.8', 'state': 'closed', 'closed_at': created(2900)}
 V19_CLOSED = {'number': 20, 'title': 'DictDumper v1.9', 'state': 'closed', 'closed_at': created(3000)}
+V19 = dict(V19_CLOSED, state='open', closed_at=None)
 V110 = {'number': 21, 'title': 'DictDumper v1.10', 'state': 'open', 'closed_at': None}
 V111 = {'number': 22, 'title': 'DictDumper v1.11', 'state': 'open', 'closed_at': None}
 V20 = {'number': 23, 'title': 'DictDumper v2.0', 'state': 'open', 'closed_at': None}
@@ -194,6 +196,7 @@ class TestTarget(unittest.TestCase):
             ('own closed, none later', '1.5.1', (V14, V15_CLOSED, OTHER), None),
             ('own absent, a later one open', '1.5.1', (V14, V16, OTHER), None),
             ('v1.10 follows v1.9', '1.9.2', (V20, V111, V19_CLOSED, V110), V110),
+            ('own closed, v1.9 and v1.10 open', '1.8.2', (V18_CLOSED, V110, V19), V19),
         ]
         for case, version, found, want in cases:
             with self.subTest(case=case):
@@ -463,6 +466,14 @@ class TestBackfill(_Runs):
                 self.assertEqual(fake.patches, want)
                 self.assertEqual(out.splitlines()[0],
                                  f'backfilling items above #{newest.get(9, 0)} without a milestone')
+
+    def test_the_previous_release_is_found_numerically(self) -> None:
+        # v1.9 is the release before v1.10, and it closed as #3000 was created.
+        self.write_version('1.10.0')
+        fake = FakeRest([issue(2999), issue(3001)], found=(V013, V18_CLOSED, V19_CLOSED, V110))
+        _, out = self.run_main(['--backfill'], fake)
+        self.assertEqual(fake.patches, [(3001, 21)])
+        self.assertEqual(out.splitlines()[0], f'backfilling items created after {created(3000)} without a milestone')
 
     def test_a_close_time_is_read_as_a_time(self) -> None:
         # An item created the second the milestone closed is at the bound.
