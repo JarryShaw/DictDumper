@@ -157,12 +157,13 @@ jobs:
             exit 1
           fi
 
-      # #428, #586: the util/ scripts held to the floor, which a leg's own Python,
-      # a runner image's python3 or conda's base python runs, compiled by each
-      # leg's own parser, as Verify package compiles dictdumper/, SyntaxWarnings
-      # included (#585). -x leaves out the scripts run on setup-python's latest
-      # alone, so what it compiles is UTIL_FLOOR_SCRIPTS in tests/_util_floors.py,
-      # as tests/project/test_compat_util_floor.py pins.
+      # #428, #595: every util/ script, compiled by each leg's own parser, as
+      # Verify package compiles dictdumper/, SyntaxWarnings included (#585). A
+      # script outside UTIL_FLOOR_SCRIPTS (tests/_util_floors.py) runs on latest
+      # alone but keeps to grammar 3.11 parses (#586), which no ast.parse on a
+      # newer Python checks exactly, so 3.11's leg does.
+      # tests/project/test_requires_python_floor.py holds the floor scripts to the
+      # standard library, and tests/project/test_compat_util_floor.py pins this step.
       - name: Compile the util scripts
         if: ${{ steps.install.outcome == 'success' }}
         env:
@@ -170,9 +171,7 @@ jobs:
           PYTHONWARNINGS: error::SyntaxWarning
         run: |
           log="$RUNNER_TEMP/compileall-util.log"
-          if ! python -m compileall -q -f \
-              -x '/(bump_version|changelog_md|coverage_report|installed_package|pages_versions)\.py$' \
-              util > "$log" 2>&1; then
+          if ! python -m compileall -q -f util > "$log" 2>&1; then
             cat "$log"
             count=$(awk '/^\*\*\* Error compiling /{n++} END{print n+0}' "$log")
             first=$(awk '/^  File "/{sub(/^  /, ""); print; exit}' "$log")
