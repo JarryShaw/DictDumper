@@ -163,7 +163,8 @@ jobs:
       # alone but keeps to grammar 3.11 parses (#586), which no ast.parse on a
       # newer Python checks exactly, so 3.11's leg does.
       # tests/project/test_requires_python_floor.py holds the floor scripts to the
-      # standard library, and tests/project/test_compat_util_floor.py pins this step.
+      # standard library but for its FLOOR_THIRD_PARTY, and
+      # tests/project/test_compat_util_floor.py pins this step.
       - name: Compile the util scripts
         if: ${{ steps.install.outcome == 'success' }}
         env:
