@@ -307,6 +307,9 @@ class TestReleaseUpload(Scratch):
         self.assertEqual(release_upload.states(done.stdout),
                          {'dictdumper-1.0.0.tar.gz': 'uploaded', 'partial.whl': 'starter'})
 
+    def test_a_name_listed_twice_keeps_its_last_state(self) -> None:
+        self.assertEqual(release_upload.states('a.whl\tstarter\na.whl\tuploaded\n'), {'a.whl': 'uploaded'})
+
     def test_each_state_is_handled(self) -> None:
         result = self.upload('dist/*', VIEW)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

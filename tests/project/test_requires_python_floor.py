@@ -556,6 +556,10 @@ class UtilFloorTests(unittest.TestCase):
                 path = ROOT / name
                 ast.parse(path.read_text(encoding='utf-8'), filename=str(path), feature_version=UTIL_FLOOR)
 
+    def test_only_absolute_imports_are_read(self) -> None:
+        tree = ast.parse('from .json import loads\nfrom util import _actions\n')
+        self.assertEqual(util_imports(tree), {'util/_actions.py'})
+
     def test_the_floor_scripts_import_only_floor_scripts_and_the_standard_library(self) -> None:
         """Exact on the floor's own leg, whose :data:`sys.stdlib_module_names` is the floor's."""
         for name in sorted(UTIL_FLOOR_SCRIPTS):
@@ -603,7 +607,10 @@ class UtilFloorTests(unittest.TestCase):
                         self.assertEqual(str(caught.exception), 'util/bump_version.py may need Python '
                                                                 f'{UTIL_LATEST[0]}.{UTIL_LATEST[1]} (#586)')
                     else:
-                        self.assertIsNone(skip_unless_util_latest('util/bump_version.py'))
+                        try:
+                            self.assertIsNone(skip_unless_util_latest('util/bump_version.py'))
+                        except unittest.SkipTest as error:
+                            self.fail(f'skips on {version}: {error}')
         for scripts in ((), ('util/_actions.py',), ('util/bump_version.py', 'util/milestone.py')):
             with self.subTest(scripts=scripts):
                 with self.assertRaises(AssertionError):
@@ -718,6 +725,9 @@ class UtilFloorSetTests(unittest.TestCase):
                 found = {script: set(pythons) for _, script, pythons in script_runs(documents, '3.15')
                          if script == 'util/bump_version.py'}
                 self.assertEqual(found, {} if expected is None else {'util/bump_version.py': expected})
+        documents = {'probe.yml': {'defaults': {'run': {'shell': 'bash -el {0}'}}, 'jobs': {'probe': {'steps': [
+            latest, conda, run]}}}}
+        self.assertEqual([pythons for _, _, pythons in script_runs(documents, '3.15')], [frozenset({'conda'})])
         documents = {'probe.yml': {'jobs': {'probe': {'steps': [{'run': 'python3 util/stable_branch.py'}]}}}}
         self.assertEqual(floor_set(documents, '3.15'),
                          {'util/stable_branch.py', 'util/sync_develop.py', 'util/_actions.py'})
@@ -755,7 +765,9 @@ class ConditionTests(unittest.TestCase):
     def test_each_function_and_comparison_reads_as_actions_does(self) -> None:
         """PyPCAPKit's rows: strings compare without case, in ``==``, ``startsWith`` and ``contains``; ``contains``
         over an array is membership; ``case`` returns the first true predicate's value, else its default; ``0`` is
-        false."""
+        false; ``&&`` binds tighter than ``||``; ``||`` reads no operand past the one that decides it. And what the
+        evaluator states besides: ``!`` binds tighter than ``==``, ``||`` returns an operand, not a boolean, ``''`` is
+        false and ``null`` compares as ``0``."""
         context = {'a': {'b-c': 'X'}, 'needs': {'v': {'result': 'skipped'}}}
         for condition, expected in (("${{ 'SUCCESS' == 'success' }}", True), ("${{ 'it''s' == 'IT''S' }}", True),
                                     ("${{ startsWith('V1.5.0', 'v') }}", True),
@@ -768,9 +780,16 @@ class ConditionTests(unittest.TestCase):
                                     ("${{ case(a.d == 'x', 'yes', a.b-c == 'x', 'it''s', 'no') == 'it''s' }}", True),
                                     ("${{ case(true, 'first', true, 'second', 'no') == 'first' }}", True),
                                     ("${{ case(a.d == 'x', 'yes', 'no') == 'no' }}", True),
+                                    ("${{ false || true && false }}", False), ("${{ true || false && false }}", True),
+                                    ("${{ !a.b-c == 'other' }}", False), ("${{ (a.d || 'x') == 'x' }}", True),
+                                    ("${{ '' }}", False), ("${{ a.d == 0 }}", True),
+                                    ("${{ true || steps.nope.outputs.x == 'y' }}", True),
                                     ('${{ 0 }}', False), ("${{ 25 == '25' }}", True), ("${{ 'true' == true }}", False)):
             with self.subTest(condition=condition):
                 self.assertIs(evaluate_condition(condition, context), expected)
+
+    def test_a_path_can_read_as_a_value_the_condition_does_not_name(self) -> None:
+        self.assertEqual(outcomes("${{ steps.a.outputs.v == '' || steps.a.outputs.v == 'x' }}", {}), {True, False})
 
     def test_a_form_outside_the_subset_raises(self) -> None:
         for condition in ('${{ toJSON(github) }}', '${{ case(true) }}', '${{ case(true, 1) }}',

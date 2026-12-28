@@ -528,6 +528,7 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         | Ubuntu 24.04 | x64 | `ubuntu-24.04` or `odd\\|label` | [b] |
         | Ubuntu Slim | x64 | `ubuntu-slim` | [c] |
         | Ubuntu 28.04 | x64 | `ubuntu-28.04` | [d] |
+        | Ubuntu 28.04 Arm64 | arm64 | `ubuntu-28.04-arm` | [g] |
         | macOS 26 Arm64 | arm64 | `macos-latest` | [e] |
         | Windows Server 2025 | x64 | `windows-latest` | [f] |
     ''')
@@ -536,12 +537,14 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         images = upv.parse_images('# Title\n\nSome prose | with a pipe.\n\n' + self.TABLE)
         self.assertEqual(images[:2], [upv.Image('ubuntu', '26.04', 'x64', ('ubuntu-latest', 'ubuntu-26.04')),
                                       upv.Image('ubuntu', '24.04', 'x64', ('ubuntu-24.04', 'odd|label'))])
-        self.assertEqual([image.family for image in images], ['ubuntu', 'ubuntu', 'ubuntu', 'macos', 'windows'])
+        self.assertEqual([image.family for image in images],
+                         ['ubuntu', 'ubuntu', 'ubuntu', 'ubuntu', 'macos', 'windows'])
         # A -latest label counts every newer image of its family and architecture.
         self.assertEqual(upv.label_targets('ubuntu-latest', images),
                          [upv.Target('linux', '26.04', 'x64'), upv.Target('linux', '28.04', 'x64')])
         self.assertEqual(upv.label_targets('macos-latest', images), [upv.Target('darwin', None, 'arm64')])
         self.assertEqual(upv.label_targets('odd|label', images), [upv.Target('linux', '24.04', 'x64')])
+        self.assertEqual(upv.cells('| a | b\\|'), ['a', 'b|'])
         with self.assertRaises(ValueError):
             upv.label_targets('ubuntu-20.04', images)
 

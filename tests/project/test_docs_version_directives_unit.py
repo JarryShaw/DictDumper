@@ -849,7 +849,8 @@ class ReleaseTests(unittest.TestCase):
         """Each run sharing a date counts, wrapped or not; a version with no date was never published."""
         text = ('Includes ``1.2.3.post1`` and ``1.2.3.post2`` (both 2020-01-01), ``1.2.3.post3``\n'
                 '(2020-02-02), and ``1.2.3.post4``, ``1.2.3.post5`` and\n``1.2.3.post6`` (both 2020-03-03);'
-                ' ``1.2.3.post7`` was never published. Preceded by ``1.2.2.dev1`` (2019-12-31).')
+                ' ``1.2.3.post7`` was never published, nor ``1.2.3.post8`` (yanked). Preceded by ``1.2.2.dev1``'
+                ' (2019-12-31).')
         self.assertEqual(dated(text), {'1.2.3.post1', '1.2.3.post2', '1.2.3.post3', '1.2.3.post4', '1.2.3.post5',
                                        '1.2.3.post6', '1.2.2.dev1'})
 

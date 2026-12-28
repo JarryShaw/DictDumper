@@ -14,8 +14,8 @@ import unittest
 
 from tests.project.test_docs_diagram_sources_unit import SOURCE_DIR, docs
 
-#: An ``autoattribute`` of a ``__type__``, bare or dotted.
-DIRECTIVE = re.compile(r'^ *\.\. autoattribute:: (?:[\w.]+\.)?__type__\s*$')
+#: An ``autoattribute`` of a ``__type__``, bare or dotted, with one space or more after ``..`` and ``::``.
+DIRECTIVE = re.compile(r'^ *\.\. +autoattribute:: +(?:[\w.]+\.)?__type__\s*$')
 #: A directive option, capturing its indentation and its name.
 OPTION = re.compile(r'^(?P<indent> +):(?P<name>[\w-]+):')
 
@@ -40,6 +40,7 @@ class NoValueTests(unittest.TestCase):
         self.assertEqual(options(lines, 0), ['no-index', 'no-value'])
         self.assertEqual(options(['   .. autoattribute:: __type__', '   :no-value:'], 0), [])
         self.assertIsNotNone(DIRECTIVE.match('.. autoattribute:: dictdumper.dumper.Dumper.__type__'))
+        self.assertIsNotNone(DIRECTIVE.match('..  autoattribute::  __type__'))
         self.assertIsNone(DIRECTIVE.match('   .. autoattribute:: _hsrt'))
 
     def test_each_registry_takes_no_value(self) -> None:

@@ -464,6 +464,23 @@ class TestTheAppSetup(_PageTests):
             with self.subTest(case):
                 self.assertEqual(setup_problems(self.edited(old, new), self.documents), want)
 
+    def test_a_bare_id_is_create_releases_though_another_workflow_has_it(self) -> None:
+        """Milestone's ``github`` also reads the key, so the setup's bare ``github`` names Create Release's."""
+        documents = self.copied()
+        documents['milestone.yml']['jobs']['github'] = {'environment': 'release-app', 'steps': [
+            {'uses': f'actions/create-github-app-token@{"0" * 40}',
+             'with': {'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}',
+                      'private-key': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}', 'permission-contents': 'write'}},
+        ]}
+        self.assertEqual(setup_problems(self.page, documents), [
+            "the setup does not name Milestone's ``github``, which reads the App's key",
+            "the setup gives Milestone's ``github`` no scopes, where its token asks for contents write"])
+
+    def test_a_jobs_scopes_add_up_across_clauses(self) -> None:
+        page = self.edited('write for ``github``\n   and ``mirror``,',
+                           'write for ``github``,\n   contents write for ``mirror``, workflows write for ``mirror``,')
+        self.assertEqual(setup_problems(page, self.documents), [])
+
     def test_a_scope_one_token_gains_is_caught(self) -> None:
         """Caught job by job: another token asks for the scope too, so the setup's permissions already name it."""
         documents = self.copied()
@@ -563,6 +580,14 @@ class TestTheEnvironmentSettings(_PageTests):
         page = self.edited('``release-app``, for the other', '``conda-tag`` and ``release-app``, for the other')
         self.assertEqual(settings_problems(page, self.workflow, self.documents), [
             "the page limits ``conda-tag`` to ``main``, where Create Release's ``tag`` runs on the v* tag"])
+
+    def test_a_job_runs_on_a_tag_only_where_a_push_of_tags_alone_starts_it(self) -> None:
+        job = {'if': "${{ vars.RELEASE_APP_CLIENT_ID != '' }}"}
+        for triggers, expected in (({'push': {'tags': ['v*']}}, {'the v* tag'}),
+                                   ({'push': {'tags': ['v*']}, 'workflow_dispatch': None}, {'any ref'}),
+                                   ({'push': {'tags': ['v*'], 'branches': ['main']}}, {'any ref'})):
+            with self.subTest(triggers=triggers):
+                self.assertEqual(runs_on({'on': triggers}, job), frozenset(expected))
 
     def test_an_environment_off_the_table_is_caught(self) -> None:
         documents = self.copied()
