@@ -24,8 +24,11 @@ PyPCAPKit's #4280:
   at :data:`~tests._util_floors.UTIL_FLOOR` and import only each other and the
   standard library;
 * every other :file:`util/` script runs only on setup-python's ``latest`` or by hand,
-  and parses at :data:`~tests._util_floors.UTIL_LATEST`; a test loading or running one
-  calls :func:`~tests._util_floors.skip_unless_util_latest`, which skips it on an older
+  and may use :data:`~tests._util_floors.UTIL_LATEST`'s standard library and typing,
+  but only grammar :data:`~tests._util_floors.UTIL_FLOOR` parses (#586), since
+  :mod:`tests._pins` and :mod:`tests._dependency_gates` parse every script on each
+  leg's Python; a test loading or running one calls
+  :func:`~tests._util_floors.skip_unless_util_latest`, which skips it on an older
   Python.
 
 """
@@ -516,11 +519,14 @@ class WorkflowMatrixTests(unittest.TestCase):
 
 
 class UtilFloorTests(unittest.TestCase):
-    """#586: each :file:`util/` script parses at the floor of the Python it runs on.
+    """#586: every :file:`util/` script parses at :data:`~tests._util_floors.UTIL_FLOOR`, and a floor script
+    imports only the standard library and other floor scripts.
 
-    ``feature_version`` is best-effort on a newer interpreter, so ``Compile the util
-    scripts`` on each Compat leg is the authoritative check of :data:`UTIL_FLOOR_SCRIPTS`,
-    as :file:`tests/project/test_compat_util_floor.py` pins.
+    ``feature_version`` is best-effort on a newer interpreter: there it rejects PEP 695's
+    and PEP 758's grammar but reads PEP 701's f-strings. ``Compile the util scripts`` on
+    each Compat leg is the authoritative check of :data:`UTIL_FLOOR_SCRIPTS`, as
+    :file:`tests/project/test_compat_util_floor.py` pins; the other scripts are checked
+    exactly only where this class runs on the floor's Python.
 
     """
 
@@ -540,14 +546,14 @@ class UtilFloorTests(unittest.TestCase):
                 path = ROOT / name
                 ast.parse(path.read_text(encoding='utf-8'), filename=str(path), feature_version=UTIL_FLOOR)
 
-    def test_every_other_script_parses_at_util_latest(self) -> None:
+    def test_every_other_script_parses_at_the_util_floor(self) -> None:
+        """Grammar only, on every Python: a newer standard library or typing name parses (#586)."""
         others = sorted({f'util/{path.name}' for path in (ROOT / 'util').glob('*.py')} - set(UTIL_FLOOR_SCRIPTS))
         self.assertTrue(others)
-        skip_unless_util_latest(*others)
         for name in others:
             with self.subTest(script=name):
                 path = ROOT / name
-                ast.parse(path.read_text(encoding='utf-8'), filename=str(path), feature_version=UTIL_LATEST)
+                ast.parse(path.read_text(encoding='utf-8'), filename=str(path), feature_version=UTIL_FLOOR)
 
     def test_the_floor_scripts_import_only_floor_scripts_and_the_standard_library(self) -> None:
         """Exact on the floor's own leg, whose :data:`sys.stdlib_module_names` is the floor's."""
