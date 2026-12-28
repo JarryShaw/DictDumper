@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Bump ``dictdumper.__version__``, and the metadata that moves with it.
 
 The current version is read from :data:`INIT` through :mod:`ast`, never by

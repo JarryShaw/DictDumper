@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The coverage leg's report: gather its data, combine it, summarise it, and gate on it (#149, #150).
 
 The coverage leg of :file:`.github/workflows/unit-tests.yml`'s ``test`` job, on

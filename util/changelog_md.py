@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Generate the root ``CHANGELOG.md`` from the newest per-version changelog entry.
 
 ``docs/source/changelog/<version>.rst`` is the single source of every entry, and

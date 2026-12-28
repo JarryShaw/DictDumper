@@ -351,8 +351,7 @@ def script_output(workflows: dict[str, Any], name: str, job_id: str, ref: str) -
     """The :file:`util/python_versions.py` output reference ``ref`` in job ``job_id`` ends at, if any."""
     jobs = workflows[name].get('jobs') or {}
     match = REF.fullmatch(ref)
-    if match is None:
-        return None
+    assert match is not None  # nosec: B101
     kind, target, output = match.groups()
     if kind == 'needs':
         value = ((jobs.get(target) or {}).get('outputs') or {}).get(output)

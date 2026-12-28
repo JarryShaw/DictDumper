@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Import ``dictdumper`` as each interpreter named on the command line installed it (#395).
 
 Unit Tests' ``installed-package`` job builds the sdist and a wheel from it, as
