@@ -148,7 +148,7 @@ def spelt(scopes: frozenset[tuple[str, str]]) -> str:
     return ' and '.join(parts) or 'no scopes'
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def job_patterns(names: frozenset[str]) -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     """:data:`NAMED_JOB`, :data:`SCOPED_JOB` and :data:`SCOPES`, a workflow in each named whole by one of
     ``names``, a longer one first."""

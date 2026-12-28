@@ -112,7 +112,7 @@ def _loadable_names() -> tuple[tuple[str, pathlib.Path], ...]:
     return tuple(('/' + path.relative_to(ROOT).as_posix(), path) for path in _loadable_files())
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _paths_named(text: str) -> frozenset[pathlib.Path]:
     """The loadable files a path string names: the files whose path ends with it,
     e.g. ``conf.py``, or every file under the directory it is, e.g. ``tests/project``.
@@ -134,7 +134,7 @@ def _paths_named(text: str) -> frozenset[pathlib.Path]:
     return frozenset(path for name, path in _loadable_names() if name.startswith(below))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _module_file(name: str) -> pathlib.Path | None:
     """The file of the repository module ``name``, e.g. ``tests._workflows``, if there is one.
 
@@ -150,7 +150,7 @@ def _module_file(name: str) -> pathlib.Path | None:
     return None
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _parse_module(path: pathlib.Path) -> ast.Module | None:
     """The tree of ``path``, or :data:`None` where it cannot be read or parsed."""
     try:
@@ -266,7 +266,7 @@ def call_aliases(tree: ast.Module, functions: frozenset[str]) -> dict[str, froze
         aliases.update(found)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _calls(tree: ast.Module) -> dict[str, frozenset[str]]:
     """The :func:`call_aliases` of ``tree`` for :data:`_CALLS`."""
     return call_aliases(tree, _CALLS)
@@ -292,7 +292,7 @@ def _defined_names(node: ast.stmt) -> set[str]:
     return {name.id for target in targets for name in ast.walk(target) if isinstance(name, ast.Name)}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _definitions(tree: ast.Module) -> dict[str, tuple[tuple[ast.stmt, tuple[str, ...]], ...]]:
     """For each top-level name, the statements of ``tree`` that bind it, in file order,
     each with the names it reads: :func:`_executed_nodes`' index."""
@@ -308,7 +308,7 @@ def _definitions(tree: ast.Module) -> dict[str, tuple[tuple[ast.stmt, tuple[str,
     return {name: tuple(entries) for name, entries in found.items()}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _import_time_nodes(scope: ast.Module | ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[ast.AST, ...]:
     """Every import and call that runs when ``scope`` runs, on import for a module: those
     outside the bodies of the functions it holds, and each decorator named bare, a call too."""
@@ -333,7 +333,7 @@ def _import_time_nodes(scope: ast.Module | ast.FunctionDef | ast.AsyncFunctionDe
     return tuple(found)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _functions(tree: ast.Module) -> dict[str, tuple[ast.FunctionDef | ast.AsyncFunctionDef, ...]]:
     """Each function ``tree`` defines outside a function or class, in a block such as
     ``if`` or ``try`` too, by name."""
@@ -349,7 +349,7 @@ def _functions(tree: ast.Module) -> dict[str, tuple[ast.FunctionDef | ast.AsyncF
     return {name: tuple(functions) for name, functions in found.items()}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _assigned(tree: ast.Module, function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
     """The names ``function`` of ``tree`` assigns or deletes in its own scope."""
     scope_of = _scopes(tree)[0]
@@ -455,7 +455,7 @@ def _compares_interpreter(node: ast.AST) -> bool:
 _SELF = -1
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _scopes(tree: ast.Module) -> tuple[dict[int, int], dict[int, int]]:
     """Each node's scope in ``tree``, and each scope's enclosing one, by ``id``.
 
@@ -478,7 +478,7 @@ def _scopes(tree: ast.Module) -> tuple[dict[int, int], dict[int, int]]:
     return scope_of, parent
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _bindings(tree: ast.Module) -> dict[tuple[int, str], tuple[ast.AST, ...]]:
     """What each name of each scope of ``tree``, and each ``self.`` attribute, is bound to.
 
@@ -681,7 +681,7 @@ def _flowing_strings(expressions: Iterable[ast.AST], path: pathlib.Path,
     return strings, False
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _name_uses(tree: ast.Module) -> dict[str, frozenset[str] | None]:
     """For each name ``tree`` reads, the attributes it reads off it, :data:`None` once it is
     used bare."""
@@ -745,7 +745,7 @@ def _latest_skip_comparisons(path: pathlib.Path, tree: ast.Module) -> frozenset[
                      if isinstance(node, ast.Compare) and _interpreter_reads(node) == {'sys.version_info'})
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[bool, frozenset[_Region]]:
     """Whether the region of ``path`` that ``names`` runs varies by interpreter itself,
     and the regions of other repository files it runs.
@@ -817,7 +817,7 @@ def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[boo
     return False, frozenset(regions)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def varies_by_interpreter(path: pathlib.Path | str) -> bool:
     """Whether running the module at ``path``, absolute or relative to :data:`ROOT`, may
     give another answer on another interpreter.

@@ -46,7 +46,7 @@ GOLDEN_FORMATS = {
     'tree': (dictdumper.Tree, 'txt'),
 }
 
-#: Values JSON and PLIST both write natively, so each loads back equal to itself.
+#: Values every format that keeps the data writes natively, for its tests to read each back equal to itself.
 ROUND_TRIP = {
     'ascii': 'Hello, world!',
     'escapes': 'quote" back\\slash amp& lt< gt> apos\' tab\t newline\n',

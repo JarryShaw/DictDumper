@@ -75,10 +75,10 @@ fails instead, from a chain derived link by link:
    ``exec``, ``eval`` or ``compile`` is given too, ``compile`` off what may be
    :mod:`builtins` too (#550), as :func:`_runs_unread` reads it. ``patch.multiple``
    given a string target reads as setting a member of :mod:`sys` or of the import
-   machinery only where it is a probe or one of :data:`_FINDERS` (``sys.modules``,
-   ``__import__``, ``import_module`` or ``resolve_name``), and a builtin the import
-   machinery loads only where the string names :mod:`builtins`, so
-   ``patch.multiple('sys', meta_path=[])`` reads (#550).
+   machinery only where it is a part of a probe's chain, what ``**`` gives, or one
+   of :data:`_FINDERS` (``sys.modules``, ``__import__``, ``import_module`` or
+   ``resolve_name``), and a builtin the import machinery loads only where the string
+   names :mod:`builtins`, so ``patch.multiple('sys', meta_path=[])`` reads (#550).
    Any other call of one, as after ``importlib.util.find_spec = ...`` or
    ``importlib.util = ...``, or of ``find_spec`` bound twice or by a ``def``,
    probes a module this scan cannot read. Every probe refuses where the module
@@ -482,7 +482,7 @@ def _top_level_providers(module: str) -> tuple[str, ...]:
         ) from None
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def extras_providing(module: str) -> frozenset[str]:
     """Every extra, or :data:`CORE`, whose requirements make ``module`` importable.
 
@@ -2721,7 +2721,7 @@ def _repository(parts: tuple[str, ...]) -> tuple[pathlib.Path | None, tuple[str,
     return source, ()
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _repository_owners(source: pathlib.Path, own: str) -> _Owners | None:
     """The :class:`_Owners` of the module of this repository at ``source``, read for the module ``own`` is the last
     part of the name of; :data:`None` where it cannot be read."""
@@ -2729,7 +2729,7 @@ def _repository_owners(source: pathlib.Path, own: str) -> _Owners | None:
     return None if parsed is None else _context(parsed[1], own)[0]
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _repository_writes(source: pathlib.Path) -> bool:
     """Whether the module of this repository at ``source`` may set an entry of ``sys.modules``: by its own
     statements (:func:`_own_writes`), or through a module of this repository an import in it, or in one it imports
@@ -3764,7 +3764,7 @@ def _held_read(node: ast.AST, flow: _Flow, reaching: bool) -> bool:
             and 'len' not in _name_bindings(flow.tree) and parent.args == [node] and not parent.keywords)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _imported_sources(source: pathlib.Path) -> frozenset[pathlib.Path] | None:
     """The sources of this repository an import anywhere in the module at ``source`` may run: an ``import``, a ``from``
     import, relative ones resolved against its package, and one of :data:`_IMPORTERS` or :data:`_LOADERS`, as
@@ -3850,7 +3850,7 @@ def _imported_sources(source: pathlib.Path) -> frozenset[pathlib.Path] | None:
     return frozenset(found - {source})
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _own_writes(source: pathlib.Path) -> bool:
     """Whether the module of this repository at ``source`` may set an entry of ``sys.modules`` by its own
     statements (:func:`_tree_writes`), or cannot be read."""
@@ -4268,13 +4268,13 @@ def _resolving(named: str | None) -> bool:
 _SELF_READING: set[tuple[pathlib.Path, str]] = set()
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _self_set(source: pathlib.Path) -> frozenset[str]:
     """The names the module of this repository at ``source`` may set on itself, as :func:`_set_on` reads them."""
     return _set_on(source, _own_name(source))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _set_on(source: pathlib.Path, own: str) -> frozenset[str]:
     """The names the module of this repository at ``source`` may set on the module ``own`` is the last part of the
     name of, itself or another, ``*`` standing for any: an attribute
@@ -4335,7 +4335,7 @@ def _set_on(source: pathlib.Path, own: str) -> frozenset[str]:
         _SELF_READING.discard((source, own))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _spellings(root: pathlib.Path) -> dict[str, frozenset[pathlib.Path]]:
     """Each word, as Python reads an identifier, the text of a module under ``root`` an import may run spells, with
     the modules spelling it; ``*`` for one that cannot be read. An import runs no module under a directory whose
@@ -4418,7 +4418,7 @@ def _others_set(tree: ast.Module, own: str) -> frozenset[str]:
     return frozenset(names)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _patcher_free(source: pathlib.Path, name: str | None = None,
                   seen: frozenset[tuple[pathlib.Path, str | None]] = frozenset()) -> bool:
     """Whether the name ``name`` the module of this repository at ``source`` binds, or every name it binds where
@@ -4695,7 +4695,7 @@ def _getting(node: ast.Call, method: str, owners: _Owners, sources: _Sources) ->
     return found is not None and found[0] is not None and bool(found[1]) and _getattr_bound(found[0])
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _getattr_bound(source: pathlib.Path) -> bool:
     """Whether the module of this repository at ``source`` may have a module ``__getattr__`` or another class: it
     cannot be read, binds ``__getattr__`` or imports ``*`` at its top level, may set ``__getattr__`` or
@@ -5107,7 +5107,7 @@ def _class_reaches(node: ast.ClassDef, rest: tuple[str, ...], source: pathlib.Pa
     return False
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _def_names(source: pathlib.Path) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     """The names the module of this repository at ``source`` binds at its top level only to a ``def`` or
     ``class``, those it binds only to one or to what a call returns, but a call of one of :data:`_IMPORTERS` that
@@ -6102,7 +6102,7 @@ def _parse(path: pathlib.Path) -> tuple[str, ast.Module] | None:
     return _parsed(path, source)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _parsed(path: pathlib.Path, source: str) -> tuple[str, ast.Module] | None:
     """``source``, read from ``path``, and its tree as :func:`_parse` gives it; :data:`None` where it cannot be
     parsed."""

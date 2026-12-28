@@ -1,5 +1,6 @@
 """``PLIST`` writing a date or a time whose ``isoformat()`` holds what a string's writer escapes, read back with
-``plistlib`` (#444)."""
+``plistlib`` (#444); ``test_dates_written_from_their_fields`` compares the ``<date>`` text, and
+``test_date_keys_and_names_escaped`` compares the file with the one the date's text gives as a string."""
 
 import datetime
 import os

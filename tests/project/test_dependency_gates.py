@@ -1735,8 +1735,8 @@ class DependencyGateScanTests(unittest.TestCase):
         too where the module binds ``print``, another name on :mod:`builtins`, a patch of ``print``, which the
         machinery loads only under ``-v``, a patch of another module, and ``patch.multiple`` given a string naming
         :mod:`sys`, :mod:`importlib`, :mod:`importlib.util`, ``_frozen_importlib``, ``_frozen_importlib_external`` or
-        ``_imp`` and members none of which is a probe or a finder, as ``meta_path``, ``path``, ``find_frozen`` or
-        ``foo``, read (#550)."""
+        ``_imp`` and members, given by keyword, none of which is a part of a probe's chain or a finder, as
+        ``meta_path``, ``path``, ``find_frozen`` or ``foo``, read (#550)."""
         header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         read, unread = frozenset({'json'}), frozenset()

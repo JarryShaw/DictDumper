@@ -1,10 +1,12 @@
 """``JSONL`` output: a line per block, each read back with ``json.loads`` (#219).
 
-A line is laid out as ``json.dumps`` lays out ``{"name": <name>, "value": <block>}``, and holds each value as
-``JSON`` writes it, so the values are checked against what ``json`` reads back from a ``JSON`` file of the same
-block. ``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a
-frozendict gives, on ``JSONL`` and on a subclass replacing the dict entry, against the file ``JSONL`` writes for the
-same dict (#584).
+A line is laid out as ``json.dumps`` lays out ``{"name": <name>, "value": <block>}``, which ``test_a_block_is_one_line``
+pins, and holds each value as ``JSON`` writes it, so the values are checked against what ``json`` reads back from a
+``JSON`` file of the same block. ``test_new_file_is_empty`` and ``test_each_call_appends_a_line`` compare bytes, a new
+file's and those each call leaves in place, and ``test_non_ascii_is_escaped`` checks that the text is ASCII.
+``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a frozendict
+gives, on ``JSONL`` and on a subclass replacing the dict entry, against the file ``JSONL`` writes for the same dict
+(#584).
 
 """
 

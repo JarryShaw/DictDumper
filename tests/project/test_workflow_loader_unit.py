@@ -10,7 +10,8 @@
 * **Same objects.** The loader in use, libyaml's where PyYAML has it, builds what
   :class:`yaml.SafeLoader` builds, with only that key told apart, from every
   workflow file.
-* **No PyYAML.** Each helper skips its caller.
+* **No PyYAML.** ``load``, ``loads``, ``job`` and ``steps`` skip their caller;
+  the other helpers need none.
 
 A test that reads the workflows skips in the sdist, which does not ship
 :file:`.github/`.

@@ -1,11 +1,13 @@
 """``YAML`` output: a document per block, read back with PyYAML's ``SafeLoader`` (#220), and with libyaml's
 ``CSafeLoader`` too where PyYAML is built with it, the two reading the same.
 
-The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` and
-``test_frozendict_keeps_the_format_writer`` compare the file a frozendict gives, on ``YAML`` and on a subclass replacing
-the dict entry, against the file ``YAML`` writes for the same dict (#584); every other case compares what PyYAML reads
-back, a value of each type the registry takes against its own type and ``repr``, and a key or a block name against the
-text ``JSON`` spells it as.
+The layout is pinned by ``test_layout``, and an explicit key's and an implicit one's by
+``test_long_keys_written_explicit`` and ``test_keys_up_to_1024_characters_implicit`` (#576); ``test_new_file_is_empty``
+and ``test_each_call_appends_a_document`` compare bytes, a new file's and those each call leaves in place;
+``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a frozendict
+gives, on ``YAML`` and on a subclass replacing the dict entry, against the file ``YAML`` writes for the same dict
+(#584); every other case compares what PyYAML reads back, a value of each type the registry takes against its own type
+and ``repr``, and a key or a block name against the text ``JSON`` spells it as.
 
 """
 
