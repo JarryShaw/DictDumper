@@ -460,6 +460,39 @@ class TestTheRule(unittest.TestCase):
                 with self.subTest(case=name):
                     self.assertIs(_pins.varies_by_interpreter(probes[name]), varies)
 
+    def test_a_skip_below_latest_alone_decides_nothing(self) -> None:
+        """#586: the ``sys.version_info`` comparison in :func:`tests._util_floors.skip_unless_util_latest`, which skips
+        only below the ``latest`` the pins run on, does not count, by name or through its module; the same comparison
+        in another function or file does, and so does any other the skip makes, or anything else it reaches."""
+        cases = {
+            'the skip': ('_util_floors', 'skip_unless_util_latest', '', '', False),
+            'the skip, through its module': ('_util_floors', 'skip_unless_util_latest', '', 'module', False),
+            'the skip, reaching the package': ('_util_floors', 'skip_unless_util_latest', '    import dictdumper\n',
+                                               '', True),
+            'the skip, comparing the implementation': (
+                '_util_floors', 'skip_unless_util_latest',
+                '    if sys.implementation.name != "cpython":\n        raise unittest.SkipTest("")\n', '', True),
+            'the skip, comparing the version with the implementation': (
+                '_util_floors', 'skip_unless_util_latest',
+                '    if (sys.version_info[:2], sys.implementation.name) < (LATEST, "cpython"):\n'
+                '        raise unittest.SkipTest("")\n', '', True),
+            'another function': ('_util_floors', 'skip_unless_newer', '', '', True),
+            'another file': ('_other_latest', 'skip_unless_util_latest', '', '', True),
+        }
+        for case, (helper, function, extra, through, varies) in cases.items():
+            with self.subTest(case=case):
+                root = scratch(self)
+                (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+                (root / 'tests' / f'{helper}.py').write_text(
+                    f'import sys, unittest\nLATEST = (3, 15)\ndef {function}(*scripts):\n'
+                    f'    if sys.version_info[:2] < LATEST:\n        raise unittest.SkipTest("")\n{extra}',
+                    encoding='utf-8')
+                probe = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_probe.py'
+                probe.write_text(f'from tests import {helper}\n{helper}.{function}("util/x.py")\n' if through else
+                                 f'from tests.{helper} import {function}\n{function}("util/x.py")\n', encoding='utf-8')
+                with classifying(root):
+                    self.assertIs(_pins.varies_by_interpreter(probe), varies)
+
     def test_a_pin_is_a_test_module_under_tests_project(self) -> None:
         for module in ('tests/test_json_unit.py', 'tests/project/__init__.py', 'tests/_pins.py',
                        'util/milestone.py', 'tests/project/test_absent.py'):

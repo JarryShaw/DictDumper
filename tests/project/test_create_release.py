@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from tests._util_floors import skip_unless_util_latest
 
 if TYPE_CHECKING:
     from typing import Any
@@ -328,6 +329,7 @@ class TestTheSteps(unittest.TestCase):
         return dict(line.split('=', 1) for line in self.output.read_text(encoding='utf-8').splitlines())
 
     def test_get_version_reads_the_tree_as_text(self) -> None:
+        skip_unless_util_latest('util/bump_version.py')
         (self.root / 'util').mkdir()
         for name in ('bump_version.py', '_actions.py'):
             shutil.copy(ROOT / 'util' / name, self.root / 'util' / name)

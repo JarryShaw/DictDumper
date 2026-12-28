@@ -29,6 +29,7 @@ from unittest import mock
 
 from packaging.version import Version
 
+from tests._util_floors import skip_unless_util_latest
 from tests._workflows import HAS_YAML, NO_YAML
 
 if TYPE_CHECKING:
@@ -86,6 +87,7 @@ def load_source(path: pathlib.Path, name: str) -> ModuleType:
     return module
 
 
+skip_unless_util_latest('util/bump_version.py')
 #: Its bump runs under a ``__main__`` guard, so loading it writes nothing.
 bump_version = load_source(SCRIPT, 'bump_version')
 

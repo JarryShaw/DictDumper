@@ -46,6 +46,7 @@ import urllib.parse
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._util_floors import skip_unless_util_latest
 from tests.project.test_sync_develop import evaluate_condition
 
 if TYPE_CHECKING:
@@ -114,6 +115,7 @@ def shipped(path: 'pathlib.Path') -> 'None':
 
 
 def load_script() -> 'types.ModuleType':
+    skip_unless_util_latest('util/pages_versions.py')
     spec = importlib.util.spec_from_file_location('pages_versions', SCRIPT)
     assert spec is not None and spec.loader is not None  # nosec: B101
     module = importlib.util.module_from_spec(spec)
@@ -262,6 +264,7 @@ class TestTheScript(unittest.TestCase):
     """``python util/pages_versions.py BUILD --remote REPO``, against a scratch repository's tags."""
 
     def setUp(self) -> None:
+        skip_unless_util_latest('util/pages_versions.py')
         if shutil.which('git') is None:
             raise unittest.SkipTest('git not found on PATH')
         tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with

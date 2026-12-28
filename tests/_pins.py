@@ -76,6 +76,10 @@ _INTERPRETER_FACTS = frozenset({'version_info', 'hexversion', 'implementation', 
                                 'python_version', 'python_version_tuple'})
 #: The same, imported bare: ``from sys import version_info``.
 _INTERPRETER_NAMES = frozenset({'version_info', 'hexversion'})
+#: The skips whose ``sys.version_info`` comparison does not count, by the file defining
+#: them: each skips only below ``latest``, which ``project-tests`` runs the pins on, so a
+#: pin calling one stays one (#586). Any other comparison of the interpreter there counts.
+_LATEST_SKIPS = {'tests/_util_floors.py': frozenset({'skip_unless_util_latest'})}
 
 #: One unit of :func:`varies_by_interpreter`'s search: a file, and the top-level names of it
 #: that run -- :data:`None` for the whole file, as when it is the test module itself,
@@ -426,18 +430,23 @@ def _executed_nodes(tree: 'ast.Module', names: 'Optional[frozenset[str]]'
     return on_import, nodes
 
 
-def _compares_interpreter(node: 'ast.AST') -> 'bool':
-    """Whether ``node`` compares the running interpreter, e.g. ``sys.version_info < (3, 13)``."""
-    if not isinstance(node, ast.Compare):
-        return False
+def _interpreter_reads(node: 'ast.Compare') -> 'frozenset[str]':
+    """What comparison ``node`` reads of the running interpreter, e.g. ``sys.version_info``, or ``version_info``
+    imported bare."""
+    found = set()  # type: set[str]
     for operand in [node.left] + list(node.comparators):
         for part in ast.walk(operand):
             if isinstance(part, ast.Name) and part.id in _INTERPRETER_NAMES:
-                return True
-            if (isinstance(part, ast.Attribute) and part.attr in _INTERPRETER_FACTS
+                found.add(part.id)
+            elif (isinstance(part, ast.Attribute) and part.attr in _INTERPRETER_FACTS
                     and isinstance(part.value, ast.Name) and part.value.id in ('sys', 'platform')):
-                return True
-    return False
+                found.add(f'{part.value.id}.{part.attr}')
+    return frozenset(found)
+
+
+def _compares_interpreter(node: 'ast.AST') -> 'bool':
+    """Whether ``node`` compares the running interpreter, e.g. ``sys.version_info < (3, 13)``."""
+    return isinstance(node, ast.Compare) and bool(_interpreter_reads(node))
 
 
 #: The key :func:`_bindings` files a ``self.name`` or ``cls.name`` attribute under.
@@ -722,6 +731,18 @@ def _imports(node: 'ast.AST', path: 'pathlib.Path',
     return found
 
 
+def _latest_skip_comparisons(path: 'pathlib.Path', tree: 'ast.Module') -> 'frozenset[int]':
+    """The comparisons, by ``id``, in each function :data:`_LATEST_SKIPS` names of ``tree``, parsed from ``path``,
+    that read ``sys.version_info`` of the interpreter and nothing else."""
+    try:
+        names = _LATEST_SKIPS.get(path.relative_to(ROOT).as_posix(), frozenset())
+    except ValueError:
+        return frozenset()
+    return frozenset(id(node) for name in names for function in _functions(tree).get(name, ())
+                     for node in ast.walk(function)
+                     if isinstance(node, ast.Compare) and _interpreter_reads(node) == {'sys.version_info'})
+
+
 @functools.lru_cache(maxsize=None)
 def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 'tuple[bool, frozenset[_Region]]':
     """Whether the region of ``path`` that ``names`` runs varies by interpreter itself,
@@ -739,6 +760,7 @@ def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 't
     modules = []  # type: list[tuple[str, Optional[frozenset[str]]]]
     files = set()  # type: set[pathlib.Path]
     on_import, definitions = _executed_nodes(tree, names)
+    skips = _latest_skip_comparisons(path, tree)
     # The roots nest -- a call inside a call that runs on import -- and overlap,
     # so each node is read once per binding, a definition's first, the one place
     # where a comparison counts.
@@ -773,7 +795,7 @@ def _region_reach(path: 'pathlib.Path', names: 'Optional[frozenset[str]]') -> 't
                             modules.append((text, None))
                         elif _PATH_TEXT.match(text):
                             files.update(_paths_named(text))
-            elif _compares_interpreter(node) and defined:
+            elif _compares_interpreter(node) and defined and id(node) not in skips:
                 return True, frozenset()
             elif isinstance(node, (ast.List, ast.Tuple)):
                 # ``[sys.executable, '-m', 'dictdumper']``
@@ -803,7 +825,8 @@ def varies_by_interpreter(path: 'pathlib.Path | str') -> 'bool':
     ``import_module``, ``__import__``, ``mock.patch`` or ``find_spec`` naming it, a
     child's ``import dictdumper`` or ``-m dictdumper``, each call made by any name
     :func:`call_aliases` finds for it -- or compares
-    ``sys.version_info``, ``sys.implementation`` or the like. A module taken names
+    ``sys.version_info``, ``sys.implementation`` or the like, but for the
+    ``sys.version_info`` comparison in a skip :data:`_LATEST_SKIPS` names. A module taken names
     from runs as far as they need, and on import into each function of its own it
     calls by name, a parameter the call passes a string literal holding that string;
     a function it imports runs as a name taken, and a method it calls is not followed.

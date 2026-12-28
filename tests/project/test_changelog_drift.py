@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from tests._util_floors import skip_unless_util_latest
 from tests.project import test_changelog_md as changelog_tests
 from tests.project.test_python_versions import live_outputs, resolve, setups
 
@@ -86,6 +87,7 @@ class TestTheStep(unittest.TestCase):
     """The check step, as ``bash -e`` runs it from a checkout, with ``python`` this interpreter."""
 
     def setUp(self) -> None:
+        skip_unless_util_latest('util/changelog_md.py')
         (self.step,) = [entry for entry in job()['steps'] if entry.get('name') == STEP]
         tmp = tempfile.TemporaryDirectory(prefix='dictdumper-194-')  # pylint: disable=consider-using-with
         self.addCleanup(tmp.cleanup)

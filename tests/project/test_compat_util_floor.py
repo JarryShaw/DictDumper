@@ -1,20 +1,28 @@
 # -*- coding: utf-8 -*-
-"""#428: each ``Compat`` leg compiles the :file:`util/` scripts, the floor's included.
+"""#428, #586: each ``Compat`` leg compiles the :file:`util/` scripts held to the floor.
 
-Create Release's ``pypi`` legs run :file:`util/` scripts on each interpreter of the
-``pypi`` tier, the floor's included, while their tests run on ``latest`` alone, so
-syntax newer than a leg's would first fail mid-release. Python Compatibility's
-``compatibility`` job therefore compiles :file:`util/` on every leg, as ``Verify
-package`` compiles :mod:`dictdumper`. Ported from PyPCAPKit's
-:file:`tests/project/test_compat_util_floor_2206.py` (its #2206), which compiles the
-scripts held to its floor on that leg alone. Pinned here, of the step ``Compile the
-util scripts``:
+The scripts a matrix leg's own Python, a runner image's ``python3`` or conda's base
+``python`` runs keep the floor's syntax, so syntax newer than a leg's would first fail
+mid-release, as on Create Release's ``pypi`` legs. Python Compatibility's
+``compatibility`` job therefore compiles them on every leg, as ``Verify package``
+compiles :mod:`dictdumper`. Ported from PyPCAPKit's
+:file:`tests/project/test_compat_util_floor_2206.py` (its #2206 and #4280), which
+compiles them on its floor's leg alone. Pinned here, of the step ``Compile the util
+scripts``:
 
-* it compiles the whole of :file:`util/`, on every leg once the install succeeded, so
-  on no leg of a docs-only or test-only diff, which skips the install;
+* it compiles :file:`util/` less the scripts its ``-x`` names, each script off
+  :data:`~tests._util_floors.UTIL_FLOOR_SCRIPTS`, so what it
+  compiles is exactly that set, and a script joining or leaving it fails here until
+  the step follows;
+* it runs on every leg once the install succeeded, so on no leg of a docs-only or
+  test-only diff, which skips the install;
 * it is gated and reported as ``Verify package`` is, and a script that does not
   compile fails it with one ``::error`` naming the first error;
-* the tree's scripts compile quietly, run as the step runs them.
+* both steps fail on a ``SyntaxWarning`` (#585), which ``PYTHONWARNINGS`` turns into
+  the error: an invalid escape from CPython 3.12, a ``return`` in ``finally`` from
+  3.14; and ``-f`` compiles a script whose :file:`.pyc` is fresh, which would
+  otherwise pass unread;
+* the tree's floor scripts compile quietly, run as the step runs them.
 
 """
 
@@ -23,6 +31,7 @@ from __future__ import annotations
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess  # nosec: B404
 import sys
@@ -32,6 +41,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from tests._util_floors import UTIL_FLOOR_SCRIPTS
 from tests.project.test_python_versions import legs, matrix, workflow
 from tests.project.test_sync_develop import evaluate_condition
 
@@ -43,10 +53,18 @@ WORKFLOW = 'python-compatibility.yml'
 JOB = 'compatibility'
 STEP = 'Compile the util scripts'
 VERIFY = 'Verify package'
-#: The ``compileall`` call in a step's ``run:``, and the arguments it is given.
+#: The ``compileall`` call in a step's ``run:``, its lines joined, and the arguments it is given.
 COMPILEALL = re.compile(r'python -m compileall (?P<args>[^>\n]*?)\s*>')
 #: The leg the step's annotations name, as the job's ``LEG`` spells it.
 LEG = 'Python 3.11'
+#: What both steps run with, so a ``SyntaxWarning`` fails the compile (#585).
+WARNINGS = 'error::SyntaxWarning'
+#: Each warning #585 names, as the lines a script gains, the line of those it is
+#: reported at, and the first CPython that raises it.
+SYNTAX_WARNINGS = {
+    'an invalid escape': ("PROBE = '\\d'\n", 1, (3, 12)),
+    'a return in finally': ('def probe():\n    try:\n        pass\n    finally:\n        return\n', 5, (3, 14)),
+}
 
 
 def steps() -> 'list[dict[str, Any]]':
@@ -62,23 +80,38 @@ def step(name: 'str' = STEP) -> 'dict[str, Any]':
     return found[0]
 
 
-def run_step(cwd: 'pathlib.Path', tmp: 'pathlib.Path') -> 'subprocess.CompletedProcess[str]':
-    """The step's ``run:`` in ``cwd``, as the runner's bash runs it, with this interpreter as ``python``."""
+def run_step(spec: 'dict[str, Any]', cwd: 'pathlib.Path', tmp: 'pathlib.Path',
+             warnings: 'bool' = True) -> 'subprocess.CompletedProcess[str]':
+    """Step ``spec``'s ``run:`` in ``cwd``, as the runner's bash runs it with the step's ``env``, and this
+    interpreter as ``python``; with ``warnings`` false, less ``PYTHONWARNINGS``."""
     bindir = tmp / 'bin'
-    bindir.mkdir()
-    (bindir / 'python').symlink_to(sys.executable)
-    env = dict(os.environ, PATH=f'{bindir}{os.pathsep}{os.environ.get("PATH", "")}', RUNNER_TEMP=str(tmp),
-               LEG=LEG)
-    return subprocess.run(bash_argv('-eo', 'pipefail', '-c', step()['run']),  # nosec: B603 B607
+    bindir.mkdir(exist_ok=True)
+    if not (bindir / 'python').exists():
+        (bindir / 'python').symlink_to(sys.executable)
+    own = dict(spec['env'], LEG=LEG)
+    if not warnings:
+        del own['PYTHONWARNINGS']
+    env = {key: value for key, value in os.environ.items() if key != 'PYTHONWARNINGS'}
+    env.update(own, PATH=f'{bindir}{os.pathsep}{os.environ.get("PATH", "")}', RUNNER_TEMP=str(tmp))
+    return subprocess.run(bash_argv('-eo', 'pipefail', '-c', spec['run']),  # nosec: B603 B607
                           cwd=cwd, env=env, capture_output=True, text=True, check=False, timeout=120)
 
 
-class TestEveryLegCompilesUtil(unittest.TestCase):
-    """The step compiles all of :file:`util/` wherever ``Verify package`` compiles :mod:`dictdumper`."""
+class TestEveryLegCompilesTheFloorScripts(unittest.TestCase):
+    """The step compiles the floor scripts wherever ``Verify package`` compiles :mod:`dictdumper`."""
 
-    def test_it_compiles_the_whole_directory(self) -> None:
-        calls = [match['args'].split() for match in COMPILEALL.finditer(step()['run'])]
-        self.assertEqual(calls, [['-q', 'util']])
+    def test_it_compiles_exactly_the_util_floor_scripts(self) -> None:
+        """:file:`util/` less what ``-x`` matches: each script off the floor set, by its whole name, sorted."""
+        calls = [shlex.split(match['args']) for match in COMPILEALL.finditer(step()['run'].replace('\\\n', ' '))]
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(calls[0][:3] + calls[0][4:], ['-q', '-f', '-x', 'util'])
+        self.assertEqual([path for path in UTIL.rglob('*.py') if path.parent != UTIL], [], 'compileall recurses')
+        scripts = {f'util/{path.name}' for path in UTIL.glob('*.py')}
+        others = sorted(pathlib.PurePosixPath(name).stem for name in scripts - set(UTIL_FLOOR_SCRIPTS))
+        self.assertTrue(others)
+        self.assertEqual(calls[0][3], f'/({"|".join(others)})\\.py$')
+        left_out = re.compile(calls[0][3])
+        self.assertEqual(sorted(name for name in scripts if not left_out.search(name)), sorted(UTIL_FLOOR_SCRIPTS))
 
     def test_it_runs_on_every_leg_once_the_install_succeeded(self) -> None:
         condition = str(step()['if'])
@@ -101,7 +134,15 @@ class TestEveryLegCompilesUtil(unittest.TestCase):
         for key in ('if', 'env', 'shell', 'continue-on-error'):
             with self.subTest(key=key):
                 self.assertEqual(compile_util.get(key), verify.get(key))
-        self.assertIn('python -m compileall -q dictdumper', verify['run'])
+        self.assertIn('python -m compileall -q -f dictdumper', verify['run'])
+
+    def test_both_steps_fail_on_a_syntax_warning(self) -> None:
+        """#585: ``PYTHONWARNINGS`` in each compile step's own ``env``, and not the job's, which would reach pip."""
+        envs = {name: step(name)['env'] for name in (VERIFY, STEP)}
+        for name, env in envs.items():
+            with self.subTest(step=name):
+                self.assertEqual(env.get('PYTHONWARNINGS'), WARNINGS)
+        self.assertNotIn('PYTHONWARNINGS', workflow(WORKFLOW)['jobs'][JOB].get('env') or {})
 
 
 class TestAScriptThatDoesNotCompileFailsTheStep(unittest.TestCase):
@@ -110,28 +151,48 @@ class TestAScriptThatDoesNotCompileFailsTheStep(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt' or shutil.which('bash') is None:  # pragma: no cover
             self.skipTest('the step is a bash script')
+        if sys.implementation.name != 'cpython':
+            self.skipTest("Python Compatibility's legs are CPython")
+        self.step = step()
         tmp = tempfile.TemporaryDirectory(prefix='dictdumper-428-')  # pylint: disable=consider-using-with
         self.addCleanup(tmp.cleanup)
         self.tmp = pathlib.Path(tmp.name)
         self.tree = self.tmp / 'tree'
         shutil.copytree(UTIL, self.tree / 'util', ignore=shutil.ignore_patterns('__pycache__'))
+        self.target = self.tree / 'util' / 'release_tags.py'
+        self.text = self.target.read_text(encoding='utf-8')
+
+    def annotation(self, line: 'int') -> 'str':
+        """The step's one annotation where the first script failing to compile is :attr:`target`, at ``line``."""
+        return (f'::error title=util/ does not compile on {LEG}::1 scripts fail to compile, '
+                f'the first at File "util/release_tags.py", line {line}; see this step\'s log.')
 
     def test_the_tree_compiles_quietly(self) -> None:
-        result = run_step(self.tree, self.tmp)
+        result = run_step(self.step, self.tree, self.tmp)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
 
     def test_a_syntax_error_fails_with_one_annotation(self) -> None:
-        target = self.tree / 'util' / 'release_tags.py'
-        lines = target.read_text(encoding='utf-8').count('\n')
-        with target.open('a', encoding='utf-8') as file:
-            file.write('def (:\n')
-        result = run_step(self.tree, self.tmp)
+        self.target.write_text(self.text + 'def (:\n', encoding='utf-8')
+        result = run_step(self.step, self.tree, self.tmp)
         self.assertEqual(result.returncode, 1)
         annotations = [line for line in result.stdout.splitlines() if line.startswith('::')]
-        self.assertEqual(annotations, [
-            f'::error title=util/ does not compile on {LEG}::1 scripts fail to compile, '
-            f'the first at File "util/release_tags.py", line {lines + 1}; see this step\'s log.',
-        ])
+        self.assertEqual(annotations, [self.annotation(self.text.count('\n') + 1)])
+
+    def test_a_syntax_warning_fails_from_the_python_raising_it(self) -> None:
+        """#585: without ``PYTHONWARNINGS``, quietly; then with it, from its first CPython with one annotation, and
+        before it quietly. The first run leaves each :file:`.pyc` fresh, which ``-f`` compiles again."""
+        for warning, (source, line, since) in SYNTAX_WARNINGS.items():
+            with self.subTest(warning=warning):
+                self.target.write_text(self.text + source, encoding='utf-8')
+                result = run_step(self.step, self.tree, self.tmp, warnings=False)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+                result = run_step(self.step, self.tree, self.tmp)
+                if sys.version_info[:2] >= since:
+                    annotations = [text for text in result.stdout.splitlines() if text.startswith('::')]
+                    self.assertEqual((result.returncode, annotations),
+                                     (1, [self.annotation(self.text.count('\n') + line)]))
+                else:
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
 
 
 if __name__ == '__main__':
