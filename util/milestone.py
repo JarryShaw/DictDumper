@@ -207,9 +207,9 @@ def milestone_title(version: str) -> str:
 
 def title_release(title: str) -> tuple[int, int] | None:
     """The release a milestone ``title`` names, or :data:`None` for one that names none."""
-    if not title.startswith(PREFIX) or RELEASE.fullmatch(title[len(PREFIX):]) is None:
+    if not title.startswith(PREFIX) or RELEASE.fullmatch(title.removeprefix(PREFIX)) is None:
         return None
-    return release(title[len(PREFIX):])
+    return release(title.removeprefix(PREFIX))
 
 
 def action_for(item: dict[str, Any]) -> str | None:

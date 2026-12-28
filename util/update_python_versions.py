@@ -86,6 +86,7 @@ import argparse
 import difflib
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -262,7 +263,7 @@ def cells(line: str) -> list[str]:
 
     """
     row = line.strip()
-    row = row[1:] if row.startswith('|') else row
+    row = row.removeprefix('|')
     row = row[:-1] if row.endswith('|') and not row.endswith('\\|') else row
     return [cell.strip().replace('\\|', '|') for cell in re.split(r'(?<!\\)\|', row)]
 
@@ -780,7 +781,7 @@ BUG_VERSIONS = re.compile(r'(Python Version: \[e\.g\. )([^\]\n]+)(\])')
 
 def adjacent(matches: list[re.Match[str]], text: str) -> bool:
     """Whether ``matches`` are adjacent: each starts where the last one ended, or one newline after."""
-    return all(text[a.end():b.start()] in ('', '\n') for a, b in zip(matches, matches[1:]))
+    return all(text[a.end():b.start()] in ('', '\n') for a, b in itertools.pairwise(matches))
 
 
 def rewrite_classifiers(text: str, facts: dict[str, Any]) -> tuple[str, list[str]]:
