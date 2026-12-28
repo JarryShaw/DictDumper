@@ -15,14 +15,15 @@ the base classes theirs, :file:`tests/test_dumper_unit.py` and
 :class:`~dictdumper.dumper.Dumper` and :class:`~dictdumper.formats.xml.XML` are abstract.
 :mod:`dictdumper.formats`, the format registry, has :file:`tests/test_formats_unit.py`.
 
-*  **The golden files pin the exact text.** ``check_golden`` in
-   :file:`tests/_support.py` dumps ``golden_blocks`` one call at a time and compares
-   the file after each against :file:`tests/fixtures/<format>/`. After an intended
-   output change, ``python -m tests._support`` rewrites them from the current
-   dumpers; review the diff before committing it.
+*  **The golden files pin the exact text of JSON, PLIST and Tree.** ``check_golden``
+   in :file:`tests/_support.py` dumps ``golden_blocks`` one call at a time and
+   compares the file after each against :file:`tests/fixtures/<format>/`. After an
+   intended output change, ``python -m tests._support`` rewrites them from the
+   current dumpers; review the diff before committing it.
 *  **Every other case reads the file back** where a reader exists, and compares
-   values rather than text, so it holds for any equivalent layout: JSON through
-   :mod:`json` and PLIST through :mod:`plistlib`, both of which every value in
+   values rather than text, so it holds for any equivalent layout: JSON and, a
+   line at a time, JSONL through :mod:`json`, PLIST through :mod:`plistlib`, TOML
+   through :mod:`tomllib` and YAML through PyYAML, each of which every value in
    ``ROUND_TRIP`` must survive unchanged. A case whose point is the written text is
    the exception: it compares that text, and its module's docstring names it. A
    reader that does not share the writer's code is the check that a closed cycle is
@@ -103,10 +104,11 @@ Adding a Dumper
 ~~~~~~~~~~~~~~~
 
 A new format brings, on top of the fail-without-fix proof above, a unit module
-:file:`tests/test_<format>_unit.py` with golden files under
-:file:`tests/fixtures/<format>/` from ``GOLDEN_FORMATS`` in :file:`tests/_support.py`,
-a read-back through the format's standard reader where one exists, and its class in
-the signature checks of :file:`tests/test_package_unit.py`
+:file:`tests/test_<format>_unit.py` that pins its exact text, either with golden
+files under :file:`tests/fixtures/<format>/` from ``GOLDEN_FORMATS`` in
+:file:`tests/_support.py` or, as JSONL, TOML and YAML do, with a layout test of its
+own; a read-back through the format's standard reader where one exists; and its
+class in the signature checks of :file:`tests/test_package_unit.py`
 (:ref:`public-signatures`). A built-in one also takes its name in ``BUILTIN`` in
 :mod:`dictdumper.formats` and in :file:`pyproject.toml`'s ``dictdumper.formats``
 entry points, which :file:`tests/test_formats_unit.py` holds equal.
