@@ -103,17 +103,16 @@ def tags(files: dict[str, bytes]) -> list[str]:
 class Scratch(unittest.TestCase):
     """A scratch directory, and the script run in it as an interpreter."""
 
-    temp: ClassVar[tempfile.TemporaryDirectory[str]] = None
+    temp: ClassVar[str] = None
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.temp = tempfile.TemporaryDirectory(prefix='dictdumper-230-')  # pylint: disable=consider-using-with
-        # Runs even when a subclass's setUpClass raises after this, as tearDownClass would not.
-        cls.addClassCleanup(cls.temp.cleanup)
+        # Its cleanup runs even when a subclass's setUpClass raises after this, as tearDownClass would not.
+        cls.temp = cls.enterClassContext(tempfile.TemporaryDirectory(prefix='dictdumper-230-'))
 
     def dist(self) -> pathlib.Path:
         """A fresh ``dist`` directory."""
-        path = pathlib.Path(tempfile.mkdtemp(dir=self.temp.name)) / 'dist'
+        path = pathlib.Path(tempfile.mkdtemp(dir=self.temp)) / 'dist'
         path.mkdir()
         return path
 
@@ -134,7 +133,7 @@ class TestTheTag(Scratch):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
-        cls.built = build(pathlib.Path(cls.temp.name) / NAME)
+        cls.built = build(pathlib.Path(cls.temp) / NAME)
 
     def retag(self, name: str, major: int, minor: int) -> pathlib.Path:
         """The built wheel's copy after the script runs as implementation ``name`` at ``major.minor``."""

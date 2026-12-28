@@ -255,9 +255,7 @@ class TestTheLatestAttempt(unittest.TestCase):
 
     def setUp(self) -> None:
         self.documents = documents()
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-443-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-443-')))
         self.bin = self.tmp / 'bin'
         self.bin.mkdir()
         gh = self.bin / 'gh'

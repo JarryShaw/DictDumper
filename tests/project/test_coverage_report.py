@@ -60,9 +60,7 @@ class TestTheReport(unittest.TestCase):
 
     def setUp(self) -> None:
         skip_unless_util_latest('util/coverage_report.py')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.work = pathlib.Path(tmp.name)
+        self.work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
         for path, text in PACKAGE.items():
             (self.work / path).parent.mkdir(parents=True, exist_ok=True)
             (self.work / path).write_text(text, encoding='utf-8')
@@ -179,9 +177,7 @@ class TestTheLatestAttempt(unittest.TestCase):
     def setUp(self) -> None:
         if not _workflows.WORKFLOWS.is_dir():
             raise unittest.SkipTest('.github/ is not shipped in the source distribution')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-422-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-422-')))
         self.steps = _workflows.steps('unit-tests.yml', 'coverage')
         self.names = [step.get('name') for step in self.steps]
         (self.comment,) = _workflows.steps('coverage-comment.yml', 'comment')

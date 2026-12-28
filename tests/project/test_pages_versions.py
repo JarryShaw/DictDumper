@@ -266,9 +266,7 @@ class TestTheScript(unittest.TestCase):
         skip_unless_util_latest('util/pages_versions.py')
         if shutil.which('git') is None:
             raise unittest.SkipTest('git not found on PATH')
-        tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.build = self.root / 'html'
         self.build.mkdir()
         (self.build / 'index.html').write_text('index', encoding='utf-8')

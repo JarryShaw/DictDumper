@@ -297,9 +297,7 @@ class _Tree(unittest.TestCase):
 
     def setUp(self) -> None:
         checkout()
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
         self.root = self.tmp / 'tree'
         shutil.copytree(_workflows.WORKFLOWS, self.root / upv.WORKFLOW_DIR)
         (self.root / upv.TIER_FILE).write_text(TIER_TEXT, encoding='utf-8')
@@ -646,9 +644,7 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
             'files': [{'platform': 'linux', 'arch': 'x64'}]}]}
         result = upv.compute_cpython({'3.14': {'tier': 'supported'}}, upv.Context(sources, images, labels))
         self.assertEqual((result.entries, [note.text.split(' (')[0] for note in result.notes]), ({}, ['3.16', '3.15']))
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        root = pathlib.Path(tmp.name)
+        root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
         (root / upv.TIER_FILE).parent.mkdir(parents=True)
         (root / upv.TIER_FILE).write_text('latest = "3.14"\n\n[versions.cpython]\n"3.14" = { tier = "supported" }\n\n'
                                           '[versions.pypy]\n"pypy3.12" = { tier = "supported" }\n', encoding='utf-8')
@@ -1267,9 +1263,7 @@ class TestTheGitAndGhChecks(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt':  # pragma: no cover
             self.skipTest('the stand-ins are POSIX scripts')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
         (bin_dir / 'git.py').write_text(FAKE_GIT, encoding='utf-8')

@@ -224,9 +224,7 @@ class TestFiles(unittest.TestCase):
     """``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY``, appended to in UTF-8."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-431-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.path = pathlib.Path(tmp.name) / 'file'
+        self.path = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-431-'))) / 'file'
         self.path.write_bytes(b'before\n')
 
     def read(self) -> bytes:
@@ -280,10 +278,9 @@ class TestTheSummaryCopy(unittest.TestCase):
     """The helper writes the job's copy of its summary where ``JOB_SUMMARY_COPY`` names one."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-431-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.page = pathlib.Path(tmp.name) / 'summary'
-        self.copy = pathlib.Path(tmp.name) / 'job-summary.md'
+        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-431-'))
+        self.page = pathlib.Path(tmp) / 'summary'
+        self.copy = pathlib.Path(tmp) / 'job-summary.md'
         self.copy.write_text('earlier step\n', encoding='utf-8')
 
     def test_both_writers_copy(self) -> None:

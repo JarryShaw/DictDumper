@@ -185,9 +185,7 @@ class TestThePick(unittest.TestCase):
 
     def setUp(self) -> None:
         self.documents = documents()
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-451-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-451-')))
 
     def needs(self, name: str, history: tuple[str, ...]) -> tuple[dict[str, Any], tuple[int, ...]]:
         """The ``needs`` context the producing job's last run leaves, and the attempts whose report the run holds."""

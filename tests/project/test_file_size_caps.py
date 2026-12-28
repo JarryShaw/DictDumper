@@ -128,9 +128,7 @@ class TestTheScript(unittest.TestCase):
     """``python util/cap_file_size.py COMMAND ...``, as a step runs it."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-435-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = tmp.name
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-435-'))
 
     @staticmethod
     def script() -> ModuleType:

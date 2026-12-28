@@ -159,9 +159,7 @@ class ArmedTests(unittest.TestCase):
 class FiresTests(unittest.TestCase):
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-432-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = tmp.name
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-432-'))
 
     def script(self, text: str) -> str:
         path = os.path.join(self.tmp, 'stalled.py')

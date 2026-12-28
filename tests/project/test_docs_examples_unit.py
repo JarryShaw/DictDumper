@@ -240,9 +240,7 @@ class ExampleTests(unittest.TestCase):
 
     def setUp(self) -> None:
         # NOTE: ext.rst's dumper registers its format name, which would outlast the test.
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_each_page_shows_what_its_code_writes(self) -> None:
         docs()
@@ -273,9 +271,7 @@ class ReadmeTests(unittest.TestCase):
     """The README's code, run, writes what the README shows and says."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-273-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-273-')))
         self.text = README.read_text(encoding='utf-8')
         found = fences(self.text)
         first = next(body for language, _, body in found if language == 'python')

@@ -35,9 +35,7 @@ CAP = ['util/cap_file_size.py', 'python']
 
 
 def scratch(case: unittest.TestCase) -> pathlib.Path:
-    tmp = tempfile.TemporaryDirectory(prefix='dictdumper-252-')  # pylint: disable=consider-using-with
-    case.addCleanup(tmp.cleanup)
-    return pathlib.Path(tmp.name).resolve()
+    return pathlib.Path(case.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-252-'))).resolve()
 
 
 @contextlib.contextmanager

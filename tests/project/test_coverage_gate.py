@@ -67,9 +67,7 @@ class _Scratch(unittest.TestCase):
 
     def setUp(self) -> None:
         skip_unless_util_latest('util/coverage_report.py')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-150-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.work = pathlib.Path(tmp.name)
+        self.work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-150-')))
         self.page = self.work / 'step-summary.md'
         self.outputs = self.work / 'outputs'
         self.page.write_text('', encoding='utf-8')

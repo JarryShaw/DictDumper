@@ -462,9 +462,7 @@ def golden_path(fmt: str, step: int) -> str:
 
 def make_tempdir(test: unittest.TestCase) -> str:
     """Create a temporary directory, removed once ``test`` finishes."""
-    tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with
-    test.addCleanup(tmp.cleanup)
-    return tmp.name
+    return test.enterContext(tempfile.TemporaryDirectory())
 
 
 def read_text(path: str) -> str:

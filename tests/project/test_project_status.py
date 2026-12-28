@@ -1525,9 +1525,7 @@ class TestTheStepRunsTheFetchedScript(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt' or shutil.which('bash') is None:  # pragma: no cover
             self.skipTest('the step is a bash script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-157-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-')))
         self.bin = self.tmp / 'bin'
         self.bin.mkdir()
         (self.bin / 'gh.py').write_text(FAKE_GH, encoding='utf-8')

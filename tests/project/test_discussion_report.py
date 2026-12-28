@@ -137,9 +137,7 @@ class _FakeGitHub(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt':  # pragma: no cover
             self.skipTest('the stand-in gh is a POSIX script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
         self.bin = self.tmp / 'bin'
         self.bin.mkdir()
         # A launcher, so the stand-in runs on this interpreter whatever is on PATH.
@@ -655,9 +653,7 @@ class TestThePostStep(unittest.TestCase):
     def setUp(self) -> None:
         if not WORKFLOWS.is_dir():
             self.skipTest('.github/ is not shipped in the source distribution')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-post-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-post-')))
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         (self.bin / 'fake_python.py').write_text(FAKE_PYTHON, encoding='utf-8')

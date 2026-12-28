@@ -83,9 +83,7 @@ class Scratch(unittest.TestCase):
     """A scratch directory, and an environment isolated from the caller's git and ``PATH`` extras."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-160-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-160-')))
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         home = self.root / 'home'

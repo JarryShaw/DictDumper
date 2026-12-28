@@ -88,9 +88,7 @@ class TestTheStep(unittest.TestCase):
     def setUp(self) -> None:
         skip_unless_util_latest('util/changelog_md.py')
         (self.step,) = [entry for entry in job()['steps'] if entry.get('name') == STEP]
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-194-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-194-')))
         (self.root / 'bin').mkdir()
         launcher = self.root / 'bin' / 'python'
         launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')

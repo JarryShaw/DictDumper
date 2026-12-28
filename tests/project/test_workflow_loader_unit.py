@@ -51,9 +51,7 @@ class LoaderTestCase(unittest.TestCase):
 
     def setUp(self) -> None:
         _workflows._parse.cache_clear()  # pylint: disable=protected-access
-        patcher = mock.patch.object(_workflows.yaml, 'load', wraps=_workflows.yaml.load)
-        self.parser = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.parser = self.enterContext(mock.patch.object(_workflows.yaml, 'load', wraps=_workflows.yaml.load))
         self.addCleanup(_workflows._parse.cache_clear)  # pylint: disable=protected-access
 
     def write(self, directory: str, text: str) -> pathlib.Path:

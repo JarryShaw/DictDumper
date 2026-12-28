@@ -533,9 +533,7 @@ class TestTheMerge(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-158-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-158-')))
         home = self.root / 'home'
         home.mkdir()
         (home / '.gitconfig').write_text(

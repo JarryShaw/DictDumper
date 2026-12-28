@@ -127,9 +127,7 @@ class TestAdvertisedFormats(unittest.TestCase):
 
     def setUp(self) -> None:
         self.root = make_tempdir(self)
-        patcher = mock.patch.object(sys, 'path', [self.root, *sys.path])
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.enterContext(mock.patch.object(sys, 'path', [self.root, *sys.path]))
         self.addCleanup(importlib.invalidate_caches)
 
     def install(self, dist: str, **points: str) -> None:
@@ -215,9 +213,7 @@ class TestRegisteredFormats(unittest.TestCase):
     """Formats a class registers with the ``format`` keyword, as PyPCAPKit's dumpers take ``fmt`` (#348)."""
 
     def setUp(self) -> None:
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        self.formats = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.formats = self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_keyword_registers_the_name_in_lowercase(self) -> None:
         class Page(dictdumper.Dumper, format='HTML Page'):
@@ -367,9 +363,7 @@ class TestRegisterDumper(unittest.TestCase):
     """``register_dumper`` registers a class without the keyword, under its rule, as PyPCAPKit's does (#348)."""
 
     def setUp(self) -> None:
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        self.formats = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.formats = self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_registers_a_class_without_the_keyword(self) -> None:
         class PriceJSON(dictdumper.JSON):
@@ -480,9 +474,7 @@ class TestHold(unittest.TestCase):
     """``hold``, which both routes register through, lowercases the name as they do (#348)."""
 
     def setUp(self) -> None:
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        self.formats = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.formats = self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_name_in_another_case_replaces_the_holder(self) -> None:
         class Rival(dictdumper.JSON):

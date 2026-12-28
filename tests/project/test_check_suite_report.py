@@ -313,9 +313,7 @@ class TestTheScript(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt':  # pragma: no cover
             self.skipTest('the stand-in gh is a POSIX script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
         (bin_dir / 'gh.py').write_text(FAKE_GH, encoding='utf-8')

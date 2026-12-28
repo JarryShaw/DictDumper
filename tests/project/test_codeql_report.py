@@ -270,9 +270,7 @@ class TestTheReport(unittest.TestCase):
     """:file:`util/codeql_report.py`, run by path as the step runs it, against a stand-in ``gh``."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-156-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-156-')))
         (self.root / 'bin').mkdir()
         write_launcher(self.root / 'bin', 'gh', FAKE_GH)
         self.answer = self.root / 'alerts.json'

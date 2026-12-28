@@ -79,9 +79,7 @@ class TestTheScript(unittest.TestCase):
     """The script, run by path in a throwaway repository, as the step runs it."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
         self.repo = self.root / 'repo'
         home = self.root / 'home'
         home.mkdir()

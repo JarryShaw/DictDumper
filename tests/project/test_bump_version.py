@@ -99,9 +99,7 @@ class ScratchMixin:
     """Gives each test a scratch directory."""
 
     def setUp(self) -> None:
-        tmpdir = tempfile.TemporaryDirectory(prefix='dictdumper-bump-version-')
-        self.addCleanup(tmpdir.cleanup)  # type: ignore[attr-defined]
-        self.tmp_path = pathlib.Path(tmpdir.name)
+        self.tmp_path = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-bump-version-')))
 
     def write(self, text: str, name: str) -> pathlib.Path:
         path = self.tmp_path / name

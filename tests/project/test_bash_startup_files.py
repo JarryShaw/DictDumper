@@ -54,9 +54,7 @@ class TestTheHelperSkipsTheStartupFiles(unittest.TestCase):
     """The flags :func:`~tests._bash.bash_argv` adds are what keeps the bashrc out."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-438-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        home = pathlib.Path(tmp.name)
+        home = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-438-')))
         (home / '.bashrc').write_text(f'echo {MARKER}\n', encoding='utf-8')
         # SHLVL 0 makes the child a top-level shell, as one sshd starts is.
         self.env = {'HOME': str(home), 'PATH': os.environ.get('PATH', ''),

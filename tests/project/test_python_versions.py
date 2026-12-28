@@ -200,9 +200,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
     """The file is well formed, and the script reads it as a runner's ``python3`` would."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
 
     def write(self, data: dict[str, Any]) -> pathlib.Path:
         """``data`` written as a version file, one top-level key per line."""

@@ -83,9 +83,7 @@ class TestTheScript(unittest.TestCase):
     """The script, run from beside the source tree, on venvs holding copies of it."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-395-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name).resolve()
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-395-'))).resolve()
         self.source = self.root / 'src' / 'dictdumper'
         for name, text in TREE.items():
             (self.source / name).parent.mkdir(parents=True, exist_ok=True)
@@ -223,9 +221,7 @@ class TestTheProbe(unittest.TestCase):
     REPORT = "print('{\"modules\": {}, \"typed\": true}')\n"
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-395-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-395-')))
 
     def assertRefused(self, source: str, reason: str, **options: Any) -> None:
         """:func:`probe` raises :exc:`ProbeError`, naming ``reason``, on an interpreter running ``source``."""

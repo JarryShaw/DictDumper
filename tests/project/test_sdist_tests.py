@@ -173,10 +173,8 @@ class TestTheSteps(unittest.TestCase):
     """The job's steps, as ``bash -e`` runs them in turn from a checkout, with a stand-in ``python``."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-201-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
         # Resolved, as the working directory the stand-in logs is.
-        self.root = pathlib.Path(tmp.name).resolve()
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-201-'))).resolve()
         for name in ('bin', 'checkout', 'runner'):
             (self.root / name).mkdir()
         write_launcher(self.root / 'bin', 'python', FAKE_PYTHON)

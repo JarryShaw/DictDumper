@@ -305,9 +305,7 @@ class TestTheSteps(unittest.TestCase):
         jobs()
         if shutil.which('bash') is None:
             raise unittest.SkipTest('bash not found on PATH')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-160-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-160-')))
         self.output = self.root / 'output'
         # `python` is the interpreter running the tests, as setup-python puts it on PATH:
         # a wrapper, since a symlink out of a venv loses the venv's packages.

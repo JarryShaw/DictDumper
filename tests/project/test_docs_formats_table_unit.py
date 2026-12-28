@@ -320,9 +320,7 @@ class TableTests(unittest.TestCase):
             self.skipTest('needs PyYAML, from the test extra')
         self.assertTrue(PAGE.is_file(), f'{PAGE.relative_to(SOURCE_DIR.parent.parent)} is missing')
         self.rows = page_table(PAGE.read_text(encoding='utf-8'))
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-146-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-146-')))
 
     def test_the_columns_are_the_dumpers(self) -> None:
         self.assertEqual(self.rows[0], ['Type', *FORMATS])

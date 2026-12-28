@@ -72,9 +72,7 @@ class TestTheRequiredChecksStep(unittest.TestCase):
             self.skipTest('bash is not on PATH')
         job = unit_tests()['jobs']['required-checks']
         (self.step,) = job['steps']
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.script = pathlib.Path(tmp.name) / 'step.sh'
+        self.script = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-'))) / 'step.sh'
         self.script.write_text(self.step['run'], encoding='utf-8')
 
     def run_step(self, **results: str) -> tuple[int, str]:
