@@ -175,6 +175,15 @@ class TestTheBaseGate(_Scratch):
         self.assertIn(f"**Coverage dropped:** 71.42%, below the base's {BASE_TOTAL}% (`{SHA[::-1][:9]}`).",
                       self.page.read_text(encoding='utf-8'))
 
+    def test_a_base_that_rounds_down_is_compared_rounded(self) -> None:
+        # 5 of 5 statements and 1 of 2 branches: 6/7 is 85.714...%, which rounds down.
+        self.write({'dictdumper/mod.py': 'def pick(flag):\n    if flag:\n        pass\n    return 1\n'}, self.base)
+        status, output = self.compare('85.71')
+        self.assertEqual(status, 0, output)
+        self.assertNotIn('::error', output)
+        self.assertIn(f"**No coverage drop:** 85.71% against the base's 85.71% (`{SHA[::-1][:9]}`).",
+                      self.page.read_text(encoding='utf-8'))
+
     def test_a_base_whose_tests_fail_is_compared_as_partial(self) -> None:
         self.write({'tests/test_broken.py': 'def test_broken():\n    raise AssertionError\n'}, self.base)
         status, output = self.compare(BASE_TOTAL)

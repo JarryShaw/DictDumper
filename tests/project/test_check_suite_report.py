@@ -85,6 +85,10 @@ class TestTheAssessment(unittest.TestCase):
         self.assertEqual(found.status, 'warning')
         self.assertEqual(found.failed, ['`Docs build` (failure)', '`X` (unknown)'])
 
+    def test_a_neutral_job_passes(self) -> None:
+        found = csr.assess([job('Python 3.11'), job('Docs build', 'NEUTRAL')], 'success', 'push')
+        self.assertEqual((found.status, found.failed), ('success', []))
+
     def test_on_a_push_a_passing_jobs_annotations_count_for_nothing(self) -> None:
         nodes = [job('Python 3.11', 'SUCCESS', ('WARNING', 'deprecated'))]
         found = csr.assess(nodes, 'success', 'push')
@@ -188,6 +192,10 @@ class TestTheSummaries(unittest.TestCase):
         self.assertEqual(closed.count('```'), 2, closed)
         unbroken = csr.cut('```' + 'x' * 100, 60)
         self.assertEqual((len(unbroken), unbroken.count('```')), (60, 2), unbroken)
+
+    def test_a_cut_ends_at_a_line_only_where_one_is_near(self) -> None:
+        # The only line break is far from the room's end, so the cut keeps the text past it.
+        self.assertEqual(csr.cut('a\n' + 'x' * 100, 60), 'a\n' + 'x' * 54)
 
     def test_a_name_is_escaped_and_no_summary_mentions(self) -> None:
         [block] = csr.fit([('<b>Coverage</b>', 'cc @owner')], 1000, 'not a run page')

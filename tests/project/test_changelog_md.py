@@ -635,6 +635,19 @@ class CheckModeTests(ChangelogTreeMixin):
         self.assertIn('drifted', stderr)
         self.assertIn('+- **Added** -- JSON escaping', stderr)  # a unified diff of what moved
 
+    def test_check_fails_when_only_the_final_newline_differs(self) -> None:
+        index = self.make_tree()
+        output = index.parent / 'CHANGELOG.md'
+        want = changelog_md.render(index)
+        for why, have in (('lost', want[:-1]), ('doubled', want + '\n')):
+            with self.subTest(newline=why):
+                output.write_text(have, encoding='utf-8', newline='')
+
+                status, _, stderr = self.run_main('--check', '--index', str(index), '--output', str(output))
+
+                self.assertEqual(status, 1)
+                self.assertIn('drifted', stderr)
+
     def test_check_fails_when_the_file_is_missing(self) -> None:
         index = self.make_tree()
 
