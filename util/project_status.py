@@ -90,7 +90,8 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Container, Iterable, Optional
+    from collections.abc import Callable, Container, Iterable
+    from typing import Any
 
     #: Runs one GraphQL document with its variables and returns ``data``.
     GraphQL = Callable[[str, dict[str, Any]], dict[str, Any]]
@@ -136,8 +137,8 @@ MILESTONE_TITLE = re.compile(r'DictDumper v(\d+)\.(\d+)')
 CLOSE_REASONS = frozenset({'COMPLETED', 'NOT_PLANNED', 'DUPLICATE'})
 
 
-def status_for(labels: 'Iterable[str]', *, closed: 'bool', pull_request: 'bool',
-               linked_open_pr: 'bool' = False) -> 'str':
+def status_for(labels: Iterable[str], *, closed: bool, pull_request: bool,
+               linked_open_pr: bool = False) -> str:
     """The *Status* an item should have, first match winning.
 
     Args:
@@ -162,8 +163,8 @@ def status_for(labels: 'Iterable[str]', *, closed: 'bool', pull_request: 'bool',
     return PENDING
 
 
-def issue_status_for(labels: 'Iterable[str]', *, closed: 'bool', linked: 'Iterable[tuple[str, bool]]',
-                     started: 'bool') -> 'Optional[str]':
+def issue_status_for(labels: Iterable[str], *, closed: bool, linked: Iterable[tuple[str, bool]],
+                     started: bool) -> str | None:
     """The status an issue should have, first match winning, or None to leave it.
 
     The link rows are GitHub's own, so its writes and these agree.
@@ -189,18 +190,18 @@ def issue_status_for(labels: 'Iterable[str]', *, closed: 'bool', linked: 'Iterab
     return BACKLOG
 
 
-def milestone_version(title: 'str') -> 'Optional[tuple[int, int]]':
+def milestone_version(title: str) -> tuple[int, int] | None:
     """The ``(major, minor)`` a release line's milestone title names, or None."""
     match = MILESTONE_TITLE.fullmatch(title)
     return None if match is None else (int(match.group(1)), int(match.group(2)))
 
 
-def release_tag(version: 'tuple[int, int]') -> 'str':
+def release_tag(version: tuple[int, int]) -> str:
     """The tag of a line's ``X.Y.0`` release."""
     return f'v{version[0]}.{version[1]}.0'
 
 
-def started_milestones(milestones: 'Iterable[tuple[str, str]]', tagged: 'Container[str]') -> 'set[str]':
+def started_milestones(milestones: Iterable[tuple[str, str]], tagged: Container[str]) -> set[str]:
     """The titles of the milestones whose line has started.
 
     A milestone has started when it is open and every lower milestone, open or
@@ -213,7 +214,7 @@ def started_milestones(milestones: 'Iterable[tuple[str, str]]', tagged: 'Contain
         tagged: The tags that exist, such as ``v1.9.0``.
 
     """
-    lines = []  # type: list[tuple[tuple[int, int], str, str]]
+    lines: list[tuple[tuple[int, int], str, str]] = []
     for title, state in milestones:
         version = milestone_version(title)
         if version is None:
@@ -223,7 +224,7 @@ def started_milestones(milestones: 'Iterable[tuple[str, str]]', tagged: 'Contain
         lines.append((version, title, state))
     lines.sort()
 
-    started = set()  # type: set[str]
+    started: set[str] = set()
     held = False
     for version, title, state in lines:
         if not held and state == 'OPEN':
@@ -237,7 +238,7 @@ def started_milestones(milestones: 'Iterable[tuple[str, str]]', tagged: 'Contain
     return started
 
 
-def gh_graphql(query: 'str', variables: 'dict[str, Any]') -> 'dict[str, Any]':
+def gh_graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
     """Run ``query`` through ``gh api graphql`` and return its ``data``."""
     body = json.dumps({'query': query, 'variables': variables})
     proc = subprocess.run(['gh', 'api', 'graphql', '--input', '-'],  # nosec B603 B607
@@ -376,7 +377,7 @@ mutation($issue: ID!, $reason: IssueClosedStateReason, $duplicate: ID) {
 '''
 
 
-def tags_query(count: 'int') -> 'str':
+def tags_query(count: int) -> str:
     """A query reading ``count`` refs, named by the variables ``$q0`` onward, as ``t0`` onward."""
     params = ''.join(f', $q{i}: String!' for i in range(count))
     refs = ' '.join(f't{i}: ref(qualifiedName: $q{i}) {{ id }}' for i in range(count))
@@ -384,12 +385,12 @@ def tags_query(count: 'int') -> 'str':
             f'  repository(owner: $owner, name: $repo) {{ {refs} }}\n}}\n')
 
 
-def labels_of(item: 'dict[str, Any]') -> 'list[str]':
+def labels_of(item: dict[str, Any]) -> list[str]:
     """An item's label names."""
     return [label['name'] for label in item['labels']['nodes']]
 
 
-def links_of(item: 'dict[str, Any]') -> 'list[tuple[str, bool]]':
+def links_of(item: dict[str, Any]) -> list[tuple[str, bool]]:
     """``(state, is_draft)`` of each pull request linked to an issue; none for a pull request."""
     nodes = (item.get('closedByPullRequestsReferences') or {}).get('nodes') or []
     return [(node['state'], node['isDraft']) for node in nodes if node]
@@ -398,7 +399,7 @@ def links_of(item: 'dict[str, Any]') -> 'list[tuple[str, bool]]':
 class Board:
     """The project, its *Status* field, and the option id of each status name."""
 
-    def __init__(self, graphql: 'GraphQL', *, dry_run: 'bool' = False) -> None:
+    def __init__(self, graphql: GraphQL, *, dry_run: bool = False) -> None:
         self.graphql = graphql
         self.dry_run = dry_run
 
@@ -406,7 +407,7 @@ class Board:
         project = (user or {}).get('projectV2')
         if not project:
             raise RuntimeError(f'project {OWNER}/{PROJECT_NUMBER} not found or not readable')
-        self.project_id = project['id']  # type: str
+        self.project_id: str = project['id']
         if self.project_id != EXPECTED_PROJECT_ID:
             raise RuntimeError(f'project {OWNER}/{PROJECT_NUMBER} resolved to {self.project_id}, '
                                f'expected {EXPECTED_PROJECT_ID}: was the board recreated?')
@@ -415,16 +416,16 @@ class Board:
         field = (node or {}).get('field')
         if not field or 'options' not in field:
             raise RuntimeError(f'no single-select {FIELD_NAME!r} field on {self.project_id}')
-        self.field_id = field['id']  # type: str
+        self.field_id: str = field['id']
         if self.field_id != EXPECTED_FIELD_ID:
             raise RuntimeError(f'{FIELD_NAME!r} resolved to {self.field_id}, '
                                f'expected {EXPECTED_FIELD_ID}: was the field recreated?')
-        self.options = {opt['name']: opt['id'] for opt in field['options']}  # type: dict[str, str]
+        self.options: dict[str, str] = {opt['name']: opt['id'] for opt in field['options']}
         missing = [name for name in STATUSES if name not in self.options]
         if missing:
             raise RuntimeError(f'{FIELD_NAME!r} has no option named {", ".join(missing)}')
 
-    def sync(self, item: 'dict[str, Any]') -> 'Optional[str]':
+    def sync(self, item: dict[str, Any]) -> str | None:
         """Bring one item's *Status* in line; return the new status if it changed."""
         kind = item['__typename']
         want = status_for(labels_of(item), closed=item['state'] != 'OPEN', pull_request=kind == 'PullRequest',
@@ -435,7 +436,7 @@ class Board:
                       if node['project']['id'] == self.project_id), None)
         if entry is not None and (entry.get('fieldValueByName') or {}).get('optionId') == option:
             return None
-        item_id = None if entry is None else entry['id']  # type: Optional[str]
+        item_id: str | None = None if entry is None else entry['id']
         if self.dry_run:
             return want
 
@@ -451,13 +452,13 @@ class Board:
 class Lines:
     """The started release lines (:func:`started_milestones`), read once, on first use."""
 
-    def __init__(self, graphql: 'GraphQL', repo: 'str') -> None:
+    def __init__(self, graphql: GraphQL, repo: str) -> None:
         self.graphql = graphql
         self.owner, self.name = repo.split('/', 1)
-        self._started = None  # type: Optional[set[str]]
-        self._error = None  # type: Optional[Exception]
+        self._started: set[str] | None = None
+        self._error: Exception | None = None
 
-    def __contains__(self, title: 'object') -> 'bool':
+    def __contains__(self, title: object) -> bool:
         if self._error is not None:
             raise self._error
         if self._started is None:
@@ -469,7 +470,7 @@ class Lines:
                 raise
         return title in self._started
 
-    def read(self) -> 'set[str]':
+    def read(self) -> set[str]:
         """The started lines, from every milestone and the ``vX.Y.0`` tag of each line they name."""
         repo = {'owner': self.owner, 'repo': self.name}
         found = self.graphql(_MILESTONES_QUERY, repo)['repository']['milestones']
@@ -479,7 +480,7 @@ class Lines:
         milestones = [(node['title'], node['state']) for node in found['nodes']]
         tags = sorted({release_tag(version) for version in map(milestone_version, (title for title, _ in milestones))
                        if version is not None})
-        tagged = set()  # type: set[str]
+        tagged: set[str] = set()
         if tags:
             refs = self.graphql(tags_query(len(tags)), dict(repo, **{f'q{i}': f'refs/tags/{tag}'
                                                                      for i, tag in enumerate(tags)}))['repository']
@@ -490,7 +491,7 @@ class Lines:
 class IssueStatus:
     """The repository's issue statuses, and the writer of one open issue's status."""
 
-    def __init__(self, graphql: 'GraphQL', repo: 'str', *, dry_run: 'bool' = False) -> None:
+    def __init__(self, graphql: GraphQL, repo: str, *, dry_run: bool = False) -> None:
         self.graphql = graphql
         self.dry_run = dry_run
         self.denied = False
@@ -508,9 +509,9 @@ class IssueStatus:
         closing = [name for name in ISSUE_STATUSES if statuses[name]['category']['state'] != 'OPEN']
         if closing:
             raise RuntimeError(f'issue status {", ".join(closing)} would close an issue, so none is written')
-        self.ids = {name: statuses[name]['id'] for name in ISSUE_STATUSES}  # type: dict[str, str]
+        self.ids: dict[str, str] = {name: statuses[name]['id'] for name in ISSUE_STATUSES}
 
-    def sync(self, item: 'dict[str, Any]', want: 'str') -> 'Optional[str]':
+    def sync(self, item: dict[str, Any], want: str) -> str | None:
         """Set one open issue's status to ``want``; return it if it changed.
 
         The issue is re-read first, and nothing is written to a closed issue, to one
@@ -539,7 +540,7 @@ class IssueStatus:
             self.reclose(item, issue)
         return want
 
-    def reclose(self, item: 'dict[str, Any]', issue: 'dict[str, Any]') -> 'None':
+    def reclose(self, item: dict[str, Any], issue: dict[str, Any]) -> None:
         """Close an issue again, as it was last closed, after a status write reopened it."""
         last = (issue['last']['nodes'] or [None])[-1] or {}
         reason = last.get('stateReason')
@@ -550,7 +551,7 @@ class IssueStatus:
                           f'it; closed it again ({reason or "no reason"}).', title=TITLE)
 
 
-def wanted_issue_status(item: 'dict[str, Any]', lines: 'Container[str]') -> 'Optional[str]':
+def wanted_issue_status(item: dict[str, Any], lines: Container[str]) -> str | None:
     """:func:`issue_status_for` an issue, reading the started lines only when they decide it."""
     labels, links, closed = labels_of(item), links_of(item), item['state'] != 'OPEN'
     want = issue_status_for(labels, closed=closed, linked=links, started=False)
@@ -560,7 +561,7 @@ def wanted_issue_status(item: 'dict[str, Any]', lines: 'Container[str]') -> 'Opt
     return want
 
 
-def fetch_item(graphql: 'GraphQL', repo: 'str', number: 'int') -> 'dict[str, Any]':
+def fetch_item(graphql: GraphQL, repo: str, number: int) -> dict[str, Any]:
     """One issue or pull request, read fresh."""
     owner, name = repo.split('/', 1)
     data = graphql(_ONE_ITEM_QUERY, {'owner': owner, 'repo': name, 'number': number})
@@ -570,7 +571,7 @@ def fetch_item(graphql: 'GraphQL', repo: 'str', number: 'int') -> 'dict[str, Any
     return item
 
 
-def closing_issues(graphql: 'GraphQL', repo: 'str', pull: 'dict[str, Any]') -> 'tuple[list[dict[str, Any]], bool]':
+def closing_issues(graphql: GraphQL, repo: str, pull: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
     """The issues of ``repo`` a pull request closes, read fresh, and whether to leave their status.
 
     A pull request merged into the default branch is closing them as it merges, and
@@ -590,7 +591,7 @@ def closing_issues(graphql: 'GraphQL', repo: 'str', pull: 'dict[str, Any]') -> '
     return [fetch_item(graphql, repo, number) for number in numbers], into_default
 
 
-def search_items(graphql: 'GraphQL', query: 'str') -> 'list[dict[str, Any]]':
+def search_items(graphql: GraphQL, query: str) -> list[dict[str, Any]]:
     """Every issue and pull request matching a search ``query``, all pages.
 
     Search stops at :data:`SEARCH_LIMIT` results, so a query matching more than that
@@ -599,8 +600,8 @@ def search_items(graphql: 'GraphQL', query: 'str') -> 'list[dict[str, Any]]':
     still better than syncing none.
 
     """
-    items = []  # type: list[dict[str, Any]]
-    after = None  # type: Optional[str]
+    items: list[dict[str, Any]] = []
+    after: str | None = None
     total = 0
     while True:
         page = graphql(_SEARCH_QUERY, {'q': query, 'after': after})['search']
@@ -615,14 +616,14 @@ def search_items(graphql: 'GraphQL', query: 'str') -> 'list[dict[str, Any]]':
     return items
 
 
-def reconcile_queries(repo: 'str', today: 'datetime.date') -> 'list[str]':
+def reconcile_queries(repo: str, today: datetime.date) -> list[str]:
     """The searches ``--reconcile`` covers: open items, and recently closed ones."""
     since = today - datetime.timedelta(days=RECENT_DAYS)
     return [f'repo:{repo} is:open', f'repo:{repo} is:closed closed:>={since.isoformat()}']
 
 
-def main(argv: 'Optional[list[str]]' = None, graphql: 'GraphQL' = gh_graphql,
-         today: 'Optional[datetime.date]' = None) -> 'int':
+def main(argv: list[str] | None = None, graphql: GraphQL = gh_graphql,
+         today: datetime.date | None = None) -> int:
     """Entry point; returns the process exit status."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -641,7 +642,7 @@ def main(argv: 'Optional[list[str]]' = None, graphql: 'GraphQL' = gh_graphql,
 
     board = Board(graphql, dry_run=args.dry_run)
     # The issues whose status this run leaves alone.
-    leave = set()  # type: set[int]
+    leave: set[int] = set()
     if args.item is not None:
         items = [fetch_item(graphql, args.repo, args.item)]
         if items[0]['__typename'] == 'PullRequest':
@@ -650,7 +651,7 @@ def main(argv: 'Optional[list[str]]' = None, graphql: 'GraphQL' = gh_graphql,
             if into_default:
                 leave.update(issue['number'] for issue in issues)
     else:
-        seen = {}  # type: dict[int, dict[str, Any]]
+        seen: dict[int, dict[str, Any]] = {}
         for query in reconcile_queries(args.repo, today or datetime.date.today()):
             for item in search_items(graphql, query):
                 seen.setdefault(item['number'], item)
@@ -658,17 +659,17 @@ def main(argv: 'Optional[list[str]]' = None, graphql: 'GraphQL' = gh_graphql,
 
     verb = 'would set' if args.dry_run else 'set'
     lines = Lines(graphql, args.repo)
-    writer = None  # type: Optional[IssueStatus]
+    writer: IssueStatus | None = None
     unavailable = False
     # Each issue status error, with the issues it stopped.
-    failed = {}  # type: dict[str, list[int]]
+    failed: dict[str, list[int]] = {}
     changed = 0
     for item in items:
         new = board.sync(item)
         if new is not None:
             print(f'#{item["number"]}: {verb} {FIELD_NAME} to {new!r}')
 
-        status = None  # type: Optional[str]
+        status: str | None = None
         if (item['__typename'] == 'Issue' and item['state'] == 'OPEN' and item['number'] not in leave
                 and not unavailable):
             # A preview field: an error is a warning, and the board's sync stands.

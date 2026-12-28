@@ -48,7 +48,7 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Optional
+    from typing import Any, Callable
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILE = ROOT / '.github' / 'python-versions.toml'
@@ -60,7 +60,7 @@ SPELLING = {'cpython': re.compile(r'3\.(\d+)'), 'pypy': re.compile(r'pypy3\.(\d+
 TIERS = ('supported',)
 
 
-def key(version: 'str') -> 'tuple[int, int]':
+def key(version: str) -> tuple[int, int]:
     """``'3.12'`` or ``'pypy3.12'`` as ``(3, 12)``, for ordering."""
     found = re.fullmatch(r'(?:pypy)?3\.(\d+)', version)
     if found is None:
@@ -68,7 +68,7 @@ def key(version: 'str') -> 'tuple[int, int]':
     return 3, int(found[1])
 
 
-def load(path: 'pathlib.Path' = FILE) -> 'dict[str, Any]':
+def load(path: pathlib.Path = FILE) -> dict[str, Any]:
     """The version file, validated.
 
     Raises :exc:`ValueError` naming the first problem: invalid TOML, an unknown
@@ -103,35 +103,35 @@ def load(path: 'pathlib.Path' = FILE) -> 'dict[str, Any]':
     return data
 
 
-def tier(data: 'dict[str, Any]', impl: 'str', name: 'str' = 'supported') -> 'list[str]':
+def tier(data: dict[str, Any], impl: str, name: str = 'supported') -> list[str]:
     """The versions of ``impl`` in tier ``name``, oldest first."""
     return [version for version, entry in data['versions'][impl].items() if entry['tier'] == name]
 
 
-def test_matrix(data: 'dict[str, Any]') -> 'dict[str, Any]':
+def test_matrix(data: dict[str, Any]) -> dict[str, Any]:
     """unit-tests.yml's ``test``: CPython's legs, then PyPy's, the coverage leg on ``latest``."""
     return {'python-version': tier(data, 'cpython') + tier(data, 'pypy'),
             'include': [{'python-version': data['latest'], 'coverage': True}]}
 
 
-def on_latest_only(matrix: 'dict[str, Any]', latest: 'str') -> 'dict[str, Any]':
+def on_latest_only(matrix: dict[str, Any], latest: str) -> dict[str, Any]:
     """``matrix`` cut to its ``latest`` leg, the ``include`` entries for that leg kept."""
     return {'python-version': [version for version in matrix['python-version'] if version == latest],
             'include': [entry for entry in matrix['include'] if entry['python-version'] == latest]}
 
 
 #: Each output's builder.
-OUTPUTS = {
+OUTPUTS: dict[str, Callable[[dict[str, Any]], Any]] = {
     'latest': lambda data: data['latest'],
     'test': test_matrix,
     'test-latest': lambda data: on_latest_only(test_matrix(data), data['latest']),
     'compatibility': lambda data: {'python-version': tier(data, 'cpython'), 'include': []},
     'pypi': lambda data: {'python-version': tier(data, 'cpython') + tier(data, 'pypy'), 'include': []},
     'conda': lambda data: tier(data, 'cpython'),
-}  # type: dict[str, Callable[[dict[str, Any]], Any]]
+}
 
 
-def outputs(data: 'dict[str, Any]') -> 'dict[str, str]':
+def outputs(data: dict[str, Any]) -> dict[str, str]:
     """Every output, as the string a workflow reads: JSON for a matrix, plain text otherwise."""
     found = {}
     for name, build in OUTPUTS.items():
@@ -140,7 +140,7 @@ def outputs(data: 'dict[str, Any]') -> 'dict[str, str]':
     return found
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('names', nargs='*', metavar='NAME', help='print only these outputs, one per line')
     parser.add_argument('--file', type=pathlib.Path, default=FILE, help='the version file (default: %(default)s)')

@@ -66,7 +66,8 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Optional, Pattern, Sequence
+    from collections.abc import Sequence
+    from typing import Any
 
 __all__ = ['Workflow', 'WORKFLOWS', 'CONCLUSIONS', 'LIMIT', 'TITLE', 'Assessment', 'code', 'ignored', 'assess',
            'tested', 'thread', 'download', 'fit', 'render', 'main']
@@ -76,9 +77,9 @@ class Workflow(NamedTuple):
     """A test workflow the script reports."""
 
     #: The workflow's file stem, which opens its threads' titles.
-    stem: 'str'
+    stem: str
     #: The jobs ``changes`` gates, by the start of the name.
-    legs: 'Pattern[str]'
+    legs: re.Pattern[str]
 
 
 #: The workflows reported, by name.
@@ -131,27 +132,27 @@ class Assessment(NamedTuple):
     """What :func:`assess` makes of a run's jobs."""
 
     #: The ``--status``.
-    status: 'str'
+    status: str
     #: Each job that did not pass, as a list item.
-    failed: 'list[str]'
+    failed: list[str]
     #: Each job that passed with annotations listed, as a list item.
-    warned: 'list[str]'
+    warned: list[str]
     #: Whether an annotation was dropped: pip's retries, or a passing job's on a push.
-    dropped: 'bool'
+    dropped: bool
 
 
-def code(text: 'object') -> 'str':
+def code(text: object) -> str:
     """One line of ``text``, at most 200 characters, as a code span, so it renders and mentions nothing."""
     flat = ' '.join(str(text).replace('`', "'").split())
     return f'`{flat if len(flat) <= 200 else flat[:197] + "..."}`'
 
 
-def ignored(note: 'dict[str, Any]') -> 'bool':
+def ignored(note: dict[str, Any]) -> bool:
     """Whether ``note``, an annotation, is pip retrying, which counts for nothing."""
     return bool(RETRY.search(note.get('title') or '') or RETRY.search(note.get('message') or ''))
 
 
-def assess(nodes: 'Optional[list[dict[str, Any]]]', conclusion: 'str', mode: 'str') -> 'Assessment':
+def assess(nodes: list[dict[str, Any]] | None, conclusion: str, mode: str) -> Assessment:
     """The status of a run in ``mode`` that ended ``conclusion``, from its jobs ``nodes``, :data:`None` if unread."""
     status = CONCLUSIONS.get(conclusion, 'failure')
     failed, warned, dropped, counted = [], [], False, False
@@ -180,7 +181,7 @@ def assess(nodes: 'Optional[list[dict[str, Any]]]', conclusion: 'str', mode: 'st
     return Assessment(status, failed, warned, dropped)
 
 
-def tested(nodes: 'Optional[list[dict[str, Any]]]', legs: 'Pattern[str]') -> 'bool':
+def tested(nodes: list[dict[str, Any]] | None, legs: re.Pattern[str]) -> bool:
     """Whether any of the jobs ``nodes`` that ``legs`` names ran; :data:`True` where they were not read."""
     if nodes is None:
         return True
@@ -188,13 +189,13 @@ def tested(nodes: 'Optional[list[dict[str, Any]]]', legs: 'Pattern[str]') -> 'bo
                for node in nodes)
 
 
-def thread(stem: 'str', branch: 'str', mode: 'str') -> 'str':
+def thread(stem: str, branch: str, mode: str) -> str:
     """The thread of ``stem``'s runs on ``branch`` in ``mode``: ``<stem>: <branch> push runs``."""
     branch = re.sub(r'[^A-Za-z0-9._/-]', '-', branch) or 'unknown'
     return f'{stem}: {branch} {"push" if mode == "push" else "scheduled"} runs'
 
 
-def read_suite(suite: 'str') -> 'tuple[Optional[list[dict[str, Any]]], bool]':
+def read_suite(suite: str) -> tuple[list[dict[str, Any]] | None, bool]:
     """The jobs of the check suite ``suite``, :data:`None` where they cannot be read, and whether more exist."""
     try:
         proc = subprocess.run(['gh', 'api', 'graphql', '-f', f'query={SUITE_QUERY}', '-f', f'id={suite}'],  # nosec
@@ -209,8 +210,8 @@ def read_suite(suite: 'str') -> 'tuple[Optional[list[dict[str, Any]]], bool]':
         return None, False
 
 
-def download(repo: 'str', run_id: 'str', attempt: 'str',
-             directory: 'pathlib.Path') -> 'tuple[list[tuple[str, str]], str]':
+def download(repo: str, run_id: str, attempt: str,
+             directory: pathlib.Path) -> tuple[list[tuple[str, str]], str]:
     """Each ``(job, summary)`` of the run ``run_id`` up to ``attempt``, and why none could be read, or ``''``."""
     if not re.fullmatch(r'[0-9]+', run_id):
         return [], f'the run id {run_id!r} is not a number'
@@ -230,7 +231,7 @@ def download(repo: 'str', run_id: 'str', attempt: 'str',
             return [], ''
         return [], (text.splitlines() or ['gh failed'])[-1]
     # gh puts each artifact a pattern matches in a folder of its name.
-    latest = {}  # type: dict[str, tuple[int, pathlib.Path]]
+    latest: dict[str, tuple[int, pathlib.Path]] = {}
     for folder in sorted(directory.iterdir()):
         named = UPLOAD.fullmatch(folder.name)
         if named is None or not folder.is_dir() or folder.is_symlink():
@@ -255,7 +256,7 @@ def download(repo: 'str', run_id: 'str', attempt: 'str',
     return found, ''
 
 
-def cut(text: 'str', room: 'int') -> 'str':
+def cut(text: str, room: int) -> str:
     """``text`` cut to at most ``room`` characters, at a line's end where one is near, any code fence closed."""
     if len(text) <= room:
         return text
@@ -268,7 +269,7 @@ def cut(text: 'str', room: 'int') -> 'str':
     return head
 
 
-def fit(blocks: 'list[tuple[str, str]]', room: 'int', url: 'str') -> 'list[str]':
+def fit(blocks: list[tuple[str, str]], room: int, url: str) -> list[str]:
     """Each ``(job, summary)`` of ``blocks`` as a ``<details>`` block, in order, all within ``room`` characters.
 
     The room is shared out smallest first, so a short summary is whole and a long
@@ -299,9 +300,9 @@ def fit(blocks: 'list[tuple[str, str]]', room: 'int', url: 'str') -> 'list[str]'
     return [block for block in out if block]
 
 
-def render(workflow: 'str', mode: 'str', conclusion: 'str', sha: 'str', url: 'str', found: 'Assessment',
-           nodes: 'Optional[list[dict[str, Any]]]', more: 'bool',
-           summaries: 'Sequence[tuple[str, str]]' = (), missing: 'str' = '') -> 'str':
+def render(workflow: str, mode: str, conclusion: str, sha: str, url: str, found: Assessment,
+           nodes: list[dict[str, Any]] | None, more: bool,
+           summaries: Sequence[tuple[str, str]] = (), missing: str = '') -> str:
     """The Markdown report of the run, its job summaries last."""
     run = f'The {workflow} run'
     if RUN_PAGE.fullmatch(url):
@@ -337,7 +338,7 @@ def render(workflow: 'str', mode: 'str', conclusion: 'str', sha: 'str', url: 'st
     return text
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Write the report and the step outputs; the exit status, 0 unless the arguments are bad."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('--report', required=True, type=pathlib.Path, help='the Markdown report to write')

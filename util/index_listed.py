@@ -50,7 +50,7 @@ except ImportError:  # imported as util.index_listed, or loaded by path
     from util import _actions, release_upload
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 __all__ = ['LEVELS', 'PROJECT', 'ACCEPT', 'ATTEMPTS', 'DELAY', 'DEADLINE', 'fetch', 'read', 'listed', 'main']
 
@@ -68,7 +68,7 @@ DELAY = 10
 DEADLINE = 180
 
 
-def fetch(url: 'str') -> 'tuple[int, Any]':
+def fetch(url: str) -> tuple[int, Any]:
     """``url``'s HTTP status and its body parsed as JSON; ``(0, None)`` where it could not be read.
 
     ``Cache-Control: max-age=0`` asks the index's CDN for a fresh page, as pip
@@ -85,21 +85,21 @@ def fetch(url: 'str') -> 'tuple[int, Any]':
         return 0, None
 
 
-def read(url: 'str', seconds: 'float') -> 'tuple[int, Any]':
+def read(url: str, seconds: float) -> tuple[int, Any]:
     """:func:`fetch`'s answer for ``url``; ``(0, None)`` where it has none within ``seconds``.
 
     The read runs in a daemon thread, so one still stalled then, in the lookup
     or on each address in turn, is left to end with the script.
 
     """
-    answer = []  # type: list[tuple[int, Any]]
+    answer: list[tuple[int, Any]] = []
     thread = threading.Thread(target=lambda: answer.append(fetch(url)), daemon=True)
     thread.start()
     thread.join(seconds)
     return answer[0] if answer else (0, None)
 
 
-def listed(reply: 'Any') -> 'set[str]':
+def listed(reply: Any) -> set[str]:
     """Each ``filename`` of ``reply``'s ``files``, the parsed page; none where it has no such list."""
     files = reply.get('files') if isinstance(reply, dict) else None
     if not isinstance(files, list):
@@ -107,7 +107,7 @@ def listed(reply: 'Any') -> 'set[str]':
     return {entry['filename'] for entry in files if isinstance(entry, dict) and isinstance(entry.get('filename'), str)}
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Check that the index lists each of ``$DICTDUMPER_FILES``; the exit status."""
     argparse.ArgumentParser(description=__doc__.split('\n', 1)[0]).parse_args(argv)
     level = os.environ['ANNOTATION_LEVEL']
@@ -116,7 +116,7 @@ def main(argv: 'Optional[list[str]]' = None) -> 'int':
         return 2
     url = os.environ['DICTDUMPER_INDEX_URL'].rstrip('/') + f'/{PROJECT}/'
     index = urllib.parse.urlsplit(url).netloc
-    names = []  # type: list[str]
+    names: list[str] = []
     for pattern in os.environ['DICTDUMPER_FILES'].split('\n'):
         for file in release_upload.expand(pattern):
             if not os.path.isfile(file):

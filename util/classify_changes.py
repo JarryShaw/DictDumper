@@ -59,26 +59,26 @@ DOCS_DIR = 'docs/'
 TEST_DIR = 'tests/'
 
 
-def is_docs(path: 'str') -> 'bool':
+def is_docs(path: str) -> bool:
     """Whether ``path``, relative to the repository root, is documentation only."""
     if path.startswith(CODE_DIRS):
         return False
     return path.startswith(DOCS_DIR) or path.endswith('.md')
 
 
-def is_test(path: 'str') -> 'bool':
+def is_test(path: str) -> bool:
     """Whether ``path``, relative to the repository root, is a test, a test fixture or a test support file."""
     return path.startswith(TEST_DIR)
 
 
-def kind(path: 'str') -> 'str':
+def kind(path: str) -> str:
     """``'docs'``, ``'test'`` or ``'code'``: what :func:`is_docs` and :func:`is_test` make of ``path``."""
     if is_docs(path):
         return 'docs'
     return 'test' if is_test(path) else 'code'
 
 
-def main() -> 'int':
+def main() -> int:
     """Classify ``HEAD^1..HEAD``, appending ``code`` and ``test-only`` to ``$GITHUB_OUTPUT``; the exit status."""
     code, test_only = 'true', 'false'
     if os.environ.get('OWN_PR') != 'true':

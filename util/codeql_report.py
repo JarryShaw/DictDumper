@@ -49,7 +49,7 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 __all__ = ['SEVERITIES', 'TITLE', 'ApiError', 'severity', 'decode', 'fetch', 'status', 'render', 'main']
 
@@ -65,7 +65,7 @@ class ApiError(Exception):
     """A ``gh api`` call that did not return the alerts."""
 
 
-def severity(alert: 'dict[str, Any]') -> 'str':
+def severity(alert: dict[str, Any]) -> str:
     """The severity :data:`SEVERITIES` files ``alert`` under."""
     rule = alert.get('rule') or {}
     for value in (rule.get('security_severity_level'), rule.get('severity')):
@@ -74,10 +74,10 @@ def severity(alert: 'dict[str, Any]') -> 'str':
     return 'none'
 
 
-def decode(text: 'str') -> 'list[dict[str, Any]]':
+def decode(text: str) -> list[dict[str, Any]]:
     """The alerts in ``gh api --paginate``'s output: one JSON array per page, or one array of them all."""
     decoder = json.JSONDecoder()
-    alerts = []  # type: list[dict[str, Any]]
+    alerts: list[dict[str, Any]] = []
     index = 0
     while True:
         while index < len(text) and text[index].isspace():
@@ -93,7 +93,7 @@ def decode(text: 'str') -> 'list[dict[str, Any]]':
         alerts.extend(alert for alert in page if isinstance(alert, dict))
 
 
-def fetch(repo: 'str') -> 'list[dict[str, Any]]':
+def fetch(repo: str) -> list[dict[str, Any]]:
     """Every open CodeQL alert of ``repo``, ``OWNER/NAME``."""
     command = ['gh', 'api', '--paginate', '--method', 'GET', f'repos/{repo}/code-scanning/alerts',
                '-f', 'state=open', '-f', 'tool_name=CodeQL', '-F', 'per_page=100']
@@ -107,14 +107,14 @@ def fetch(repo: 'str') -> 'list[dict[str, Any]]':
     return decode(proc.stdout)
 
 
-def status(result: 'str', alerts: 'Optional[list[dict[str, Any]]]') -> 'str':
+def status(result: str, alerts: list[dict[str, Any]] | None) -> str:
     """The ``--status`` of a run whose ``analyze`` ended ``result``, with ``alerts`` open, :data:`None` if unread."""
     if result != 'success' or alerts is None:
         return result
     return 'warning' if alerts else 'success'
 
 
-def render(result: 'str', alerts: 'list[dict[str, Any]]') -> 'str':
+def render(result: str, alerts: list[dict[str, Any]]) -> str:
     """The Markdown report of a run whose ``analyze`` ended ``result``, with ``alerts`` open."""
     counts = {name: 0 for name in SEVERITIES}
     for alert in alerts:
@@ -139,7 +139,7 @@ def render(result: 'str', alerts: 'list[dict[str, Any]]') -> 'str':
     return '\n'.join(lines)
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Read the alerts and write the report and ``status``; the exit status, 0 unless the arguments are bad."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('--result', required=True, help="the analyze job's result")
@@ -147,7 +147,7 @@ def main(argv: 'Optional[list[str]]' = None) -> 'int':
     args = parser.parse_args(argv)
 
     repo = os.environ.get('GITHUB_REPOSITORY', '')
-    alerts = None  # type: Optional[list[dict[str, Any]]]
+    alerts: list[dict[str, Any]] | None = None
     try:
         if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo):
             raise ApiError(f'GITHUB_REPOSITORY is {repo!r}, not OWNER/NAME')

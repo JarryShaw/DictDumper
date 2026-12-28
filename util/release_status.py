@@ -31,15 +31,11 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from typing import TYPE_CHECKING
 
 try:  # run as `python util/release_status.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.release_status, or loaded by path
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Optional
 
 __all__ = ['JOBS', 'Unbound', 'var', 'incomplete', 'report', 'main']
 
@@ -59,7 +55,7 @@ class Unbound(Exception):
     """A variable read as ``$NAME`` that is unset, which ``set -u`` refuses."""
 
 
-def var(name: 'str') -> 'str':
+def var(name: str) -> str:
     """``$name``; :exc:`Unbound` where it is unset."""
     try:
         return os.environ[name]
@@ -67,7 +63,7 @@ def var(name: 'str') -> 'str':
         raise Unbound(name) from None
 
 
-def incomplete(result: 'str') -> 'bool':
+def incomplete(result: str) -> bool:
     """Whether a job's ``result`` says it did not complete: any but ``success`` or ``skipped``.
 
     Besides ``failure`` and ``cancelled``, that covers ``abandoned``, which GitHub
@@ -77,12 +73,12 @@ def incomplete(result: 'str') -> 'bool':
     return result not in ('success', 'skipped')
 
 
-def say(level: 'str', title: 'str', message: 'str') -> 'None':
+def say(level: str, title: str, message: str) -> None:
     """Print the ``::level`` annotation unescaped, as a shell's ``echo`` writes it."""
     _actions.say(_actions.annotation(level, message, title=title, escape=False))
 
 
-def report() -> 'int':
+def report() -> int:
     """Print the run's outcome; the exit status."""
     version = var('DICTDUMPER_VERSION')
     if var('DICTDUMPER_VERSION_CHECK') != 'success':
@@ -116,7 +112,7 @@ def report() -> 'int':
     return 1
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Report the run's outcome from the step's ``env:``; the exit status."""
     argparse.ArgumentParser(description=__doc__.split('\n', 1)[0]).parse_args(argv)
     try:

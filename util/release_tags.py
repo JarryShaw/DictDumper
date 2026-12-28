@@ -33,15 +33,11 @@ import os
 # git, with a fixed argument list and no shell.
 import subprocess  # nosec: B404
 import sys
-from typing import TYPE_CHECKING
 
 try:  # run as `python util/release_tags.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.release_tags, or loaded by path
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Optional
 
 __all__ = ['REFUSAL', 'git', 'run_commit', 'resolve', 'names', 'check', 'conda', 'main']
 
@@ -50,7 +46,7 @@ REFUSAL = ("Every file of a release comes from its tag's commit, so this run pub
            'release from the run that tag started.')
 
 
-def git(*args: 'str', capture: 'bool' = False) -> 'tuple[int, str]':
+def git(*args: str, capture: bool = False) -> tuple[int, str]:
     """Run ``git args``: its status as the shell reports it, and with ``capture`` its output.
 
     The output loses its trailing newlines, as ``$(...)`` gives it. A ``git``
@@ -68,20 +64,20 @@ def git(*args: 'str', capture: 'bool' = False) -> 'tuple[int, str]':
     return _actions.exit_status(result.returncode), output
 
 
-def run_commit() -> 'tuple[int, str]':
+def run_commit() -> tuple[int, str]:
     """``$DICTDUMPER_RUN_SHA``'s commit: ``(0, sha)``, or ``git``'s non-zero status and ``''``."""
     status, sha = git('rev-parse', '--verify', os.environ['DICTDUMPER_RUN_SHA'] + '^{commit}', capture=True)
     return status, ('' if status else sha)
 
 
-def resolve(tag: 'str') -> 'str':
+def resolve(tag: str) -> str:
     """Fetch ``tag`` from ``origin``, a failure ignored, and return the commit it names, or ``''``."""
     git('fetch', '--quiet', '--force', 'origin', f'refs/tags/{tag}:refs/tags/{tag}')
     _, tagged = git('rev-parse', '-q', '--verify', f'refs/tags/{tag}^{{commit}}', capture=True)
     return tagged
 
 
-def names(tag: 'str', commit: 'str') -> 'bool':
+def names(tag: str, commit: str) -> bool:
     """Whether ``tag`` names ``commit``; an ``::error`` where it does not."""
     tagged = resolve(tag)
     if tagged == commit:
@@ -92,7 +88,7 @@ def names(tag: 'str', commit: 'str') -> 'bool':
     return False
 
 
-def check() -> 'int':
+def check() -> int:
     """Require each of ``$DICTDUMPER_TAGS`` to name the run's commit; the exit status."""
     status, commit = run_commit()
     if status:
@@ -103,7 +99,7 @@ def check() -> 'int':
     return 0
 
 
-def conda() -> 'int':
+def conda() -> int:
     """Tag the run's commit ``conda-<version>+0``, where ``v<version>`` names it; the exit status."""
     status, commit = run_commit()
     if status:
@@ -129,7 +125,7 @@ def conda() -> 'int':
     return 0
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Run the subcommand ``argv`` names; the exit status."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('command', choices=('check', 'conda'),

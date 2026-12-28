@@ -51,15 +51,11 @@ import re
 # The gh and git CLIs, with a fixed argument list and no shell.
 import subprocess  # nosec B404
 import sys
-from typing import TYPE_CHECKING
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Optional
 
 __all__ = ['HEAD', 'MIRROR', 'BASE', 'TITLE', 'ApiError', 'GitError', 'head_sha', 'holds', 'mirror', 'body',
            'check', 'merge', 'propose', 'main']
@@ -92,12 +88,12 @@ class GitError(RuntimeError):
     """:program:`git` failed, other than on a merge that conflicts."""
 
 
-def run(*argv: 'str') -> 'subprocess.CompletedProcess[str]':
+def run(*argv: str) -> subprocess.CompletedProcess[str]:
     """``argv``, its status returned rather than raised."""
     return subprocess.run(list(argv), capture_output=True, text=True, check=False)  # nosec B603 B607
 
 
-def api(*argv: 'str') -> 'str':
+def api(*argv: str) -> str:
     """``gh api`` with ``argv``; its output, or :exc:`ApiError`."""
     proc = run('gh', 'api', *argv)
     if proc.returncode:
@@ -105,12 +101,12 @@ def api(*argv: 'str') -> 'str':
     return proc.stdout
 
 
-def git(work_tree: 'str', *argv: 'str') -> 'subprocess.CompletedProcess[str]':
+def git(work_tree: str, *argv: str) -> subprocess.CompletedProcess[str]:
     """``git`` with ``argv`` in ``work_tree``, its status returned rather than raised."""
     return run('git', '-C', work_tree, *argv)
 
 
-def git_out(work_tree: 'str', *argv: 'str') -> 'str':
+def git_out(work_tree: str, *argv: str) -> str:
     """``git`` with ``argv`` in ``work_tree``; its output, or :exc:`GitError`."""
     proc = git(work_tree, *argv)
     if proc.returncode:
@@ -118,7 +114,7 @@ def git_out(work_tree: 'str', *argv: 'str') -> 'str':
     return proc.stdout
 
 
-def behind(repo: 'str') -> 'Optional[int]':
+def behind(repo: str) -> int | None:
     """How many commits of :data:`HEAD` :data:`BASE` lacks, or :data:`None` where it does not exist."""
     proc = run('gh', 'api', f'repos/{repo}/branches/{BASE}', '--jq', '.name')
     if proc.returncode:
@@ -128,14 +124,14 @@ def behind(repo: 'str') -> 'Optional[int]':
     return int(api(f'repos/{repo}/compare/{BASE}...{HEAD}', '--jq', '.ahead_by').strip())
 
 
-def open_pull_requests(repo: 'str', head: 'str') -> 'list[int]':
+def open_pull_requests(repo: str, head: str) -> list[int]:
     """The open pull requests from ``repo``'s own ``head`` into :data:`BASE`, by number."""
     owner = repo.split('/', 1)[0]
     return [int(number) for number in
             api(f'repos/{repo}/pulls?state=open&head={owner}:{head}&base={BASE}', '--jq', '.[].number').split()]
 
 
-def ref_sha(repo: 'str', branch: 'str') -> 'Optional[str]':
+def ref_sha(repo: str, branch: str) -> str | None:
     """The commit ``branch`` points at, or :data:`None` where it does not exist."""
     proc = run('gh', 'api', f'repos/{repo}/git/ref/heads/{branch}', '--jq', '.object.sha')
     if proc.returncode:
@@ -146,7 +142,7 @@ def ref_sha(repo: 'str', branch: 'str') -> 'Optional[str]':
     return proc.stdout.strip()
 
 
-def head_sha(repo: 'str') -> 'str':
+def head_sha(repo: str) -> str:
     """The commit :data:`HEAD` points at, or :exc:`ApiError` where it reads as none."""
     sha = ref_sha(repo, HEAD) or ''
     if not re.fullmatch(r'[0-9a-f]{40}', sha):
@@ -154,7 +150,7 @@ def head_sha(repo: 'str') -> 'str':
     return sha
 
 
-def holds(repo: 'str', sha: 'str', branch: 'str' = MIRROR) -> 'Optional[str]':
+def holds(repo: str, sha: str, branch: str = MIRROR) -> str | None:
     """``branch``'s commit where it holds ``sha``, as a resolution pushed there does; else :data:`None`.
 
     ``GET /repos/{repo}/compare/{sha}...{commit}`` reads the ancestry, and a status
@@ -172,7 +168,7 @@ def holds(repo: 'str', sha: 'str', branch: 'str' = MIRROR) -> 'Optional[str]':
     return current if status in CONTAINS else None
 
 
-def mirror(repo: 'str', sha: 'str', branch: 'str' = MIRROR) -> 'None':
+def mirror(repo: str, sha: str, branch: str = MIRROR) -> None:
     """Point ``branch`` at ``sha``: create it, or force-update it, whatever it holds."""
     current = ref_sha(repo, branch)
     if current == sha:
@@ -187,7 +183,7 @@ def mirror(repo: 'str', sha: 'str', branch: 'str' = MIRROR) -> 'None':
     print(f'{branch} set to {sha[:9]}', flush=True)
 
 
-def body(count: 'int', sha: 'str', run_url: 'str', template: 'pathlib.Path' = TEMPLATE) -> 'str':
+def body(count: int, sha: str, run_url: str, template: pathlib.Path = TEMPLATE) -> str:
     """The pull request template, ``chore`` ticked, filled in for this merge."""
     text = template.read_text(encoding='utf-8')
     text = re.sub(r'(?m)^- \[ \] `chore`', '- [x] `chore`', text)
@@ -210,7 +206,7 @@ def body(count: 'int', sha: 'str', run_url: 'str', template: 'pathlib.Path' = TE
     return text[:placeholder.start()] + description + text[placeholder.end():].rstrip('\n') + '\n'
 
 
-def check(repo: 'str') -> 'bool':
+def check(repo: str) -> bool:
     """Whether :data:`BASE` lacks commits of :data:`HEAD`, saying why not where it does not."""
     count = behind(repo)
     if count is None:
@@ -221,7 +217,7 @@ def check(repo: 'str') -> 'bool':
     return count > 0
 
 
-def fetch(work_tree: 'str') -> 'tuple[str, str]':
+def fetch(work_tree: str) -> tuple[str, str]:
     """Fetch :data:`HEAD` and :data:`BASE` from :data:`REMOTE` afresh; their heads, in that order."""
     git_out(work_tree, 'fetch', '--no-tags', REMOTE,
             *(f'+refs/heads/{branch}:refs/remotes/{REMOTE}/{branch}' for branch in (HEAD, BASE)))
@@ -230,7 +226,7 @@ def fetch(work_tree: 'str') -> 'tuple[str, str]':
     return head, base
 
 
-def merge_once(work_tree: 'str', message: 'str') -> 'tuple[str, str, str]':
+def merge_once(work_tree: str, message: str) -> tuple[str, str, str]:
     """Merge :data:`HEAD`'s fresh head into :data:`BASE`'s: what came of it, and the two heads."""
     head, base = fetch(work_tree)
     git_out(work_tree, 'checkout', '-q', '-B', BASE, base)
@@ -250,7 +246,7 @@ def merge_once(work_tree: 'str', message: 'str') -> 'tuple[str, str, str]':
     return CONFLICT, head, base
 
 
-def merge(work_tree: 'str', run_url: 'str') -> 'str':
+def merge(work_tree: str, run_url: str) -> str:
     """Merge :data:`HEAD` into :data:`BASE` and push it: :data:`MERGED`, :data:`LEVEL` or :data:`CONFLICT`.
 
     A push refused while :data:`BASE` moved is merged afresh and pushed once
@@ -286,7 +282,7 @@ def merge(work_tree: 'str', run_url: 'str') -> 'str':
     raise AssertionError('unreachable')  # pragma: no cover
 
 
-def propose(repo: 'str', run_url: 'str') -> 'int':
+def propose(repo: str, run_url: str) -> int:
     """Mirror :data:`HEAD` unless :func:`holds` keeps :data:`MIRROR`, then open its pull request, or update it."""
     count = behind(repo)
     if not count:
@@ -320,7 +316,7 @@ def propose(repo: 'str', run_url: 'str') -> 'int':
     return 0
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f'Merge {HEAD} into {BASE} while {BASE} lacks commits of {HEAD}.')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--check', action='store_true', help='write behind=true|false to $GITHUB_OUTPUT')

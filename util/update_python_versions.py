@@ -104,7 +104,8 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Iterable, Mapping, Optional
+    from collections.abc import Callable, Iterable, Mapping
+    from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 #: Repository-relative paths.
@@ -137,7 +138,7 @@ AXIS_LABEL = re.compile(r'\$\{\{\s*matrix\.os\s*\}\}')
 LEG = re.compile(r'\$\{\{\s*matrix\.python-version\s*\}\}')
 
 
-def _load_python_versions() -> 'Any':
+def _load_python_versions() -> Any:
     """:file:`util/python_versions.py`, the version file's reader, beside this script."""
     spec = importlib.util.spec_from_file_location('python_versions', pathlib.Path(__file__).with_name(
         'python_versions.py'))
@@ -173,7 +174,7 @@ SOURCES = {
 }
 
 
-def fetch(name: 'str', attempts: 'int' = 3) -> 'str':
+def fetch(name: str, attempts: int = 3) -> str:
     """Source ``name``'s text, retried on a network error or an HTTP error status.
 
     :mod:`requests` is imported here rather than at the top: ``detect`` installs
@@ -197,14 +198,14 @@ def fetch(name: 'str', attempts: 'int' = 3) -> 'str':
     raise AssertionError('unreachable')  # pragma: no cover
 
 
-def read_sources(directory: 'Optional[pathlib.Path]' = None) -> 'dict[str, str]':
+def read_sources(directory: pathlib.Path | None = None) -> dict[str, str]:
     """Every source's text: from ``directory``'s saved files, or fetched."""
     if directory is None:
         return {name: fetch(name) for name in SOURCES}
     return {name: (directory / source.filename).read_text(encoding='utf-8') for name, source in SOURCES.items()}
 
 
-def parse_sources(texts: 'dict[str, str]') -> 'dict[str, Any]':
+def parse_sources(texts: dict[str, str]) -> dict[str, Any]:
     return {name: json.loads(texts[name]) if source.kind == 'json' else texts[name]
             for name, source in SOURCES.items()}
 
@@ -220,7 +221,7 @@ class Image(NamedTuple):
     family: str
     version: str
     arch: str
-    labels: 'tuple[str, ...]'
+    labels: tuple[str, ...]
 
 
 class Target(NamedTuple):
@@ -231,7 +232,7 @@ class Target(NamedTuple):
     """
 
     platform: str
-    version: 'Optional[str]'
+    version: str | None
     arch: str
 
 
@@ -244,7 +245,7 @@ PLATFORM = {'ubuntu': 'linux', 'macos': 'darwin', 'windows': 'win32'}
 DELIMITER = re.compile(r'\s*:?-+:?\s*')
 
 
-def numeric(version: 'str') -> 'tuple[int, ...]':
+def numeric(version: str) -> tuple[int, ...]:
     """``'24.04'`` as ``(24, 4)``, ``'7.3.12rc1'`` as ``(7, 3, 12)``."""
     match = re.match(r'\d+(?:\.\d+)*', version)
     if match is None:
@@ -252,7 +253,7 @@ def numeric(version: 'str') -> 'tuple[int, ...]':
     return tuple(map(int, match.group(0).split('.')))
 
 
-def cells(line: 'str') -> 'list[str]':
+def cells(line: str) -> list[str]:
     """A table row's cells, as GFM splits it.
 
     The row splits at each ``|`` no backslash escapes, and ``\\|`` then reads as
@@ -266,9 +267,10 @@ def cells(line: 'str') -> 'list[str]':
     return [cell.strip().replace('\\|', '|') for cell in re.split(r'(?<!\\)\|', row)]
 
 
-def markdown_tables(text: 'str') -> 'list[list[list[str]]]':
+def markdown_tables(text: str) -> list[list[list[str]]]:
     """Each GFM table in ``text``: its rows, header first and without the delimiter row, each a list of cells."""
-    tables, block = [], []  # type: list[list[list[str]]], list[str]
+    tables: list[list[list[str]]] = []
+    block: list[str] = []
     for line in [*text.splitlines(), '']:
         if line.lstrip().startswith('|'):
             block.append(line)
@@ -279,7 +281,7 @@ def markdown_tables(text: 'str') -> 'list[list[list[str]]]':
     return tables
 
 
-def parse_images(text: 'str') -> 'list[Image]':
+def parse_images(text: str) -> list[Image]:
     """The Ubuntu, macOS and Windows rows of the runner-images README's image table.
 
     The labels are the code spans of the YAML Label cell.
@@ -307,11 +309,11 @@ def parse_images(text: 'str') -> 'list[Image]':
     return images
 
 
-def target_of(image: 'Image') -> 'Target':
+def target_of(image: Image) -> Target:
     return Target(PLATFORM[image.family], image.version if image.family == 'ubuntu' else None, image.arch)
 
 
-def label_targets(label: 'str', images: 'list[Image]') -> 'list[Target]':
+def label_targets(label: str, images: list[Image]) -> list[Target]:
     """What a job on ``label`` installs from: its image, and for ``-latest`` every newer one."""
     image = next((found for found in images if label in found.labels), None)
     if image is None:
@@ -323,7 +325,7 @@ def label_targets(label: 'str', images: 'list[Image]') -> 'list[Target]':
     return sorted({target_of(found) for found in chosen}, key=lambda t: (t.platform, t.version or '', t.arch))
 
 
-def describe(target: 'Target') -> 'str':
+def describe(target: Target) -> str:
     return f'{target.platform} {target.version} {target.arch}' if target.version else \
         f'{target.platform} {target.arch}'
 
@@ -333,7 +335,7 @@ def describe(target: 'Target') -> 'str':
 ###############################################################################
 
 
-def load_workflows(root: 'pathlib.Path') -> 'dict[str, dict[str, Any]]':
+def load_workflows(root: pathlib.Path) -> dict[str, dict[str, Any]]:
     """Every workflow under ``root``, parsed, with the top-level ``on`` key spelt ``'on'``."""
     import yaml  # pylint: disable=import-outside-toplevel
 
@@ -344,7 +346,7 @@ def load_workflows(root: 'pathlib.Path') -> 'dict[str, dict[str, Any]]':
     return found
 
 
-def script_output(workflows: 'dict[str, Any]', name: 'str', job_id: 'str', ref: 'str') -> 'Optional[str]':
+def script_output(workflows: dict[str, Any], name: str, job_id: str, ref: str) -> str | None:
     """The :file:`util/python_versions.py` output reference ``ref`` in job ``job_id`` ends at, if any."""
     jobs = workflows[name].get('jobs') or {}
     match = REF.fullmatch(ref)
@@ -363,13 +365,13 @@ def script_output(workflows: 'dict[str, Any]', name: 'str', job_id: 'str', ref: 
     return output
 
 
-def setup_steps(job: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+def setup_steps(job: dict[str, Any]) -> list[dict[str, Any]]:
     return [step for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/setup-python@')]
 
 
-def installs_from_the_file(workflows: 'dict[str, Any]', name: 'str', job_id: 'str') -> 'set[str]':
+def installs_from_the_file(workflows: dict[str, Any], name: str, job_id: str) -> set[str]:
     """What the job's setup-python steps install: ``matrix`` for a matrix leg, and each script output."""
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for step in setup_steps(workflows[name]['jobs'][job_id]):
         text = str((step.get('with') or {}).get('python-version', '')).strip()
         if 'matrix.python-version' in text:
@@ -382,7 +384,7 @@ def installs_from_the_file(workflows: 'dict[str, Any]', name: 'str', job_id: 'st
     return found
 
 
-def workflow_labels(workflows: 'dict[str, Any]') -> 'dict[str, list[str]]':
+def workflow_labels(workflows: dict[str, Any]) -> dict[str, list[str]]:
     """The runner labels the jobs installing a version from the file run on, by what they install.
 
     ``supported``
@@ -395,7 +397,7 @@ def workflow_labels(workflows: 'dict[str, Any]') -> 'dict[str, list[str]]':
     one with ``continue-on-error: true``, whose failure fails no run (#434).
 
     """
-    labels = {'supported': set(), 'latest': set()}  # type: dict[str, set[str]]
+    labels: dict[str, set[str]] = {'supported': set(), 'latest': set()}
     for name, spec in workflows.items():
         for job_id, job in (spec.get('jobs') or {}).items():
             installs = installs_from_the_file(workflows, name, job_id)
@@ -432,28 +434,28 @@ class Note(NamedTuple):
 class Result(NamedTuple):
     """One implementation's versions: each one's entry, the reason for each change, and what to report."""
 
-    entries: 'dict[str, dict[str, str]]'
-    reasons: 'dict[str, str]'
-    notes: 'list[Note]'
+    entries: dict[str, dict[str, str]]
+    reasons: dict[str, str]
+    notes: list[Note]
 
 
 class Context(NamedTuple):
     """What every implementation's rule reads: the parsed sources, the images, the labels by what they install."""
 
-    sources: 'dict[str, Any]'
-    images: 'list[Image]'
-    labels: 'dict[str, list[str]]'
+    sources: dict[str, Any]
+    images: list[Image]
+    labels: dict[str, list[str]]
 
-    def targets(self, installs: 'str' = 'supported') -> 'list[Target]':
-        found = set()  # type: set[Target]
+    def targets(self, installs: str = 'supported') -> list[Target]:
+        found: set[Target] = set()
         for label in self.labels[installs]:
             found.update(label_targets(label, self.images))
         return sorted(found, key=lambda t: (t.platform, t.version or '', t.arch))
 
 
-def cpython_builds(manifest: 'list[dict[str, Any]]') -> 'dict[str, dict[Target, bool]]':
+def cpython_builds(manifest: list[dict[str, Any]]) -> dict[str, dict[Target, bool]]:
     """Each minor version's build targets, each mapped to whether a stable build exists."""
-    builds = {}  # type: dict[str, dict[Target, bool]]
+    builds: dict[str, dict[Target, bool]] = {}
     for release in manifest:
         match = re.match(r'(\d+)\.(\d+)\.\d+', str(release.get('version', '')))
         if match is None:
@@ -466,19 +468,21 @@ def cpython_builds(manifest: 'list[dict[str, Any]]') -> 'dict[str, dict[Target, 
     return builds
 
 
-def has(builds: 'dict[str, dict[Target, bool]]', version: 'str', targets: 'Iterable[Target]',
-        stable: 'bool' = True) -> 'bool':
+def has(builds: dict[str, dict[Target, bool]], version: str, targets: Iterable[Target],
+        stable: bool = True) -> bool:
     """Whether setup-python builds ``version`` for every target, stable or, with ``stable=False``, any."""
     found = builds.get(version, {})
     return all(target in found and (found[target] or not stable) for target in targets)
 
 
-def compute_cpython(current: 'dict[str, dict[str, str]]', context: 'Context') -> 'Result':
+def compute_cpython(current: dict[str, dict[str, str]], context: Context) -> Result:
     """CPython's versions, from python.org's statuses and setup-python's builds."""
     cycle = context.sources['release-cycle']
     builds = cpython_builds(context.sources['manifest'])
     targets = context.targets()
-    entries, reasons, notes = {}, {}, []  # type: dict[str, dict[str, str]], dict[str, str], list[Note]
+    entries: dict[str, dict[str, str]] = {}
+    reasons: dict[str, str] = {}
+    notes: list[Note] = []
     for version in current:
         if version not in cycle:
             raise ValueError(f'CPython {version} is not in python.org\'s release cycle')
@@ -521,15 +525,15 @@ def compute_cpython(current: 'dict[str, dict[str, str]]', context: 'Context') ->
     return Result(entries, reasons, notes)
 
 
-def pypy_line(release: 'dict[str, Any]') -> 'Optional[str]':
+def pypy_line(release: dict[str, Any]) -> str | None:
     """A PyPy release's Python version as ``'3.11'``, or :data:`None` for Python 2."""
     match = re.match(r'3\.(\d+)', str(release.get('python_version', '')))
     return f'3.{match.group(1)}' if match else None
 
 
-def compute_pypy(current: 'dict[str, dict[str, str]]', context: 'Context') -> 'Result':
+def compute_pypy(current: dict[str, dict[str, str]], context: Context) -> Result:
     """PyPy's versions, from its releases: the newest stable release's are supported."""
-    def usable(release: 'dict[str, Any]') -> 'bool':
+    def usable(release: dict[str, Any]) -> bool:
         numbered = re.fullmatch(r'\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?', str(release.get('pypy_version', '')))
         linux = any(file.get('platform') == 'linux' and file.get('arch') == 'x64' for file in release.get('files', []))
         return pypy_line(release) is not None and numbered is not None and linux
@@ -539,12 +543,14 @@ def compute_pypy(current: 'dict[str, dict[str, str]]', context: 'Context') -> 'R
     if not stable:
         raise ValueError('PyPy lists no stable Linux x64 release')
     newest = max(stable, key=lambda release: numeric(release['pypy_version']))['pypy_version']
-    last = {}  # type: dict[str, str]
+    last: dict[str, str] = {}
     for release in stable:
         line = str(pypy_line(release))
         if line not in last or numeric(release['pypy_version']) > numeric(last[line]):
             last[line] = release['pypy_version']
-    entries, reasons, notes = {}, {}, []  # type: dict[str, dict[str, str]], dict[str, str], list[Note]
+    entries: dict[str, dict[str, str]] = {}
+    reasons: dict[str, str] = {}
+    notes: list[Note] = []
     for line, pypy_version in last.items():
         if numeric(pypy_version) == numeric(newest):
             entries[f'pypy{line}'] = {'tier': 'supported'}
@@ -554,7 +560,7 @@ def compute_pypy(current: 'dict[str, dict[str, str]]', context: 'Context') -> 'R
         if version not in entries:
             reasons[version] = f'not in PyPy {newest}; its newest stable build is PyPy {last[line]}' \
                 if line in last else 'PyPy has no stable Linux x64 build of it'
-    held = set()  # type: set[str]
+    held: set[str] = set()
     for release in releases:
         line = str(pypy_line(release))
         if not release.get('stable') and line not in last and line not in held:
@@ -565,10 +571,10 @@ def compute_pypy(current: 'dict[str, dict[str, str]]', context: 'Context') -> 'R
 
 
 #: One rule per implementation, keyed as in :data:`python_versions.SPELLING`.
-IMPLEMENTATIONS = {
+IMPLEMENTATIONS: dict[str, Callable[[dict[str, dict[str, str]], Context], Result]] = {
     'cpython': compute_cpython,
     'pypy': compute_pypy,
-}  # type: dict[str, Callable[[dict[str, dict[str, str]], Context], Result]]
+}
 
 
 ###############################################################################
@@ -581,12 +587,12 @@ SECTION = re.compile(r'^\[versions\.(?P<impl>[\w-]+)\]$')
 LATEST = re.compile(r'^latest = "[^"]*"(?P<rest>.*)$')
 
 
-def entry_line(version: 'str', entry: 'dict[str, str]', comment: 'str' = '') -> 'str':
+def entry_line(version: str, entry: dict[str, str], comment: str = '') -> str:
     """One version's line, as the file spells it: ``"3.12" = { tier = "supported" }``."""
     return f'"{version}" = {{ tier = {json.dumps(entry["tier"])} }}{comment}'
 
 
-def render_tier_file(text: 'str', latest: 'str', versions: 'dict[str, dict[str, dict[str, str]]]') -> 'str':
+def render_tier_file(text: str, latest: str, versions: dict[str, dict[str, dict[str, str]]]) -> str:
     """``text`` with ``latest`` and each implementation's versions replaced, every other line kept.
 
     A version whose entry is unchanged keeps its line byte for byte, the file's last
@@ -599,7 +605,7 @@ def render_tier_file(text: 'str', latest: 'str', versions: 'dict[str, dict[str, 
     old = tomllib.loads(text)
     lines = text.splitlines(keepends=True)
     result = []
-    seen = set()  # type: set[str]
+    seen: set[str] = set()
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -620,7 +626,7 @@ def render_tier_file(text: 'str', latest: 'str', versions: 'dict[str, dict[str, 
         impl = section['impl']
         result.append(line)
         index += 1
-        block = {}  # type: dict[str, tuple[str, str]]
+        block: dict[str, tuple[str, str]] = {}
         eol = ending or '\n'
         while index < len(lines):
             found = ENTRY.match(lines[index].rstrip('\r\n'))
@@ -652,7 +658,7 @@ def render_tier_file(text: 'str', latest: 'str', versions: 'dict[str, dict[str, 
     return rendered
 
 
-def validate(rendered: 'str') -> 'dict[str, Any]':
+def validate(rendered: str) -> dict[str, Any]:
     """``rendered`` through :func:`python_versions.load`, which every workflow runs."""
     with tempfile.TemporaryDirectory(prefix='python-versions-') as tmp:
         path = pathlib.Path(tmp) / 'python-versions.toml'
@@ -660,7 +666,7 @@ def validate(rendered: 'str') -> 'dict[str, Any]':
         return pv.load(path)
 
 
-def fingerprint(latest: 'str', versions: 'dict[str, Any]') -> 'str':
+def fingerprint(latest: str, versions: dict[str, Any]) -> str:
     """A proposal's identity: the versions alone, whatever else moved on :data:`BASE`."""
     canonical = json.dumps({'latest': latest, 'versions': versions}, sort_keys=True, separators=(',', ':'))
     return hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:16]
@@ -675,9 +681,10 @@ def fingerprint(latest: 'str', versions: 'dict[str, Any]') -> 'str':
 SEPARATOR = re.compile(r'[ \t]*\n[ \t]*(?:#:?[ \t]*)?')
 
 
-def prose_view(text: 'str') -> 'tuple[str, list[int]]':
+def prose_view(text: str) -> tuple[str, list[int]]:
     """``text`` with its line breaks joined, and each character's offset in ``text`` (-1 for a joined break)."""
-    pieces, origin = [], []  # type: list[str], list[int]
+    pieces: list[str] = []
+    origin: list[int] = []
     position = 0
     for match in SEPARATOR.finditer(text):
         pieces.append(text[position:match.start()])
@@ -694,13 +701,14 @@ class Claim(NamedTuple):
     """A sentence restating the file: its pattern on the prose view, and each group's value."""
 
     pattern: str
-    values: 'Callable[[dict[str, Any]], Optional[tuple[Any, ...]]]'
+    values: Callable[[dict[str, Any]], tuple[Any, ...] | None]
 
 
-def apply_claims(text: 'str', claims: 'Iterable[Claim]', facts: 'dict[str, Any]') -> 'tuple[str, list[str]]':
+def apply_claims(text: str, claims: Iterable[Claim], facts: dict[str, Any]) -> tuple[str, list[str]]:
     """``text`` with each claim's groups rewritten, and what could not be."""
     view, origin = prose_view(text)
-    edits, problems = [], []  # type: list[tuple[int, int, str]], list[str]
+    edits: list[tuple[int, int, str]] = []
+    problems: list[str] = []
     for claim in claims:
         matches = list(re.finditer(claim.pattern, view))
         if len(matches) != 1:
@@ -722,11 +730,11 @@ def apply_claims(text: 'str', claims: 'Iterable[Claim]', facts: 'dict[str, Any]'
     return text, problems
 
 
-def consecutive(numbers: 'list[int]') -> 'bool':
+def consecutive(numbers: list[int]) -> bool:
     return bool(numbers) and numbers == list(range(numbers[0], numbers[0] + len(numbers)))
 
 
-def span(versions: 'list[str]') -> 'Optional[tuple[str, str]]':
+def span(versions: list[str]) -> tuple[str, str] | None:
     """The first and last of ``versions``, if they are every minor version between them.
 
     "3.11 to 3.13" says 3.12 is in it, so a list with a version dropped from its
@@ -736,7 +744,7 @@ def span(versions: 'list[str]') -> 'Optional[tuple[str, str]]':
     return (versions[0], versions[-1]) if consecutive([pv.key(version)[1] for version in versions]) else None
 
 
-def listed(versions: 'list[str]') -> 'Optional[tuple[str]]':
+def listed(versions: list[str]) -> tuple[str] | None:
     """``versions``, each named: ``'3.11 and 3.12'``, PyPy's without the ``pypy`` prefix."""
     names = ['.'.join(map(str, pv.key(version))) for version in versions]
     if not names:
@@ -744,7 +752,7 @@ def listed(versions: 'list[str]') -> 'Optional[tuple[str]]':
     return (names[0] if len(names) == 1 else f'{", ".join(names[:-1])} and {names[-1]}',)
 
 
-def both(facts: 'dict[str, Any]') -> 'Optional[tuple[str, ...]]':
+def both(facts: dict[str, Any]) -> tuple[str, ...] | None:
     """The CPython span and the PyPy list, for a sentence naming both."""
     cpython, pypy = span(facts['supported']), listed(facts['pypy'])
     return None if cpython is None or pypy is None else (*cpython, *pypy)
@@ -753,7 +761,7 @@ def both(facts: 'dict[str, Any]') -> 'Optional[tuple[str, ...]]':
 #: PyPy's versions, as :func:`listed` writes them.
 PYPY_LIST = r'(3\.\d+(?:(?:, | and )3\.\d+)*)'
 #: The sentences restating the file, by file. Never a workflow (see the module docstring).
-CLAIMS = {
+CLAIMS: dict[str, tuple[Claim, ...]] = {
     'README.md': (
         Claim(rf'CI tests CPython (3\.\d+)–(3\.\d+) and PyPy {PYPY_LIST}\.', both),
     ),
@@ -763,19 +771,19 @@ CLAIMS = {
     'SECURITY.md': (
         Claim(rf'CPython (3\.\d+) through (3\.\d+), and PyPy {PYPY_LIST}\.', both),
     ),
-}  # type: dict[str, tuple[Claim, ...]]
+}
 
 #: ``"Programming Language :: Python :: 3.N",``, one line per supported version.
 CLASSIFIER = re.compile(r'^(?P<indent>[ \t]*)"Programming Language :: Python :: 3\.\d+",$', re.M)
 BUG_VERSIONS = re.compile(r'(Python Version: \[e\.g\. )([^\]\n]+)(\])')
 
 
-def adjacent(matches: 'list[re.Match[str]]', text: 'str') -> 'bool':
+def adjacent(matches: list[re.Match[str]], text: str) -> bool:
     """Whether ``matches`` are adjacent: each starts where the last one ended, or one newline after."""
     return all(text[a.end():b.start()] in ('', '\n') for a, b in zip(matches, matches[1:]))
 
 
-def rewrite_classifiers(text: 'str', facts: 'dict[str, Any]') -> 'tuple[str, list[str]]':
+def rewrite_classifiers(text: str, facts: dict[str, Any]) -> tuple[str, list[str]]:
     matches = list(CLASSIFIER.finditer(text))
     if not matches or not adjacent(matches, text):
         return text, ['the version classifiers are not one run of lines']
@@ -784,7 +792,7 @@ def rewrite_classifiers(text: 'str', facts: 'dict[str, Any]') -> 'tuple[str, lis
     return text[:matches[0].start()] + block + text[matches[-1].end():], []
 
 
-def rewrite_bug_template(text: 'str', facts: 'dict[str, Any]') -> 'tuple[str, list[str]]':
+def rewrite_bug_template(text: str, facts: dict[str, Any]) -> tuple[str, list[str]]:
     """The bug report's examples: ``latest``, the middle supported version, the oldest."""
     supported = facts['supported']
     examples = list(dict.fromkeys([facts['latest'], supported[len(supported) // 2], supported[0]]))
@@ -795,21 +803,21 @@ def rewrite_bug_template(text: 'str', facts: 'dict[str, Any]') -> 'tuple[str, li
 
 
 #: Rewriters for what is a list rather than a sentence, by file.
-REWRITERS = {
+REWRITERS: dict[str, tuple[Callable[[str, dict[str, Any]], tuple[str, list[str]]], ...]] = {
     'pyproject.toml': (rewrite_classifiers,),
     '.github/ISSUE_TEMPLATE/bug_report.md': (rewrite_bug_template,),
-}  # type: dict[str, tuple[Callable[[str, dict[str, Any]], tuple[str, list[str]]], ...]]
+}
 
 #: Every file this script may write. :func:`command_publish` refuses any other.
 TARGETS = tuple(sorted({TIER_FILE} | set(CLAIMS) | set(REWRITERS)))
 
 
-def make_facts(data: 'dict[str, Any]') -> 'dict[str, Any]':
+def make_facts(data: dict[str, Any]) -> dict[str, Any]:
     """What the prose states, from the version file's data."""
     return {'latest': data['latest'], 'supported': pv.tier(data, 'cpython'), 'pypy': pv.tier(data, 'pypy')}
 
 
-def regenerate(path: 'str', text: 'str', facts: 'dict[str, Any]') -> 'tuple[str, list[str]]':
+def regenerate(path: str, text: str, facts: dict[str, Any]) -> tuple[str, list[str]]:
     """``text``, the file at ``path``, with its claims and lists restating ``facts``, and what could not be."""
     text, problems = apply_claims(text, CLAIMS.get(path, ()), facts)
     for rewrite in REWRITERS.get(path, ()):
@@ -823,8 +831,8 @@ def regenerate(path: 'str', text: 'str', facts: 'dict[str, Any]') -> 'tuple[str,
 ###############################################################################
 
 
-def tier_changes(before: 'dict[str, Any]', after: 'dict[str, Any]',
-                 reasons: 'dict[str, dict[str, str]]') -> 'list[dict[str, Any]]':
+def tier_changes(before: dict[str, Any], after: dict[str, Any],
+                 reasons: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
     """Each version whose entry differs, oldest first per implementation."""
     found = []
     for impl in IMPLEMENTATIONS:
@@ -836,11 +844,11 @@ def tier_changes(before: 'dict[str, Any]', after: 'dict[str, Any]',
     return found
 
 
-def phrase(change: 'dict[str, Any]') -> 'str':
+def phrase(change: dict[str, Any]) -> str:
     return f'{change["version"]} {"leaves" if change["after"] is None else "joins"} CI'
 
 
-def title_of(changes: 'list[dict[str, Any]]', latest: 'tuple[str, str]') -> 'str':
+def title_of(changes: list[dict[str, Any]], latest: tuple[str, str]) -> str:
     phrases = [phrase(change) for change in changes]
     if latest[0] != latest[1]:
         phrases.append(f'latest moves to {latest[1]}')
@@ -850,7 +858,7 @@ def title_of(changes: 'list[dict[str, Any]]', latest: 'tuple[str, str]') -> 'str
     return title if len(title) <= 100 else 'ci(python): update the Python versions (#162)'
 
 
-def required_contexts(workflows: 'dict[str, Any]', data: 'dict[str, Any]') -> 'list[str]':
+def required_contexts(workflows: dict[str, Any], data: dict[str, Any]) -> list[str]:
     """:data:`RULESETS`' required contexts for ``data``: the aggregate, and each leg of :data:`REQUIRED_JOB`."""
     name, job_id = REQUIRED_JOB
     job = workflows[name]['jobs'][job_id]
@@ -863,14 +871,16 @@ def required_contexts(workflows: 'dict[str, Any]', data: 'dict[str, Any]') -> 'l
     return [REQUIRED_AGGREGATE] + [LEG.sub(leg, template) for leg in legs]
 
 
-def compute_plan(root: 'pathlib.Path', sources: 'dict[str, Any]') -> 'tuple[dict[str, Any], dict[str, str]]':
+def compute_plan(root: pathlib.Path, sources: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     """What a run proposes, and the new text of each file it changes."""
     old_tier_text = (root / TIER_FILE).read_bytes().decode('utf-8')
     before = validate(old_tier_text)
     workflows = load_workflows(root)
     context = Context(sources, parse_images(sources['runner-images']), workflow_labels(workflows))
 
-    versions, reasons, notes = {}, {}, []  # type: dict[str, Any], dict[str, dict[str, str]], list[Note]
+    versions: dict[str, Any] = {}
+    reasons: dict[str, dict[str, str]] = {}
+    notes: list[Note] = []
     for impl, compute in IMPLEMENTATIONS.items():
         result = compute(before['versions'][impl], context)
         if not result.entries:
@@ -907,7 +917,7 @@ def compute_plan(root: 'pathlib.Path', sources: 'dict[str, Any]') -> 'tuple[dict
     return plan, {path: texts[path] for path in changed}
 
 
-def commit_message(plan: 'dict[str, Any]') -> 'str':
+def commit_message(plan: dict[str, Any]) -> str:
     lines = [plan['title'], '']
     lines += [f'- {phrase(change)} ({change["reason"]})' for change in plan['changes']]
     if plan['latest'][0] != plan['latest'][1]:
@@ -921,15 +931,15 @@ def commit_message(plan: 'dict[str, Any]') -> 'str':
 ###############################################################################
 
 
-def tier_text(entry: 'Optional[dict[str, str]]') -> 'str':
+def tier_text(entry: dict[str, str] | None) -> str:
     return '--' if entry is None else entry['tier']
 
 
-def rulesets() -> 'str':
+def rulesets() -> str:
     return ' and '.join(f'{number} (`{branch}`)' for number, branch in RULESETS)
 
 
-def describe_plan(plan: 'dict[str, Any]', audit: 'tuple[str, list[str]]', run_url: 'str') -> 'str':
+def describe_plan(plan: dict[str, Any], audit: tuple[str, list[str]], run_url: str) -> str:
     """The body's description: what moved and why, what the owner edits by hand, the audit."""
     out = [f'The weekly [Python Versions run]({run_url}) recomputed `{TIER_FILE}` from python.org\'s release '
            'cycle, PyPy\'s releases, setup-python\'s builds and the hosted runner images (#162), and regenerated '
@@ -965,7 +975,7 @@ def describe_plan(plan: 'dict[str, Any]', audit: 'tuple[str, list[str]]', run_ur
     return '\n'.join(out)
 
 
-def fill_template(template: 'str', description: 'str', audit_outcome: 'str') -> 'str':
+def fill_template(template: str, description: str, audit_outcome: str) -> str:
     """The repository's pull request template, ``ci`` ticked, the description filled in."""
     text = re.sub(r'(?m)^- \[ \] `ci`', '- [x] `ci`', template)
     audit = {'success': 'passed', 'failure': 'failed'}.get(audit_outcome, audit_outcome)
@@ -977,7 +987,7 @@ def fill_template(template: 'str', description: 'str', audit_outcome: 'str') -> 
     return text[:placeholder.start()] + description + text[placeholder.end():].rstrip('\n') + '\n'
 
 
-def audit_failures(log: 'str') -> 'list[str]':
+def audit_failures(log: str) -> list[str]:
     """The failing tests in a ``python -m unittest`` log, as ``module.Class.test``."""
     found = []
     for match in re.finditer(r'(?m)^(?:FAIL|ERROR): (\S+) \(([\w.]+)\)', log):
@@ -987,7 +997,7 @@ def audit_failures(log: 'str') -> 'list[str]':
     return found
 
 
-def render_report(plan: 'Optional[dict[str, Any]]', env: 'Mapping[str, str]') -> 'tuple[str, bool]':
+def render_report(plan: dict[str, Any] | None, env: Mapping[str, str]) -> tuple[str, bool]:
     """The ``discussion`` job's report of a run, and whether it asks for a hand.
 
     ``plan`` is :data:`None` where ``update`` wrote none. ``env`` holds the step
@@ -1034,19 +1044,19 @@ def render_report(plan: 'Optional[dict[str, Any]]', env: 'Mapping[str, str]') ->
 ###############################################################################
 
 
-def git(root: 'pathlib.Path', *argv: 'str', check: 'bool' = True) -> 'subprocess.CompletedProcess[str]':
+def git(root: pathlib.Path, *argv: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(['git', *argv], cwd=root, capture_output=True, text=True, check=False)  # nosec: B603 B607
     if check and result.returncode:
         raise RuntimeError(f'git {" ".join(argv)} exited {result.returncode}: {result.stderr.strip()}')
     return result
 
 
-def proposal_of(message: 'str') -> 'Optional[str]':
+def proposal_of(message: str) -> str | None:
     match = re.search(rf'(?m)^{TRAILER}: (\w+)\s*$', message)
     return match.group(1) if match else None
 
 
-def proposals(root: 'pathlib.Path', *revisions: 'str') -> 'list[Optional[str]]':
+def proposals(root: pathlib.Path, *revisions: str) -> list[str | None]:
     """What each commit ``git log <revisions>`` lists proposes, newest first; :data:`None` for one of none.
 
     A merge with a parent the range leaves out is left out too. In
@@ -1067,7 +1077,7 @@ def proposals(root: 'pathlib.Path', *revisions: 'str') -> 'list[Optional[str]]':
             if len(parents) < 2 or all(parent in shas for parent in parents)]
 
 
-def foreign(held: 'list[Optional[str]]') -> 'bool':
+def foreign(held: list[str | None]) -> bool:
     """Whether a branch holding these commits ahead of :data:`BASE` holds one this workflow did not make.
 
     The workflow's own is one commit, carrying :data:`TRAILER`, on :data:`BASE`.
@@ -1078,7 +1088,7 @@ def foreign(held: 'list[Optional[str]]') -> 'bool':
     return len(held) > 1 or None in held
 
 
-def ahead(root: 'pathlib.Path', branch: 'str') -> 'Optional[tuple[str, list[Optional[str]]]]':
+def ahead(root: pathlib.Path, branch: str) -> tuple[str, list[str | None]] | None:
     """``origin``'s ``branch``: its tip, and :func:`proposals` of what it holds ahead of :data:`BASE`.
 
     :data:`None` when there is no such branch. Both branches are fetched whole
@@ -1107,27 +1117,27 @@ def ahead(root: 'pathlib.Path', branch: 'str') -> 'Optional[tuple[str, list[Opti
         return tip, proposals(scratch, f'refs/heads/{BASE}..refs/heads/{branch}')
 
 
-def proposed(root: 'pathlib.Path', branch: 'str') -> 'Optional[list[Optional[str]]]':
+def proposed(root: pathlib.Path, branch: str) -> list[str | None] | None:
     """What each commit ``origin``'s ``branch`` holds ahead of :data:`BASE` proposes, newest first (:func:`ahead`)."""
     found = ahead(root, branch)
     return None if found is None else found[1]
 
 
-def repository() -> 'str':
+def repository() -> str:
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo):
         raise RuntimeError(f'$GITHUB_REPOSITORY {repo!r} names no repository')
     return repo
 
 
-def gh(*argv: 'str') -> 'str':
+def gh(*argv: str) -> str:
     result = subprocess.run(['gh', *argv], capture_output=True, text=True, check=False)  # nosec: B603 B607
     if result.returncode:
         raise RuntimeError(f'gh {argv[0]} {argv[1]} exited {result.returncode}: {result.stderr.strip()}')
     return result.stdout
 
 
-def open_pull_requests(branch: 'str') -> 'list[str]':
+def open_pull_requests(branch: str) -> list[str]:
     """The open pull requests from :func:`repository`'s own ``branch`` into :data:`BASE`, by number; read-only.
 
     ``gh pr list --head`` also matches a fork's branch of that name, which is not this one.
@@ -1137,7 +1147,7 @@ def open_pull_requests(branch: 'str') -> 'list[str]':
               '--json', 'number,isCrossRepository', '--jq', '.[] | select(.isCrossRepository | not) | .number').split()
 
 
-def push(root: 'pathlib.Path', branch: 'str', lease: 'str') -> 'subprocess.CompletedProcess[str]':
+def push(root: pathlib.Path, branch: str, lease: str) -> subprocess.CompletedProcess[str]:
     """``HEAD`` to ``origin``'s ``branch`` and nowhere else, if ``branch`` is still at ``lease`` (``''``: absent)."""
     return git(root, 'push', f'--force-with-lease=refs/heads/{branch}:{lease}', 'origin',
                f'HEAD:refs/heads/{branch}', check=False)
@@ -1148,13 +1158,13 @@ def push(root: 'pathlib.Path', branch: 'str', lease: 'str') -> 'subprocess.Compl
 ###############################################################################
 
 
-def annotate(notes: 'Iterable[dict[str, str]]') -> 'None':
+def annotate(notes: Iterable[dict[str, str]]) -> None:
     levels = {'held': 'notice', 'warning': 'warning', 'manual': 'warning'}
     for note in notes:
         _actions.annotate(levels[note['kind']], note['text'], title='Python versions')
 
 
-def command_update(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> 'int':
+def command_update(args: argparse.Namespace, root: pathlib.Path = ROOT) -> int:
     texts = read_sources(args.sources)
     plan, new_texts = compute_plan(root, parse_sources(texts))
     for change in plan['changes']:
@@ -1218,7 +1228,7 @@ def command_update(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> '
     return status
 
 
-def command_body(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> 'int':
+def command_body(args: argparse.Namespace, root: pathlib.Path = ROOT) -> int:
     out = pathlib.Path(args.proposal)
     plan = json.loads((out / 'plan.json').read_text(encoding='utf-8'))
     log = pathlib.Path(args.audit_log).read_text(encoding='utf-8', errors='replace') if args.audit_log else ''
@@ -1229,7 +1239,7 @@ def command_body(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> 'in
     return 0
 
 
-def command_report(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> 'int':  # pylint: disable=unused-argument
+def command_report(args: argparse.Namespace, root: pathlib.Path = ROOT) -> int:  # pylint: disable=unused-argument
     source = pathlib.Path(args.plan)
     plan = json.loads(source.read_text(encoding='utf-8')) if source.is_file() else None
     report, warned = render_report(plan, os.environ)
@@ -1241,13 +1251,13 @@ def command_report(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> '
     return 0
 
 
-def check_targets(paths: 'Iterable[str]') -> 'None':
+def check_targets(paths: Iterable[str]) -> None:
     for path in paths:
         if path not in TARGETS or path.startswith(WORKFLOW_DIR + '/'):
             raise ValueError(f'{path!r} is not a file this script writes')
 
 
-def command_publish(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> 'int':
+def command_publish(args: argparse.Namespace, root: pathlib.Path = ROOT) -> int:
     """Commit the proposal on :data:`BRANCH`, push that branch, and open or update its pull request."""
     out = pathlib.Path(args.proposal)
     plan = json.loads((out / 'plan.json').read_text(encoding='utf-8'))
@@ -1307,7 +1317,7 @@ def command_publish(args: 'argparse.Namespace', root: 'pathlib.Path' = ROOT) -> 
     return 0
 
 
-def main(argv: 'Optional[list[str]]' = None, root: 'pathlib.Path' = ROOT) -> 'int':
+def main(argv: list[str] | None = None, root: pathlib.Path = ROOT) -> int:
     """The command line; ``root`` is the checkout it reads and writes."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     commands = parser.add_subparsers(dest='command', required=True)
