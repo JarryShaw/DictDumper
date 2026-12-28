@@ -232,6 +232,7 @@ import itertools
 import keyword
 import re
 import string
+import tokenize
 import unicodedata
 import weakref
 from typing import TYPE_CHECKING, NamedTuple
@@ -1485,8 +1486,8 @@ def _formatted(template: str | None, args: list[str | None],
     """What ``template.format(*args, **keywords)`` gives, each field :func:`placed <_field>`. :data:`None` where a
     field nests a field in its spec, or where its name is not empty, decimal digits or an identifier:
     ``0.x`` naming an attribute, ``a[0]`` an item, or ``-1``. Otherwise a string holding :data:`_RAISES` where
-    ``str.format`` raises, but for a field naming no argument converted by ``!r`` or ``!a``, and for a template
-    mixing numbered and automatic fields, which each give a string without it."""
+    ``str.format`` raises, but for a field naming no argument that is converted by ``!r`` or ``!a`` or given a
+    precision of 0, and for a template mixing numbered and automatic fields, which may give a string without it."""
     if template is None:
         return None
     parts, auto = [], iter(args)
@@ -2958,11 +2959,12 @@ def _path_changed(tree: ast.Module) -> bool:
     called and given only what :func:`_settled` reads, a comparison, a loop, one of :data:`_PATH_COPIERS` or ``format``
     given it first, as ``sys.path.insert(0, ...)``, ``p = sys.path``, ``operator.setitem(sys.path, ...)``,
     ``list.insert(sys.path, ...)`` and ``sys.path.__init__(...)`` do; imports one of them by name or ``*`` from
-    :mod:`sys`, or imports :mod:`site` at all, by a string too, whose ``addsitedir`` and ``main`` add to it and run
-    ``.pth`` files; changes one by ``setattr`` or ``delattr``, or a patch of any kind naming it or given a name it
-    cannot spell, off what may be ``sys`` but a string ``patch.multiple`` is given, as
-    ``patch.multiple('sys', meta_path=[])`` is, or by a string target ``patch``, or ``patch.dict`` where this scan
-    spells it, cannot read as off anything else, as ``patch.dict('os.path', {})`` is, wherever in the module it is."""
+    :mod:`sys`, or imports :mod:`site` at all, by a string too, given to any call first or as ``name=``, whose
+    ``addsitedir`` and ``main`` add to it and run ``.pth`` files; changes one by ``setattr`` or ``delattr``, or a
+    patch of any kind naming it or given a name it cannot spell, off what may be ``sys`` but a string
+    ``patch.multiple`` is given, as ``patch.multiple('sys', meta_path=[])`` is, or by a string target ``patch``, or
+    ``patch.dict`` where this scan spells it, cannot read as off anything else, as ``patch.dict('os.path', {})`` is,
+    wherever in the module it is."""
     bound = _name_bindings(tree)
     paths = {name: tuple(found) for name, found in _import_paths(tree).items()}
     names, defs = _sys_names(tree, paths)
@@ -4921,8 +4923,9 @@ def _entry(node: ast.AST, owners: _Owners) -> tuple[str, ...] | None:
 def _called_module(node: ast.AST, importers: dict[str, frozenset[str]], own: str) -> tuple[str, ...] | None:
     """The dotted name of the module the call ``node`` of one of :data:`_IMPORTERS`, as an attribute or by a name
     of ``importers``, returns: the one it is given, as :func:`_spelt` spells it with ``own`` for ``__name__``, or,
-    for ``__import__`` given no ``fromlist`` or an empty one, its first part; ``()`` where it cannot tell, as for a
-    relative name or level, or a ``fromlist`` it cannot read; :data:`None` for anything else."""
+    for ``__import__`` given no ``fromlist`` or a false constant, its first part; ``()`` where it cannot tell, as for
+    a relative name or level, or a ``fromlist`` it cannot read or an empty display; :data:`None` for anything
+    else."""
     if not (isinstance(node, ast.Call) and _pins.referenced(node.func, _IMPORTERS, importers)):
         return None
     given = node.args[0] if node.args else next((keyword.value for keyword in node.keywords if keyword.arg == 'name'),
@@ -6100,8 +6103,9 @@ def _parse(path: pathlib.Path) -> tuple[str, ast.Module] | None:
     :data:`None` where it cannot be read or parsed. It is parsed once per path and source (:func:`_parsed`), and
     no reader changes it, so each sees the same tree."""
     try:
-        source = path.read_text(encoding='utf-8')
-    except OSError:
+        with tokenize.open(path) as stream:
+            source = stream.read()
+    except (OSError, SyntaxError, UnicodeDecodeError):
         return None
     return _parsed(path, source)
 

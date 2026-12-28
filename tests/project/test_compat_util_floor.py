@@ -16,8 +16,8 @@ leg, as ``Verify package`` compiles :mod:`dictdumper`. Ported from PyPCAPKit's
 * it runs on every leg once the install succeeded, so on no leg of a docs-only or
   test-only diff, which skips the install;
 * it is gated and reported as ``Verify package`` is, and a script that does not
-  compile, on or off the floor set, fails it with one ``::error`` naming the first
-  error;
+  compile, on or off the floor set, fails it with one ``::error`` counting the
+  failures and naming the first;
 * both steps fail on a ``SyntaxWarning`` (#585), which ``PYTHONWARNINGS`` turns into
   the error: an invalid escape from CPython 3.12, a ``return`` in ``finally`` from
   3.14; and ``-f`` compiles a script whose :file:`.pyc` is fresh, which would
@@ -96,8 +96,12 @@ def run_step(spec: dict[str, Any], cwd: pathlib.Path, tmp: pathlib.Path,
     interpreter as ``python``; with ``warnings`` false, less ``PYTHONWARNINGS``."""
     bindir = tmp / 'bin'
     bindir.mkdir(exist_ok=True)
-    if not (bindir / 'python').exists():
-        (bindir / 'python').symlink_to(sys.executable)
+    launcher = bindir / 'python'
+    if not launcher.exists():
+        # A launcher, not a symlink: through a symlink a venv's interpreter starts as its base Python, without the
+        # venv's packages.
+        launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+        launcher.chmod(0o755)
     own = dict(spec['env'], LEG=LEG)
     if not warnings:
         del own['PYTHONWARNINGS']

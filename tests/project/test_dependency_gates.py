@@ -1813,6 +1813,143 @@ class DependencyGateScanTests(unittest.TestCase):
                 self.assertFalse(reader.is_alive(), 'the reading did not end within 60 seconds')
                 self.assertEqual(found, [(frozenset({'json'}),) * 2])
 
+    def test_a_module_the_scan_cannot_read_or_no_import_runs_neither_decides_nor_hides_a_reading(self) -> None:
+        """A store in a module under a directory named with a dot, which no import runs, and a plain module of this
+        repository imported, from-imported or its attribute read, read as nothing rebinding ``N``, whereas a module
+        that does not parse, imported, called or patched through ``patch.object``, a namespace package called, and a
+        module or an attribute of a namespace package given to ``patch.dict``, may rebind it, so each refuses
+        (#550)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nfrom unittest import mock\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        store = "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"
+        broken = {'other.py': 'X = 1\n', 'broken.py': 'def (:\n    test_read\n'}
+        cases = {
+            'a store under a directory named with a dot': (
+                {'other.py': 'X = 1\n', '.hidden/store.py': store}, 'from . import other', True),
+            'a module that does not parse, beside a relative import': (broken, 'from . import other', False),
+            'a module that does not parse, imported': (broken, 'import tests.broken', False),
+            'a module that does not parse, called': (
+                {'broken.py': 'def (:\n'}, 'import tests.broken as b\nb.q(1)', False),
+            'a module that does not parse, patched by patch.object': (
+                {'broken.py': 'def (:\n'},
+                "import tests.broken\nmock.patch.object(tests.broken, 'X', 1).start()", False),
+            'a plain module, imported': ({'patchy.py': 'X = 1\n'}, 'import tests.patchy\nx = tests.patchy.X', True),
+            'a plain module, from-imported': ({'patchy.py': 'X = 1\n'}, 'from tests import patchy', True),
+            'a namespace package, called': ({'../ns/sub/m.py': 'X = 1\n'}, 'import ns\nns.q(1)', False),
+            'patch.dict of a module': (
+                {'_one.py': 'ns = {}\n'}, "import tests._one\nmock.patch.dict(tests._one, {'x': 1}).start()", False),
+            'patch.dict of an attribute of a namespace package': (
+                {'../docs/a.py': 'X = 1\n'}, "import docs\nmock.patch.dict(docs.x, {'x': 1}).start()", False),
+        }
+        for (label, (files, body, reads)), gate in itertools.product(cases.items(), gates):
+            with self.subTest(case=label, gate=gate):
+                root = suite(self, {**files, 'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                requires = frozenset({'json'}) if reads else frozenset()
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': requires}, {gate: requires}))
+                if reads:
+                    self.assertEqual(imported(self, root), 'json')
+
+    def test_code_running_its_own_text_reads_once_each_text_is_followed_once(self) -> None:
+        """``exec`` of text that gives itself back, built by ``%`` or by :meth:`str.format`, is read once, so the
+        reading ends, as that of ``a = b`` beside ``b = a`` does (#550)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        bodies = ('s = \'s = %r\\nif 0:\\n    exec(s %% s, {})\'\nexec(s % s, {})',
+                  's = \'s = {!r}\\nif 0:\\n    exec(s.format(s), {{}})\'\nexec(s.format(s), {})')
+
+        def read(body: str, gate: str, found: list[tuple[frozenset[str], frozenset[str] | None]]) -> None:
+            found.append(readings(self, header + body, gate))
+
+        for body, gate in itertools.product(bodies, gates):
+            with self.subTest(case=body, gate=gate):
+                found: list[tuple[frozenset[str], frozenset[str] | None]] = []
+                reader = threading.Thread(target=read, args=(body, gate, found), daemon=True)
+                reader.start()
+                reader.join(60)
+                self.assertFalse(reader.is_alive(), 'the reading did not end within 60 seconds')
+                self.assertEqual(found, [(frozenset({'json'}),) * 2])
+
+    def test_each_call_method_and_module_a_helper_may_use_without_reaching_a_probe_reads_as_inert(self) -> None:
+        """What reaches no probe reads, a row per call, method and module the reader lets through: a module of this
+        repository the test module patches, copying or reading ``sys.path`` or ``sys.path_importer_cache`` by a
+        builtin or a method; what a helper returns patched, built by a call a helper may make, or ``os.environ``
+        given a value of an inert call or path attribute; ``sys.meta_path``, ``sys.path_importer_cache`` and
+        ``sys.modules`` read by a method leaving them as they are; under a gate spelling ``json``, a copy of
+        ``vars(sys)`` written to or taken from, and a namespace of a module of :mod:`importlib` read; and a keyword
+        ``patch.multiple`` takes as an option, which patches no name, under a gate on that name too (#550)."""
+        header = ("import importlib\nimport importlib.util\nimport os\nimport pathlib\nimport sys\nimport types\n"
+                  "from unittest import mock\nN = 'json'\n")
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        own = "import tests.other\nmock.patch.object(tests.other, 'N', 'yaml').start()"
+        read = frozenset({'json'})
+
+        def helper(use: str) -> tuple[dict[str, str], str]:
+            return {'other.py': f"import sys\nN = 'json'\n{use}\n"}, own
+
+        def made(call: str) -> tuple[dict[str, str], str]:
+            return {}, ('def me():\n    return types.SimpleNamespace(a=%s)\n\n\nX = me()\n'
+                        "mock.patch.object(X, 'N', 1)" % call)
+
+        def environ(value: str) -> tuple[dict[str, str], str]:
+            return {}, (f'os.environ.update(a={value})\nD = os.environ\n\n\ndef me():\n    return D\n\n\nX = me()\n'
+                        "mock.patch.object(X, 'N', 1, create=True)")
+
+        cases = {
+            **{f'{name} of sys.path': helper(f'x = {name}(sys.path)') for name in (
+                'list', 'tuple', 'set', 'frozenset', 'sorted', 'str', 'any', 'all', 'enumerate', 'reversed', 'iter')},
+            'dict of sys.path_importer_cache': helper('x = dict(sys.path_importer_cache)'),
+            **{f'sys.{use}': helper(f'x = sys.{use}') for use in (
+                'path.copy()', 'path_importer_cache.keys()', 'path_importer_cache.values()',
+                'path_importer_cache.items()', 'path.__iter__()', 'path.__getitem__(0)')},
+            **{f'a call of {call}': made(call) for call in (
+                'repr(1)', 'int(1)', 'bool(1)', "len('a')", 'tuple()', 'list()', 'set()', 'frozenset()', 'sorted([])',
+                "importlib.util.find_spec('json')", "os.fspath('x')", "os.path.join('a')")},
+            **{f'environ given {value}': environ(value) for value in (
+                "pathlib.PurePath('x').name", "pathlib.PurePosixPath('x').name", "pathlib.PosixPath('x').name",
+                "os.fspath('x')", "os.path.abspath('x')", "os.path.basename('x')", "pathlib.Path('x').absolute().name",
+                "pathlib.Path('x').suffix", "pathlib.Path('x').expanduser().name")},
+            **{f'a bare sys.{use}': ({}, f'x = sys.{use}') for use in (
+                'meta_path.copy()', 'path_importer_cache.values()', 'path_importer_cache.items()',
+                'meta_path.__iter__()', "modules.__contains__('json')")},
+        }
+        for (label, (files, body)), gate in itertools.product(cases.items(), gates):
+            with self.subTest(case=label, gate=gate):
+                root = suite(self, {**files, 'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                  _dependency_gates.module_inline_requirements(module)),
+                                 ({'HAS_X': read}, {gate: read}))
+                self.assertEqual(imported(self, root), 'json')
+        copies = {
+            **{f'vars(sys).copy() given {use}': f'c = vars(sys).copy()\n{use}' for use in (
+                'c.clear()', "c.__setitem__('a', 1)", "c.__delitem__('path')", 'c.__ior__({})', "c.pop('a', None)",
+                'c.popitem()', "c.setdefault('a', 1)")},
+            **{f'a name in vars of importlib.{name}': f"import importlib.{name}\nx = 'a' in vars(importlib.{name})"
+               for name in ('abc', 'readers', 'resources', 'simple', '_abc', '_bootstrap', '_bootstrap_external')},
+        }
+        gate = gates[1]
+        for label, body in copies.items():
+            with self.subTest(case=label, gate=gate):
+                root = suite(self, {'test_read.py': GATED.format(header=header + body, condition=gate)})
+                module = root / 'tests' / 'test_read.py'
+                self.assertEqual(_dependency_gates.module_inline_requirements(module), {gate: read})
+                self.assertEqual(imported(self, root), 'json')
+        itself = 'sys.modules[__name__]'
+        for option in ('target', 'spec', 'spec_set', 'autospec', 'new_callable'):
+            body = (f'mock.patch.multiple(target={itself}, other=1, create=True).start()' if option == 'target' else
+                    f'mock.patch.multiple({itself}, {option}=None, other=1, create=True).start()')
+            for condition in (f'importlib.util.find_spec({option}) is not None', gates[1]):
+                with self.subTest(option=option, gate=condition):
+                    source = GATED.format(header=header.replace("N = 'json'", f"{option} = 'json'") + body,
+                                          condition=condition)
+                    path = suite(self, {'test_read.py': source}) / 'tests' / 'test_read.py'
+                    self.assertEqual((_dependency_gates.module_flag_requirements(path),
+                                      _dependency_gates.module_inline_requirements(path)),
+                                     ({'HAS_X': read}, {condition: read}))
+
     def test_the_builtins_a_store_on_builtins_refuses_for_are_those_the_import_machinery_loads(self) -> None:
         """Each builtin a function of :mod:`importlib._bootstrap`, :mod:`importlib._bootstrap_external` or
         :mod:`importlib.util` loads, by :mod:`dis`, is one a store on :mod:`builtins` refuses for, but ``print``,
@@ -5192,6 +5329,7 @@ class DependencyGateScanTests(unittest.TestCase):
             'ModuleNotFoundError': {'sphinx'},
             '(OSError, ImportError)': {'sphinx'},
             'Exception': {'sphinx'},
+            'BaseException': {'sphinx'},
             'OSError': {'sphinx', 'sphinx.ext.napoleon'},
         }.items():
             with self.subTest(caught=caught):
@@ -6953,6 +7091,43 @@ class DependencyGateDegradationTests(unittest.TestCase):
         absent = self.tmp_path / 'test_absent.py'
         self.assertEqual(_dependency_gates.module_gates(absent), ())
         self.assertEqual(_dependency_gates.module_flag_requirements(absent), {})
+
+    def test_a_module_is_read_by_its_encoding_cookie_and_one_that_cannot_be_decoded_is_skipped(self) -> None:
+        """A test module or a module it imports is read as Python decodes it, by its encoding cookie (PEP 263);
+        one that does not decode so reads as one that does not parse: a test module gates nothing, and a module it
+        imports may set anything on it (#550)."""
+        header = "import importlib.util\nN = 'json'\n"
+        conditions = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        cookie = b'# -*- coding: latin-1 -*-\n# \xe9\n'
+        rows: dict[str, tuple[bytes, dict[str, bytes], str, frozenset[str] | None]] = {
+            'a test module in latin-1': (cookie, {}, '', frozenset({'json'})),
+            'a test module that does not decode': (b'\xff\n', {}, '', None),
+            'a test module whose cookie names no codec': (b'# coding: nosuch\n', {}, '', None),
+            'a module it imports in latin-1': (
+                b'', {'other.py': cookie + b'X = 1\n'}, 'from tests import other\n', frozenset({'json'})),
+            'a module it imports that does not decode': (
+                b'', {'other.py': b'X = 1\n# \xff\n'}, 'from tests import other\n', frozenset()),
+            'a module it never imports that does not decode': (
+                b'', {'other.py': b'X = 1\n# \xff\n'}, '', frozenset({'json'})),
+        }
+        for label, (prefix, files, body, reads) in rows.items():
+            with self.subTest(case=label):
+                for condition in conditions:
+                    root = suite(self, {})
+                    tests = root / 'tests'
+                    tests.mkdir()
+                    for name, data in files.items():
+                        (tests / name).write_bytes(data)
+                    module = tests / 'test_read.py'
+                    module.write_bytes(prefix + GATED.format(header=header + body, condition=condition).encode())
+                    flags = {} if reads is None else {'HAS_X': reads}
+                    inline = {} if reads is None else {condition: reads}
+                    self.assertEqual((_dependency_gates.module_flag_requirements(module),
+                                      _dependency_gates.module_inline_requirements(module),
+                                      len(_dependency_gates.module_gates(module))),
+                                     (flags, inline, 0 if reads is None else 1), condition)
+                    self.assertEqual(_dependency_gates.flag_requirements(), {
+                        ('tests/test_read.py', name): found for name, found in {**flags, **inline}.items()}, condition)
 
     def test_an_unrecognised_flag_shape_resolves_to_nothing(self) -> None:
         """Which :meth:`DependencyGateCoverageTests.test_every_gated_flag_is_classified` makes a failure."""
