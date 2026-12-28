@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 import collections
 import functools
+import itertools
 import pathlib
 import re
 from typing import TYPE_CHECKING
@@ -632,7 +633,7 @@ def _flowing_strings(expressions: Iterable[ast.AST], path: pathlib.Path,
             if text is not None:
                 strings.add(text)
                 continue
-            for before, after in zip(node.values, node.values[1:]):
+            for before, after in itertools.pairwise(node.values):
                 # ``f'{name}.py'``: a file whose name is computed.
                 if (isinstance(before, ast.FormattedValue) and isinstance(after, ast.Constant)
                         and str(after.value).startswith('.py')):
@@ -802,7 +803,7 @@ def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[boo
                 # ``[sys.executable, '-m', 'dictdumper']``
                 values = [_literal(tree, element, binding) for element in node.elts]
                 if any(first == '-m' and second is not None and _is_package(second)
-                       for first, second in zip(values, values[1:])):
+                       for first, second in itertools.pairwise(values)):
                     return True, frozenset()
 
     regions: set[_Region] = {(file, None) for file in files}

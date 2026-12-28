@@ -103,6 +103,7 @@ from __future__ import annotations
 
 import ast
 import io
+import itertools
 import os
 import pathlib
 import re
@@ -350,7 +351,7 @@ def table(lines: list[str], index: int, indent: int, limit: int) -> tuple[int, b
         return limit if found is None else found, True
     columns = [match.span() for match in re.finditer('=+', lines[index])]
     cells = [row for row in lines[index + 1:end] if not BORDER.match(row, indent)]
-    return end, any(row[stop:begin].strip() for row in cells for (_, stop), (begin, _) in zip(columns, columns[1:]))
+    return end, any(row[stop:begin].strip() for row in cells for (_, stop), (begin, _) in itertools.pairwise(columns))
 
 
 def passed(lines: list[str]) -> int:
@@ -524,7 +525,7 @@ def openers(text: str) -> tuple[dict[int, str], set[int], set[int]]:
             body = getattr(node, name, None)
             if not isinstance(body, list) or not body:
                 continue
-            strings = [stmt for prev, stmt in zip(body, body[1:]) if isinstance(prev, (ast.Assign, ast.AnnAssign))]
+            strings = [stmt for prev, stmt in itertools.pairwise(body) if isinstance(prev, (ast.Assign, ast.AnnAssign))]
             if name == 'body' and isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 strings.append(body[0])
             for stmt in strings:

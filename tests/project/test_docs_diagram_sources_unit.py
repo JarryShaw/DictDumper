@@ -46,6 +46,7 @@ The checks read the tree's files, and import nothing of the package.
 
 from __future__ import annotations
 
+import itertools
 import pathlib
 import re
 import subprocess  # nosec: B404
@@ -933,7 +934,7 @@ def _middle(route: list[tuple[float, float]]) -> tuple[float, float]:
     up as JavaScript's ``Math.round`` rounds, as is each segment's end it passes.
 
     """
-    lengths = [((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 for (ax, ay), (bx, by) in zip(route, route[1:])]
+    lengths = [((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 for (ax, ay), (bx, by) in itertools.pairwise(route)]
     half, passed, index = int(sum(lengths) / 2 + 0.5), 0.0, 0
     while index < len(lengths) - 1 and half >= int(passed + lengths[index] + 0.5):
         passed, index = passed + lengths[index], index + 1

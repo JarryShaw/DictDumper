@@ -15,6 +15,7 @@ of the tree skip there.
 
 from __future__ import annotations
 
+import itertools
 import pathlib
 import re
 import tempfile
@@ -128,7 +129,7 @@ def _flowchart(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
                 chain = _chain(statement)
                 if opened:
                     named[opened[-1][0]].update(name for group in chain for name in group)
-                pairs += [(tail, head) for left, right in zip(chain, chain[1:]) for tail in left for head in right]
+                pairs += [(tail, head) for left, right in itertools.pairwise(chain) for tail in left for head in right]
     members: dict[str, set[str]] = {}
     claimed: set[str] = set()
     for ident, _, _ in closed:
