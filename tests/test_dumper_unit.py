@@ -931,8 +931,11 @@ class TestHooks(unittest.TestCase):
         written = [1, 'x', [1, {'b': True}], 1, {'b': True}, True, {'f': 2.5}, 2.5]
         flat = {'n': 1, 's': 'x', 'f': False}
         for dumper_cls, ext, value, values in ((dictdumper.JSON, 'json', nested, written),
+                                               (dictdumper.JSONL, 'jsonl', nested, written),
                                                (dictdumper.PLIST, 'plist', nested, written),
+                                               (dictdumper.TOML, 'toml', nested, written),
                                                (dictdumper.Tree, 'txt', nested, written),
+                                               (dictdumper.YAML, 'yaml', nested, written),
                                                (Lines, 'lines', flat, [1, 'x', False])):
             with self.subTest(dumper=dumper_cls.__name__):
                 seen: list = []

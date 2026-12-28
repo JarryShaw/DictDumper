@@ -64,9 +64,9 @@ NATIVE = {
 
 #: Subclass ``isoformat()`` texts of a date's or a date-time's shape with a field out of range, which YAML reads as
 #: no timestamp or, for ``+05:60``, as one of another offset (#599).
-OUT_OF_RANGE = ['2021-02-29', '2020-02-30', '2020-13-01', '2020-00-00', '0000-01-01', '2020-01-01T24:00:00',
-                '2020-01-01T23:59:60', '2020-01-01T12:00:00+24:00', '2020-01-01T12:00:00-99:00',
-                '2020-01-01T12:00:00+05:60']
+OUT_OF_RANGE = ['2021-02-29', '2020-02-30', '2020-01-32', '2020-13-01', '2020-00-00', '2020-00-01', '2020-01-00',
+                '0000-01-01', '2020-01-01T24:00:00', '2020-01-01T12:60:00', '2020-01-01T23:59:60',
+                '2020-01-01T12:00:00+24:00', '2020-01-01T12:00:00-99:00', '2020-01-01T12:00:00+05:60']
 
 #: Arabic-Indic digits for the ASCII ones, which ``int()`` reads as digits too.
 ARABIC_DIGITS = {ord(digit): 0x0660 + int(digit) for digit in '0123456789'}
@@ -76,7 +76,8 @@ NON_ASCII_DIGITS = [text.translate(ARABIC_DIGITS) for text in ('2020-01-31', '20
 #: Subclass ``isoformat()`` texts the reader takes as a date-time, in forms ``isoformat()`` never gives (#599).
 OTHER_FORMS = ['2020-01-31 20:15:10', '2020-01-31t20:15:10', '2020-01-31T20:15:10Z']
 
-#: Subclass ``isoformat()`` texts at the edges of each field's range, and the timestamp YAML reads each as (#599).
+#: Subclass ``isoformat()`` texts at the edges of each field's range or with a fraction of three digits, and the
+#: timestamp YAML reads each as (#599).
 IN_RANGE = {
     '2020-02-29': datetime.date(2020, 2, 29),
     '0001-01-01': datetime.date(1, 1, 1),
@@ -85,6 +86,7 @@ IN_RANGE = {
     '2020-01-01T00:00:00-23:59': datetime.datetime(
         2020, 1, 1, tzinfo=datetime.timezone(-datetime.timedelta(hours=23, minutes=59))),
     '2020-01-01T00:00:00-00:00': datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc),
+    '2020-01-01T00:00:00.123': datetime.datetime(2020, 1, 1, 0, 0, 0, 123000),
 }
 
 
@@ -354,8 +356,8 @@ class TestYAMLFile(unittest.TestCase):
                     self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': text}}])
 
     def test_in_range_date_text_bare(self) -> None:
-        """A subclass's ``isoformat()`` at the edges of each field's range is written as it is and reads back as the
-        timestamp it spells (#599)."""
+        """A subclass's ``isoformat()`` at the edges of each field's range or with a fraction of three digits is
+        written as it is and reads back as the timestamp it spells (#599)."""
         class Registered(dictdumper.YAML):
             __type__ = {datetime.time: '_append_date'}
 
@@ -391,6 +393,21 @@ class TestYAMLFile(unittest.TestCase):
                 return iter(b'zz')
 
         self.assertEqual(self.dump(Overriding(b'ab')), b'ab')
+
+    def test_buffer_overrides_by_their_bytes(self) -> None:
+        """A ``bytes`` subclass value is written by its bytes, and a ``bytearray`` subclass value's record holds them,
+        never those of its own ``__buffer__``, which CPython reads from 3.12 (PEP 688): on 3.11 the case pins nothing
+        (#478)."""
+        class Buffered(bytes):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        class BufferedArray(bytearray):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+        self.assertEqual(self.dump(Buffered(b'ab')), b'ab')
+        self.assertEqual(self.dump(BufferedArray(b'ab')), {'type': 'BufferedArray', 'value': b'ab'})
 
     def test_binary_by_its_buffer(self) -> None:
         """A ``bytearray`` or ``memoryview`` a subclass registers to the binary writer is written by its bytes, a
@@ -436,6 +453,32 @@ class TestYAMLFile(unittest.TestCase):
             self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'a': b'ab'}}])
             with self.assertRaises(TypeError):
                 Registered(self.path)({'e': Exporter()}, name='block')
+
+    def test_binary_by_a_buffer_that_is_not_contiguous(self) -> None:
+        """A ``memoryview`` a subclass registers to the binary writer is written by its bytes where it is not
+        contiguous too, as YAML's own record of it holds them, and from 3.12 so is a type whose ``__buffer__`` returns
+        such a view; 3.11 reads no ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError``
+        (#490)."""
+        class Strided:
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'abcd')[::2]
+
+        class Buffers(dictdumper.YAML):
+            __type__ = {memoryview: '_append_binary', Strided: '_append_binary'}
+
+        views = {'b': memoryview(b'abcd')[::2], 'r': memoryview(b'abcd')[::-1],
+                 'h': memoryview(array.array('H', [1, 2, 3, 4]))[::2]}
+        Buffers(self.path)(views, name='block')
+        (document,) = documents(self.path)
+        self.assertEqual(document, {'name': 'block',
+                                    'value': {'b': b'ac', 'r': b'dcba', 'h': array.array('H', [1, 3]).tobytes()}})
+        self.assertEqual(document['value'], {case: self.dump(view)['value'] for case, view in views.items()})
+        if sys.version_info >= (3, 12):
+            Buffers(self.path)({'s': Strided()}, name='block')
+            self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'s': b'ac'}}])
+        else:
+            with self.assertRaises(TypeError):
+                Buffers(self.path)({'s': Strided()}, name='block')
 
     @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
     def test_frozendict_written_as_a_dict(self) -> None:

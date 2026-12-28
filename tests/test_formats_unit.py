@@ -130,15 +130,15 @@ class TestAdvertisedFormats(unittest.TestCase):
         self.enterContext(mock.patch.object(sys, 'path', [self.root, *sys.path]))
         self.addCleanup(importlib.invalidate_caches)
 
-    def install(self, dist: str, **points: str) -> None:
-        """Write the metadata of ``dist``, advertising ``points``, and the module they load from."""
+    def install(self, dist: str, *, group: str = 'dictdumper.formats', **points: str) -> None:
+        """Write the metadata of ``dist``, advertising ``points`` under ``group``, and the module they load from."""
         # NOTE: the directory stem holds the name up to its first hyphen, so a wheel writes underscores.
         info = os.path.join(self.root, f"{dist.replace('-', '_')}-1.0.dist-info")
         os.mkdir(info)
         with open(os.path.join(info, 'METADATA'), 'w', encoding='utf-8') as file:
             file.write(f'Metadata-Version: 2.1\nName: {dist}\nVersion: 1.0\n')
         with open(os.path.join(info, 'entry_points.txt'), 'w', encoding='utf-8') as file:
-            file.write('[dictdumper.formats]\n' + ''.join(f'{name} = {value}\n' for name, value in points.items()))
+            file.write(f'[{group}]\n' + ''.join(f'{name} = {value}\n' for name, value in points.items()))
 
         module = os.path.join(self.root, 'dd_formats_plugin.py')
         if not os.path.exists(module):
@@ -176,6 +176,13 @@ class TestAdvertisedFormats(unittest.TestCase):
         point = importlib.metadata.EntryPoint(name=KeepsCase('LINES'), value='dictdumper:Tree', group=formats().GROUP)
         with mock.patch('importlib.metadata.entry_points', return_value=[point]):
             self.assertIs(dictdumper.get_dumper('lines'), dictdumper.Tree)
+
+    def test_entry_point_of_another_group_is_no_format(self) -> None:
+        """Only the ``dictdumper.formats`` group advertises formats: an entry point of another group, such as a
+        console script, is none, whatever its name."""
+        self.install('dd-script', group='console_scripts', lines='dd_formats_plugin:Lines')
+        with self.assertRaisesRegex(FormatError, "^unknown format: 'lines'$"):
+            dictdumper.get_dumper('lines')
 
     def test_unknown_format_raises(self) -> None:
         with self.assertRaisesRegex(FormatError, "unknown format: 'nosuch'") as context:

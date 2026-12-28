@@ -53,9 +53,10 @@ NATIVE = {
 
 #: Subclass ``isoformat()`` texts of a date's, a date-time's or a time's shape with a field out of range, which TOML
 #: reads as none of them (#599).
-OUT_OF_RANGE = ['2021-02-29', '2020-02-30', '2020-13-01', '2020-00-00', '0000-01-01', '2020-01-01T24:00:00',
-                '2020-01-01T23:59:60', '2020-01-01T12:00:00+24:00', '2020-01-01T12:00:00-99:00',
-                '2020-01-01T12:00:00+05:60', '24:00:00', '25:00:00', '23:59:60']
+OUT_OF_RANGE = ['2021-02-29', '2020-02-30', '2020-01-32', '2020-13-01', '2020-00-00', '2020-00-01', '2020-01-00',
+                '0000-01-01', '2020-01-01T24:00:00', '2020-01-01T12:60:00', '2020-01-01T23:59:60',
+                '2020-01-01T12:00:00+24:00', '2020-01-01T12:00:00-99:00', '2020-01-01T12:00:00+05:60', '24:00:00',
+                '25:00:00', '12:60:00', '23:59:60']
 
 #: Arabic-Indic digits for the ASCII ones, which ``int()`` reads as digits too.
 ARABIC_DIGITS = {ord(digit): 0x0660 + int(digit) for digit in '0123456789'}
@@ -66,7 +67,8 @@ NON_ASCII_DIGITS = [text.translate(ARABIC_DIGITS) for text in ('2020-01-31', '20
 #: Subclass ``isoformat()`` texts the reader takes as a date-time, in forms ``isoformat()`` never gives (#599).
 OTHER_FORMS = ['2020-01-31 20:15:10', '2020-01-31t20:15:10', '2020-01-31T20:15:10Z']
 
-#: Subclass ``isoformat()`` texts at the edges of each field's range, and the value TOML reads each as (#599).
+#: Subclass ``isoformat()`` texts at the edges of each field's range or with a fraction of three digits, and the value
+#: TOML reads each as (#599).
 IN_RANGE = {
     '2020-02-29': datetime.date(2020, 2, 29),
     '0001-01-01': datetime.date(1, 1, 1),
@@ -75,7 +77,9 @@ IN_RANGE = {
     '2020-01-01T00:00:00-23:59': datetime.datetime(
         2020, 1, 1, tzinfo=datetime.timezone(-datetime.timedelta(hours=23, minutes=59))),
     '2020-01-01T00:00:00-00:00': datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc),
+    '2020-01-01T00:00:00.123': datetime.datetime(2020, 1, 1, 0, 0, 0, 123000),
     '23:59:59.999999': datetime.time(23, 59, 59, 999999),
+    '23:59:59.123': datetime.time(23, 59, 59, 123000),
     '00:00:00': datetime.time(0, 0),
 }
 
@@ -144,11 +148,11 @@ class TestTOMLFile(unittest.TestCase):
         dumper = dictdumper.TOML(self.path)
         dumper({'t': {'u': 1}, 'a': [{'b': 1}, {}], 'c d': [1, {'e': [], 'f': {}}], 'g': None, 'h': [], 's': 'v',
                 'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=datetime.UTC),
-                'K_9-z': 1}, name='x')
+                'K_9-z': 1, 'f': False}, name='x')
         dumper({}, name='Frame 2')
         self.assertEqual(read_text(self.path), '[x]\n"c d" = [ 1, { e = [], f = {} } ]\nh = []\ns = "v"\nk = true\n'
-                                               'd = 2020-01-31\nz = "01:02:03+00:00"\nK_9-z = 1\n\n[x.t]\nu = 1\n\n'
-                                               '[[x.a]]\nb = 1\n\n[[x.a]]\n\n["Frame 2"]\n')
+                                               'd = 2020-01-31\nz = "01:02:03+00:00"\nK_9-z = 1\nf = false\n\n'
+                                               '[x.t]\nu = 1\n\n[[x.a]]\nb = 1\n\n[[x.a]]\n\n["Frame 2"]\n')
 
     def test_escapes_spelt_by_code_point(self) -> None:
         """A printable character is written raw, past ASCII too, and any other with no short escape as ``\\uXXXX``
@@ -329,8 +333,8 @@ class TestTOMLFile(unittest.TestCase):
                     self.assertEqual(load(self.path), {'block': {'v': text}})
 
     def test_in_range_date_text_bare(self) -> None:
-        """A subclass's ``isoformat()`` at the edges of each field's range is written as it is and reads back as the
-        value it spells (#599)."""
+        """A subclass's ``isoformat()`` at the edges of each field's range or with a fraction of three digits is
+        written as it is and reads back as the value it spells (#599)."""
         for text, back in IN_RANGE.items():
             for value in dated(text):
                 with self.subTest(text=text, type=type(value).__mro__[1].__name__):
