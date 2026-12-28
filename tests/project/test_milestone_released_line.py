@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#157: a pull request into ``main``, and the issues it closes, take the released line's milestone.
 
 A patch fix sits on the line it ships in, ``DictDumper v1.10`` for 1.10.x, not on

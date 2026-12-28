@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#157: :file:`util/project_status.py` and the workflow that runs it.
 
 :file:`.github/workflows/project-status.yml` sets each item's *Status* on the

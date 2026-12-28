@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#432: the watchdog :file:`docs/source/conf.py` arms on a Read the Docs build.
 
 Read the Docs saves a command's output only when the command exits, so a build it

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#347: the API pages document each ``__type__`` without its value.
 
 A registry's value names private writers and helps no reader (#347), so every

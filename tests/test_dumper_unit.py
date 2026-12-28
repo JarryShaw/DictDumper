@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The ``Dumper`` base class, through a subclass defined here and the built-in dumpers.
 
 ``Dumper`` is abstract, so only its subclasses are constructed (#135).

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#129: 1.0.0 requires Python 3.11, and claims the supported tier only.
 
 1.0.0 supports CPython 3.11-3.15 and PyPy 3.12 (#126). Pinned here:

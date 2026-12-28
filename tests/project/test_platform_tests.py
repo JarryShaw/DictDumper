@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#434: Unit Tests' ``platforms`` job runs the unit suite on Windows and macOS.
 
 The wheel and the noarch conda package install on both, and the dumpers write in

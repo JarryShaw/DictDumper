@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Helpers shared by the unit tests.
 
 ``golden_blocks`` is what the golden-file tests dump, and ``check_golden``

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#148: the *Contributing* pages' structure, and the tables they share with a script.
 
 * :class:`TestConventionPages` -- each page under

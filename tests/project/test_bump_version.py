@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#129: :file:`util/bump_version.py` reads the tree, and moves :file:`CITATION.cff`.
 
 Every test but :class:`RepositoryCitationTests` works on scratch files:

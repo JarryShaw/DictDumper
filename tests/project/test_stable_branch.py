@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#158: Stable Branch keeps ``stable`` at ``main``'s head, for Read the Docs's ``stable``.
 
 Read the Docs builds ``stable`` from a branch of that name where one exists, rather

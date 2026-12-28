@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#230: :file:`util/wheel_rename.py` retags a wheel's ``WHEEL`` and ``RECORD`` with its name.
 
 Each case writes a stub ``dictdumper`` wheel as setuptools builds one,

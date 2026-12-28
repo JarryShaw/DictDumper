@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#156: CodeQL scans the merge commit, everything but :file:`tests`, and skips a light pull request.
 
 * :class:`TestTheTriggers`: a push to ``main`` or ``develop``, a pull request into

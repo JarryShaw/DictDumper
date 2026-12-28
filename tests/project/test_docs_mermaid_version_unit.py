@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#234: :file:`docs/source/conf.py` pins the Mermaid release the diagrams render under.
 
 Unset, ``mermaid_version`` is ``sphinxcontrib-mermaid``'s own default, so a plugin

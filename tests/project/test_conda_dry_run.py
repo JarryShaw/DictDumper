@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#389: Conda Dry Run runs Create Release's conda build and install test before the tag, and publishes nothing.
 
 Create Release builds and install-tests the conda package only on a ``v*`` tag, so

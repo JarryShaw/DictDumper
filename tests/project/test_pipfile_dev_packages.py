@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#196: :file:`Pipfile`'s ``[dev-packages]`` carries the ``test`` extra.
 
 CI installs :file:`pyproject.toml`'s ``test`` extra, and ``make``'s ``pipenv run``

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#129: the conda recipe's summary and license are :file:`pyproject.toml`'s.
 
 The recipe's ``about.summary`` and ``about.license`` are ``project.description``

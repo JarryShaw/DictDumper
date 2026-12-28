@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#296: the workflows page's *At a Glance* table and run graph, against the workflow files.
 
 :file:`docs/source/contributing/workflows.rst` tabulates each file under

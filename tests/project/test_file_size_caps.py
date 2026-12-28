@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#435: each step of Unit Tests and Python Compatibility that runs the tests caps the size of what they write.
 
 * :class:`TestTheSteps`: each line of a ``run:`` that runs the tests -- pytest,

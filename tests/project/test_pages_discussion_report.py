@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#203: GitHub Pages' ``discussion`` job, which posts a run's report to Discussions.
 
 * :class:`TestTheJob` pins :file:`deploy-pages.yml`: ``discussion`` alone holds

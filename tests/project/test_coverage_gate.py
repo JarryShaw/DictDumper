@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#150: the coverage floor, and the gate that fails a pull request below its base.
 
 * :class:`TestTheFloor`: :file:`pyproject.toml` sets ``fail_under`` where coverage

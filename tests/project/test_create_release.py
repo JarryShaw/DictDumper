@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#160: :file:`.github/workflows/create-release.yml` publishes nothing ungated, unapproved or off its commit.
 
 * :class:`TestTheGates`: every publisher needs the release test gate and

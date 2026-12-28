@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#466: every sparse ``actions/checkout`` has a second attempt for when a stall fails the first.
 
 A sparse checkout fetches with ``--filter=blob:none``, so its blobs come from the

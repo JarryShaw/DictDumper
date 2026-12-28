@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#433: ``make isort`` reorders nothing, on any line of its recipe.
 
 Lint runs no isort, so an import ``make isort`` would move fails here instead. Each

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#161: Dependabot opens the dependency updates.
 
 * :class:`TestTheEcosystems`: :file:`.github/dependabot.yml` watches ``pip`` over

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#162: :file:`util/discussion_report.py`, and the jobs that post a run's report with it.
 
 * :class:`TestDiscussionReport` runs the script as the ``Post the report to

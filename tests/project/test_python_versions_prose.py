@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#162: the prose that restates :file:`.github/python-versions.toml` agrees with it.
 
 :file:`util/update_python_versions.py` regenerates each sentence and list in

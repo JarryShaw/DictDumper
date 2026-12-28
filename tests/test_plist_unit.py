@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``PLIST`` output, read back with ``plistlib``.
 
 The golden files pin the exact text. Every other case that reads the file

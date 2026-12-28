@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#232: the docs footer links the GitHub repository, with furo's GitHub mark.
 
 :file:`docs/source/conf.py` sets furo's ``footer_icons``, read here from its own

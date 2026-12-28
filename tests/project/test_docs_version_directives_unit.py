@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#227, #564: every version directive names a final or post release.
 
 A ``versionadded``, ``versionchanged``, ``versionremoved`` or ``deprecated``

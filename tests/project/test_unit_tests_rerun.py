@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#543: Unit Tests Re-run re-runs a push run's legs that got no runner, and nothing else.
 
 :file:`.github/workflows/unit-tests-rerun.yml`, a ``workflow_run`` consumer of Unit

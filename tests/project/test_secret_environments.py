@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#430: a secret stored in an environment is read only by a job naming that environment.
 
 GitHub hands an environment's secrets only to a job that names it, so a job reading

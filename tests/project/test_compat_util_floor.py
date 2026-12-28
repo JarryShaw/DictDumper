@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#428, #586: each ``Compat`` leg compiles the :file:`util/` scripts held to the floor.
 
 The scripts a matrix leg's own Python, a runner image's ``python3`` or conda's base

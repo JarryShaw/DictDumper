@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#352: no class docstring under :file:`dictdumper/` has an ``Attributes`` section.
 
 Napoleon renders a class docstring's ``Attributes`` section, Google-style or

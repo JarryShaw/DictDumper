@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#194: Unit Tests' ``changelog`` job fails when :file:`CHANGELOG.md` has drifted.
 
 ``Changelog drift`` runs ``util/changelog_md.py --check`` as a job of its own, so a

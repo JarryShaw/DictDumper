@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """How a test starts ``bash``: through :func:`bash_argv`, as a runner's ``shell: bash`` step.
 
 Standard library only, unlike :mod:`tests._support`, which re-exports both names:

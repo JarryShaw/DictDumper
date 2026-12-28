@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``TOML`` output: a table per block, read back with ``tomllib`` (#221).
 
 The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` and

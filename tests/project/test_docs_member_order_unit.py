@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#146: the API pages list each module's members in source order.
 
 PyPCAPKit's *Class Member Lists* rule, adopted for 1.0.0 (#126): an ``autoclass``

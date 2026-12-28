@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#162: :file:`util/update_python_versions.py` and the workflow that runs it weekly.
 
 * :class:`TestTheRules` recomputes the versions from the sources saved under

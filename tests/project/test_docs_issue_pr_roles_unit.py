@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#437: rendered text cites this repository's issues, pull requests and Discussions by role.
 
 Sphinx renders ``.rst`` pages, docstrings and ``#:`` attribute doc-comments, and

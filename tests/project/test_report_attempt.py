@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#451: Lint's and Python Versions' ``discussion`` jobs post the report of the attempt whose job wrote it.
 
 A re-run that skips a job keeps that job's outputs from the previous attempt, and a

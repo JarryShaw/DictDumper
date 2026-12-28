@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The two floors of :file:`util/` (#586), import-light, for the tests that load or run a script.
 
 :data:`UTIL_FLOOR_SCRIPTS` lists the scripts held to :data:`UTIL_FLOOR`, which

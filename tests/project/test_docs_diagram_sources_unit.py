@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#167: every draw.io diagram is committed as its source beside its SVG export, and embedded.
 
 PyPCAPKit's *Diagrams* convention commits a draw.io diagram as

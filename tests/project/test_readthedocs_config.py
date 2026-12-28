@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#145: :file:`.readthedocs.yaml`, which Read the Docs builds each version from.
 
 It builds :file:`docs/source/conf.py`, on a supported CPython that the Sphinx

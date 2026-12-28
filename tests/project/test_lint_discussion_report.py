@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#193: Lint's ``discussion`` job, which posts a run's report to Discussions.
 
 * :class:`TestTheJob` pins :file:`lint.yml`: ``discussion`` alone holds

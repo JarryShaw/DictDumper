@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#234: no Mermaid flowchart under :file:`docs/source/` escapes an underscore.
 
 From Mermaid 11.13, and so under the release :file:`docs/source/conf.py` pins, a

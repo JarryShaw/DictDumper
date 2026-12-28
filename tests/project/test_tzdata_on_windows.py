@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#454: the ``test`` extra installs ``tzdata`` on Windows.
 
 The tests build time zones by key, ``zoneinfo.ZoneInfo('UTC')`` among them.

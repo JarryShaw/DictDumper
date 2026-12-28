@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``get_dumper``: the built-in formats, those a class registers with the ``format`` keyword or ``register_dumper``
 (#348), and those a distribution advertises under ``dictdumper.formats`` (#165), each name lowercased by
 ``str.lower()`` (#348, #541).

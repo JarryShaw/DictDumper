@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#433: every ``# pylint:`` pragma in :mod:`dictdumper` names a real message.
 
 A pragma that misspells its message, as ``import-outside-top-level`` does for

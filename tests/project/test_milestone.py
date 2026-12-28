@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#157: :file:`util/milestone.py` and :file:`.github/workflows/milestone.yml`.
 
 * :class:`TestTitle` and :class:`TestReadVersion` -- the milestone a version maps

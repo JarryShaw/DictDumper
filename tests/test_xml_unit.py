@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The ``XML`` base dumper, through ``PLIST`` and a subclass defined here.
 
 ``XML`` is abstract, so only its subclasses are constructed (#135).

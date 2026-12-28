@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#155: Lint runs the linters through the Makefile, and actionlint, which blocks.
 
 * :class:`TestTheWorkflow`: Lint runs on pull requests, weekly and on dispatch, in

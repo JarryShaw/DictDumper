@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#431: :file:`util/_actions.py`, the GitHub Actions plumbing the :file:`util/` scripts share.
 
 * :class:`TestStandardLibraryOnly` holds the helper to the standard library, since a

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``Tree`` output, compared as text, and ``indent``, which holds a branch's indentation while Tree writes it.
 
 Non-ASCII output, UTF-8 under any locale, is checked by
@@ -1343,17 +1342,15 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_text(path), 'x\n  |-- d -> 61 62\n  |-- items\n        |--> 61 62\n')
 
     def test_bytes_writer_takes_a_buffer_by_its_bytes(self) -> None:
-        """A type a subclass registers to the bytes writer with no ``hex()``, such as an ``array.array``, or a
-        ``pickle.PickleBuffer`` where ``pickle`` has one, is written as a ``bytes`` of its buffer is: empty, short or on
-        rows of its own, on a key's row, nested and in a list, at any width, whatever its own ``len()`` and truth, so a
-        true one with an empty buffer is ``NIL`` (#482)."""
+        """A type a subclass registers to the bytes writer with no ``hex()``, such as an ``array.array`` or a
+        ``pickle.PickleBuffer``, is written as a ``bytes`` of its buffer is: empty, short or on rows of its own, on a
+        key's row, nested and in a list, at any width, whatever its own ``len()`` and truth, so a true one with an empty
+        buffer is ``NIL`` (#482)."""
         class Unsized(array.array):
             def __len__(self) -> int:
                 return 0
 
-        entries: dict[type, str] = {array.array: '_append_bytes'}
-        if hasattr(pickle, 'PickleBuffer'):
-            entries[pickle.PickleBuffer] = '_append_bytes'
+        entries: dict[type, str] = {array.array: '_append_bytes', pickle.PickleBuffer: '_append_bytes'}
 
         class Arrays(dictdumper.Tree):
             __type__ = entries
@@ -1362,9 +1359,7 @@ class TestTreeValues(unittest.TestCase):
             return {'k': value, 'n': {'k': value}, 'items': [value, [value]]}
 
         values: list[object] = [array.array('B', data) for data in (b'', b'\x01\x02', b'\x01' * 16, b'\x01' * 20)]
-        values += [array.array('H', [1, 2]), Unsized('B', b'\x01\x02')]
-        if hasattr(pickle, 'PickleBuffer'):
-            values.append(pickle.PickleBuffer(b''))
+        values += [array.array('H', [1, 2]), Unsized('B', b'\x01\x02'), pickle.PickleBuffer(b'')]
         path = os.path.join(self.tmpdir, 'out.txt')
         for value in values:
             data = memoryview(value).tobytes()
@@ -1695,26 +1690,23 @@ class TestTreeValues(unittest.TestCase):
 
     def test_bytes_writer_reads_a_buffer_that_is_not_contiguous(self) -> None:
         """A type a subclass registers to the bytes writer with no ``hex()`` is written by the bytes of a ``memoryview``
-        of it, contiguous or not: a ``pickle.PickleBuffer`` of a strided view, where ``pickle`` has one (CPython's
-        comes from ``_pickle``), and from 3.12 a type whose ``__buffer__`` returns such a view; 3.11 reads no
-        ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError`` (#493)."""
+        of it, contiguous or not: a ``pickle.PickleBuffer`` of a strided view, and from 3.12 a type whose ``__buffer__``
+        returns such a view; 3.11 reads no ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError``
+        (#493)."""
         class Strided:
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'abcd')[::2]
 
-        entries: dict[type, str] = {Strided: '_append_bytes'}
-        if hasattr(pickle, 'PickleBuffer'):
-            entries[pickle.PickleBuffer] = '_append_bytes'
+        entries: dict[type, str] = {Strided: '_append_bytes', pickle.PickleBuffer: '_append_bytes'}
 
         class Buffers(dictdumper.Tree):
             __type__ = entries
 
         path = os.path.join(self.tmpdir, 'out.txt')
         expected = 'x\n  |-- k -> 61 63\n  |-- items\n        |--> 61 63\n'
-        if hasattr(pickle, 'PickleBuffer'):
-            value = pickle.PickleBuffer(memoryview(b'abcd')[::2])
-            Buffers(path)({'k': value, 'items': [value]}, name='x')
-            self.assertEqual(read_text(path), expected)
+        value = pickle.PickleBuffer(memoryview(b'abcd')[::2])
+        Buffers(path)({'k': value, 'items': [value]}, name='x')
+        self.assertEqual(read_text(path), expected)
         if sys.version_info >= (3, 12):
             Buffers(path)({'k': Strided(), 'items': [Strided()]}, name='x')
             self.assertEqual(read_text(path), expected)

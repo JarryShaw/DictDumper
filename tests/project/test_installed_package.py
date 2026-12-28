@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#395: Unit Tests imports the installed wheel and sdist from outside the tree.
 
 * :class:`TestTheScript`: :file:`util/installed_package.py`, run from beside a source

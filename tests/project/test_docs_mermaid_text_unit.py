@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#276: each Mermaid diagram under :file:`docs/source/` has a text alternative.
 
 Mermaid writes a diagram's ``accTitle`` and ``accDescr`` into its SVG as the title and

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """PyPCAPKit#4265: while no patch release of ``main``'s line is planned, its work takes the next open milestone.
 
 :data:`milestone.PATCH_PLANNED` off, as every class here patches it: a pull request

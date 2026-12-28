@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#160: the releasing page's release App setup and environments, against the workflows.
 
 :file:`docs/source/contributing/releasing.rst` lists what the owner sets up for the

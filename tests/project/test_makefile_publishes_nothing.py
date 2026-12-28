@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#394: no Makefile target uploads, tags or pushes.
 
 Create Release makes a release's uploads, past its test gate and the

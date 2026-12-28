@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#293: every Mermaid flowchart and state diagram under :file:`docs/source/` runs top to bottom.
 
 A horizontal diagram renders too small to read.

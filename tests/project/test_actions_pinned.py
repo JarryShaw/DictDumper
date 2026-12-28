@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149, #430: every action the workflows run is pinned to a commit.
 
 A tag or a branch is a reference the action's owner can move, so ``uses:

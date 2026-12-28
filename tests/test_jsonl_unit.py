@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``JSONL`` output: a line per block, each read back with ``json.loads`` (#219).
 
 A line is laid out as ``json.dumps`` lays out ``{"name": <name>, "value": <block>}``, and holds each value as

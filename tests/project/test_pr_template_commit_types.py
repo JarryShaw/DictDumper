@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#148: every commit type :file:`CONTRIBUTING.md` allows has a box in the pull request template.
 
 :file:`CONTRIBUTING.md` lists the ``type`` prefixes a commit subject may carry, and

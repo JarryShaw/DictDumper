@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#432: a hung test ends with every thread's stack, well inside its job's cap.
 
 Without a per-test timeout, a hung test runs until the job's ``timeout-minutes``

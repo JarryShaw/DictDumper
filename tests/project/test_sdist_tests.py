@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#201: Unit Tests runs :file:`tests` from the extracted sdist.
 
 The sdist leaves out :file:`.github/`, the :file:`Makefile` and :file:`docs/` but

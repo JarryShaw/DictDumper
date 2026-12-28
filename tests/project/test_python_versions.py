@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: the Python versions are declared once, in :file:`.github/python-versions.toml`.
 
 :file:`util/python_versions.py` reads the file, and each workflow takes its

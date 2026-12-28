@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``PLIST`` writing a date or a time whose ``isoformat()`` holds what a string's writer escapes, read back with
 ``plistlib`` (#444)."""
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#297: the README's dumper table lists each dumper class once, linked to its module's page.
 
 The README's *Documentation* section links each dumper's API page from a table, which

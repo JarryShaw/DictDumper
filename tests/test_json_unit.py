@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``JSON`` output, read back with ``json``.
 
 The golden files pin the exact text. Every other case that reads the file

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#384: one ``noarch: python`` conda package, installed on every platform before it is published.
 
 * :class:`NoarchRecipeTests`: :file:`conda/dictdumper/meta.yaml` builds ``noarch:

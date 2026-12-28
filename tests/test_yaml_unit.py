@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``YAML`` output: a document per block, read back with PyYAML's ``SafeLoader`` (#220), and with libyaml's
 ``CSafeLoader`` too where PyYAML is built with it, the two reading the same.
 

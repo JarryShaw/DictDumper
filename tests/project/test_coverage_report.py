@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: the ``coverage`` job's report, and the comment Coverage Comment renders from it.
 
 :file:`util/coverage_report.py` is run as the ``coverage`` job runs it, on data a

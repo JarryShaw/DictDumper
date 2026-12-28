@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#156: CodeQL's ``discussion`` job, which posts the open code-scanning alerts to Discussions.
 
 * :class:`TestTheJob` pins :file:`codeql-analysis.yml`: ``discussion`` the one job

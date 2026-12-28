@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``encode_string``, ``encode_xml`` and ``escape_key`` given a ``str`` subclass, or an object whose ``str()`` is one,
 against what each gives for a ``str`` of its characters, and ``encode_xml`` against ``xml.sax.saxutils.escape``. Their
 other cases are in ``tests.test_json_unit`` and ``tests.test_plist_unit``.

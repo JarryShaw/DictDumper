@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#158: Sync Develop merges ``main`` into ``develop`` while ``develop`` lags.
 
 :file:`.github/workflows/sync-develop.yml` runs :file:`util/sync_develop.py` on every

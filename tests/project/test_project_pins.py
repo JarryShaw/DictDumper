@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#252: the project pins, by :mod:`tests._pins`, PyPCAPKit's rule.
 
 A :file:`tests/project` module that imports :mod:`dictdumper`, or compares

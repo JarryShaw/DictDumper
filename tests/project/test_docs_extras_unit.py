@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#353: the front page's *Extras* table gives each extra :file:`pyproject.toml` defines, and all it installs.
 
 The ``extras`` section of :file:`docs/source/index.rst` gives each extra a row of a

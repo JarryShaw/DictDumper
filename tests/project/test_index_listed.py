@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#230: :file:`util/index_listed.py` fails a ``pypi`` leg whose file the index does not list.
 
 * :class:`TestTheCheck` runs :func:`main` over a stand-in index, its

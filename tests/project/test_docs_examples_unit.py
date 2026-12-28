@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#146, #273: the code on the guide pages and in the README runs, and writes what they show.
 
 :func:`check` runs a page's Python code blocks in order, in one namespace, from

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149, #430: every workflow holds the least token it needs, runs nothing it is handed, and runs where it must.
 
 Each test reads every file under :file:`.github/workflows`, as :func:`paths` lists

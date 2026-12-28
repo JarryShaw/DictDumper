@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#162, #436: :file:`util/check_suite_report.py`, and :file:`.github/workflows/ci-reports.yml` that runs it.
 
 * :class:`TestTheAssessment` covers :func:`assess`, :func:`tested`,

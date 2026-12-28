@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: :file:`util/classify_changes.py` tells docs-only and test-only diffs from code.
 
 Its outputs decide which legs run, so every doubt is code. Pinned here: what each

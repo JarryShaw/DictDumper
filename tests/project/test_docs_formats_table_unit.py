@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#146: the type table on :file:`docs/source/formats.rst` is what the dumpers write.
 
 Each row of the table names Python types, and :data:`ROWS` gives an example of

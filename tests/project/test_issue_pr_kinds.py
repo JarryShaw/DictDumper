@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#437: Issue and PR Kinds proposes a refresh of the roles test's snapshot.
 
 :file:`.github/workflows/cron-issue-pr-kinds.yml` runs :file:`util/issue_pr_kinds.py`

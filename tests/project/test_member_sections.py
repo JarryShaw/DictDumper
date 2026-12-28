@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#148, #323, #336: every class under :file:`dictdumper/` keeps the section comments' meanings and order.
 
 :file:`docs/source/contributing/conventions/member-sections.rst` gives section

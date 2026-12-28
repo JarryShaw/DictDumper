@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#363: the class diagram on :file:`docs/source/dictdumper.rst` is the dumper classes as the code defines them.
 
 The page draws :class:`~dictdumper.dumper.Dumper` and each public subclass the package

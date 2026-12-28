@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: ``Required checks passed`` passes exactly when every gating job did.
 
 The ruleset requires the aggregate rather than each matrix leg, so its step is the

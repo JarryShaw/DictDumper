@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#160: the :file:`util/release_*.py` scripts, run as Create Release's steps run them.
 
 * :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of

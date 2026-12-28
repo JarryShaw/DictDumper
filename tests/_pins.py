@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Which :file:`tests/project` modules are project pins, run once per push (#252).
 
 See :func:`is_project_pin`. The workflow asks at run time, through

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#192: the tests that build git repositories turn off git's automatic maintenance.
 
 A commit or fetch, and receive-pack after a push, starts ``git maintenance run

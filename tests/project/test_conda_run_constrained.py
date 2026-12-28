@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#259: the conda recipe refuses a pypcapkit up to 1.11.2.
 
 pypcapkit's conda builds up to 1.11.2 declare no dictdumper, so an installed 1.0

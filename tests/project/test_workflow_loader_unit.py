@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#431: :mod:`tests._workflows` parses each workflow text once, and hands out copies.
 
 * **Once.** Loading a workflow again, or one of its jobs or step lists, parses

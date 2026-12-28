@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#228: each ``click`` link in a Mermaid diagram targets the entry of an indexed ``auto…`` directive.
 
 A Mermaid node links to an API entry with a ``click``. Sphinx's ``-n`` checks a

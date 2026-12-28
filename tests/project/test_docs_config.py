@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#145: the Sphinx project under :file:`docs/`, and the ``docs`` job that builds it.
 
 Pinned here, from the text alone:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#159: GitHub Pages serves ``main``'s build alone, and sends a version's path to Read the Docs.
 
 * :class:`TestTheVersions` checks :file:`util/pages_versions.py`'s map from each

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#147: :file:`util/changelog_md.py` generates ``CHANGELOG.md`` from the newest entry.
 
 Each conversion rule has a test asserting both that the Markdown form arrived and

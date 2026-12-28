@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#443: a job reads the artifact the latest attempt of its run uploaded.
 
 A re-run's upload lands beside the earlier attempt's under the same name, and

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#157: a published release dispatches Project Status's reconcile.
 
 A release can start the next line, but neither it nor its tag fires an ``issues``

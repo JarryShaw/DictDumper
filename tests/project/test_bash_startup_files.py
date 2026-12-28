@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#438: every ``bash`` a test starts skips the startup files, as a runner's does.
 
 A ``bash -c`` started with ``SHLVL`` unset or 0, as a top-level shell is, sources
