@@ -18,6 +18,12 @@ Breaking Changes
   :class:`~dictdumper.utilities.warnings.RegistryWarning`, where it was silent
   (:issue:`219`, :issue:`220`, :pr:`563`, :issue:`221`, :pr:`565`).
 
+* On Python 3.15, a :class:`frozendict` or a :class:`sentinel` no longer reaches a
+  subclass's :meth:`~dictdumper.dumper.Dumper.default` or a catch-all entry for
+  :class:`object`, since every format has an entry for each. To keep custom output
+  for one, register it on a subclass or convert it in
+  :meth:`~dictdumper.dumper.Dumper.object_hook` (:issue:`584`, :pr:`589`).
+
 Added
 -----
 
@@ -82,4 +88,5 @@ Packaging
   :mod:`urllib.request`, and on Python 3.15 it imports :mod:`inspect` at the first
   call to :func:`~dictdumper.utilities.warnings.warn`, and :mod:`importlib.metadata`
   at the first :func:`~dictdumper.formats.get_dumper` call given a name no dumper is
-  registered under (:issue:`583`, :pr:`582`).
+  registered under, where 1.0.0 imported all four with :mod:`dictdumper`
+  (:issue:`583`, :pr:`582`).
