@@ -466,38 +466,50 @@ module binds another way too, as a parameter or a local, a use of the namespace 
 ``__builtins__`` off anything, other than an item read or ``get`` by a key it spells,
 read as ``getattr`` of that key, a ``copy`` read so, ``keys``, ``in`` or ``len``,
 through a name bound to one only where the module reaches neither its own namespace
-nor a frame's nor spells that name (:issue:`562`), an item or ``get`` of any namespace
-by a key it cannot spell, or ``values`` or ``items`` of one, which may give :mod:`sys`
-as ``getattr`` by such a key may, a store, ``setattr`` or patch of a builtin the
-import machinery loads, as ``isinstance``, on what may be :mod:`builtins`, one calling
-a ``def``, ``class`` or ``lambda`` of its module that it does not follow, every one in
-a module reaching :mod:`gc`, which finds every namespace, by an import or a call given
-a string spelling it or a name in it, as ``import_module('gc')``, in code a runner is
-given too, a call giving out no object, as ``gc.collect()``, included (:issue:`550`),
-a flag or module name bound more than once or by a scope around the gate, a condition
-passed through ``*`` or ``**``, and, in a module that may rebind its own names, as
-through ``globals()``, ``setattr``, ``exec`` or a :mod:`unittest.mock` patch of the
-module or of an object it cannot tell from the module, every flag and every name a
-gate reads (a patch naming its attribute on the module itself, only that name). An
-object it cannot tell from the module is one whose chain holds an attribute a store
-may set to the module, or one an import or a string patch finds among the
-``sys.modules`` entries the module sets, by an item store, ``setdefault``, ``update``
-or ``patch.dict`` (given ``'sys.modules'`` as a string too), ``sys.modules`` reached
-as ``getattr(sys, name)`` too; a patch or store that may replace ``sys.modules``
-itself, as ``patch.dict`` of ``'sys.__dict__'`` may, by a name or off a module of this
-repository too, or a ``patch.object`` of ``sys`` given an attribute it cannot spell,
-or ``__import__``, ``import_module`` or ``resolve_name``, through which an import or a
-string patch finds a module, sets every entry. A patch of the module it does not see
-reads as patching nothing, and its module docstring lists those known, as one another
-module makes on this one or on a third this one reaches the module through, as
-``os.path.m = ...``, one made through a patcher a class inherits, a function of
-another module or a method returns, or through an import hook, or one through an entry
-of ``sys.modules`` set by a module that one on the way runs other than by an import,
-as through ``types.FunctionType`` over ``compile()``, :mod:`unittest`'s
-``loadTestsFromName``, ``pytest.importorskip`` or ``pydoc.locate`` of
-``importlib.import_module``. A flag whose condition is not a distribution is named in
-``NON_DISTRIBUTION_FLAGS`` instead, and ``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps
-kept on purpose, each with its reason.
+nor a frame's nor spells that name (:issue:`562`), an item or ``get`` by a key it
+cannot spell, or ``values`` or ``items``, of the namespace of :mod:`builtins` or of an
+owner it cannot trace, or of any namespace where the ``path``, ``meta_path``,
+``path_hooks`` or ``path_importer_cache`` of what it gives is reached any way but
+reading it, as a read of ``sys.path`` by an item, ``len`` or ``in`` is, since that may
+be :mod:`sys`, as ``getattr`` by such a key may be, a store, ``setattr`` or patch of a
+builtin the import machinery loads, as ``isinstance``, on what it traces to
+:mod:`builtins` or a string naming it, one calling a ``def``, ``class`` or ``lambda``
+of its module that it does not follow, every one in a module reaching :mod:`gc`, which
+finds every namespace, by an import, or a call given, or an item keyed by, a string
+spelling it or a name in it, as ``import_module('gc')``, in code a runner is given
+too, a call giving out no object, as ``gc.collect()``, included (:issue:`550`), a flag
+or module name bound more than once or by a scope around the gate, a condition passed
+through ``*`` or ``**``, and, in a module that may rebind its own names, as through
+``globals()``, ``setattr``, ``exec`` or a :mod:`unittest.mock` patch of the module or
+of an object it cannot tell from the module, every flag and every name a gate reads (a
+patch naming its attribute on the module itself, only that name). An object it cannot
+tell from the module is one whose chain holds an attribute a store may set to the
+module, or one an import or a string patch finds among the ``sys.modules`` entries the
+module sets, by an item store, ``setdefault``, ``update`` or ``patch.dict`` (given
+``'sys.modules'`` as a string too), ``sys.modules`` reached as ``getattr(sys, name)``
+too; a patch or store that may replace ``sys.modules`` itself, as ``patch.dict`` of
+``'sys.__dict__'`` may, by a name or off a module of this repository too, or a
+``patch.object`` of ``sys`` given an attribute it cannot spell, or ``__import__``,
+``import_module`` or ``resolve_name``, through which an import or a string patch finds
+a module, sets every entry. A patch of the module it does not see reads as patching
+nothing, and its module docstring lists those known, as one another module makes on
+this one or on a third this one reaches the module through, as ``os.path.m = ...``,
+one made through a patcher a class inherits, a function of another module or a method
+returns, or through an import hook, or one through an entry of ``sys.modules`` set by
+a module that one on the way runs other than by an import, as through
+``types.FunctionType`` over ``compile()``, :mod:`unittest`'s ``loadTestsFromName``,
+``pytest.importorskip`` or ``pydoc.locate`` of ``importlib.import_module``.
+:file:`tests/_dependency_gates.py` reads a test module as written, so a reach routed
+through other code is outside it: another module's attribute or a call's result other
+than those named here, as ``timeit.gc`` or ``functools.partial(__import__, 'sys')()``,
+a frame's ``f_builtins``, or a string another module runs, as ``timeit.timeit`` does;
+and ``patch.multiple`` given a string target reads as setting a member of :mod:`sys`
+or the import machinery only where it is a probe, ``sys.modules``, ``__import__``,
+``import_module`` or ``resolve_name``, and a builtin the import machinery loads only
+where the string names :mod:`builtins`, so ``patch.multiple('sys', meta_path=[])``
+reads, as ``patch.dict`` given ``'os.__builtins__'`` does (:issue:`550`). A flag whose
+condition is not a distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
+``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with its reason.
 
 ``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
 the full suite, the pins included, on ``latest``. GitHub Pages calls it so on a
