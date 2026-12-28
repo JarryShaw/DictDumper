@@ -474,6 +474,13 @@ class TestBackfill(_Runs):
         _, out = self.run_main(['--backfill'], fake)
         self.assertEqual(fake.patches, [(3001, 21)])
         self.assertEqual(out.splitlines()[0], f'backfilling items created after {created(3000)} without a milestone')
+        # v1.10 is the release before v1.11, listed before v1.9 and numbered below it, and closed as #3000 was created.
+        self.write_version('1.11.0')
+        v110 = dict(V110, number=18, state='closed', closed_at=created(3000))
+        fake = FakeRest([issue(2999), issue(3001)], found=(V013, v110, dict(V19_CLOSED, closed_at=created(2900)), V111))
+        _, out = self.run_main(['--backfill'], fake)
+        self.assertEqual(fake.patches, [(3001, 22)])
+        self.assertEqual(out.splitlines()[0], f'backfilling items created after {created(3000)} without a milestone')
 
     def test_a_close_time_is_read_as_a_time(self) -> None:
         # An item created the second the milestone closed is at the bound.

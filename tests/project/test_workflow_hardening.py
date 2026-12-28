@@ -17,7 +17,8 @@ them, so a workflow added there is held to them all.
   stops on a head sha or run attempt of another shape before its first ``gh`` call,
   and renders its comment from the artifact's numbers alone. Run against a
   stand-in ``gh`` applying its ``--jq`` with ``jq``, it comments on the open pull
-  request whose head is the run's, by number, and on no other.
+  request whose head is the run's, by number, and on no other, editing the
+  comment it posted for an earlier run.
 * :class:`TestConcurrencyAndCaps`: Unit Tests', Python Compatibility's and
   Coverage Comment's runs supersede each other only on a pull request, and
   every job has a ``timeout-minutes`` but a call of a reusable workflow, which
@@ -352,7 +353,7 @@ class TestUntrustedInput(unittest.TestCase):
         """The step under ``bash -e``, as a step with no ``shell:`` runs, against :data:`tests._bash.FAKE_GH`.
 
         The API lists the open pull requests from the run's head branch, and the step takes the number of the one at
-        the run's head sha.
+        the run's head sha. It edits the comment it posted for an earlier run rather than posting another.
         """
         (step,) = workflow('coverage-comment.yml')['jobs']['comment']['steps']
         self.assertNotIn('shell', step)
@@ -370,8 +371,8 @@ class TestUntrustedInput(unittest.TestCase):
         replies.mkdir()
         runner.mkdir()
         prefix = f'repos_{repo.replace("/", "_")}'
-        (replies / f'GET-{prefix}_issues_7_comments.json').write_text('[]', encoding='utf-8')
         (replies / f'POST-{prefix}_issues_7_comments.json').write_text('{}', encoding='utf-8')
+        (replies / f'PATCH-{prefix}_issues_comments_2718281828.json').write_text('{}', encoding='utf-8')
         jq = os.path.dirname(shutil.which('jq') or '')
         env = {**{name: 'x' for name in step['env']}, 'PATH': f'{tmp / "bin"}:{jq}:/usr/bin:/bin', 'LC_ALL': 'C',
                'REPO': repo, 'RUN_ID': '51336728506', 'RUN_ATTEMPT': '1', 'RUN_CONCLUSION': 'success',
@@ -383,10 +384,21 @@ class TestUntrustedInput(unittest.TestCase):
                      f'run download 51336728506 --repo {repo} --pattern coverage-summary-* --dir {runner}/coverage',
                      f'api --paginate repos/{repo}/issues/7/comments',
                      f'api -X POST repos/{repo}/issues/7/comments -F body=@{runner}/body.md']
-        for case, pulls, made in (('at the head', [pull], commented),
-                                  ('at an older sha', [{**pull, 'head': {**pull['head'], 'sha': older}}], [lookup]),
-                                  ('none open', [], [lookup])):
+        edited = [*commented[:3], f'api -X PATCH repos/{repo}/issues/comments/2718281828 -F body=@{runner}/body.md']
+        # For `None`, the comments are built from the body the case before posted: a reader's quote of it, another
+        # bot report and the bot's own.
+        for case, pulls, comments, made in (
+                ('at the head', [pull], [], commented),
+                ('commented before', [pull], None, edited),
+                ('at an older sha', [{**pull, 'head': {**pull['head'], 'sha': older}}], [], [lookup]),
+                ('none open', [], [], [lookup])):
             with self.subTest(case=case):
+                if comments is None:
+                    body = (runner / 'body.md').read_text(encoding='utf-8')
+                    comments = [{'id': 1, 'user': {'login': 'octo'}, 'body': f'> {body}'},
+                                {'id': 2, 'user': {'login': 'github-actions[bot]'}, 'body': 'Another report'},
+                                {'id': 2718281828, 'user': {'login': 'github-actions[bot]'}, 'body': body}]
+                (replies / f'GET-{prefix}_issues_7_comments.json').write_text(json.dumps(comments), encoding='utf-8')
                 (replies / f'GET-{prefix}_pulls.json').write_text(json.dumps(pulls), encoding='utf-8')
                 calls.write_text('', encoding='utf-8')
                 argv = bash_argv('-e', '-c', step['run'], executable=str(shutil.which('bash')))
@@ -397,7 +409,7 @@ class TestUntrustedInput(unittest.TestCase):
                 lines = calls.read_text(encoding='utf-8').splitlines()
                 self.assertEqual([call.partition(' --jq ')[0] for call in lines], made)
                 notice = f'::notice::No open PR has {head} as its head; nothing to comment on.\n'
-                self.assertEqual(done.stdout, '' if made == commented else notice)
+                self.assertEqual(done.stdout, '' if len(made) > 1 else notice)
 
     def test_the_artifacts_reach_coverage_comment_by_name(self) -> None:
         steps = workflow('unit-tests.yml')['jobs']['coverage']['steps']

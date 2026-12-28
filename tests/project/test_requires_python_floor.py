@@ -250,9 +250,10 @@ def script_runs(documents: dict[str, Any], latest: str) -> Iterator[tuple[str, s
     unset. A setup-python moves both to its own Python, as :func:`setup_python` names it,
     and one that may not run leaves the Python before it possible; one with
     ``update-environment: false`` moves neither, and a variable holding its
-    ``python-path`` output reads its Python. After setup-miniconda, a login shell's
-    ``python`` is conda's base, ``conda``. A step whose ``if:`` cannot hold on a leg, and
-    a comment line, run nothing there.
+    ``python-path`` output reads its Python, any other variable an unplaced one. A
+    setup-python whose version reads empty moves neither. After setup-miniconda, a
+    login shell's ``python`` is conda's base, ``conda``. A step whose ``if:`` cannot
+    hold on a leg, and a comment line, run nothing there.
 
     """
     for name, document in sorted(documents.items()):
@@ -520,7 +521,7 @@ class WorkflowMatrixTests(unittest.TestCase):
 
 class UtilFloorTests(unittest.TestCase):
     """#586: every :file:`util/` script parses at :data:`~tests._util_floors.UTIL_FLOOR`, and a floor script
-    imports only the standard library and other floor scripts.
+    imports only the standard library, other floor scripts and what :data:`FLOOR_THIRD_PARTY` allows it.
 
     ``feature_version`` is best-effort on a newer interpreter: there it rejects PEP 695's
     and PEP 758's grammar but reads PEP 701's f-strings. ``Compile the util scripts``
@@ -694,6 +695,10 @@ class UtilFloorSetTests(unittest.TestCase):
                  {'latest', 'unset pythonLocation'}),
                 ([{'run': '"$(command -v python || command -v python3)" util/bump_version.py'}], {}, {'image'}),
                 ([watcher, by_path], {}, {'latest'}),
+                ([dict(leg, id='w', **{'with': dict(leg['with'], **{'update-environment': False})}), by_path],
+                 legs_of, {'leg', 'latest'}),
+                ([latest, dict(by_path, env={'W': '${{ steps.x.outputs.python-path }}'})], {}, {'unplaced W'}),
+                ([leg, run], {'strategy': {'matrix': {'python-version': ['']}}}, {'image'}),
                 ([aside, {'run': 'python3 util/bump_version.py'}], {}, {'image'}),
                 ([{'run': '"$W" util/bump_version.py'}], {}, {'unplaced W'}),
                 ([latest, {'run': '"$(command -v python3)" util/bump_version.py'}], {},
@@ -736,6 +741,7 @@ class ConditionTests(unittest.TestCase):
         for condition, expected in ((None, {True}), (True, {True}), (False, {False}), ('false', {False}),
                                     ("${{ matrix.python-version == '3.11' }}", {True}),
                                     ("matrix.python-version != '3.11'", {False}),
+                                    ('${{ steps.v.outputs.version == matrix.python-version }}', {True, False}),
                                     ('${{ always() }}', {True}), ('${{ !cancelled() }}', {True, False}),
                                     ("${{ failure() && steps.r.outcome == 'failure' }}", {True, False}),
                                     ('${{ fromJSON(steps.v.outputs.ok) }}', {True, False}),

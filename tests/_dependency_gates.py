@@ -1482,8 +1482,11 @@ def _field(value: str | None, conversion: str | None, spec: str | None) -> str |
 
 def _formatted(template: str | None, args: list[str | None],
                keywords: dict[str, str | None]) -> str | None:
-    """What ``template.format(*args, **keywords)`` gives, each field :func:`placed <_field>`; :data:`None` where a
-    field names an attribute or an item, or nests a field in its spec, and :data:`_RAISES` where it raises."""
+    """What ``template.format(*args, **keywords)`` gives, each field :func:`placed <_field>`. :data:`None` where a
+    field nests a field in its spec, or where its name is not empty, decimal digits or an identifier:
+    ``0.x`` naming an attribute, ``a[0]`` an item, or ``-1``. Otherwise a string holding :data:`_RAISES` where
+    ``str.format`` raises, but for a field naming no argument converted by ``!r`` or ``!a``, and for a template
+    mixing numbered and automatic fields, which each give a string without it."""
     if template is None:
         return None
     parts, auto = [], iter(args)
@@ -1497,7 +1500,7 @@ def _formatted(template: str | None, args: list[str | None],
             continue
         if field == '':
             value = next(auto, _RAISES)
-        elif field.isdigit():
+        elif field.isdecimal():
             value = args[int(field)] if int(field) < len(args) else _RAISES
         elif field.isidentifier():
             value = keywords.get(field, _RAISES)
@@ -3000,7 +3003,8 @@ def _path_changed(tree: ast.Module) -> bool:
         if not isinstance(node, ast.Call):
             continue
         if any(isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-               and arg.value.replace(':', '.').partition('.')[0] == 'site' for arg in node.args[:1]):
+               and arg.value.replace(':', '.').partition('.')[0] == 'site'
+               for arg in [*node.args[:1], *(keyword.value for keyword in node.keywords if keyword.arg == 'name')]):
             return True
         method = _method(node, patch, patchers)
         if method == '':

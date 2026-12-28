@@ -311,6 +311,22 @@ class TestTheRule(unittest.TestCase):
             with self.subTest(call='is_project_pin'):
                 self.assertIs(_pins.is_project_pin(probe), True)
 
+    def test_the_files_a_module_may_run_by_path_are_followed(self) -> None:
+        """A file a module runs by path under :file:`tests/`, :file:`util/` or :file:`docs/`, or at the root, is read,
+        so one that imports the package makes the module vary; one under :file:`dictdumper/` is not."""
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        cases = {'tests/varying.py': True, 'util/varying.py': True, 'docs/source/varying.py': True,
+                 'root_varying.py': True, 'dictdumper/varying.py': False}
+        probes = {}
+        for number, name in enumerate(cases):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text('import dictdumper\n', encoding='utf-8')
+            probes[name] = root / 'tests' / _pins.PROJECT_PINS_DIR / f'test_probe{number}.py'
+            probes[name].write_text(f'import runpy\nrunpy.run_path({name!r})\n', encoding='utf-8')
+        with classifying(root):
+            self.assertEqual({name: _pins.varies_by_interpreter(probe) for name, probe in probes.items()}, cases)
+
     def test_helpers_that_import_each_other_are_each_read_once(self) -> None:
         """The walk reads each region once, so two helpers importing each other end it, and it passes over one it has
         read rather than stopping there: two helpers that each import such a pair are both read, whichever the walk

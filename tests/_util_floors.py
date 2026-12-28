@@ -24,9 +24,9 @@ __all__ = ['UTIL_FLOOR', 'UTIL_FLOOR_SCRIPTS', 'VERSIONS', 'UTIL_LATEST', 'read_
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 #: The floor of the :file:`util/` scripts a leg's own Python, a runner image's ``python3``
-#: or conda's base ``python`` runs (#586): the oldest version a matrix holds. An image's
-#: ``python3`` differs by label, and a ``-latest`` label can name the older image while
-#: it migrates.
+#: or conda's base ``python`` runs (#586), and the grammar of every other: the oldest
+#: version a matrix holds. An image's ``python3`` differs by label, and a ``-latest``
+#: label can name the older image while it migrates.
 UTIL_FLOOR = (3, 11)
 
 #: The :file:`util/` scripts held to :data:`UTIL_FLOOR`, each with the reason (#586).
@@ -74,8 +74,8 @@ def read_latest(versions: pathlib.Path = VERSIONS) -> tuple[int, int]:
     return int(major), int(minor)
 
 
-#: The floor of the :file:`util/` scripts off the floor set (#586): ``latest``, the
-#: newest CPython, which each job running one sets up.
+#: The version whose standard library and typing the :file:`util/` scripts off the floor
+#: set may use (#586): ``latest``, the newest CPython, which each job running one sets up.
 UTIL_LATEST = read_latest()
 
 

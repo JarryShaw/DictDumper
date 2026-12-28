@@ -26,7 +26,7 @@ from typing import Self, SupportsIndex, TextIO
 from unittest import mock
 
 import dictdumper
-from dictdumper.formats.tree import _Wrapper
+from dictdumper.formats.tree import _continues, _Wrapper
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
@@ -2799,6 +2799,26 @@ class TestTreeValues(unittest.TestCase):
                     self.dump({'k': value})
                     self.assertGreater(len(copied), 100)
                     self.assertLess(sum(copied), 2 * size)
+
+    def test_regional_indicators_scanned_in_linear_time(self) -> None:
+        """A cut inside a run of regional indicators reads back no further than the start of the row it cuts, so the
+        characters the cuts read come to a few times the word's length, where reading back to the word's start would
+        come to its square over twice the width (#370)."""
+        reads: list[object] = []
+
+        class Counted(str):
+            def __getitem__(self, key: SupportsIndex | slice) -> str:
+                reads.append(key)
+                return super().__getitem__(key)
+
+        def counted(text: str, index: int, start: int = 0) -> bool:
+            return _continues(Counted(text), index, start)
+
+        size = 20_000
+        with mock.patch(f'{_Wrapper.__module__}._continues', counted):
+            self.dump({'k': '\U0001F1E6' * size})
+        self.assertGreater(len(reads), 100)
+        self.assertLess(len(reads), 4 * size)
 
     def test_nan_and_infinity(self) -> None:
         self.assertEqual(self.dump({'nan': float('nan'), 'inf': float('inf'), 'ninf': float('-inf')}), (

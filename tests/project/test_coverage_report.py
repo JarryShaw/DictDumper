@@ -118,9 +118,14 @@ class TestTheReport(unittest.TestCase):
 
         rendered = self.render(summary)
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
-        self.assertIn('| `dictdumper/mod.py` | 4 | 1 | 2 | 1 |', rendered.stdout)
-        self.assertIn('**tests failure**, so this is partial (Python 3.15', rendered.stdout)
-        self.assertTrue(rendered.stdout.rstrip().endswith('<!-- dictdumper-coverage-report -->'))
+        self.assertEqual(rendered.stdout, '\n'.join([
+            f"**Coverage: {summary['total']:.2f}%** -- **tests failure**, so this is partial (Python 3.15, "
+            f'`{SHA[:9]}`, Unit Tests run success)', '',
+            '| Module | Statements | Missed | Branches | Partial | Cover |', '|---|--:|--:|--:|--:|--:|',
+            '| `dictdumper/__init__.py` | 1 | 0 | 0 | 0 | 100.00% |',
+            '| `dictdumper/mod.py` | 4 | 1 | 2 | 1 | 66.67% |', '| `dictdumper/sub` | 2 | 0 | 0 | 0 | 100.00% |', '',
+            'Per-file detail: the `coverage-html` artifact of [this run](https://example.invalid/run).', '',
+            '<!-- dictdumper-coverage-report -->', '']))
 
     def test_the_comment_refuses_an_artifact_off_the_shape(self) -> None:
         good = {'total': 90.0, 'tests': 'success', 'python': '3.15',

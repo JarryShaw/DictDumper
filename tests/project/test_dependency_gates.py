@@ -793,6 +793,7 @@ class DependencyGateScanTests(unittest.TestCase):
                 held + "mock.patch('os.sep', '/').start()", 'find_spec(N) is not None'),
             'a getattr of sys.modules read': ("found = getattr(sys, 'modules').get('json')", chain),
             'an entry of sys.modules got and compared with None': ('gone = sys.modules.get(N) is None', chain),
+            "sys.path's __len__ called": ('n = sys.path.__len__()', chain),
             'sys.version_info compared': ('new = sys.version_info >= (3, 8)', chain),
             'sys.executable in a list': ('argv = [sys.executable, os.sys.executable]', chain),
             'an attribute of _frozen_importlib read': (
@@ -859,6 +860,10 @@ class DependencyGateScanTests(unittest.TestCase):
             'patch.object of path on os.sys': "import os\nmock.patch.object(os.sys, 'path', []).start()",
             'site imported by __import__': "x = __import__('site')",
             'site imported by import_module': "x = importlib.import_module('site')",
+            'site imported by import_module given name=': "x = importlib.import_module(name='site')",
+            'site imported by __import__ given name=': "x = __import__(name='site')",
+            "site's addsitedir called off import_module given name=": (
+                "importlib.import_module(name='site').addsitedir('/x')"),
             "site's addsitedir resolved by name": "import pkgutil\nx = pkgutil.resolve_name('site:addsitedir')",
         }
         condition = 'importlib.util.find_spec(N) is not None'
@@ -2213,6 +2218,8 @@ class DependencyGateScanTests(unittest.TestCase):
                 "w = make()\nmock.patch('{:{}}.N'.format(__name__, w), 1)"),
             'patch given str.format of an item of a field': "mock.patch('{a[0]}.N'.format(a=[__name__]), 1)",
             'patch given str.format of an attribute of a field': "mock.patch('{0.x}.N'.format(__name__), 1)",
+            'patch given str.format of a field named by a superscript digit': (
+                "mock.patch('{\u00b2}.N'.format(__name__), 1)"),
             'patch given str.format called on str and given nothing': 'mock.patch(str.format(), 1)',
             'patch given % of __name__ with any width': "mock.patch('%40s.N' % __name__, 'yaml')",
             'patch given % of __name__ aligned left': "mock.patch('%-12s.N' % __name__, 'yaml')",
@@ -2338,6 +2345,7 @@ class DependencyGateScanTests(unittest.TestCase):
             'another module by str.format of a starred dict': "mock.patch('{m!r}.N'.format(**{'m': __name__}), 1)",
             'another module by str.format called on str': "mock.patch(str.format('{!r}.N', __name__), 1)",
             'another module by a str.format raising before it': "mock.patch('{:d}.{}.N'.format(__name__, __name__), 1)",
+            'another module by a str.format of a conversion it rejects': "mock.patch('{!x}.N'.format(__name__), 1)",
             'another module by a str.format whose template does not parse': "mock.patch('{'.format(__name__), 1)",
             'another module by str.format': "mock.patch('{}.N'.format('os'), 'yaml')",
             'another module by strings added': "mock.patch('os' + '.N', 1)",
@@ -4049,10 +4057,10 @@ class DependencyGateScanTests(unittest.TestCase):
         a ``start`` here running a function of another module, given as ``new_callable``, or a metaclass
         ``__dir__`` there, through ``spec``; a module on the way getting ``import_module`` or ``__import__`` from
         ``pydoc.locate`` or ``pkgutil.resolve_name``, or a module of this repository from ``locate``, and so
-        importing one that stores ``N`` here; a string target importing a module that stores ``N`` here; and a
-        plain import of that module. One spelling the name in pieces, as the first limit of
-        :mod:`tests._dependency_gates` names it, reads as requiring ``furo``, though ``N`` really is rebound, so
-        that a change reading more of it shows."""
+        importing one that stores ``N`` here; a string target importing a module that stores ``N`` here; and a plain
+        import of that module, or of one patching ``N`` here by ``patch.multiple`` given ``**``. One spelling the name
+        in pieces, as the first limit of :mod:`tests._dependency_gates` names it, reads as requiring ``furo``, though
+        ``N`` really is rebound, so that a change reading more of it shows."""
         probe = ("import sys\nimport tests\nfrom unittest import mock\nfrom importlib.util import find_spec\n"
                  "N = 'furo'\n")
         gated = GATED.format(header=probe + '{body}', condition='find_spec(N) is not None')
@@ -4092,6 +4100,10 @@ class DependencyGateScanTests(unittest.TestCase):
             'a string target importing a module storing N': (
                 {'other.py': 'X = 1\n' + store}, "mock.patch('tests.other.X', 2).start()"),
             'a plain import of a module storing N': ({'other.py': 'X = 1\n' + store}, 'import tests.other'),
+            'a plain import of a module patching N by patch.multiple given **': (
+                {'other.py': "import sys\nfrom unittest import mock\nkw = {'N': 'yaml'}\n"
+                             "mock.patch.multiple(sys.modules['tests.test_read'], **kw).start()\n"},
+                'import tests.other'),
             'a module spelling the name in pieces, a stated limit': (
                 {'other.py': "import sys\nsys.modules['tests.test' + '_read'].N = 'yaml'\n"}, 'import tests.other'),
         }
@@ -6410,7 +6422,7 @@ class DependencyGateScanTests(unittest.TestCase):
 
     def test_a_condition_passed_by_keyword_is_read_and_one_unpacked_is_refused(self) -> None:
         """``skipUnless(condition=...)`` gates as a condition passed first does; one passed through ``*`` or ``**``
-        cannot be read, so the scan refuses it (#319)."""
+        cannot be read, so the scan refuses it and reads no inline gate from it (#319)."""
         module = write_module(self.tmp_path, 'test_keyword.py', """
             import importlib.util
             import unittest
@@ -6437,6 +6449,7 @@ class DependencyGateScanTests(unittest.TestCase):
                     """)
                 with self.assertRaisesRegex(AssertionError, r'^test_unpacked\.py:5 gives skipUnless no condition'):
                     _dependency_gates.module_gates(module, 'test_unpacked.py')
+                self.assertEqual(_dependency_gates.module_inline_requirements(module), {})
 
     def test_an_or_of_probes_needs_one_side(self) -> None:
         """``find_spec('furo') or find_spec('yaml')`` runs on either; a side probing nothing voids it."""
@@ -6930,6 +6943,8 @@ class DependencyGateDegradationTests(unittest.TestCase):
             """)
         self.assertEqual(_dependency_gates.module_gates(module), ())
         self.assertEqual(_dependency_gates.module_flag_requirements(module), {})
+        suite(self, {'_broken.py': 'def (:\n'})
+        self.assertEqual(_dependency_gates.gated_scopes(), ())
 
     def test_a_missing_module_is_skipped_too(self) -> None:
         absent = self.tmp_path / 'test_absent.py'
@@ -6984,6 +6999,11 @@ class DependencyGateDegradationTests(unittest.TestCase):
     def test_a_dotted_module_resolves_through_its_top_level_package(self) -> None:
         self.assertEqual(_dependency_gates.extras_providing('yaml.cyaml'), frozenset({'test'}))
         self.assertEqual(_dependency_gates.extras_providing('jinja2.sandbox'), frozenset({'docs'}))
+
+    def test_a_module_the_core_requirements_provide_resolves_to_core(self) -> None:
+        fresh(self)
+        patch(self, 'MODULE_PROVIDERS', {'x': (_dependency_gates.CORE,)})
+        self.assertEqual(_dependency_gates.extras_providing('x'), frozenset({_dependency_gates.CORE}))
 
 
 if __name__ == '__main__':
