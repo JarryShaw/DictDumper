@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Fail where a package index does not list each of a leg's files by its own name (#230).
 
 The ``pypi`` job of :file:`.github/workflows/create-release.yml` runs, from the

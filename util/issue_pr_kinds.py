@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Regenerate the issue and pull request kinds the roles test reads (#437).
 
 :file:`tests/project/test_docs_issue_pr_roles_unit.py` checks that each

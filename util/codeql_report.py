@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Write CodeQL's run report: the repository's open code-scanning alerts, by severity (#156).
 
 The ``discussion`` job of :file:`.github/workflows/codeql-analysis.yml` runs, from

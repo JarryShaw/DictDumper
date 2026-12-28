@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Write a test workflow run's report from its check suite and its job summaries (#162, #436).
 
 The ``discussion`` job of :file:`.github/workflows/ci-reports.yml`, for Unit

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Post a run's report to its thread in a Discussions category (#162).
 
 The ``Post the report to Discussions`` step of the ``discussion`` job runs it in

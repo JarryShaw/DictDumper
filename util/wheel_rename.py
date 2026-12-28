@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Retag each ``dictdumper`` wheel named on the command line for the running interpreter (#230).
 
 Create Release's "Build Package" step runs it on each ``pypi`` leg, after

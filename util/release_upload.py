@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Attach files to an existing GitHub Release, leaving those it already has alone (#160).
 
 The step "Upload package to GitHub Release" of the ``pypi`` and ``conda`` jobs of

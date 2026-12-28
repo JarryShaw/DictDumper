@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Why a Create Release run did or did not release anything, in one place (#160).
 
 :file:`.github/workflows/create-release.yml`'s ``release_status`` job runs it as

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Which commit a release tag names, against the commit the run was created for (#160).
 
 :file:`.github/workflows/create-release.yml` runs it from the checkout's root,

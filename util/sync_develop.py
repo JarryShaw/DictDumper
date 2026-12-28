@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Merge ``main`` into ``develop`` while ``develop`` lacks commits of ``main`` (#158).
 
 ``main`` is the released line and ``develop`` carries the next release, so a fix

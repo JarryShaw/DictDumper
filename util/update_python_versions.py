@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Recompute the Python versions in :file:`.github/python-versions.toml` (#162).
 
 :file:`.github/workflows/cron-python-versions.yml` runs this weekly. It reads

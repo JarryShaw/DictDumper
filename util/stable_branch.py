@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Keep ``stable`` at ``main``'s head, for Read the Docs to build ``stable`` from (#158).
 
 Read the Docs builds its ``stable`` version from a branch named ``stable`` where one

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The Python versions in :file:`.github/python-versions.toml`, as the workflows read them (#149).
 
 Every workflow matrix that runs Python legs, and the version of every job that

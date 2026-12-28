@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Set each issue's and pull request's release milestone (#157).
 
 This is the script :file:`.github/workflows/milestone.yml` runs. :func:`action_for`

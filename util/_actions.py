@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The GitHub Actions plumbing the :file:`util/` scripts share.
 
 Workflow commands, ``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY`` writes, the

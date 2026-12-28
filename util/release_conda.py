@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The conda jobs' steps in Create Release and Conda Dry Run (#160, #384, #389).
 
 :file:`.github/workflows/create-release.yml`'s ``conda-build`` builds

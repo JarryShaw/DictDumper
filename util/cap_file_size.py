@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Run a command with every file it writes capped at :data:`LIMIT` bytes (#435).
 
 A test that writes without bound fills the runner's disk, and the run then fails

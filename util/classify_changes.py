@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Whether a pull request's changed files include code, or only tests (#149).
 
 The ``Classify the diff`` step of the ``changes`` job in

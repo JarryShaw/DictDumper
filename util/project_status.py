@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Set each item's *Status* on the project board, and each open issue's own status (#157).
 
 This is the script :file:`.github/workflows/project-status.yml` runs. The board's
