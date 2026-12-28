@@ -28,11 +28,18 @@ __all__ = ['TOML']
 
 #: A key TOML reads bare, which is written so.
 _BARE = re.compile(r'[A-Za-z0-9_-]+', re.ASCII)
-#: An ``isoformat()`` TOML reads as a date, a date-time or a time of the same
-#: value, the date-time with a UTC offset or without.
-_DATETIME = re.compile(r'\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:\d\d)?)?|\d\d:\d\d:\d\d(?:\.\d+)?',
-                       re.ASCII)
-#: A lone surrogate, which no TOML string holds.
+#: The shape ``isoformat()`` has for a date or a date-time, with a UTC offset
+#: or without, its fields captured; ``_append_date`` writes text of this shape
+#: bare where they are in range, which TOML reads as a date or a date-time.
+_DATETIME = re.compile(r'(?P<year>\d{4})-(?P<month>\d\d)-(?P<day>\d\d)'
+                       r'(?:T(?P<hour>\d\d):(?P<minute>\d\d):(?P<second>\d\d)(?:\.\d+)?'
+                       r'(?:[+-](?P<offset_hour>\d\d):(?P<offset_minute>\d\d))?)?', re.ASCII)
+#: The shape ``isoformat()`` has for a naive time, its fields captured;
+#: ``_append_date`` writes text of this shape bare where they are in range,
+#: which TOML reads as a time.
+_TIME = re.compile(r'(?P<hour>\d\d):(?P<minute>\d\d):(?P<second>\d\d)(?:\.\d+)?', re.ASCII)
+#: A surrogate, a high one directly before a low one included, which no TOML
+#: string holds.
 _SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
@@ -52,15 +59,16 @@ def _quote(value: object) -> str:
         else ``\\uXXXX`` in the BMP or ``\\UXXXXXXXX`` past it.
 
     Warns:
-        UnicodeWarning: ``value`` holds a lone surrogate, which is written as
-            the text of its ``\\uXXXX`` escape; the warning names ``value`` and
-            what it is written as.
+        UnicodeWarning: ``value`` holds a surrogate, a high one directly
+            before a low one included: each is written as the text of its
+            ``\\uXXXX`` escape, and the warning names ``value`` and what it is
+            written as.
 
     """
     text = str.__str__(value if isinstance(value, str) else str(value))
     safe, count = _SURROGATE.subn(lambda match: f'\\u{ord(match[0]):04x}', text)
     if count:
-        warn(f'TOML text {text!r} holds a lone surrogate, written as {safe!r}')
+        warn(f'TOML text {text!r} holds a surrogate, written as {safe!r}')
     return '"' + ''.join([ESCAPE_DCT.get(char) or (char if char.isprintable() else
                                                    f'\\u{ord(char):04x}' if ord(char) <= 0xFFFF else
                                                    f'\\U{ord(char):08x}') for char in safe]) + '"'
@@ -79,6 +87,33 @@ def _key(value: object) -> str:
     """
     text = spell(value)
     return text if _BARE.fullmatch(text) else _quote(text)
+
+
+def _in_range(match: re.Match[str] | None) -> bool:
+    """Whether each of the date, the time and the UTC offset ``match`` captures is in range.
+
+    Args:
+        match: match of ``_DATETIME`` or ``_TIME``, or :obj:`None`
+
+    Returns:
+        Whether :class:`datetime.date` and :class:`datetime.time` take the
+        fields of its date and its time, which refuses hour 24 and second 60,
+        and its offset is under 24 hours and 60 minutes; :obj:`False` for
+        :obj:`None`.
+
+    """
+    if match is None:
+        return False
+    # NOTE: not fromisoformat(), which takes +05:60 on 3.11 and 24:00:00 on 3.15, both of which tomllib refuses (#599).
+    fields = {name: int(text) for name, text in match.groupdict().items() if text is not None}
+    try:
+        if 'year' in fields:
+            datetime.date(fields['year'], fields['month'], fields['day'])
+        if 'hour' in fields:
+            datetime.time(fields['hour'], fields['minute'], fields['second'])
+    except ValueError:
+        return False
+    return fields.get('offset_hour', 0) < 24 and fields.get('offset_minute', 0) < 60
 
 
 class TOML(Dumper):
@@ -100,9 +135,10 @@ class TOML(Dumper):
     TOML has no null, so a key whose value is :obj:`None` is left out, and so is
     :obj:`None` in an array. Nor does it define a table or a key twice, so a block
     named as an earlier one is refused, and so is one holding two keys of one
-    spelling in a table, such as ``1`` and ``'1'``. A lone surrogate, which no
-    TOML string holds, is written as the text of its ``\\uXXXX`` escape, warning
-    with :exc:`UnicodeWarning`.
+    spelling in a table, such as ``1`` and ``'1'``. A surrogate, which no TOML
+    string holds, is written as the text of its ``\\uXXXX`` escape, warning
+    with :exc:`UnicodeWarning`, so a high surrogate directly before a low one
+    is two escapes.
 
     .. versionadded:: 1.1.0
 
@@ -354,15 +390,19 @@ class TOML(Dumper):
             file: text stream the block goes to
 
         Notes:
-            The ``isoformat()`` is written as it is where TOML reads it as a
-            date, a time or a date-time, an aware one as an offset date-time and
-            a naive one as a local date-time, and quoted as a string where it
-            does not, as for an aware time or an offset of a fraction of a minute.
+            The ``isoformat()`` is written as it is where it has the shape
+            ``isoformat()`` has for a date, a naive time or a date-time, each
+            field in range, which TOML reads as one, an aware date-time as an
+            offset date-time and a naive one as a local date-time. Other text is
+            quoted as a string, as for an aware time, an offset of a fraction of
+            a minute, a subclass's ``2021-02-29``, or its ``2020-01-31 20:15:10``,
+            which TOML would read as a date-time.
 
         """
         text = value.isoformat()
         text = str.__str__(text if isinstance(text, str) else str(text))
-        file.write(f' {text}' if _DATETIME.fullmatch(text) else f' {_quote(text)}')
+        bare = _in_range(_DATETIME.fullmatch(text) or _TIME.fullmatch(text))
+        file.write(f' {text}' if bare else f' {_quote(text)}')
 
     def _append_number(self, value: int | float, file: TextIO) -> None:
         """Call this function to write number contents.

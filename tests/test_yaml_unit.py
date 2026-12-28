@@ -3,11 +3,12 @@
 
 The layout is pinned by ``test_layout``, and an explicit key's and an implicit one's by
 ``test_long_keys_written_explicit`` and ``test_keys_up_to_1024_characters_implicit`` (#576); ``test_new_file_is_empty``
-and ``test_each_call_appends_a_document`` compare bytes, a new file's and those each call leaves in place;
-``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a frozendict
-gives, on ``YAML`` and on a subclass replacing the dict entry, against the file ``YAML`` writes for the same dict
-(#584); every other case compares what PyYAML reads back, a value of each type the registry takes against its own type
-and ``repr``, and a key or a block name against the text ``JSON`` spells it as.
+and ``test_each_call_appends_a_document`` compare bytes, a new file's and those each call leaves in place, and
+``test_escapes_spelt_by_code_point``, ``test_non_ascii_digit_date_text_quoted`` and ``test_in_range_date_text_bare`` a
+value's; ``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a
+frozendict gives, on ``YAML`` and on a subclass replacing the dict entry, against the file ``YAML`` writes for the
+same dict (#584); every other case compares what PyYAML reads back, a value of each type the registry takes against
+its own type and ``repr``, and a key or a block name against the text ``JSON`` spells it as.
 
 """
 
@@ -15,6 +16,7 @@ import array
 import datetime
 import math
 import os
+import re
 import sys
 import unittest
 import warnings
@@ -58,6 +60,31 @@ NATIVE = {
     'utc': datetime.datetime(2020, 1, 31, 20, 15, 10, tzinfo=datetime.timezone.utc),
     'early': datetime.datetime(1, 1, 1),
     'nested': [[{'a': [[], {}]}], {}, []],
+}
+
+#: Subclass ``isoformat()`` texts of a date's or a date-time's shape with a field out of range, which YAML reads as
+#: no timestamp or, for ``+05:60``, as one of another offset (#599).
+OUT_OF_RANGE = ['2021-02-29', '2020-02-30', '2020-13-01', '2020-00-00', '0000-01-01', '2020-01-01T24:00:00',
+                '2020-01-01T23:59:60', '2020-01-01T12:00:00+24:00', '2020-01-01T12:00:00-99:00',
+                '2020-01-01T12:00:00+05:60']
+
+#: Arabic-Indic digits for the ASCII ones, which ``int()`` reads as digits too.
+ARABIC_DIGITS = {ord(digit): 0x0660 + int(digit) for digit in '0123456789'}
+#: A date's, a date-time's and a time's ``isoformat()`` in Arabic-Indic digits, which PyYAML reads as no timestamp.
+NON_ASCII_DIGITS = [text.translate(ARABIC_DIGITS) for text in ('2020-01-31', '2020-01-31T20:15:10', '20:15:10')]
+
+#: Subclass ``isoformat()`` texts the reader takes as a date-time, in forms ``isoformat()`` never gives (#599).
+OTHER_FORMS = ['2020-01-31 20:15:10', '2020-01-31t20:15:10', '2020-01-31T20:15:10Z']
+
+#: Subclass ``isoformat()`` texts at the edges of each field's range, and the timestamp YAML reads each as (#599).
+IN_RANGE = {
+    '2020-02-29': datetime.date(2020, 2, 29),
+    '0001-01-01': datetime.date(1, 1, 1),
+    '9999-12-31T23:59:59.999999+23:59': datetime.datetime(
+        9999, 12, 31, 23, 59, 59, 999999, tzinfo=datetime.timezone(datetime.timedelta(hours=23, minutes=59))),
+    '2020-01-01T00:00:00-23:59': datetime.datetime(
+        2020, 1, 1, tzinfo=datetime.timezone(-datetime.timedelta(hours=23, minutes=59))),
+    '2020-01-01T00:00:00-00:00': datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc),
 }
 
 
@@ -118,6 +145,13 @@ class TestYAMLFile(unittest.TestCase):
         dictdumper.YAML(self.path)(block, name='x')
         self.assertEqual(documents(self.path), [{'name': 'x', 'value': block}])
 
+    def test_escapes_spelt_by_code_point(self) -> None:
+        """A printable character is written raw, past ASCII too, and any other with no short escape as ``\\uXXXX``
+        in the BMP, U+FFFF included, and as ``\\UXXXXXXXX`` past it; the case of the hex digits is not pinned."""
+        dictdumper.YAML(self.path)({'k': 'é' + chr(0xFFFF) + chr(0xE0001) + chr(0x7F)}, name='x')
+        written = re.sub(r'(?<=\\[uU])[0-9A-Fa-f]+', lambda match: match[0].lower(), read_text(self.path))
+        self.assertEqual(written, '---\nname: "x"\nvalue:\n  "k": "é\\uffff\\U000e0001\\u007f"\n')
+
     def test_each_call_appends_a_document(self) -> None:
         """A call leaves every byte before it as it was, and the stream reads back a document per block."""
         dumper = dictdumper.YAML(self.path)
@@ -161,20 +195,43 @@ class TestYAMLFile(unittest.TestCase):
     def test_lone_surrogates_written_as_escapes(self) -> None:
         """A lone surrogate, whose escape libyaml refuses, is written as the text of its escape, a high surrogate
         directly before a low one as two, with a warning for each value, key and block name holding one, a value
-        of a single surrogate included (#577)."""
+        of a single surrogate included (#577); the warning names a ``str`` subclass's text by its characters,
+        whatever its ``__repr__``."""
         text = JSON_STRINGS['lone_surrogates'] + ' pair\ud83d\ude00'
         safe = text.encode('ascii', 'backslashreplace').decode()
         with warnings.catch_warnings(record=True, action='always') as caught:
             dictdumper.YAML(self.path)({text: [text]}, name=text)
         self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
         self.assertEqual({str(item.message) for item in caught},
-                         {f'YAML text {text!r} holds a lone surrogate, written as {safe!r}'})
+                         {f'YAML text {text!r} holds a surrogate, written as {safe!r}'})
         self.assertEqual(documents(self.path), [{'name': safe, 'value': {safe: [safe]}}])
         with warnings.catch_warnings(action='error'):
             dictdumper.YAML(self.path)({safe: safe}, name='plain')
         self.assertEqual(documents(self.path), [{'name': 'plain', 'value': {safe: safe}}])
-        with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate'):
+        with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate'):
             dictdumper.YAML(self.path)({'v': '\ud800'}, name='one')
+
+        class Masked(str):
+            def __repr__(self) -> str:
+                return 'Masked()'
+
+        masked = 'a' + chr(0xD800)
+        with warnings.catch_warnings(record=True, action='always') as caught:
+            dictdumper.YAML(self.path)({'v': Masked(masked)}, name='masked')
+        self.assertEqual(len(caught), 1)
+        self.assertRegex(str(caught[0].message), re.escape(f'YAML text {masked!r} holds'))
+
+    def test_surrogate_pair_written_as_escapes(self) -> None:
+        """A high surrogate directly before a low one, whose escapes libyaml refuses too, is two escapes, warning that
+        the text holds a surrogate, in a value, a key and a block name alike (#596)."""
+        text = 'a' + chr(0xD83D) + chr(0xDE00) + 'b'
+        safe = text.encode('ascii', 'backslashreplace').decode()
+        with warnings.catch_warnings(record=True, action='always') as caught:
+            dictdumper.YAML(self.path)({text: [text]}, name=text)
+        self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
+        self.assertEqual({str(item.message) for item in caught},
+                         {f'YAML text {text!r} holds a surrogate, written as {safe!r}'})
+        self.assertEqual(documents(self.path), [{'name': safe, 'value': {safe: [safe]}}])
 
     def test_every_registered_type_reads_back(self) -> None:
         """A value of each type an entry takes, on ``YAML`` or ``Dumper``, reads back as itself, as the record
@@ -257,6 +314,58 @@ class TestYAMLFile(unittest.TestCase):
                 with self.subTest(case=case, type=type(value).__mro__[1].__name__):
                     Registered(self.path)({'v': value, text: [value]}, name='block')
                     self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': text, text: [text]}}])
+
+    def test_out_of_range_date_text_quoted(self) -> None:
+        """A subclass's ``isoformat()`` of a date's or a date-time's shape with a field out of range, such as
+        ``2021-02-29``, hour 24, second 60 or an offset of 24 hours or 60 minutes, is quoted and reads back as its
+        text (#599)."""
+        class Registered(dictdumper.YAML):
+            __type__ = {datetime.time: '_append_date'}
+
+        for text in OUT_OF_RANGE:
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    Registered(self.path)({'v': value, 'a': [value]}, name='block')
+                    self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': text, 'a': [text]}}])
+
+    def test_non_ascii_digit_date_text_quoted(self) -> None:
+        """A subclass's ``isoformat()`` of a date's, a date-time's or a time's shape in Arabic-Indic digits is quoted,
+        which the written text shows, since PyYAML reads it back as the same string bare too (#599)."""
+        class Registered(dictdumper.YAML):
+            __type__ = {datetime.time: '_append_date'}
+
+        for text in NON_ASCII_DIGITS:
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    Registered(self.path)({'v': value}, name='block')
+                    self.assertEqual(read_text(self.path), f'---\nname: "block"\nvalue:\n  "v": "{text}"\n')
+                    self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': text}}])
+
+    def test_other_date_forms_quoted(self) -> None:
+        """A subclass's ``isoformat()`` in a form PyYAML reads as a timestamp but ``isoformat()`` never gives, a
+        space or a ``t`` for its ``T`` or a ``Z`` for its offset, is quoted and reads back as its text (#599)."""
+        class Registered(dictdumper.YAML):
+            __type__ = {datetime.time: '_append_date'}
+
+        for text in OTHER_FORMS:
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    Registered(self.path)({'v': value}, name='block')
+                    self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': text}}])
+
+    def test_in_range_date_text_bare(self) -> None:
+        """A subclass's ``isoformat()`` at the edges of each field's range is written as it is and reads back as the
+        timestamp it spells (#599)."""
+        class Registered(dictdumper.YAML):
+            __type__ = {datetime.time: '_append_date'}
+
+        for text, back in IN_RANGE.items():
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    Registered(self.path)({'v': value}, name='block')
+                    self.assertEqual(read_text(self.path), f'---\nname: "block"\nvalue:\n  "v": {text}\n')
+                    (document,) = documents(self.path)
+                    self.assertTrue(same(document['value']['v'], back))
 
     def test_date_isoformat_not_a_str(self) -> None:
         """A date whose ``isoformat()`` is no ``str`` is written by its ``str()``, as a timestamp where YAML reads it

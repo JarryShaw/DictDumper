@@ -1,16 +1,20 @@
 """``TOML`` output: a table per block, read back with ``tomllib`` (#221).
 
-The layout is pinned by ``test_layout``, and ``test_frozendict_written_as_a_dict`` and
-``test_frozendict_keeps_the_format_writer`` compare the file a frozendict gives, on ``TOML`` and on a subclass replacing
-the dict entry, against the file ``TOML`` writes for the same dict (#584); every other case compares what ``tomllib``
-reads back, a value of each type the registry takes against its own type and ``repr``, or against what ``JSON`` writes
-with each ``None`` dropped, and a key or a block name against the text ``JSON`` spells it as.
+The layout is pinned by ``test_layout``; ``test_new_file_is_empty``, ``test_each_call_appends_a_table`` and
+``test_duplicates_refused`` compare bytes, a new file's and those a call leaves in place, and
+``test_escapes_spelt_by_code_point`` and ``test_in_range_date_text_bare`` a value's;
+``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a frozendict
+gives, on ``TOML`` and on a subclass replacing the dict entry, against the file ``TOML`` writes for the same dict
+(#584); every other case compares what ``tomllib`` reads back, a value of each type the registry takes against its
+own type and ``repr``, or against what ``JSON`` writes with each ``None`` dropped, and a key or a block name against
+the text ``JSON`` spells it as.
 
 """
 
 import datetime
 import math
 import os
+import re
 import tomllib
 import unittest
 import warnings
@@ -45,6 +49,34 @@ NATIVE = {
     'time': datetime.time(20, 15, 10, 5),
     'nested': [[{'a': [[], {}]}], {}, []],
     'tables_in_tables': [{'a': {'b': [{'c': 1}, {'d': {}}]}}, {}],
+}
+
+#: Subclass ``isoformat()`` texts of a date's, a date-time's or a time's shape with a field out of range, which TOML
+#: reads as none of them (#599).
+OUT_OF_RANGE = ['2021-02-29', '2020-02-30', '2020-13-01', '2020-00-00', '0000-01-01', '2020-01-01T24:00:00',
+                '2020-01-01T23:59:60', '2020-01-01T12:00:00+24:00', '2020-01-01T12:00:00-99:00',
+                '2020-01-01T12:00:00+05:60', '24:00:00', '25:00:00', '23:59:60']
+
+#: Arabic-Indic digits for the ASCII ones, which ``int()`` reads as digits too.
+ARABIC_DIGITS = {ord(digit): 0x0660 + int(digit) for digit in '0123456789'}
+#: A date's, a date-time's and a time's ``isoformat()`` in Arabic-Indic digits, which ``tomllib`` reads as none
+#: of them.
+NON_ASCII_DIGITS = [text.translate(ARABIC_DIGITS) for text in ('2020-01-31', '2020-01-31T20:15:10', '20:15:10')]
+
+#: Subclass ``isoformat()`` texts the reader takes as a date-time, in forms ``isoformat()`` never gives (#599).
+OTHER_FORMS = ['2020-01-31 20:15:10', '2020-01-31t20:15:10', '2020-01-31T20:15:10Z']
+
+#: Subclass ``isoformat()`` texts at the edges of each field's range, and the value TOML reads each as (#599).
+IN_RANGE = {
+    '2020-02-29': datetime.date(2020, 2, 29),
+    '0001-01-01': datetime.date(1, 1, 1),
+    '9999-12-31T23:59:59.999999+23:59': datetime.datetime(
+        9999, 12, 31, 23, 59, 59, 999999, tzinfo=datetime.timezone(datetime.timedelta(hours=23, minutes=59))),
+    '2020-01-01T00:00:00-23:59': datetime.datetime(
+        2020, 1, 1, tzinfo=datetime.timezone(-datetime.timedelta(hours=23, minutes=59))),
+    '2020-01-01T00:00:00-00:00': datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc),
+    '23:59:59.999999': datetime.time(23, 59, 59, 999999),
+    '00:00:00': datetime.time(0, 0),
 }
 
 
@@ -111,12 +143,19 @@ class TestTOMLFile(unittest.TestCase):
         bare where TOML reads it so; an array, and a table in one, inline; each value one space after its ``=``."""
         dumper = dictdumper.TOML(self.path)
         dumper({'t': {'u': 1}, 'a': [{'b': 1}, {}], 'c d': [1, {'e': [], 'f': {}}], 'g': None, 'h': [], 's': 'v',
-                'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=datetime.UTC)},
-               name='x')
+                'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=datetime.UTC),
+                'K_9-z': 1}, name='x')
         dumper({}, name='Frame 2')
         self.assertEqual(read_text(self.path), '[x]\n"c d" = [ 1, { e = [], f = {} } ]\nh = []\ns = "v"\nk = true\n'
-                                               'd = 2020-01-31\nz = "01:02:03+00:00"\n\n[x.t]\nu = 1\n\n'
+                                               'd = 2020-01-31\nz = "01:02:03+00:00"\nK_9-z = 1\n\n[x.t]\nu = 1\n\n'
                                                '[[x.a]]\nb = 1\n\n[[x.a]]\n\n["Frame 2"]\n')
+
+    def test_escapes_spelt_by_code_point(self) -> None:
+        """A printable character is written raw, past ASCII too, and any other with no short escape as ``\\uXXXX``
+        in the BMP, U+FFFF included, and as ``\\UXXXXXXXX`` past it; the case of the hex digits is not pinned."""
+        dictdumper.TOML(self.path)({'k': 'é' + chr(0xFFFF) + chr(0xE0001) + chr(0x7F)}, name='x')
+        written = re.sub(r'(?<=\\[uU])[0-9A-Fa-f]+', lambda match: match[0].lower(), read_text(self.path))
+        self.assertEqual(written, '[x]\nk = "é\\uffff\\U000e0001\\u007f"\n')
 
     def test_each_call_appends_a_table(self) -> None:
         """A call leaves every byte before it as it was, and the document reads back a table per block."""
@@ -159,17 +198,40 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_lone_surrogates_written_as_escapes(self) -> None:
         """A lone surrogate, which no TOML string holds, is written as the text of its escape, with a warning,
-        in a value, a key and a block name alike, a value of a single surrogate included."""
+        in a value, a key and a block name alike, a value of a single surrogate included; the warning names a
+        ``str`` subclass's text by its characters, whatever its ``__repr__``."""
         text = JSON_STRINGS['lone_surrogates']
         safe = text.encode('ascii', 'backslashreplace').decode()
-        with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate') as caught:
+        with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate') as caught:
             dictdumper.TOML(self.path)({text: [text]}, name=text)
         self.assertEqual(caught.filename, __file__)
         self.assertEqual(load(self.path), {safe: {safe: [safe]}})
         with warnings.catch_warnings(action='error'):
             dictdumper.TOML(self.path)({safe: safe}, name='plain')
-        with self.assertWarnsRegex(UnicodeWarning, 'lone surrogate'):
+        with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate'):
             dictdumper.TOML(self.path)({'v': '\ud800'}, name='one')
+
+        class Masked(str):
+            def __repr__(self) -> str:
+                return 'Masked()'
+
+        masked = 'a' + chr(0xD800)
+        with warnings.catch_warnings(record=True, action='always') as caught:
+            dictdumper.TOML(self.path)({'v': Masked(masked)}, name='masked')
+        self.assertEqual(len(caught), 1)
+        self.assertRegex(str(caught[0].message), re.escape(f'TOML text {masked!r} holds'))
+
+    def test_surrogate_pair_written_as_escapes(self) -> None:
+        """A high surrogate directly before a low one, whose escapes ``tomllib`` refuses too, is two escapes, warning
+        that the text holds a surrogate, in a value, a key and a block name alike (#596)."""
+        text = 'a' + chr(0xD83D) + chr(0xDE00) + 'b'
+        safe = text.encode('ascii', 'backslashreplace').decode()
+        with warnings.catch_warnings(record=True, action='always') as caught:
+            dictdumper.TOML(self.path)({text: [text]}, name=text)
+        self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
+        self.assertEqual({str(item.message) for item in caught},
+                         {f'TOML text {text!r} holds a surrogate, written as {safe!r}'})
+        self.assertEqual(load(self.path), {safe: {safe: [safe]}})
 
     def test_every_registered_type_reads_back(self) -> None:
         """A value of each type an entry takes, on ``TOML`` or ``Dumper``, reads back as itself, as the record
@@ -228,6 +290,44 @@ class TestTOMLFile(unittest.TestCase):
                 with self.subTest(case=case, type=type(value).__mro__[1].__name__):
                     dictdumper.TOML(self.path)({'v': value, text: [value]}, name='block')
                     self.assertEqual(load(self.path), {'block': {'v': text, text: [text]}})
+
+    def test_out_of_range_date_text_quoted(self) -> None:
+        """A subclass's ``isoformat()`` of a date's, a date-time's or a time's shape with a field out of range, such
+        as ``2021-02-29``, hour 24, second 60 or an offset of 24 hours or 60 minutes, is quoted and reads back as its
+        text (#599)."""
+        for text in OUT_OF_RANGE:
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    dictdumper.TOML(self.path)({'v': value, 'a': [value]}, name='block')
+                    self.assertEqual(load(self.path), {'block': {'v': text, 'a': [text]}})
+
+    def test_non_ascii_digit_date_text_quoted(self) -> None:
+        """A subclass's ``isoformat()`` of a date's, a date-time's or a time's shape in Arabic-Indic digits is quoted
+        and reads back as its text (#599)."""
+        for text in NON_ASCII_DIGITS:
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    dictdumper.TOML(self.path)({'v': value}, name='block')
+                    self.assertEqual(load(self.path), {'block': {'v': text}})
+
+    def test_other_date_forms_quoted(self) -> None:
+        """A subclass's ``isoformat()`` in a form ``tomllib`` reads as a date-time but ``isoformat()`` never gives, a
+        space or a ``t`` for its ``T`` or a ``Z`` for its offset, is quoted and reads back as its text (#599)."""
+        for text in OTHER_FORMS:
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    dictdumper.TOML(self.path)({'v': value}, name='block')
+                    self.assertEqual(load(self.path), {'block': {'v': text}})
+
+    def test_in_range_date_text_bare(self) -> None:
+        """A subclass's ``isoformat()`` at the edges of each field's range is written as it is and reads back as the
+        value it spells (#599)."""
+        for text, back in IN_RANGE.items():
+            for value in dated(text):
+                with self.subTest(text=text, type=type(value).__mro__[1].__name__):
+                    dictdumper.TOML(self.path)({'v': value}, name='block')
+                    self.assertEqual(read_text(self.path), f'[block]\nv = {text}\n')
+                    self.assertTrue(same(load(self.path)['block']['v'], back))
 
     def test_date_isoformat_not_a_str(self) -> None:
         """A date whose ``isoformat()`` is no ``str`` is written by its ``str()``, natively where TOML reads it so."""
