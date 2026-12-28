@@ -342,8 +342,9 @@ class Dumper(abc.ABC):
 
         .. versionchanged:: 1.1.0
 
-           On Python 3.15 and later, it no longer sees a :class:`frozendict` or
-           a :class:`sentinel` (:issue:`584`).
+           On Python 3.15 and later, it no longer sees a :class:`sentinel`, nor
+           a :class:`frozendict` on a built-in dumper or a subclass of one
+           (:issue:`584`).
 
         """
         raise DumperError(f'unsupported content type: {type(o).__name__}')
