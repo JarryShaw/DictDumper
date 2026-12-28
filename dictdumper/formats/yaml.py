@@ -28,14 +28,17 @@ from dictdumper.utilities.warnings import warn
 
 __all__ = ['YAML']
 
-#: An ``isoformat()`` YAML 1.1 reads as a timestamp of the same value: a date,
-#: or a date and a time, with a fraction and a UTC offset or without.
-_TIMESTAMP = re.compile(r'\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:\d\d)?)?', re.ASCII)
+#: The shape ``isoformat()`` has for a date or a date-time, with a fraction and
+#: a UTC offset or without, its fields captured; ``_append_date`` writes text of
+#: this shape bare where they are in range, which YAML 1.1 reads as a timestamp.
+_TIMESTAMP = re.compile(r'(?P<year>\d{4})-(?P<month>\d\d)-(?P<day>\d\d)'
+                        r'(?:T(?P<hour>\d\d):(?P<minute>\d\d):(?P<second>\d\d)(?:\.\d+)?'
+                        r'(?:[+-](?P<offset_hour>\d\d):(?P<offset_minute>\d\d))?)?', re.ASCII)
 #: The most characters YAML reads as an implicit key, its quotes and escapes
 #: included.
 _IMPLICIT = 1024
-#: A lone surrogate, which YAML's character set leaves out, so libyaml refuses
-#: its escape.
+#: A surrogate, a high one directly before a low one included, which YAML's
+#: character set leaves out, so libyaml refuses its escape.
 _SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
@@ -55,18 +58,46 @@ def _quote(value: object) -> str:
         else ``\\uXXXX`` in the BMP or ``\\UXXXXXXXX`` past it.
 
     Warns:
-        UnicodeWarning: ``value`` holds a lone surrogate, which is written as
-            the text of its ``\\uXXXX`` escape; the warning names ``value`` and
-            what it is written as.
+        UnicodeWarning: ``value`` holds a surrogate, a high one directly
+            before a low one included: each is written as the text of its
+            ``\\uXXXX`` escape, and the warning names ``value`` and what it is
+            written as.
 
     """
     text = str.__str__(value if isinstance(value, str) else str(value))
     safe, count = _SURROGATE.subn(lambda match: f'\\u{ord(match[0]):04x}', text)
     if count:
-        warn(f'YAML text {text!r} holds a lone surrogate, written as {safe!r}')
+        warn(f'YAML text {text!r} holds a surrogate, written as {safe!r}')
     return '"' + ''.join([ESCAPE_DCT.get(char) or (char if char.isprintable() else
                                                    f'\\u{ord(char):04x}' if ord(char) <= 0xFFFF else
                                                    f'\\U{ord(char):08x}') for char in safe]) + '"'
+
+
+def _in_range(match: re.Match[str] | None) -> bool:
+    """Whether each of the date, the time and the UTC offset ``match`` captures is in range.
+
+    Args:
+        match: match of ``_TIMESTAMP``, or :obj:`None`
+
+    Returns:
+        Whether :class:`datetime.date` and :class:`datetime.time` take the
+        fields of its date and its time, which refuses hour 24 and second 60,
+        and its offset is under 24 hours and 60 minutes; :obj:`False` for
+        :obj:`None`.
+
+    """
+    if match is None:
+        return False
+    # NOTE: not fromisoformat(), which takes T24:00:00 on 3.15, which PyYAML refuses, and +05:60 on 3.11, which
+    # PyYAML reads as +06:00 (#599).
+    fields = {name: int(text) for name, text in match.groupdict().items() if text is not None}
+    try:
+        datetime.date(fields['year'], fields['month'], fields['day'])
+        if 'hour' in fields:
+            datetime.time(fields['hour'], fields['minute'], fields['second'])
+    except ValueError:
+        return False
+    return fields.get('offset_hour', 0) < 24 and fields.get('offset_minute', 0) < 60
 
 
 class YAML(Dumper):
@@ -89,9 +120,10 @@ class YAML(Dumper):
     as the text :func:`~dictdumper.utilities.spelling.spell` gives it. A key
     whose quoted text is longer than 1024 characters, the most YAML reads as an
     implicit key, is written as an explicit key, ``? "key"`` and then ``: value``
-    on the next row, as PyYAML's emitter writes a long key. A lone surrogate,
-    whose escape libyaml refuses, is written as the text of its ``\\uXXXX``
-    escape, warning with :exc:`UnicodeWarning`.
+    on the next row, as PyYAML's emitter writes a long key. A surrogate, whose
+    escape libyaml refuses, is written as the text of its ``\\uXXXX`` escape,
+    warning with :exc:`UnicodeWarning`, so a high surrogate directly before a
+    low one is two escapes.
 
     .. versionadded:: 1.1.0
 
@@ -242,14 +274,17 @@ class YAML(Dumper):
             file: text stream the block goes to
 
         Notes:
-            The ``isoformat()`` is written as it is where YAML reads it as a
-            timestamp, and quoted as a string where it does not, as for an
-            offset of a fraction of a minute.
+            The ``isoformat()`` is written as it is where it has the shape
+            ``isoformat()`` has for a date or a date-time, each field in range,
+            which YAML reads as a timestamp. Other text is quoted as a string,
+            as for an offset of a fraction of a minute, a subclass's
+            ``2021-02-29``, or its ``2020-01-31 20:15:10``, which YAML would read
+            as a timestamp.
 
         """
         text = value.isoformat()
         text = str.__str__(text if isinstance(text, str) else str(text))
-        file.write(f' {text}' if _TIMESTAMP.fullmatch(text) else f' {_quote(text)}')
+        file.write(f' {text}' if _in_range(_TIMESTAMP.fullmatch(text)) else f' {_quote(text)}')
 
     def _append_number(self, value: int | float, file: TextIO) -> None:
         """Call this function to write number contents.
