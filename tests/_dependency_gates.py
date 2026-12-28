@@ -712,7 +712,8 @@ def _builtins_set(tree: ast.Module, own: str) -> bool:
     of it as an attribute, augmented too, ``setattr``, ``delattr``, ``__setattr__`` or ``__delattr__``,
     ``patch.object`` or ``patch.multiple``, of a string naming :mod:`builtins` too, a string target ``patch`` is given,
     as ``'builtins.isinstance'``, or ``patch.dict`` of a string naming its ``__dict__``, a name this scan cannot spell
-    standing for any but as the target ``patch.multiple`` is given. A store on an owner it cannot trace sets none, as
+    standing for any, but a target it cannot spell, given ``patch``, ``patch.dict`` or ``patch.multiple``, standing
+    for none, as ``patch('builtins.' + k)`` does. A store on an owner it cannot trace sets none, as
     ``ns.id = 1`` does not, nor does ``patch.dict`` given ``'os.__builtins__'``."""
     patch = frozenset({'patch'})
     patchers = _call_aliases(tree, patch)
@@ -2957,8 +2958,8 @@ def _path_changed(tree: ast.Module) -> bool:
     :mod:`sys`, or imports :mod:`site` at all, by a string too, whose ``addsitedir`` and ``main`` add to it and run
     ``.pth`` files; changes one by ``setattr`` or ``delattr``, or a patch of any kind naming it or given a name it
     cannot spell, off what may be ``sys`` but a string ``patch.multiple`` is given, as
-    ``patch.multiple('sys', meta_path=[])`` is, or by a string target ``patch`` cannot read as off anything else,
-    wherever in the module it is."""
+    ``patch.multiple('sys', meta_path=[])`` is, or by a string target ``patch``, or ``patch.dict`` where this scan
+    spells it, cannot read as off anything else, as ``patch.dict('os.path', {})`` is, wherever in the module it is."""
     bound = _name_bindings(tree)
     paths = {name: tuple(found) for name, found in _import_paths(tree).items()}
     names, defs = _sys_names(tree, paths)
@@ -3005,6 +3006,10 @@ def _path_changed(tree: ast.Module) -> bool:
         if method == '':
             spelt = _spelt(_argument(node, 0, 'target'), '')
             if spelt is None or spelt.replace(':', '.').rpartition('.')[2] in _SEARCHED:
+                return True
+        elif method == 'dict':
+            spelt = _spelt(_argument(node, 0, 'in_dict'), '')
+            if spelt is not None and spelt.replace(':', '.').rpartition('.')[2] in _SEARCHED:
                 return True
         elif method in ('object', 'multiple') and _sys_like(_argument(node, 0, 'target'), paths, names, defs):
             attributes = [_spelt(_argument(node, 1, 'attribute'), '')] if method == 'object' else [
