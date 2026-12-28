@@ -9,9 +9,11 @@ text ``JSON`` spells it as.
 
 """
 
+import array
 import datetime
 import math
 import os
+import sys
 import unittest
 import warnings
 from collections.abc import Iterator
@@ -275,22 +277,48 @@ class TestYAMLFile(unittest.TestCase):
 
     def test_binary_by_its_buffer(self) -> None:
         """A ``bytearray`` or ``memoryview`` a subclass registers to the binary writer is written by its bytes, a
-        ``bytearray`` subclass's never those of its own ``__iter__`` or ``__buffer__``, which CPython reads from 3.12
-        (PEP 688): on 3.11 the ``__buffer__`` pins nothing."""
-        class Registered(dictdumper.YAML):
-            __type__ = {bytearray: '_append_binary', memoryview: '_append_binary'}
-
+        ``bytearray`` subclass's never those of its own ``__iter__``, ``__bytes__`` or ``__buffer__``; CPython reads a
+        ``__buffer__`` from 3.12 (PEP 688), so on 3.11 that one pins nothing. Another type is read by its buffer, never
+        by its ``__bytes__``: from 3.12 one a ``__buffer__`` it defines gives, and on 3.11 one with no other raises
+        ``TypeError``; PyPy 3.12, like 3.11, reads an ``array.array`` subclass by the array's own buffer (#478)."""
         class Overriding(bytearray):
             def __iter__(self) -> Iterator[int]:
                 return iter(b'zz')
 
+            def __bytes__(self) -> bytes:
+                return b'zz'
+
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'zz')
+
+        class Exporter:
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'ab')
+
+        class Exported(array.array):
+            def __buffer__(self, flags: int, /) -> memoryview:
+                return memoryview(b'zz')
+
+            def __bytes__(self) -> bytes:
+                return b'yy'
+
+        class Registered(dictdumper.YAML):
+            __type__ = {bytearray: '_append_binary', memoryview: '_append_binary', Exporter: '_append_binary',
+                        array.array: '_append_binary'}
 
         for value in (bytearray(b'\x00\xff'), Overriding(b'\x00\xff'), memoryview(b'\x00\xff')):
             with self.subTest(type=type(value).__name__):
                 Registered(self.path)({'v': value}, name='block')
                 self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': b'\x00\xff'}}])
+        if sys.version_info >= (3, 12):
+            exported = b'ab' if sys.implementation.name == 'pypy' else b'zz'
+            Registered(self.path)({'e': Exporter(), 'a': Exported('B', b'ab')}, name='block')
+            self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'e': b'ab', 'a': exported}}])
+        else:
+            Registered(self.path)({'a': Exported('B', b'ab')}, name='block')
+            self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'a': b'ab'}}])
+            with self.assertRaises(TypeError):
+                Registered(self.path)({'e': Exporter()}, name='block')
 
     @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
     def test_frozendict_written_as_a_dict(self) -> None:
