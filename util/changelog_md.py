@@ -20,9 +20,10 @@ The conversion
 The entries are written in a small reStructuredText subset, so the conversion is
 these mechanical rules rather than a document converter:
 
-1. a setext heading becomes an ATX heading, one level per underline character:
-   ``=`` (the version heading) is ``##``, ``-`` (a section) is ``###`` and ``~``
-   (an ``Added``/``Changed``/``Fixed`` subsection) is ``####``;
+1. a setext heading that starts a block becomes an ATX heading, one level per
+   underline character: ``=`` (the version heading) is ``##``, ``-`` (a section)
+   is ``###`` and ``~`` (an ``Added``/``Changed``/``Fixed`` subsection) is
+   ``####``;
 2. ``:rfc:`NNNN``` and ``:rfc:`NNNN#section-3``` become links to the IETF
    datatracker, every role in :data:`EXTLINKS` (``:issue:``, ``:pr:`` ...) a link
    to that role's URL, and the Python-domain roles in :data:`PY_ROLES`
@@ -368,9 +369,11 @@ def convert_traced(rst: str) -> tuple[str, list[tuple[int, int]]]:
     while index < len(lines):
         line = lines[index]
 
-        # 1. setext heading -> ATX, on an underline exactly as long as its title;
-        #    a longer one is joined by rule 6 and caught by the residual guard.
-        if index + 1 < len(lines) and line and len(lines[index + 1]) == len(line):
+        # 1. setext heading -> ATX, on an underline exactly as long as a title that
+        #    starts a block, as docutils reads one; a longer underline, or a title
+        #    under prose, is joined by rule 6 and caught by the residual guard.
+        if (index + 1 < len(lines) and line and len(lines[index + 1]) == len(line)
+                and (index == 0 or not lines[index - 1].strip())):
             underline = lines[index + 1]
             level = {'=': '##', '-': '###', '~': '####'}.get(underline[0] if underline else '')
             if level and set(underline) == {underline[0]}:
@@ -431,9 +434,13 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
             if rows and rows[-1]:
                 rows.append([])
             continue
-        if re.match(r'^\s*- ', line) or line.startswith('## ') or re.match(r'^\[\^\d+\]: ', line):
+        # A heading is a block of its own, as docutils reads a title the next line follows.
+        heading = re.match(r'^#{2,4} ', line) is not None
+        if heading or re.match(r'^\s*- ', line) or re.match(r'^\[\^\d+\]: ', line):
             flush()
         current.append((line, source))
+        if heading:
+            flush()
     flush()
 
     out: list[str] = []

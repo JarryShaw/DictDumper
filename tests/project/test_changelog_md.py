@@ -224,6 +224,19 @@ class ConversionRuleTests(ChangelogTreeMixin):
             if line and not line.startswith(('## ', '- ', '[^')):
                 self.assertTrue(line[0].isupper(), f'{line[:50]!r} looks like a wrapped continuation line')
 
+    def test_rule_6_ends_a_block_at_a_heading_and_at_a_footnote(self) -> None:
+        self.assertEqual(self.convert('Intro\n\nSection\n-------\nText under it\nwraps.\n'),
+                         'Intro\n\n### Section\nText under it wraps.\n')
+        self.assertEqual(self.convert('.. [1] One\n   wraps.\n.. [2] Two.\n'), '[^1]: One wraps.\n[^2]: Two.\n')
+
+    def test_rule_1_converts_a_title_only_where_it_starts_a_block(self) -> None:
+        # docutils reads a title under a line of prose as part of the paragraph, so the guard refuses it.
+        markdown = self.convert('Intro\nSection\n-------\nText under it.\n')
+
+        self.assertEqual(markdown, 'Intro Section ------- Text under it.\n')
+        self.assertEqual([problem.split(': ')[1] for problem in changelog_md.residual(markdown)],
+                         ['a setext underline joined into the prose above it'])
+
     def test_rule_6_collapses_blank_runs_and_drops_a_leading_one(self) -> None:
         markdown = self.convert('\n\n9.9.9 -- 2026-01-02\n===================\n\n\n\n'
                                 'One paragraph.\n\n\nAnother.\n')
@@ -589,6 +602,11 @@ class ComplaintLocationTests(ChangelogTreeMixin):
         self.assertEqual(len(numbers), 2, 'expected one substitution and one link')
         self.assertEqual(numbers, sorted(numbers), 'complaints are out of order')
         self.assertIn('|substitution|', entry.split('\n')[numbers[0] - 1])
+
+    def test_complaints_follow_the_line_numbers_not_their_text(self) -> None:
+        complaints = changelog_md.residual('A |sub| here.\n' + '\n' * 8 + 'A `link <https://example.invalid/>`_.\n')
+        self.assertEqual([complaint.split(':')[0] for complaint in complaints],
+                         ['converted line 1', 'converted line 10'])
 
     def test_two_unreached_literals_are_two_located_complaints(self) -> None:
         # Rule 3's ``[^`]+`` cannot cross a backtick, so only the guard sees these.
