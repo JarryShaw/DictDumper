@@ -630,7 +630,7 @@ def main(argv: list[str] | None = None, graphql: GraphQL = gh_graphql,
     mode.add_argument('--item', type=int, help='sync one issue or pull request, and the issues a pull request closes')
     mode.add_argument('--reconcile', action='store_true',
                       help=f'sync every open item and those closed in the last {RECENT_DAYS} days')
-    parser.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', 'JarryShaw/DictDumper'))
+    parser.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY') or 'JarryShaw/DictDumper')
     parser.add_argument('--dry-run', action='store_true',
                         help='report changes without making them (still reads, so needs GH_TOKEN)')
     args = parser.parse_args(argv)
