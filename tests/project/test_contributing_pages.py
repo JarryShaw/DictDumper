@@ -9,10 +9,13 @@
 * :class:`TestStatusTables` -- the status tables on :file:`process.rst` are the ones
   :file:`util/project_status.py`'s docstring holds, which its own tests hold to the
   code, so neither copy goes stale alone.
+* :class:`TestDependabotDefaults` -- :file:`.github/dependabot.yml` sets neither
+  ``commit-message`` nor ``labels``, which :file:`process.rst` says leaves
+  Dependabot's subjects' prefixes and its pull requests' labels to Dependabot.
 
 The Docs build runs ``-W -n``, which already fails a dangling reference; these
 check what a build does not. The source distribution ships none of these pages,
-so there every check skips.
+nor :file:`.github/`, so there every check skips.
 
 """
 
@@ -23,10 +26,15 @@ import pathlib
 import re
 import unittest
 
+from tests import _workflows
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'docs' / 'source'
 PAGES = SOURCE / 'contributing'
 CONVENTIONS = PAGES / 'conventions'
+DEPENDABOT = ROOT / '.github' / 'dependabot.yml'
+#: The prefixes Dependabot's subjects take, as :file:`process.rst` names them.
+PREFIXES = ('chore(deps):', 'chore(deps-dev):')
 
 
 def toctree(path: pathlib.Path, caption: str | None = None) -> list[str]:
@@ -101,6 +109,45 @@ class TestStatusTables(unittest.TestCase):
         documented = tables(script or '')
         self.assertEqual([table[0] for table in documented], [('Status', 'When'), ('Issue status', 'When')])
         self.assertEqual(tables(page), documented)
+
+
+class TestDependabotDefaults(unittest.TestCase):
+    """What :file:`process.rst` says Dependabot picks, :file:`.github/dependabot.yml` leaves to it.
+
+    A ``commit-message`` key on an update entry fixes its subjects' prefix, and a
+    ``labels`` key its pull requests' labels, so the page is then wrong.
+
+    """
+
+    def setUp(self) -> None:
+        shipped()
+        if not DEPENDABOT.parent.is_dir():
+            raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+        # Backticks dropped, so a literal reads as its text. The checks below use
+        # assertTrue, as assertIn would print the whole page.
+        text = (CONVENTIONS / 'process.rst').read_text(encoding='utf-8').replace('`', '')
+        self.page = ' '.join(text.split())
+        self.entries = _workflows.loads(DEPENDABOT.read_text(encoding='utf-8'))['updates']
+
+    def keyed(self, key: str) -> list[str]:
+        """The ecosystem of each update entry that sets ``key``."""
+        return [entry.get('package-ecosystem') for entry in self.entries if key in entry]
+
+    def test_the_prefixes_are_dependabots_own(self) -> None:
+        self.assertEqual(self.keyed('commit-message'), [],
+                         'dependabot.yml sets commit-message there, so process.rst is wrong to say it sets none '
+                         "and that the prefixes are Dependabot's own")
+        self.assertTrue('dependabot.yml sets no commit-message' in self.page,
+                        'process.rst does not say dependabot.yml sets no commit-message')
+        for prefix in PREFIXES:
+            with self.subTest(prefix=prefix):
+                self.assertTrue(prefix in self.page, f'process.rst does not name {prefix}')
+
+    def test_the_labels_are_dependabots_defaults(self) -> None:
+        self.assertEqual(self.keyed('labels'), [],
+                         'dependabot.yml sets labels there, so process.rst is wrong to say it sets none '
+                         "and that each update takes Dependabot's default labels")
+        self.assertTrue('no labels: key' in self.page, 'process.rst does not say dependabot.yml sets no labels key')
 
 
 if __name__ == '__main__':

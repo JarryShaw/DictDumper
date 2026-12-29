@@ -80,10 +80,11 @@ label and the message agree by construction, Dependabot's pull requests aside:
 
 .. note::
 
-   ``build`` has no row, as no subject here takes it. Dependabot's subjects are
-   ``chore(deps):`` and ``chore(deps-dev):``, and its pull requests take no type
-   label, only ``dependencies`` and their ecosystem's label (*Scope*, below), so
-   the generated release notes file them under *Dependencies*
+   ``build`` has no row, as no subject here takes it. Dependabot's subjects read
+   ``chore(deps):`` or ``chore(deps-dev):``, prefixes of its own choosing, as
+   :file:`.github/dependabot.yml` sets no ``commit-message``. Its pull requests take
+   no type label, only ``dependencies`` and their ecosystem's label (*Scope*,
+   below), so the generated release notes file them under *Dependencies*
    (:file:`.github/release.yml`). A packaging change of our own is ``chore``.
 
 **Issue kind**, for issues rather than pull requests: ``design`` marks a pattern being
