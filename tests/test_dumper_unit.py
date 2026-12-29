@@ -697,7 +697,7 @@ class TestRegistry(unittest.TestCase):
         local.register(Amount, lambda o: o)
         path = os.path.join(self.tmpdir, 'same.lines')
         dumper = local(path)
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Amount -> Amount$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Amount -> Amount$'):
             dumper({'v': Amount('1')}, name='a')
         self.assertEqual(read_text(path), 'BEGIN\nEND\n')
 
@@ -714,7 +714,7 @@ class TestRegistry(unittest.TestCase):
         local.register(Pong, lambda o: Ping())
         path = os.path.join(self.tmpdir, 'cycle.lines')
         dumper = local(path)
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Ping -> Pong -> Ping$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Ping -> Pong -> Ping$'):
             dumper({'v': Ping()}, name='a')
         self.assertEqual(read_text(path), 'BEGIN\nEND\n')
 
@@ -962,7 +962,7 @@ class TestHooks(unittest.TestCase):
 
     def test_default_returning_its_input_raises(self) -> None:
         local = type('Local', (Lines,), {'default': lambda self, o: o})
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Amount -> Amount$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Amount -> Amount$'):
             local(os.path.join(self.tmpdir, 'same.lines'))({'v': Amount('1')}, name='a')
 
     def test_steps_of_the_same_type_end(self) -> None:
@@ -975,7 +975,7 @@ class TestHooks(unittest.TestCase):
                 path = os.path.join(self.tmpdir, f'steps_{n}.lines')
                 local(path)({'v': Step(n)}, name='a')
                 self.assertEqual(read_text(path), "BEGIN\na: v='done'\nEND\n")
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Step -> Step$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Step -> Step$'):
             local(os.path.join(self.tmpdir, 'past.lines'))({'v': Step(limit)}, name='a')
 
     def test_steps_through_new_types_stop_at_the_cap(self) -> None:

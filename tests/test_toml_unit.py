@@ -236,12 +236,14 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_warning_skips_only_the_package(self) -> None:
         """The surrogate warning points at the first frame outside :mod:`dictdumper`, so a caller in a module whose
-        name only starts with ``dictdumper`` is the one named."""
+        name only starts with ``dictdumper`` is the one named, and so is code run with no ``__name__``."""
         caller = compile("dictdumper.TOML(path)({'v': chr(0xD800)}, name='x')", 'dictdumper_ext.py', 'exec')
-        namespace = {'__name__': 'dictdumper_ext', 'dictdumper': dictdumper, 'path': self.path}
-        with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate') as caught:
-            exec(caller, namespace)  # pylint: disable=exec-used  # nosec: B102
-        self.assertEqual(caught.filename, 'dictdumper_ext.py')
+        for extra in ({'__name__': 'dictdumper_ext'}, {}):
+            with self.subTest(extra=extra):
+                namespace = {**extra, 'dictdumper': dictdumper, 'path': self.path}
+                with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate') as caught:
+                    exec(caller, namespace)  # pylint: disable=exec-used  # nosec: B102
+                self.assertEqual(caught.filename, 'dictdumper_ext.py')
 
     def test_surrogate_pair_written_as_escapes(self) -> None:
         """A high surrogate directly before a low one, whose escapes ``tomllib`` refuses too, is two escapes, warning
@@ -363,6 +365,19 @@ class TestTOMLFile(unittest.TestCase):
 
         self.assertEqual(self.dump(Day(2020, 1, 1)), datetime.date(2020, 12, 31))
         self.assertEqual(self.dump(Text(2020, 1, 1)), '31')
+
+    def test_date_isoformat_by_its_characters_not_its_str(self) -> None:
+        """A date whose ``isoformat()`` is a ``str`` subclass with a ``str()`` of other text is written by its
+        characters, natively where TOML reads it so."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        class Day(datetime.date):
+            def isoformat(self) -> str:
+                return Renamed('2020-12-31')
+
+        self.assertEqual(self.dump(Day(2020, 1, 1)), datetime.date(2020, 12, 31))
 
     def test_duplicates_refused(self) -> None:
         """A block named as an earlier one, as spelt, is refused, and so is a table holding two keys of one

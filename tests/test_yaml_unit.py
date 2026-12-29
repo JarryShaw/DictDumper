@@ -392,6 +392,19 @@ class TestYAMLFile(unittest.TestCase):
         self.assertEqual(self.dump(Day(2020, 1, 1)), datetime.date(2020, 12, 31))
         self.assertEqual(self.dump(Text(2020, 1, 1)), '31')
 
+    def test_date_isoformat_by_its_characters_not_its_str(self) -> None:
+        """A date whose ``isoformat()`` is a ``str`` subclass with a ``str()`` of other text is written by its
+        characters, as a timestamp where YAML reads it so."""
+        class Renamed(str):
+            def __str__(self) -> str:
+                return 'OTHER'
+
+        class Day(datetime.date):
+            def isoformat(self) -> str:
+                return Renamed('2020-12-31')
+
+        self.assertEqual(self.dump(Day(2020, 1, 1)), datetime.date(2020, 12, 31))
+
     def test_binary_by_its_bytes(self) -> None:
         """A ``bytes`` subclass is written by its bytes, whatever methods it overrides."""
         class Overriding(bytes):
