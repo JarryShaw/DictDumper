@@ -114,8 +114,9 @@ python_files = [
     "test_*.py",
 ]
 # pytest-timeout. 300s per test is a hang backstop, not a speed limit: the
-# slowest test, test_sdist_tests' test_none_skips_inside_a_subtest, re-runs
-# every READERS module in-process and takes minutes, not seconds, and half the
+# slowest test, test_dependency_gates'
+# test_a_flag_gated_where_it_is_not_defined_resolves_through_the_import, reads
+# the gates of every test module and takes over a minute, and half the
 # 10-minute cap of the smallest job that runs pytest is left for its setup and
 # the rest of the suite.
 # ``thread``, not the POSIX default ``signal``: a hang always ends with every
