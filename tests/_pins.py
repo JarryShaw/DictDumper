@@ -1,4 +1,4 @@
-"""Which :file:`tests/project` modules are project pins, run once per push (#252).
+"""Which :file:`tests/project` modules are project pins, run on ``latest`` alone (#252).
 
 See :func:`is_project_pin`. The workflow asks at run time, through
 :data:`PROJECT_PINS_SELECTOR`, so no workflow lists the pins. Ported from PyPCAPKit's

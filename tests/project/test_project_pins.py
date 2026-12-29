@@ -654,20 +654,54 @@ class TestThePins(unittest.TestCase):
 
 
 class TestTheDocsSayIt(unittest.TestCase):
-    """The workflows page's *Project Pins* section, against :mod:`tests._pins`."""
+    """The workflows page's *Project Pins* section, against :mod:`tests._pins` and :file:`unit-tests.yml`."""
 
-    def test_the_workflows_page_says_which_computed_targets_import(self) -> None:
-        """As ``_COMPUTED_IMPORTS`` in :file:`tests/_pins.py` holds."""
+    def setUp(self) -> None:
         if not PAGE.exists():
             self.skipTest(f'{PAGE.relative_to(_pins.ROOT).as_posix()} is not shipped in the source distribution')
         text = PAGE.read_text(encoding='utf-8')
-        section = ' '.join(text.split('\nProject Pins\n------------\n', 1)[1].split('\n----', 1)[0].split())
+        self.section = ' '.join(text.split('\nProject Pins\n------------\n', 1)[1].split('\n----', 1)[0].split())
+
+    def assert_says(self, phrase: str) -> None:
+        """Fail naming ``phrase``, rather than printing the section, unless the section says it."""
+        if phrase not in self.section:
+            self.fail(f'the Project Pins section does not say {phrase!r}')
+
+    def test_the_workflows_page_has_the_rule_and_the_job(self) -> None:
+        """As :mod:`tests._pins` and the Unit Tests jobs the section names hold (#252)."""
+        jobs = _workflows.load('unit-tests.yml')['jobs']
+        for phrase in ('The *project pins* run on ``latest`` alone', ':issue:`252`',
+                       '``is_project_pin()`` in :file:`tests/_pins.py` decides',
+                       '``project-tests`` runs the pins on ``latest``',
+                       'where ``test`` skips and it runs all of :file:`tests/project/`', '``required-checks`` needs it',
+                       'Each ``test`` leg passes each pin as an ``--ignore``',
+                       'Both ask ``project_pin_paths()`` at run time, so no workflow lists the pins',
+                       'runs the ``gate`` job alone: the full suite, the pins included, on ``latest``',
+                       '``sdist-tests`` runs the pins again, as it runs all of :file:`tests/` from the sdist'):
+            with self.subTest(phrase=phrase):
+                self.assert_says(phrase)
+        for name in ('is_project_pin', 'project_pin_paths'):
+            with self.subTest(name=name):
+                self.assertIn(name, _pins.__all__)
+        self.assertIn('project_pin_paths()', _pins.PROJECT_PINS_SELECTOR)
+        self.assertIn('Run the project pins', [step.get('name') for step in jobs['project-tests']['steps']])
+        self.assertIn('project-tests', jobs['required-checks']['needs'])
+        sdist = {step.get('name'): step for step in jobs['sdist-tests']['steps']}
+        self.assertIn('Run the tests from the sdist', list(sdist))
+        for job_id, run in (('gate', jobs['gate']['steps'][-1]['run']),
+                            ('sdist-tests', sdist['Run the tests from the sdist']['run'])):
+            with self.subTest(job=job_id):
+                self.assertIn(' -m pytest tests ', run)
+                self.assertNotIn('--ignore', run)
+
+    def test_the_workflows_page_says_which_computed_targets_import(self) -> None:
+        """As ``_COMPUTED_IMPORTS`` in :file:`tests/_pins.py` holds."""
         self.assertEqual(_pins._COMPUTED_IMPORTS,  # pylint: disable=protected-access
                          frozenset({'import_module', '__import__'}))
         for phrase in ('A computed ``importlib.import_module`` or ``__import__`` argument',
                        'a computed ``patch`` or ``find_spec`` target does not'):
             with self.subTest(phrase=phrase):
-                self.assertIn(phrase, section)
+                self.assert_says(phrase)
 
 
 class TestTheSteps(unittest.TestCase):
