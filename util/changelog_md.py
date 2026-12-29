@@ -32,7 +32,10 @@ these mechanical rules rather than a document converter:
 4. ``*`` bullets become ``-`` bullets;
 5. ``[n]_`` / ``.. [n]`` footnotes become GitHub's ``[^n]`` / ``[^n]:``;
 6. each paragraph and each bullet is unwrapped onto one line, because a release
-   body renders a single newline as a hard line break.
+   body renders a single newline as a hard line break;
+7. a ``#``, ``>`` or ``<`` opening a paragraph or a bullet, which docutils reads
+   as prose and Markdown as a heading, a block quote or HTML, is escaped with a
+   backslash.
 
 Everything else (``**strong**``, ``*emphasis*``) is already Markdown and is
 copied verbatim.
@@ -78,7 +81,7 @@ import difflib
 import pathlib
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 __all__ = ['ResidualMarkupError', 'read_toctree', 'newest', 'rfc_link', 'read_extlinks', 'extlink',
            'py_role', 'convert', 'convert_traced', 'unwrap', 'residual', 'render', 'main']
@@ -364,6 +367,7 @@ def convert_traced(rst: str) -> tuple[str, list[tuple[int, int]]]:
     lines = rst.rstrip('\n').split('\n')
     out: list[str] = []
     origin: list[int] = []
+    headings: set[int] = set()
 
     index = 0
     while index < len(lines):
@@ -379,6 +383,7 @@ def convert_traced(rst: str) -> tuple[str, list[tuple[int, int]]]:
             if level and set(underline) == {underline[0]}:
                 # A title's Python role renders as it does in prose.
                 title = _PY_ROLE.sub(lambda match: py_role(match[1], match[2]), line)
+                headings.add(len(out))
                 out.append(f'{level} {title}')
                 origin.append(index + 1)
                 index += 2
@@ -400,12 +405,13 @@ def convert_traced(rst: str) -> tuple[str, list[tuple[int, int]]]:
         origin.append(index + 1)
         index += 1
 
-    markdown, sources = unwrap(out, origin)
+    markdown, sources = unwrap(out, origin, headings=headings)
     return markdown.rstrip('\n') + '\n', sources
 
 
-def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple[int, int]]]:
-    """Rule 6: join each paragraph and each bullet onto one line.
+def unwrap(lines: Sequence[str], origin: Sequence[int], *,
+           headings: Collection[int]) -> tuple[str, list[tuple[int, int]]]:
+    """Rules 6 and 7: join each paragraph and each bullet onto one line, then escape its lead.
 
     A block ends at a blank line, a bullet, a heading or a footnote definition.
     Nothing in the subset is indentation-sensitive, so joining with one space is
@@ -414,6 +420,8 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
     Args:
         lines: The entry's lines, rules 1 to 5 applied.
         origin: The 1-based source line of each of ``lines``.
+        headings: The indices in ``lines`` of the headings rule 1 wrote. No other
+            line is a heading, since docutils reads a ``#`` line as prose.
 
     Returns:
         The joined text and its source map, as :func:`convert_traced` describes.
@@ -421,13 +429,14 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
     """
     rows: list[list[tuple[str, int]]] = []
     current: list[tuple[str, int]] = []
+    titles: set[int] = set()
 
     def flush() -> None:
         if current:
             rows.append(current.copy())
             current.clear()
 
-    for line, source in zip(lines, origin):
+    for position, (line, source) in enumerate(zip(lines, origin)):
         if not line.strip():
             flush()
             # One blank row per run of blank lines, and none before the first block.
@@ -435,11 +444,12 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
                 rows.append([])
             continue
         # A heading is a block of its own, as docutils reads a title the next line follows.
-        heading = re.match(r'^#{2,4} ', line) is not None
+        heading = position in headings
         if heading or re.match(r'^\s*- ', line) or re.match(r'^\[\^\d+\]: ', line):
             flush()
         current.append((line, source))
         if heading:
+            titles.add(len(rows))
             flush()
     flush()
 
@@ -452,7 +462,12 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
             out.append('\n')
             offset += 1
         for position, (line, source) in enumerate(row):
-            text = (' ' if position else '') + line.strip()
+            text = line.strip()
+            # 7. a block's first line only: a ``#``, ``>`` or ``<`` on a line joined onto
+            #    another sits mid-line, where Markdown reads it as text.
+            if not position and index not in titles:
+                text = re.sub(r'^((?:- )?)([#<>])', r'\1\\\2', text)
+            text = (' ' if position else '') + text
             sources.append((offset, source))
             out.append(text)
             offset += len(text)
