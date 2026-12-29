@@ -142,6 +142,7 @@ READS_ONLY = {
     'tests/project/test_conda_dry_run.py': "the workflow's sparse checkout",
     'tests/project/test_file_size_caps.py': "a step's command line",
     'tests/project/test_project_pins.py': "a scratch module's text",
+    'tests/project/test_pytest_timeout.py': "a step's command line",
 }
 
 
@@ -532,8 +533,9 @@ class UtilFloorTests(unittest.TestCase):
     """
 
     def test_util_latest_is_the_version_files_latest(self) -> None:
-        if not VERSIONS.is_file():
+        if not (ROOT / '.github').is_dir():
             self.skipTest('.github/ is not shipped in the source distribution')
+        self.assertEqual(VERSIONS, ROOT / '.github' / 'python-versions.toml')
         self.assertEqual(f'{UTIL_LATEST[0]}.{UTIL_LATEST[1]}', live_outputs()['latest'])
         self.assertEqual(read_latest(VERSIONS.with_name('missing.toml')), UTIL_LATEST, 'the sdist reads the same')
         self.assertLess(UTIL_FLOOR, UTIL_LATEST)
@@ -787,7 +789,8 @@ class ConditionTests(unittest.TestCase):
                                     ("${{ '' }}", False), ("${{ a.d == 0 }}", True),
                                     ("${{ true || steps.nope.outputs.x == 'y' }}", True),
                                     ('${{ 0 }}', False), ("${{ 25 == '25' }}", True), ("${{ 'true' == true }}", False),
-                                    ("${{ contains(null, 'l') }}", False), ('${{ 0 == a.d }}', True),
+                                    ("${{ contains(null, 'l') }}", False), ("${{ contains('', null) }}", True),
+                                    ('${{ 0 == a.d }}', True),
                                     ('${{ true == true }}', True), ('${{ true == 1 }}', True),
                                     ('${{ 1 == true }}', True), ("${{ fromJSON('[1]') == 1 }}", False),
                                     ("${{ startsWith('a-v1', 'v') }}", False), ('${{true}}', True),

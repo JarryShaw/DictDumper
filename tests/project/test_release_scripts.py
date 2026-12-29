@@ -438,6 +438,15 @@ class TestReleaseConda(Scratch):
                 self.assertEqual(outputs(self.output), {'DICTDUMPER_LEG_EXISTS': exists})
                 self.assertEqual('::notice title=Conda leg already published::' in printed, exists == 'true')
 
+    def test_a_leg_anaconda_has_is_not_uploaded_again(self) -> None:
+        if not _workflows.WORKFLOWS.is_dir():
+            self.skipTest('.github/ is not shipped in the source distribution')
+        steps = _workflows.steps('create-release.yml', 'conda')
+        (check,) = [step for step in steps if step.get('id') == 'check_leg']
+        self.assertEqual(check['run'], 'python3 util/release_conda.py leg')
+        (upload,) = [step for step in steps if step.get('name') == 'Upload conda packages to Anaconda']
+        self.assertEqual(upload['if'], "${{ steps.check_leg.outputs.DICTDUMPER_LEG_EXISTS != 'true' }}")
+
     def test_fetch_reads_a_reply_and_survives_a_failure(self) -> None:
         reply = self.root / 'reply.json'
         reply.write_text(json.dumps(REPLY), encoding='utf-8')
@@ -595,6 +604,7 @@ class TestReleaseConda(Scratch):
                 result = self.build(built, runner)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f'::error title={title}::', result.stdout)
+                self.assertEqual(result.stdout.count('::error '), 1, result.stdout)
                 self.assertNotIn('packages', outputs(self.output))
 
     def test_a_failing_or_missing_conda_ends_with_its_status(self) -> None:

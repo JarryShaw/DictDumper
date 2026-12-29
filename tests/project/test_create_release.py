@@ -377,6 +377,8 @@ class TestTheSteps(unittest.TestCase):
 
     def test_a_refused_release_with_github_token_names_the_apps_setup(self) -> None:
         """#425: ``skipped``, as ``vars.RELEASE_APP_CLIENT_ID`` was unset."""
+        mint = next(step for step in jobs()['github']['steps'] if step.get('id') == 'app_token')
+        self.assertEqual(mint['if'], "${{ vars.RELEASE_APP_CLIENT_ID != '' }}")
         for outcome in ('skipped', 'failure', ''):
             with self.subTest(outcome=outcome):
                 message = self.explain(outcome)

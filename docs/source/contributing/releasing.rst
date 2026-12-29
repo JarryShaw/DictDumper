@@ -146,8 +146,11 @@ until then (:issue:`268`), with the commit's UTC date, as ``date-released``:
 **The entry is dated before the tag**, since the release ships the tagged commit
 (`One Commit per Release`_): the source distribution's :file:`CHANGELOG.md`, the tag's
 Read the Docs build and the entry leading the release body all come from its tree.
-Nothing fails an undated entry: ``github``'s "Select release body" step warns, without
-failing, if its heading reads ``unreleased``.
+:file:`tests/project/test_bump_version.py`'s
+``test_the_citation_dates_its_version_as_the_changelog_does`` fails where the entry of
+the version :file:`CITATION.cff` cites is not dated with its ``date-released``, and
+``github``'s "Select release body" step warns, without failing, if its heading reads
+``unreleased``.
 :file:`tests/project/test_changelog_md.py` fails a half-dated one, where a version's
 line is out of step with its page's title or :file:`CHANGELOG.md` is stale.
 

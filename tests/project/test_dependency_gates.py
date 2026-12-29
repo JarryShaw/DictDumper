@@ -1822,8 +1822,8 @@ class DependencyGateScanTests(unittest.TestCase):
         repository imported, from-imported or its attribute read, and a name a function of another module from-imports
         off a namespace package, read only, read as nothing rebinding ``N``, whereas a module that does not parse and
         spells ``test_read``, imported or beside a relative import, one that does not parse called or patched through
-        ``patch.object``, a namespace package called, and a module or an attribute of a namespace package given to
-        ``patch.dict``, may rebind it, so each refuses (#550)."""
+        ``patch.object``, a namespace package called, by what ``__import__`` gives by another name too, and a module or
+        an attribute of a namespace package given to ``patch.dict``, may rebind it, so each refuses (#550)."""
         header = "import importlib\nimport importlib.util\nimport sys\nfrom unittest import mock\nN = 'json'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         store = "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"
@@ -1846,6 +1846,11 @@ class DependencyGateScanTests(unittest.TestCase):
                 'import tests.other as b\nb.q', True),
             'a plain module, from-imported': ({'patchy.py': 'X = 1\n'}, 'from tests import patchy', True),
             'a namespace package, called': ({'../ns/sub/m.py': 'X = 1\n'}, 'import ns\nns.q(1)', False),
+            'a namespace package __import__ by another name gives, called': (
+                {'../ns/sub/m.py': 'X = 1\n'}, "imp = __import__\nq = imp('ns.sub.m')\nq.go()", False),
+            'a namespace package __import__ imported under another name gives, called': (
+                {'../ns/sub/m.py': 'X = 1\n'},
+                "from builtins import __import__ as imp\nq = imp('ns.sub.m')\nq.go()", False),
             'patch.dict of a module': (
                 {'_one.py': 'ns = {}\n'}, "import tests._one\nmock.patch.dict(tests._one, {'x': 1}).start()", False),
             'patch.dict of an attribute of a namespace package': (
@@ -3936,11 +3941,11 @@ class DependencyGateScanTests(unittest.TestCase):
     def test_what_a_star_import_or_a_chain_of_imports_leads_to_is_read(self) -> None:
         """A name another module binds to a value reading a name a star import of a module of this repository binds, in
         a package's ``__init__`` too, or a star import of one doing so in turn, or reading a chain off a name a ``from``
-        import or a star import binds, or off another name for a module, or held in a tuple, a ``dict`` or a class
-        body, leads to the patcher that name holds, as a ``from`` import of it does, and so does a chain off a class
-        the module binds; and ``__import__`` given its arguments through ``*`` returns a module it cannot tell: each
-        really rebinding ``N``. A star import of a module binding no patcher, and a class attribute holding none, lead
-        to none (#319)."""
+        import or a star import binds, or off another name for a module, or held in a tuple, a ``dict`` or a class body,
+        leads to the patcher that name holds, as a ``from`` import of it does, and so does a chain off a class the
+        module binds; and ``__import__`` given its arguments through ``*`` returns a module it cannot tell: each really
+        rebinding ``N``. A star import of a module binding no patcher, a class attribute holding none, and a chain off a
+        name a ``from`` import binds beside a class holding a patcher, lead to none (#319)."""
         probe = ("import sys\nimport tests\nfrom unittest import mock\nfrom importlib.util import find_spec\n"
                  "N = 'furo'\nM = sys.modules[__name__]\n")
         gated = GATED.format(header=probe + '{body}', condition='find_spec(N) is not None')
@@ -3976,6 +3981,11 @@ class DependencyGateScanTests(unittest.TestCase):
             '__import__ given its arguments through *': (
                 {'__init__.py': '', 'other.py': 'from unittest import mock\nq = mock.patch.object\n'},
                 "__import__('tests.other', *(None, None, ['q'])).q(M, 'N', 'yaml').start()", False),
+            'a chain off a name a from import of two binds, the other a class holding a patcher': (
+                {'helper.py': "import types\nfrom unittest import mock\nt = types.SimpleNamespace(q=id)\n\n\n"
+                              "class K:\n    q = mock.patch.object\n",
+                 'other.py': 'from tests.helper import t, K\n'},
+                'import tests.other as o\no.t.q(1)', True),
             'a star import of a module binding plain values': (
                 {'helper.py': 'x = 1\n', 'other.py': 'from tests.helper import *\nq = x\n'},
                 'import tests.other as o\no.q.bit_length()', True),
@@ -4773,27 +4783,28 @@ class DependencyGateScanTests(unittest.TestCase):
 
     def test_another_repository_module_run_here_that_spells_the_module_sets_on_it(self) -> None:
         """What a module of this repository that this one runs, by an import, through one it imports, by a string, built
-        in place too, given ``importlib.import_module``, ``__import__``, each name of its ``fromlist`` too,
-        ``runpy.run_module`` or a target of ``patch``, ``patch.multiple`` or ``patch.dict``, stores or patches on the
-        module by a name its text spells, a probe it calls included, as ``import tests.test_read as t`` and
-        ``from tests import test_read`` bind it, is read as set, by ``setattr``, through its namespace,
-        ``getattr(sys, 'modules')``, ``vars(sys)``'s or ``sys.__dict__``'s ``'modules'``, of a copy of it by ``dict()``
-        or ``copy()`` too, ``builtins.vars(sys)``'s, got by ``get``, by a name bound to its ``get`` or off a name bound
-        to the namespace or to a copy of it too, or keyed by a name bound to ``'modules'``, by a name too, a parameter's
-        default among them, ``sys.modules.__getitem__``, by a name bound to it too, or ``operator.getitem``, or by
-        ``patch.multiple`` given a string naming it or a target it cannot spell too, at import or in a function alike,
-        so ``o.pat().start()``, ``new_callable=o.f`` and a string target importing such a module rebind it; one it
-        cannot spell sets any name, as does a relative import, ``__import__`` given a level, ``*`` or a ``fromlist`` it
-        cannot read or holding ``'*'``, or an import by a name it cannot spell, through any module spelling it, and a
-        call of what an import binds given the module or its name. One setting another name, one the module does not
-        run, one not spelling it, ``patch.multiple`` of a string naming another, another entry through ``vars(sys)`` or
-        a name bound to ``sys.modules.get``, an item of another namespace or of a dict display, an item ``'modules'`` of
-        a name bound to a dict, of a copy of a dict display, of ``dict()`` of one or of ``builtins.vars()`` given no
-        argument, a name bound to ``get`` of another mapping or of a dict display, another item through a name bound to
-        ``get`` of another namespace or keyed by a name bound to its key, a default bound to another mapping,
-        ``operator.getitem`` of another mapping, ``__import__`` of another module or given a ``fromlist`` of ``None`` or
-        naming another, at level ``0`` too, and ``runpy.run_module`` of another module given ``alter_sys``, by a name
-        too, set none, as JarryShaw/PyPCAPKit@0974204 reads them (#547)."""
+        in place too, given ``importlib.import_module``, ``__import__``, each name of its ``fromlist`` too, at level
+        ``0`` too, ``runpy.run_module`` or a target of ``patch``, ``patch.multiple`` or ``patch.dict``, stores or
+        patches on the module by a name its text spells, a probe it calls included, as ``import tests.test_read as t``
+        and ``from tests import test_read`` bind it, is read as set, by ``setattr``, through its namespace,
+        ``getattr(sys, 'modules')``, ``vars(sys)``'s or ``sys.__dict__``'s ``'modules'``, of a copy of it by ``dict()``,
+        ``builtins.dict()`` or ``copy()`` too, ``builtins.vars(sys)``'s, got by ``get``, ``__getitem__`` or
+        ``setdefault``, by a name bound to one of them or off a name bound to the namespace or to a copy of it too, or
+        keyed by a name bound to ``'modules'``, by a name too, a parameter's default among them,
+        ``sys.modules.__getitem__``, by a name bound to it, to its ``get`` or to its ``setdefault`` too, or
+        ``operator.getitem``, or by ``patch.multiple`` given a string naming it or a target it cannot spell too, at
+        import or in a function alike, so ``o.pat().start()``, ``new_callable=o.f`` and a string target importing such a
+        module rebind it; one it cannot spell sets any name, as does a relative import, ``__import__`` given a level,
+        ``*`` or a ``fromlist`` it cannot read or holding ``'*'``, or an import by a name it cannot spell, through any
+        module spelling it, and a call of what an import binds given the module or its name. One setting another name,
+        one the module does not run, one not spelling it, ``patch.multiple`` of a string naming another, another entry
+        through ``vars(sys)`` or a name bound to ``sys.modules.get``, an item of another namespace or of a dict display,
+        an item ``'modules'`` of a name bound to a dict, of a copy of a dict display, of ``dict()`` of one or of
+        ``builtins.vars()`` given no argument, a name bound to ``get`` of another mapping or of a dict display, another
+        item through a name bound to ``get`` of another namespace or keyed by a name bound to its key, a default bound
+        to another mapping, ``operator.getitem`` of another mapping, ``__import__`` of another module or given a
+        ``fromlist`` of ``None`` or naming another, at level ``0`` too, and ``runpy.run_module`` of another module given
+        ``alter_sys``, by a name too, set none, as JarryShaw/PyPCAPKit@0974204 reads them (#547)."""
         gated = GATED.format(header='import sys\nfrom unittest import mock\nfrom importlib.util import find_spec\n'
                                     "N = 'furo'\n{body}", condition='find_spec(N) is not None')
         stores = {'third.py': "import tests.test_read as t\nt.N = 'yaml'\n"}
@@ -4882,9 +4893,18 @@ class DependencyGateScanTests(unittest.TestCase):
             '__import__ of its package with a fromlist naming it': (
                 {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
                 "__import__('tests', fromlist=['o'])", 'yaml', False),
+            '__import__ with a fromlist naming a module of a subpackage': (
+                {'sub/o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "__import__('tests', fromlist=['sub.o'])", 'yaml', False),
+            'a module on the way importing by __import__ given a fromlist naming a module of a subpackage': (
+                {'sub/o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n",
+                 'third.py': "__import__('tests', fromlist=['sub.o'])\n"}, 'import tests.third', 'yaml', False),
             '__import__ with a fromlist by position': (
                 {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
                 "__import__('tests', None, None, ('o',))", 'yaml', False),
+            '__import__ with a fromlist at level 0': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "__import__('tests', None, None, ['o'], 0)", 'yaml', False),
             '__import__ with a level': (
                 {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
                 "__import__('o', {'__package__': 'tests'}, None, [], 1)", 'yaml', False),
@@ -4982,6 +5002,39 @@ class DependencyGateScanTests(unittest.TestCase):
             'a store through operator.getitem of sys.modules': (
                 {'third.py': "import operator\nimport sys\n"
                              "operator.getitem(sys.modules, 'tests.test_read').N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through __getitem__ of vars of sys, its modules': (
+                {'third.py': "import sys\nvars(sys).__getitem__('modules')['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through setdefault of the __dict__ of sys, its modules': (
+                {'third.py': "import sys\nsys.__dict__.setdefault('modules')['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to sys.modules.get': (
+                {'third.py': "import sys\ng = sys.modules.get\ng('tests.test_read').N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to sys.modules.setdefault': (
+                {'third.py': "import sys\ng = sys.modules.setdefault\ng('tests.test_read').N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to __getitem__ of vars of sys': (
+                {'third.py': "import sys\ng = vars(sys).__getitem__\ng('modules')['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to setdefault of the __dict__ of sys': (
+                {'third.py': "import sys\ng = sys.__dict__.setdefault\ng('modules')['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through builtins.dict of vars of sys, its modules': (
+                {'third.py': "import builtins\nimport sys\n"
+                             "builtins.dict(vars(sys))['modules']['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a positional-only default bound to sys.modules': (
+                {'third.py': "import sys\n\n\ndef f(m=sys.modules, /):\n    m['tests.test_read'].N = 'yaml'\n\n\n"
+                             "f()\n"},
+                'import tests.third', 'yaml', False),
+            "a store through a lambda's default bound to sys.modules": (
+                {'third.py': "import sys\n(lambda m=sys.modules: setattr(m['tests.test_read'], 'N', 'yaml'))()\n"},
+                'import tests.third', 'yaml', False),
+            "a store through an async def's default bound to sys.modules": (
+                {'third.py': "import asyncio\nimport sys\n\n\nasync def f(m=sys.modules):\n"
+                             "    m['tests.test_read'].N = 'yaml'\n\n\nasyncio.run(f())\n"},
                 'import tests.third', 'yaml', False),
             'its namespace': ({'third.py': "import tests.test_read as t\nvars(t)['N'] = 'yaml'\n"},
                               'import tests.third', 'yaml', False),
@@ -6817,10 +6870,10 @@ class DependencyGateScanTests(unittest.TestCase):
         self.assertEqual(_dependency_gates.gated_scopes(), ())
 
     def test_a_flag_or_its_module_imported_twice_resolves_through_neither(self) -> None:
-        """Which of two imports a gate sees is not followed, so a flag imported by name from two modules, or as
-        another name from one and ``as`` itself from the other, or the module it is read through bound to two,
-        resolves to nothing, which
-        :meth:`DependencyGateCoverageTests.test_every_gated_flag_is_classified` refuses (#319)."""
+        """Which of two imports a gate sees is not followed, so a flag imported by name from two modules, or the module
+        it is read through bound to two, resolves to nothing; only an import without ``as`` is read, so a flag imported
+        ``as`` any name, itself included, does too, and
+        :meth:`DependencyGateCoverageTests.test_every_gated_flag_is_classified` refuses each (#319)."""
         helper = 'import importlib.util\n\nHAS_X = importlib.util.find_spec({!r}) is not None\n'
         gated = """
             import unittest
@@ -7454,6 +7507,9 @@ class DependencyGateDegradationTests(unittest.TestCase):
         self.assertEqual(_dependency_gates.module_flag_requirements(module), {})
         nested = write_module(self.tmp_path, 'test_nested.py', '(' * 201 + '1' + ')' * 201 + '\n')
         self.assertEqual(_dependency_gates.module_gates(nested), ())  # past the tokenizer's limit, so not parsed
+        indented = write_module(self.tmp_path, 'test_indented.py', ''.join(
+            ' ' * depth + 'if 1:\n' for depth in range(101)) + ' ' * 101 + 'pass\n')
+        self.assertEqual(_dependency_gates.module_gates(indented), ())  # indented past the tokenizer's limit too
         suite(self, {'_broken.py': 'def (:\n'})
         self.assertEqual(_dependency_gates.gated_scopes(), ())
 

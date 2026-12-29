@@ -308,6 +308,9 @@ class ConversionRuleTests(ChangelogTreeMixin):
             # ``-W`` keeps this shape out of an entry.
             '.. [1] A note.\n\n   More of it.\n* a bullet\n': '[^1]: A note.\n\n    More of it.\n- a bullet\n',
             '* outer\n\n  * inner\n* next\n': '- outer\n\n  - inner\n- next\n',
+            '* outer\n\n  * inner\n* next\n  * deeper continues it\n':
+                '- outer\n\n  - inner\n- next * deeper continues it\n',
+            'Section\n-------\nText line\n* continues it\n': '### Section\nText line * continues it\n',
         }
         wrong = {entry: self.convert(entry) for entry in cases}
 
@@ -474,9 +477,17 @@ class ExtlinksRoleTests(ChangelogTreeMixin):
 
         self.assertEqual(changelog_md.read_extlinks(conf), {})
 
-    def test_the_constant_has_not_drifted_from_conf_py(self) -> None:
-        shipped(changelog_md.CONF)
+    def test_the_conf_py_reader_finds_a_table_assigned_with_other_names(self) -> None:
+        conf = pathlib.Path(tempfile.mkdtemp()) / 'conf.py'
+        self.addCleanup(shutil.rmtree, conf.parent, True)
+        conf.write_text("extlinks = links = {'bug': ('https://example.org/b/%s', 'bug %s')}\n", encoding='utf-8')
 
+        self.assertEqual(changelog_md.read_extlinks(conf), {'bug': ('https://example.org/b/%s', 'bug %s')})
+
+    def test_the_constant_has_not_drifted_from_conf_py(self) -> None:
+        shipped(DOCS / 'conf.py')
+
+        self.assertEqual(changelog_md.CONF, DOCS / 'conf.py')
         self.assertEqual(changelog_md.EXTLINKS, changelog_md.read_extlinks())
 
     def test_conversion_does_not_need_conf_py(self) -> None:
@@ -635,6 +646,7 @@ class ResidualMarkupTests(ChangelogTreeMixin):
     def test_a_definition_list_is_fatal(self) -> None:
         # docutils reads a line indented under a paragraph's line as a definition, which no rule converts.
         self._reject('\nA term\n  its definition.\n', 'definition list')
+        self._reject('\n.. [2] A note.\n\n   A term\n     its definition.\n', 'definition list')
 
     def test_an_indented_block_is_fatal(self) -> None:
         # docutils reads a block indented other than to a bullet's text or a footnote's body as a block
@@ -705,6 +717,13 @@ class ComplaintLocationTests(ChangelogTreeMixin):
             assert found is not None, f'{complaint!r} cites no line'
             numbers.append(int(found.group(1)))
         return numbers
+
+    def test_a_block_quote_cites_its_own_line(self) -> None:
+        entry = ENTRY + '\nA paragraph.\n\n  Quoted.\n\nMore prose.\n'
+
+        number, = self.cited(self.complaints(entry))
+
+        self.assertEqual(entry.split('\n')[number - 1], '  Quoted.')
 
     def test_a_cited_line_holds_the_construct_and_lies_past_the_body(self) -> None:
         entry = padded_entry('and then :term:`sys.modules` at the very end.')

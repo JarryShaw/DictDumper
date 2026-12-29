@@ -6504,9 +6504,9 @@ def module_flag_alternatives(path: pathlib.Path) -> dict[str, tuple[frozenset[st
 
 
 def _flag_imports(tree: ast.Module, own: str) -> dict[str, str]:
-    """``HAS_*`` flags ``tree``, the module ``own`` is the last part of the name of, imports by name at module level
-    from a module file, by an absolute import, and the path of that file, where that import is the flag's one binding
-    there and nothing rebinds it."""
+    """``HAS_*`` flags ``tree``, the module ``own`` is the last part of the name of, imports by name, without ``as``, at
+    module level from a module file, by an absolute import, and the path of that file, where that import is the flag's
+    one binding there and nothing rebinds it."""
     settled = _scan(tree, own).settled
     imported: dict[str, str] = {}
     for node in _scope_nodes(tree.body):

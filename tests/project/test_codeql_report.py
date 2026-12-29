@@ -316,8 +316,8 @@ class TestTheReport(unittest.TestCase):
     def test_no_alert_is_a_success(self) -> None:
         done, report, output = self.run_report([])
         self.assertEqual(output, 'status=success\n')
-        self.assertIn('- Open code-scanning alerts: 0', report)
-        self.assertIn('No code-scanning alert is open.', report)
+        self.assertEqual(report, '### CodeQL\n\n- Analysis: `success`\n- Open code-scanning alerts: 0\n\n'
+                                 'No code-scanning alert is open.\n')
         self.assertNotIn('::warning', done.stdout)
 
     def test_an_open_alert_makes_a_success_a_warning(self) -> None:
@@ -365,9 +365,9 @@ class TestTheReport(unittest.TestCase):
         """No rule, severity, location or link: filed under ``none``, by number alone."""
         _, report, output = self.run_report([{'number': 2}, {'number': 1, 'rule': {'severity': 'bogus'}}])
         self.assertEqual(output, 'status=warning\n')
-        self.assertIn('| none | 2 |', report)
-        self.assertEqual([line for line in report.splitlines() if line.startswith('- #')],
-                         ['- #1 `unknown rule` (none)', '- #2 `unknown rule` (none)'])
+        self.assertEqual(report, '### CodeQL\n\n- Analysis: `success`\n- Open code-scanning alerts: 2\n\n'
+                                 '| Severity | Open alerts |\n| --- | ---: |\n| none | 2 |\n\n'
+                                 '- #1 `unknown rule` (none)\n- #2 `unknown rule` (none)\n')
 
     def test_one_array_of_them_all_reads_the_same(self) -> None:
         _, report, _ = self.run_report([alert(1, 'py/a', 'error'), alert(2, 'py/b', 'note')])
@@ -386,8 +386,9 @@ class TestTheReport(unittest.TestCase):
                     self.assertEqual(len(warnings), 1, done.stdout)
                     self.assertTrue(warnings[0].startswith('::warning title=CodeQL alerts not read::'), warnings[0])
                     self.assertEqual(output, f'status={result}\n')
-                    self.assertIn('- Open code-scanning alerts: unavailable', report)
-                    self.assertIn('could not be read', report)
+                    self.assertTrue(report.startswith(
+                        f'### CodeQL\n\n- Analysis: `{result}`\n- Open code-scanning alerts: unavailable\n\n'
+                        'The open code-scanning alerts could not be read: '), report)
 
 
 class TestTheModule(unittest.TestCase):

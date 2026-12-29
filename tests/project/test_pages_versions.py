@@ -312,6 +312,16 @@ class TestTheScript(unittest.TestCase):
             (name, f'{READ_THE_DOCS}en/{name}/') for name in (*BRANCHES, 'v0.8.4', 'v1.0.0rc1', 'v1.0.0', 'v1.0.1')])
         self.assertEqual((self.build / '404.html').read_text(encoding='utf-8'), load_script().page())
 
+    def test_with_no_remote_it_reads_origin(self) -> None:
+        """``Write the version redirects`` names no ``--remote``, so the script reads the checkout's ``origin``."""
+        self.git('tag', 'v1.0.0')
+        clone = self.root / 'clone'
+        self.git('clone', '-q', str(self.repo), str(clone), cwd=self.root)
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), str(self.build)], cwd=clone,  # nosec: B603
+                                capture_output=True, text=True, check=False, env=self.env, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('v1.0.0', json.loads((self.build / 'versions.json').read_text(encoding='utf-8')))
+
     def test_it_refuses_to_overwrite_either_file(self) -> None:
         self.git('tag', 'v1.0.0')
         for name in ('versions.json', '404.html'):
@@ -509,6 +519,8 @@ class TestTheWorkflow(unittest.TestCase):
                                                   'cancel-in-progress': False})
         self.assertNotIn('env', publish)
         self.assertEqual(self.deploy['with']['commit-message'], 'Publish the documentation of ${{ github.sha }}')
+        self.assertEqual(self.deploy['if'], "steps.fresh.outputs.publish == 'true'")
+        self.assertEqual(self.build['Upload the built site']['if'], "${{ github.event_name != 'pull_request' }}")
         self.assertIn("'s/^Publish the documentation of \\([0-9a-f]\\{40\\}\\)$/\\1/p'",
                       next(step['run'] for step in publish['steps'] if step.get('id') == 'fresh'))
         (download,) = [step['run'] for step in publish['steps'] if 'gh run download' in step.get('run', '')]

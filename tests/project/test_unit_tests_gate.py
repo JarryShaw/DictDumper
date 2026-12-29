@@ -179,7 +179,8 @@ class TestTheWorkflowShape(unittest.TestCase):
         for job_id, job in self.jobs.items():
             if job_id not in UNGATED:
                 with self.subTest(job=job_id):
-                    self.assertIn('inputs.gate-only != true', job['if'])
+                    state = {'inputs': {'gate-only': True}, 'needs': {}, _workflows.STATUS: {'cancelled': False}}
+                    self.assertIs(_workflows.evaluate_condition(job['if'], state), False)
 
     def test_the_test_legs_skip_on_a_docs_only_diff_alone(self) -> None:
         self.assertEqual(self.jobs['test']['if'],

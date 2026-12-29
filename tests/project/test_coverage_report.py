@@ -225,6 +225,17 @@ class TestTheLatestAttempt(unittest.TestCase):
                    if str(step.get('uses', '')).startswith('actions/upload-artifact@')}
         self.assertEqual(uploads['Upload coverage summary'], 'coverage-summary-${{ github.run_attempt }}')
 
+    def test_a_failing_run_still_hands_on_what_it_measured(self) -> None:
+        """``!cancelled()``: the coverage leg uploads its data and its tests' outcome, and ``coverage`` its report,
+        after a failure."""
+        leg = {step.get('name'): step.get('if') for step in _workflows.steps('unit-tests.yml', 'test')}
+        for name in ("Record the tests' outcome", 'Upload coverage data'):
+            with self.subTest(step=name):
+                self.assertEqual(leg[name], '${{ !cancelled() && matrix.coverage }}')
+        for name in ('Upload coverage HTML report', 'Upload coverage summary'):
+            with self.subTest(step=name):
+                self.assertEqual(self.steps[self.names.index(name)]['if'], '${{ !cancelled() }}')
+
     def test_the_coverage_job_reports_the_latest_attempts_data(self) -> None:
         pick = self.steps[self.names.index("Pick the latest attempt's data")]
         report = self.steps[self.names.index('Report coverage')]

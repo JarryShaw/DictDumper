@@ -1738,6 +1738,28 @@ class TestTreeValues(unittest.TestCase):
                 dumper.write(value, file)
                 self.assertEqual(file.getvalue(), text)
 
+    def test_string_writer_takes_other_types_through_write(self) -> None:
+        """The string writer lays out a value of a type a subclass registers to it by its text, when ``write()`` hands
+        it the value as it is, as the branch and list writers hand it a ``str``: a line feed starts a row, the width
+        cuts it and an empty one is ``NIL`` (#479, #515)."""
+        class Note:
+            def __init__(self, text: str) -> None:
+                self.text = text
+
+            def __str__(self) -> str:
+                return self.text
+
+        class Notes(dictdumper.Tree):
+            __type__ = {Note: '_append_string'}
+
+        dumper = Notes(os.path.join(self.tmpdir, 'out.txt'), width=10)
+        for text, expected in (('ab', '-> ab'), ('ab\ncd', '\n  |--> ab\n       cd'),
+                               ('x' * 20, '\n  |--> ' + 'x' * 10 + '\n       ' + 'x' * 10), ('', '-> NIL')):
+            with self.subTest(text=text):
+                file = io.StringIO()
+                dumper.write(Note(text), file)
+                self.assertEqual(file.getvalue(), expected)
+
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a branch of their type and items."""
         for value in ((1, 2), {1, 2}, frozenset({1, 2})):

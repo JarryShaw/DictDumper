@@ -438,12 +438,27 @@ class TestTheSkips(unittest.TestCase):
             def setUp(self) -> None:
                 pass
 
+            async def asyncSetUp(self) -> None:
+                pass
+
             def test_inherited(self) -> None:
+                pass
+
+            def test_overridden(self) -> None:
+                pass
+
+            def test_overridden_unread(self) -> None:
                 pass
 
         class Probe(Base):
             def setUp(self) -> None:
                 super().setUp()
+
+            def test_overridden(self) -> None:
+                super().test_overridden()
+
+            def test_overridden_unread(self) -> None:
+                super().test_overridden_unread()
 
             def test_reads(self) -> None:
                 pass
@@ -460,13 +475,19 @@ class TestTheSkips(unittest.TestCase):
         def kept() -> list[str]:
             return [name for name in names if may_read(Probe(name), functions)]
 
-        functions = {key(Base, 'setUpClass'): False, key(Base, 'setUp'): False, key(Base, 'test_inherited'): False,
-                     key(Probe, 'setUp'): False, key(Probe, 'test_reads'): True, key(Probe, 'test_reads_not'): False}
-        names = ('test_inherited', 'test_reads', 'test_reads_not', 'test_unread')
-        self.assertEqual(kept(), ['test_reads', 'test_unread'])
+        functions = {key(Base, 'setUpClass'): False, key(Base, 'setUp'): False, key(Base, 'asyncSetUp'): False,
+                     key(Base, 'test_inherited'): False, key(Base, 'test_overridden'): True,
+                     key(Base, 'test_overridden_unread'): False, key(Probe, 'setUp'): False,
+                     key(Probe, 'test_overridden'): False, key(Probe, 'test_reads'): True,
+                     key(Probe, 'test_reads_not'): False}
+        names = ('test_inherited', 'test_overridden', 'test_overridden_unread', 'test_reads', 'test_reads_not',
+                 'test_unread')
+        self.assertEqual(kept(), ['test_overridden', 'test_overridden_unread', 'test_reads', 'test_unread'])
         functions[key(Base, 'setUp')] = True
         self.assertEqual(kept(), list(names))
         functions[key(Base, 'setUp')], functions[key(Base, 'setUpClass')] = False, True
+        self.assertEqual(kept(), list(names))
+        functions[key(Base, 'setUpClass')], functions[key(Base, 'asyncSetUp')] = False, True
         self.assertEqual(kept(), list(names))
 
     def test_every_module_reading_inside_one_is_listed(self) -> None:

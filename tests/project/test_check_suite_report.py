@@ -168,8 +168,9 @@ class TestTheAssessment(unittest.TestCase):
         cases = (
             (('not a url', 'not a sha', clean, [], False), 'The Unit Tests run concluded `success`.\n\n'
                                                            'Every job passed, with no warning.'),
-            ((RUN_URL, SHA, clean, None, False), "The run's jobs could not be read, so none is named here."),
-            ((RUN_URL, SHA, clean, [], True), 'Only the first 100 jobs were read.'),
+            ((RUN_URL, SHA, clean, None, False), "concluded `success`.\n\n"
+                                                 "The run's jobs could not be read, so none is named here."),
+            ((RUN_URL, SHA, clean, [], True), 'concluded `success`.\n\nOnly the first 100 jobs were read.'),
             ((RUN_URL, SHA, clean._replace(dropped=True), [], False), 'with no warning that counts.'),
         )
         for (url, sha, assessment, nodes, more), tail in cases:
@@ -190,6 +191,13 @@ class TestTheSummaries(unittest.TestCase):
         # The long one gets what the short one leaves.
         self.assertGreater(len(big), 2000)
 
+    def test_a_summary_that_just_fits_is_whole_and_one_over_is_cut(self) -> None:
+        opening, closing = '<details><summary><code>Job</code></summary>\n\n', '\n\n</details>'
+        room = len(opening) + 3000 + len(closing) + len(csr.JOIN)
+        self.assertEqual(csr.fit([('Job', 'x' * 3000)], room, RUN_URL), [opening + 'x' * 3000 + closing])
+        [block] = csr.fit([('Job', 'x' * 3000)], room - 1, RUN_URL)
+        self.assertLessEqual(len(block) + len(csr.JOIN), room - 1)
+
     def test_a_share_too_small_for_the_note_leaves_the_block_out(self) -> None:
         self.assertEqual(csr.fit([('Job', 'x' * 500)], 100, RUN_URL), [])
 
@@ -199,6 +207,7 @@ class TestTheSummaries(unittest.TestCase):
         self.assertEqual(text.count('```'), 2)
         self.assertTrue(text.endswith('line\n```'), text)
         self.assertEqual(csr.cut('short', 60), 'short')
+        self.assertEqual(csr.cut('line\nline', 9), 'line\nline')
         # A fence closed before the cut is not closed again, and one closed at the cut stays within the room.
         closed = csr.cut('```\ncode\n```\n' + 'line\n' * 100, 60)
         self.assertEqual(closed.count('```'), 2, closed)
@@ -208,6 +217,8 @@ class TestTheSummaries(unittest.TestCase):
     def test_a_cut_ends_at_a_line_only_where_one_is_near(self) -> None:
         # The only line break is far from the room's end, so the cut keeps the text past it.
         self.assertEqual(csr.cut('a\n' + 'x' * 100, 60), 'a\n' + 'x' * 54)
+        # Nor where it is exactly half-way.
+        self.assertEqual(csr.cut('aaaa\n' + 'b' * 11, 12), 'aaaa\nbbb')
 
     def test_a_name_is_escaped_and_no_summary_mentions(self) -> None:
         [block] = csr.fit([('<b>Coverage</b>', 'cc @owner')], 1000, 'not a run page')
@@ -246,19 +257,24 @@ class TestTheSummaries(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(csr.LIMIT, module.LIMIT)
+        # FOOTER holds what the post adds: the provenance line of a run of this repository, and the marker.
+        env = {'GITHUB_SERVER_URL': 'https://github.com', 'GITHUB_REPOSITORY': 'JarryShaw/DictDumper',
+               'GITHUB_RUN_ID': '9' * 20, 'GITHUB_WORKFLOW': 'CI Reports', 'GITHUB_SHA': '0' * 40}
+        self.assertLessEqual(len(module.compose('', module.provenance(env, 'failure'), 'failure')), csr.FOOTER)
 
 
 class TestTheDownload(unittest.TestCase):
     """:func:`download` reads each job's copy to a bound, and nothing a link points at (#436)."""
 
-    def download(self, artifacts: dict[str, dict[str, str]], links: dict[str, str]) -> list[Any]:
+    def download(self, artifacts: dict[str, dict[str, str | bytes]], links: dict[str, str]) -> list[Any]:
         """What :func:`download` reads where gh wrote ``artifacts`` and each of ``links``, to its target."""
         def run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
             directory = pathlib.Path(argv[argv.index('--dir') + 1])
             for name, files in artifacts.items():
                 (directory / name).mkdir()
                 for file_name, content in files.items():
-                    (directory / name / file_name).write_text(content, encoding='utf-8')
+                    (directory / name / file_name).write_bytes(
+                        content if isinstance(content, bytes) else content.encode('utf-8'))
             for link, target in links.items():
                 (directory / link).symlink_to(directory / target)
             return subprocess.CompletedProcess(argv, 0, '', '')
@@ -279,6 +295,11 @@ class TestTheDownload(unittest.TestCase):
         found = self.download({'job-summary-coverage-0-1': {'job-summary.md': 'x' * (csr.MAX_SUMMARY + 1),
                                                             'job-summary.name': 'Coverage\nnot the name'}}, {})
         self.assertEqual(found, [('Coverage', 'x' * csr.MAX_SUMMARY)])
+
+    def test_a_summary_and_a_name_not_in_utf_8_are_still_read(self) -> None:
+        found = self.download({'job-summary-coverage-0-1': {'job-summary.md': b'caf\xe9',
+                                                            'job-summary.name': b'Cov\xe9'}}, {})
+        self.assertEqual(found, [('Cov' + chr(0xFFFD), 'caf' + chr(0xFFFD))])
 
     def test_gh_that_cannot_run_is_the_reason(self) -> None:
         with (tempfile.TemporaryDirectory() as directory,
@@ -393,12 +414,19 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(outputs, {'post': 'true', 'title': 'python-compatibility: main scheduled runs',
                                    'mode': 'scheduled', 'status': 'warning'})
         self.assertTrue(report.startswith('### Python Compatibility scheduled run\n'), report)
+        # A dispatched run posts to the scheduled thread.
+        _, outputs, _ = self.run_script([job('Compat Python 3.15')], WORKFLOW='Python Compatibility',
+                                        RUN_EVENT='workflow_dispatch')
+        self.assertEqual((outputs['post'], outputs['title']), ('true', 'python-compatibility: main scheduled runs'))
 
     def test_a_run_that_tested_nothing_posts_nothing(self) -> None:
         nodes = [job('Classify changed files'), job('Python 3.11', 'SKIPPED'), job('Coverage', 'SKIPPED')]
         result, outputs, report = self.run_script(nodes)
         self.assertEqual((outputs['post'], report), ('false', None))
         self.assertIn('nothing is posted', result.stdout)
+        # Nor does a run every job of which was skipped.
+        _, outputs, report = self.run_script([job('Python 3.11', 'SKIPPED')], RUN_CONCLUSION='skipped')
+        self.assertEqual((outputs['post'], report), ('false', None))
         # Unless it failed.
         _, outputs, report = self.run_script(nodes + [job('Docs build', 'FAILURE')], RUN_CONCLUSION='failure')
         self.assertEqual(outputs['post'], 'true')

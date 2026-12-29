@@ -443,11 +443,22 @@ class TestTheRules(_Tree):
         self.assertIn(upv.TIER_FILE, texts)
 
     def test_a_pre_release_without_a_build_is_not_reported(self) -> None:
-        """A ``feature`` branch is reported once setup-python has a build of it, and not before."""
+        """A ``feature`` branch is reported once setup-python has a build of it for every target, and not before."""
         self.sources['manifest'] = [release for release in self.sources['manifest']
                                     if not release['version'].startswith('3.16.')]
         plan, _ = self.plan()
         self.assertEqual(plan['notes'], [])
+        self.on_macos()
+        self.build('3.16.0a1', stable=False, targets=TARGETS[:1])
+        plan, _ = self.plan()
+        self.assertEqual(plan['notes'], [])
+
+    def test_a_prerelease_branch_is_held_as_a_feature_one_is(self) -> None:
+        # python.org moves a branch from ``feature`` to ``prerelease`` at its first beta.
+        self.status('3.16', 'prerelease')
+        plan, _ = self.plan()
+        self.assertEqual([note['kind'] for note in plan['notes']], ['held'])
+        self.assertIn('3.16 (python.org status `prerelease`) is a pre-release', plan['notes'][0]['text'])
 
     def test_a_listed_pypy_without_a_stable_build_leaves(self) -> None:
         (self.root / upv.TIER_FILE).write_text(
@@ -469,8 +480,9 @@ class TestTheRules(_Tree):
 
     def test_pypy_releases_are_ordered_as_numbers(self) -> None:
         """PyPy 8.10.0 follows 8.9.0, as the newest stable release and as the newest build of its line."""
-        self.pypy('8.9.0', '3.13.1')
+        # Listed oldest first, so neither is newest by its place.
         self.pypy('8.10.0', '3.13.2')
+        self.pypy('8.9.0', '3.13.1')
         plan, _ = self.plan()
         self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']], [
             ('pypy3.12', None, 'not in PyPy 8.10.0; its newest stable build is PyPy 8.1.1'),
@@ -577,6 +589,10 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         # Two lines are a table only when the second is its delimiter row, which may end it.
         self.assertEqual(upv.markdown_tables('| a | b |\n| c | d |\n'), [])
         self.assertEqual(upv.markdown_tables('| a | b |\n| --- | --- |\n'), [[['a', 'b']]])
+        # Every cell of it a delimiter, and each table its own.
+        self.assertEqual(upv.markdown_tables('| a | b |\n| --- | d |\n'), [])
+        self.assertEqual(upv.markdown_tables('| a |\n| - |\n| 1 |\n\n| b |\n| - |\n| 2 |\n'),
+                         [[['a'], ['1']], [['b'], ['2']]])
         with self.assertRaises(ValueError):
             upv.label_targets('ubuntu-20.04', images)
 
@@ -681,6 +697,11 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f'^{re.escape(f"{name} {job_id}")} names its legs from '
                                                         'no matrix the file writes$'):
                     upv.required_contexts(workflows(output, run, legs), data)
+        # Nor are legs named from a matrix read without fromJSON.
+        bare = dict(legs, strategy={'matrix': '${{ needs.python-versions.outputs.compatibility }}'})
+        with self.assertRaisesRegex(ValueError, f'^{re.escape(f"{name} {job_id}")} names its legs from '
+                                                'no matrix the file writes$'):
+            upv.required_contexts(workflows(read, upv.SCRIPT_STEP, bare), data)
 
     def test_only_the_version_becoming_latest_waits_for_a_latest_labels_build(self) -> None:
         """3.16 waits for its Windows build, as ``latest`` would be it, and so does each version below it that
@@ -754,6 +775,11 @@ class TestTheDescription(unittest.TestCase):
         return dict({'title': 'a title', 'changes': changes, 'latest': latest, 'required': {'remove': [], 'add': []},
                      'notes': [], 'changed_files': ['README.md'], 'fingerprint': 'abc'}, **parts)
 
+    def test_with_no_run_url_the_run_is_named_without_a_link(self) -> None:
+        body = upv.describe_plan(self.plan([], ['3.15', '3.15']), ('success', []), '')
+        intro = self.INTRO.replace('[Python Versions run](https://example.com/run)', 'Python Versions run')
+        self.assertTrue(body.startswith(intro + '\n'), body[:200])
+
     def test_each_part_of_a_plan_is_said(self) -> None:
         plan = self.plan([self.LEAVES, self.JOINS], ['3.15', '3.16'], changed_files=['README.md', 'SECURITY.md'],
                          required={'remove': ['Compat Python 3.11'], 'add': ['Compat Python 3.16']},
@@ -808,11 +834,21 @@ class TestTheDescription(unittest.TestCase):
         checkout()
         body = upv.fill_template((ROOT / upv.TEMPLATE).read_text(encoding='utf-8'), 'A description.', 'success')
         self.assertIn('### Description of Your *Pull Request* and Other Information\n\nA description.\n', body)
+        self.assertIn('`python -m pytest tests` passes, and a test case covers the change -- not run; the audit '
+                      'passed (below)', body)
         self.assertNotIn('Explanation of your *pull request*', body)
 
     def test_a_template_without_the_placeholder_ends_with_the_description(self) -> None:
         self.assertEqual(upv.fill_template('- [ ] `ci`\n\n', 'A description.', 'success'),
                          '- [x] `ci`\n\nA description.\n')
+
+    def test_a_title_of_up_to_100_characters_is_kept(self) -> None:
+        for size, fits in ((100, True), (101, False)):
+            latest = 'x' * (size - len('ci(python): latest moves to  (#162)'))
+            with self.subTest(size=size):
+                self.assertEqual(upv.title_of([], ('3.15', latest)),
+                                 f'ci(python): latest moves to {latest} (#162)' if fits else
+                                 'ci(python): update the Python versions (#162)')
 
 
 class TestTheVersionFile(unittest.TestCase):
@@ -932,6 +968,8 @@ class TestTheProse(unittest.TestCase):
         classifiers, bug_line = 'the version classifiers are not one run of lines', 'the Python Version line matches'
         for rewrite, text, problem in ((upv.rewrite_classifiers, 'x\n', classifiers),
                                        (upv.rewrite_classifiers, split, classifiers),
+                                       (upv.rewrite_classifiers,
+                                        split + '    "Programming Language :: Python :: 3.13",\n', classifiers),
                                        (upv.rewrite_bug_template, 'x\n', f'{bug_line} 0 times'),
                                        (upv.rewrite_bug_template, self.BUG_LINE * 2, f'{bug_line} 2 times')):
             with self.subTest(rewrite=rewrite.__name__, text=text):
@@ -1032,6 +1070,23 @@ class TestTheCommands(_Tree):
         hook.parent.mkdir(exist_ok=True)
         hook.write_text(text, encoding='utf-8')
         hook.chmod(0o755)
+
+    def test_each_note_is_annotated_at_its_kinds_level(self) -> None:
+        """A held version is a notice; a warning and a hand edit are warnings."""
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            upv.annotate([{'kind': 'held', 'text': 'a'}, {'kind': 'warning', 'text': 'b'},
+                          {'kind': 'manual', 'text': 'c'}])
+        self.assertEqual(stdout.getvalue(), '::notice title=Python versions::a\n'
+                                            '::warning title=Python versions::b\n'
+                                            '::warning title=Python versions::c\n')
+
+    def test_update_annotates_the_plans_notes(self) -> None:
+        with mock.patch.object(upv, 'annotate') as annotate:
+            status, printed = self.update()
+        self.assertEqual(status, 0, printed)
+        annotate.assert_called_once_with(
+            json.loads((self.tmp / 'proposal' / 'plan.json').read_text(encoding='utf-8'))['notes'])
 
     def test_update_writes_the_proposal_and_its_outputs(self) -> None:
         status, printed = self.update()
@@ -1141,7 +1196,8 @@ class TestTheCommands(_Tree):
     def test_publish_pushes_the_branch_and_opens_then_updates_its_pull_request(self) -> None:
         self.update()
         proposal = str(self.tmp / 'proposal')
-        self.assertEqual(self.main('body', proposal, '--run-url', 'https://example.com/run')[0], 0)
+        self.assertEqual(self.main('body', proposal, '--audit-outcome', 'success',
+                                   '--run-url', 'https://example.com/run')[0], 0)
         self.gh_calls()
         status, printed = self.main('publish', proposal)
         self.assertEqual(status, 0, printed)
@@ -1176,7 +1232,7 @@ class TestTheCommands(_Tree):
         """Unset, empty as the workflow passes an unset ``RELEASE_APP_BOT_ID``, or not a number."""
         self.update()
         proposal = str(self.tmp / 'proposal')
-        self.main('body', proposal)
+        self.main('body', proposal, '--audit-outcome', 'success')
         del self.env['APP_BOT_ID']
         for env in ({}, {'APP_BOT_ID': ''}, {'APP_BOT_ID': 'Iv23example'}):
             with self.subTest(bot_id=env.get('APP_BOT_ID')):
@@ -1191,7 +1247,7 @@ class TestTheCommands(_Tree):
     def test_publish_recreates_a_branch_whose_pull_request_closed(self) -> None:
         self.update()
         proposal = str(self.tmp / 'proposal')
-        self.main('body', proposal)
+        self.main('body', proposal, '--audit-outcome', 'success')
         self.branch('a hand edit, merged or closed since')
         status, printed = self.main('publish', proposal)
         self.assertEqual(status, 0, printed)
@@ -1207,7 +1263,7 @@ class TestTheCommands(_Tree):
         pushes it afresh, which closes that pull request, so a new one opens."""
         self.update()
         proposal = str(self.tmp / 'proposal')
-        self.main('body', proposal)
+        self.main('body', proposal, '--audit-outcome', 'success')
         self.assertEqual(self.main('publish', proposal)[0], 0)
         tip = self.git(self.origin, 'rev-parse', upv.BRANCH).strip()
         self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
@@ -1235,7 +1291,7 @@ class TestTheCommands(_Tree):
         listed, edited or opened."""
         self.update()
         proposal = str(self.tmp / 'proposal')
-        self.main('body', proposal)
+        self.main('body', proposal, '--audit-outcome', 'success')
         self.pre_receive(STALE_HOOK)
         self.gh_calls()
         status, printed = self.main('publish', proposal)
@@ -1248,7 +1304,7 @@ class TestTheCommands(_Tree):
         fails the run too: the branch is not deleted and pushed afresh, which would close that pull request."""
         self.update()
         proposal = str(self.tmp / 'proposal')
-        self.main('body', proposal)
+        self.main('body', proposal, '--audit-outcome', 'success')
         self.assertEqual(self.main('publish', proposal)[0], 0)
         tip = self.git(self.origin, 'rev-parse', upv.BRANCH)
         self.git(self.root, 'reset', '--quiet', '--hard', 'HEAD~1')
@@ -1268,7 +1324,7 @@ class TestTheCommands(_Tree):
         request opened at an empty URL, or one updated."""
         self.update()
         proposal = str(self.tmp / 'proposal')
-        self.main('body', proposal)
+        self.main('body', proposal, '--audit-outcome', 'success')
         for command, state, notice in (('pr create', {'open': []}, 'Opened the proposal'),
                                        ('pr edit', {'open': [7]}, 'Updated the proposal')):
             with self.subTest(command=command):
@@ -1306,6 +1362,35 @@ class TestTheCommands(_Tree):
         self.assertEqual(status, 1)
         self.assertIn("APP_SLUG '' is not an App slug", printed)
 
+    def test_body_needs_the_audit_outcome(self) -> None:
+        """The workflow passes the audit step's outcome; a body without one would say an audit passed that never
+        ran."""
+        self.update()
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+            self.main('body', str(self.tmp / 'proposal'), '--run-url', 'https://example.com/run')
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn('the following arguments are required: --audit-outcome', stderr.getvalue())
+        self.assertFalse((self.tmp / 'proposal' / 'pr-body.md').exists())
+
+    def test_body_with_no_run_url_names_the_run_without_a_link(self) -> None:
+        self.update()
+        status, printed = self.main('body', str(self.tmp / 'proposal'), '--audit-outcome', 'success')
+        self.assertEqual(status, 0, printed)
+        body = (self.tmp / 'proposal' / 'pr-body.md').read_text(encoding='utf-8')
+        self.assertIn('The weekly Python Versions run recomputed', body)
+        self.assertNotIn('[Python Versions run](', body)
+
+    def test_an_audit_log_not_in_utf_8_is_still_read(self) -> None:
+        self.update()
+        log = self.tmp / 'audit.log'
+        log.write_bytes(b'FAIL: test_x (tests.project.test_python_versions.TestY.test_x) caf\xe9\n')
+        status, _ = self.main('body', str(self.tmp / 'proposal'), '--audit-outcome', 'failure',
+                              '--audit-log', str(log), '--run-url', 'https://example.com/run')
+        self.assertEqual(status, 0)
+        self.assertIn('- `tests.project.test_python_versions.TestY.test_x`',
+                      (self.tmp / 'proposal' / 'pr-body.md').read_text(encoding='utf-8'))
+
     def test_the_body_fills_the_template(self) -> None:
         self.update()
         log = self.tmp / 'audit.log'
@@ -1313,10 +1398,18 @@ class TestTheCommands(_Tree):
         log.write_text('FAIL: test_x (tests.project.test_python_versions.TestY.test_x) (case=1)\n'
                        'FAIL: test_x (tests.project.test_python_versions.TestY.test_x) (case=2)\n'
                        'ERROR: test_z (tests.project.test_requires_python_floor.TestW)\n', encoding='utf-8')
+        summary = self.tmp / 'summary.md'
         status, _ = self.main('body', str(self.tmp / 'proposal'), '--audit-outcome', 'failure',
-                              '--audit-log', str(log), '--run-url', 'https://example.com/run')
+                              '--audit-log', str(log), '--run-url', 'https://example.com/run',
+                              GITHUB_STEP_SUMMARY=str(summary))
         self.assertEqual(status, 0)
         body = (self.tmp / 'proposal' / 'pr-body.md').read_text(encoding='utf-8')
+        # The run's summary is the title, then the body's description.
+        title = json.loads((self.tmp / 'proposal' / 'plan.json').read_text(encoding='utf-8'))['title']
+        written = summary.read_text(encoding='utf-8')
+        self.assertTrue(written.startswith(f'## {title}\n\nThe weekly [Python Versions run](https://example.com/run) '),
+                        written[:200])
+        self.assertIn(written.removeprefix(f'## {title}\n\n').rstrip('\n'), body)
         self.assertIn('- [x] `ci`', body)
         self.assertEqual(body.count('- [x]'), 1)
         self.assertIn('`python -m pytest tests` passes, and a test case covers the change -- not run; the audit '
@@ -1353,6 +1446,8 @@ class TestTheCommands(_Tree):
                 self.assertIn('- Rulesets 26179617 (`main`) and 29530731 (`develop`), by hand: add '
                               '`Compat Python 3.16`', text)
                 self.assertIn(needle, text)
+        # Run by hand, with no $GITHUB_OUTPUT, it writes the report and no output.
+        self.assertEqual(self.main('report', str(plan), str(report), GITHUB_OUTPUT='', **base)[0], 0)
         self.main('report', str(self.tmp / 'missing.json'), str(report), UPDATE='failure')
         self.assertEqual(self.outputs()['status'], 'success')
         self.assertIn('- Versions: not computed, as the job stopped first', report.read_text(encoding='utf-8'))
@@ -1473,6 +1568,18 @@ class TestFetching(unittest.TestCase):
                 upv.fetch('pypy')
         self.assertEqual(requests.get.call_args.kwargs['headers'],
                          {'User-Agent': 'DictDumper cron-python-versions (#162)'})
+        self.assertGreater(requests.get.call_args.kwargs['timeout'], 0, 'requests waits forever without one')
+
+    def test_fetch_tries_as_many_times_as_it_is_given(self) -> None:
+        requests = mock.Mock(get=mock.Mock(side_effect=OSError('down')))
+        with mock.patch.dict(sys.modules, requests=requests), mock.patch.object(upv.time, 'sleep'):
+            with self.assertRaises(OSError):
+                upv.fetch('pypy', attempts=2)
+        self.assertEqual(requests.get.call_count, 2)
+
+    def test_with_no_directory_every_source_is_fetched(self) -> None:
+        with mock.patch.object(upv, 'fetch', side_effect=lambda name: f'{name} text'):
+            self.assertEqual(upv.read_sources(), {name: f'{name} text' for name in upv.SOURCES})
 
 
 class TestTheWorkflow(unittest.TestCase):
@@ -1534,6 +1641,13 @@ class TestTheWorkflow(unittest.TestCase):
             with self.subTest(step=step['name']):
                 self.assertIs(step['continue-on-error'], True)
                 self.assertEqual(step['if'], '${{ !cancelled() }}')
+
+    def test_detect_proposes_a_change_and_fails_an_unchanged_trees_audit(self) -> None:
+        steps = {step.get('name'): step.get('if') for step in self.jobs['detect']['steps']}
+        self.assertEqual(steps['Write the pull request body'], "${{ steps.update.outputs.changed == 'true' }}")
+        self.assertEqual(steps['Upload the proposal'], "${{ steps.update.outputs.publish == 'true' }}")
+        self.assertEqual(steps['Fail on a failing audit of an unchanged tree'],
+                         "${{ steps.update.outputs.changed != 'true' && steps.audit.outcome == 'failure' }}")
 
     def test_detect_hands_on_its_outputs_and_no_others(self) -> None:
         outputs = self.jobs['detect']['outputs']

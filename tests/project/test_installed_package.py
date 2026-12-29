@@ -248,6 +248,16 @@ class TestTheProbe(unittest.TestCase):
     def test_a_report_from_a_run_that_failed_is_refused(self) -> None:
         self.assertRefused(self.REPORT + 'raise SystemExit(1)\n', 'the probe exited 1 with no report: ')
 
+    def test_a_module_the_report_leaves_out_did_not_import(self) -> None:
+        source, installed = self.root / 'source', (self.root / 'site' / 'dictdumper').resolve()
+        for tree in (source, installed):
+            tree.mkdir(parents=True)
+            (tree / '__init__.py').write_text('', encoding='utf-8')
+        (source / 'json.py').write_text('', encoding='utf-8')
+        report = {'modules': {'dictdumper': {'file': str(installed / '__init__.py')}}, 'typed': True}
+        self.assertEqual(installed_package.problems(source, report), (installed, [
+            ('An installed module did not import', 'dictdumper.json: the probe did not import it')]))
+
     def test_a_namespace_package_did_not_import(self) -> None:
         title, message = 'dictdumper did not import', 'it imported as a namespace package, with no __init__.py'
         self.assertEqual(installed_package.problems(self.root, {'modules': {'dictdumper': {'file': None}}}),

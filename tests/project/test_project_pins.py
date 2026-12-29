@@ -174,6 +174,30 @@ class TestTheRule(unittest.TestCase):
             with self.subTest(case=label):
                 self.assertIs(self.varies(source), True)
 
+    def test_a_relative_import_outside_the_repository_reads_nothing(self) -> None:
+        """A module a test writes outside the repository resolves a relative import from no package, rather than
+        failing."""
+        self.assertFalse(self.varies('from . import helper\n'))
+
+    def test_a_cls_attribute_a_classmethod_argument_and_each_binding_are_read(self) -> None:
+        """``cls.`` attributes are read as ``self.`` ones, a classmethod called through ``cls`` binds its arguments past
+        ``cls``, and ``-m`` with a name holding either of two modules varies if either is the package."""
+        head = 'import subprocess, sys, unittest\nclass T(unittest.TestCase):\n    @classmethod\n'
+        cases = {
+            'a cls attribute': head + '    def setUpClass(cls):\n        cls.CODE = "import dictdumper"\n'
+                                      '    @classmethod\n    def tearDownClass(cls):\n'
+                                      '        subprocess.run([sys.executable, "-c", cls.CODE])\n',
+            'a classmethod argument': head + '    def run_code(cls, code):\n'
+                                             '        subprocess.run([sys.executable, "-c", code])\n'
+                                             '    @classmethod\n    def setUpClass(cls):\n'
+                                             '        cls.run_code("import dictdumper")\n',
+            '-m with one of two': 'import subprocess, sys\nMODULE = "json"\nif sys.argv:\n    MODULE = "dictdumper"\n'
+                                  'subprocess.run([sys.executable, "-m", MODULE])\n',
+        }
+        for label, source in cases.items():
+            with self.subTest(case=label):
+                self.assertTrue(self.varies(source))
+
     def test_a_call_through_another_name_is_read_as_the_call(self) -> None:
         """A call that imports or runs, made by a name bound only to one, by an import under another name, an
         assignment or ``:=``, or through ``getattr``, reaches the package as the call itself does; a name rebound to
@@ -331,11 +355,12 @@ class TestTheRule(unittest.TestCase):
                                                     ' OTHER.script])\nOTHER = types.SimpleNamespace(script="pass")\n',
             'an f-string naming no file': 'import subprocess, sys\n'
                                           'subprocess.run([sys.executable, "-c", f"print({sys.argv!r})"])\n',
-            # A computed patch or find_spec target imports nothing here, as _COMPUTED_IMPORTS says.
+            # A computed patch, find_spec or run_module target imports nothing here, as _COMPUTED_IMPORTS says.
             'a computed patch target': 'from unittest import mock\nTARGET = "os." + "getcwd"\n'
                                        'PATCH = mock.patch(TARGET)\n',
             'a computed find_spec target': 'import importlib.util\nNAME = "j" + "son"\n'
                                            'SPEC = importlib.util.find_spec(NAME)\n',
+            'a computed run_module target': 'import runpy\nNAME = "j" + "son"\nrunpy.run_module(NAME)\n',
             'another module run with -m': 'import subprocess, sys\nsubprocess.run([sys.executable, "-m", "pip"])\n',
             'the package named in a list': 'ARGS = ["--name", "dictdumper"]\n',
         }
@@ -389,6 +414,18 @@ class TestTheRule(unittest.TestCase):
         with classifying(root):
             self.assertIs(_pins.varies_by_interpreter(probe), False)
 
+    def test_a_util_script_imported_as_a_module_is_followed(self) -> None:
+        """A test with :file:`util/` on :data:`sys.path` imports a script there by its name, so ``import varying``
+        reads :file:`util/varying.py`."""
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        (root / 'util').mkdir()
+        (root / 'util' / 'varying.py').write_text('import dictdumper\n', encoding='utf-8')
+        probe = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_probe.py'
+        probe.write_text('import varying\n', encoding='utf-8')
+        with classifying(root):
+            self.assertIs(_pins.varies_by_interpreter(probe), True)
+
     def test_the_files_a_module_may_run_by_path_are_followed(self) -> None:
         """A file a module runs by path under :file:`tests/`, :file:`util/` or :file:`docs/`, or at the root, is read,
         so one that imports the package makes the module vary; one under :file:`dictdumper/` is not."""
@@ -404,6 +441,40 @@ class TestTheRule(unittest.TestCase):
             probes[name].write_text(f'import runpy\nrunpy.run_path({name!r})\n', encoding='utf-8')
         with classifying(root):
             self.assertEqual({name: _pins.varies_by_interpreter(probe) for name, probe in probes.items()}, cases)
+
+    def test_a_block_a_package_and_a_computed_path_are_read(self) -> None:
+        """A name a helper binds in an ``if``, ``else`` or ``finally`` block is defined by that block,
+        ``import os.path`` binding ``os``; a package's ``__init__.py`` runs when it is imported; and a path built past
+        a computed part names the file by what follows that part."""
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        newer = 'import sys\nif sys.version_info >= (3, 13):\n'
+        cases = {
+            'a name an if binds': ({'tests/_block_if.py': newer + '    X = 1\n'}, 'from tests._block_if import X\n'),
+            'a name an else binds': ({'tests/_block_else.py': newer + '    pass\nelse:\n    X = 1\n'},
+                                     'from tests._block_else import X\n'),
+            'a name a finally binds': ({'tests/_block_finally.py': 'import sys\ntry:\n    pass\nfinally:\n'
+                                                                   '    X = sys.version_info >= (3, 13)\n'},
+                                       'from tests._block_finally import X\n'),
+            'import os.path in an if': ({'tests/_block_os.py': newer + '    import os.path\n'
+                                                                       'def X():\n    return os.path.sep\n'},
+                                        'from tests._block_os import X\n'),
+            "a package's __init__.py": ({'tests/_package/__init__.py': 'import dictdumper\n'},
+                                        'import tests._package\n'),
+            'a path past a computed part': ({'tests/some/varying.py': 'import dictdumper\n'},
+                                            'import pathlib, runpy\nROOT = pathlib.Path(__file__).parents[2]\n'
+                                            'def run(sub):\n    runpy.run_path(ROOT / "tests" / sub / "varying.py")\n'),
+        }
+        probes = {}
+        for number, (label, (files, source)) in enumerate(cases.items()):
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding='utf-8')
+            probes[label] = root / 'tests' / _pins.PROJECT_PINS_DIR / f'test_probe{number}.py'
+            probes[label].write_text(source, encoding='utf-8')
+        with classifying(root):
+            self.assertEqual({label: _pins.varies_by_interpreter(probe) for label, probe in probes.items()},
+                             dict.fromkeys(cases, True))
 
     def test_helpers_that_import_each_other_are_each_read_once(self) -> None:
         """The walk reads each region once, so two helpers importing each other end it, and it passes over one it has
@@ -831,7 +902,7 @@ class TestTheSteps(unittest.TestCase):
         """#607: Project tests' 20 minutes, since the suite from the sdist passed in up to 7m57s and ran past 10."""
         cap = _workflows.job('unit-tests.yml', 'sdist-tests')['timeout-minutes']
         self.assertIsInstance(cap, int)
-        self.assertGreaterEqual(cap, 20)
+        self.assertGreaterEqual(cap, _workflows.job('unit-tests.yml', 'project-tests')['timeout-minutes'])
 
 
 if __name__ == '__main__':

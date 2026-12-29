@@ -239,6 +239,13 @@ class TestTheStep(unittest.TestCase):
         self.assertEqual(steps['Build Package']['run'].split('\n'),
                          ['python -m build', 'python util/wheel_rename.py dist/*.whl', ''])
 
+    def test_the_latest_leg_alone_keeps_the_source_distribution(self) -> None:
+        if not _workflows.WORKFLOWS.is_dir():
+            raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+        (step,) = [step for step in _workflows.steps('create-release.yml', 'pypi')
+                   if step.get('run') == 'rm dist/*.tar.gz']
+        self.assertEqual(step['if'], '${{ matrix.python-version != needs.python-versions.outputs.latest }}')
+
 
 if __name__ == '__main__':
     unittest.main()
