@@ -306,7 +306,7 @@ class ConversionRuleTests(ChangelogTreeMixin):
             '* a\n\n  * b\n\n    later\n  * c\n': '- a\n\n  - b\n\n    later\n  - c\n',
             # docutils warns that explicit markup ends without a blank line here, so Sphinx's
             # ``-W`` keeps this shape out of an entry.
-            '.. [1] A note.\n\n   More of it.\n* a bullet\n': '[^1]: A note.\n\nMore of it.\n- a bullet\n',
+            '.. [1] A note.\n\n   More of it.\n* a bullet\n': '[^1]: A note.\n\n    More of it.\n- a bullet\n',
             '* outer\n\n  * inner\n* next\n': '- outer\n\n  - inner\n- next\n',
         }
         wrong = {entry: self.convert(entry) for entry in cases}
@@ -325,6 +325,23 @@ class ConversionRuleTests(ChangelogTreeMixin):
             '* A bullet\n\n  Its later paragraph\n\n  * nested after it\n':
                 '- A bullet\n\n  Its later paragraph\n\n  - nested after it\n',
             '* A bullet\n\n  * # nested, rule 7 escapes it\n': '- A bullet\n\n  - \\# nested, rule 7 escapes it\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+        self.assertEqual([problem for entry in cases for problem in changelog_md.residual(self.convert(entry))], [])
+
+    def test_rule_6_moves_a_footnotes_later_blocks_to_four_columns(self) -> None:
+        # docutils reads each indented block as part of footnote 1 and a flush one as body text,
+        # and GitHub continues a footnote only through lines indented four columns.
+        cases = {
+            '.. [1] A note.\n\n   More of it.\n': '[^1]: A note.\n\n    More of it.\n',
+            '.. [1] A note.\n\n   More of it.\n\nAfter.\n': '[^1]: A note.\n\n    More of it.\n\nAfter.\n',
+            '.. [1] A note.\n\n   More of it\n   wraps onto here.\n':
+                '[^1]: A note.\n\n    More of it wraps onto here.\n',
+            '.. [1] A note.\n\n     Indented five.\n': '[^1]: A note.\n\n    Indented five.\n',
+            '.. [1] A note.\n\n   * a bullet\n\n     its later paragraph\n':
+                '[^1]: A note.\n\n    - a bullet\n\n      its later paragraph\n',
         }
         wrong = {entry: self.convert(entry) for entry in cases}
 
@@ -620,11 +637,14 @@ class ResidualMarkupTests(ChangelogTreeMixin):
         self._reject('\nA term\n  its definition.\n', 'definition list')
 
     def test_an_indented_block_is_fatal(self) -> None:
-        # docutils reads a block indented other than to a bullet's text as a block quote, which no rule converts.
+        # docutils reads a block indented other than to a bullet's text or a footnote's body as a block
+        # quote, which no rule converts.
         cases = {
             'an indented paragraph': '\nA paragraph.\n\n  An indented one.\n',
             'an indented bullet under a paragraph': '\nA paragraph.\n\n  * An indented bullet.\n',
             "a paragraph deeper than a bullet's text": '\n* A bullet.\n\n    A deeper paragraph.\n',
+            "a paragraph deeper than a footnote's body": '\n.. [2] A note\n   wraps.\n\n     A deeper paragraph.\n',
+            'four columns under [^a]:, since only a digit label is a footnote': '\n[^a]: A note.\n\n    later\n',
         }
         for name, tail in cases.items():
             with self.subTest(name):
