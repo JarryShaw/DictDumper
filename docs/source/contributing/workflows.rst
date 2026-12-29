@@ -384,8 +384,8 @@ without the script, and runs the script against a lower limit.
 Project Pins
 ------------
 
-The *project pins* run once (:issue:`252`, PyPCAPKit's rule): the modules under
-:file:`tests/project/` whose run does not vary by interpreter, as they read the
+The *project pins* run on ``latest`` alone (:issue:`252`, PyPCAPKit's rule): the modules
+under :file:`tests/project/` whose run does not vary by interpreter, as they read the
 repository's own text -- the workflows, the configuration, the documentation -- or
 drive a :file:`util/` script. ``is_project_pin()`` in :file:`tests/_pins.py` decides,
 by the AST of each module and of the repository code it runs: a module is a pin
@@ -413,6 +413,9 @@ to check what each does with the answer, and checks that each pin, given an impo
 :mod:`dictdumper` or a comparison of the interpreter, is no pin. A workflow pin parses
 the file through :file:`tests/_workflows.py`, which parses each text once per process
 and spells the ``on:`` key as ``'on'``, where PyYAML would read a boolean.
+
+``sdist-tests`` runs the pins again, as it runs all of :file:`tests/` from the sdist
+(`Sdist Tests`_), where each test reading a file the sdist leaves out skips.
 
 ``project-tests`` and ``gate`` install the ``docs`` extra beside ``test``, so the pins
 gated on Sphinx, furo or Jinja2 run (:issue:`238`). A test skipped for a dependency
