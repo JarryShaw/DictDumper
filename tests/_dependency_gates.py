@@ -1725,8 +1725,8 @@ def _the_module(node: ast.AST | None, modules: frozenset[str], tables: frozenset
     <_names_module>` it, as an import binds it; its entry in what :func:`_table` reads as ``sys.modules``,
     ``vars(sys)['modules']`` and a name of ``tables`` among them, subscripted or looked up by a method of
     :data:`_LOOKUPS`, called as an attribute, got by ``getattr`` or by a name ``tables`` holds as ``name()``, bound to
-    one, or what :data:`_IMPORTERS` return, called as an attribute or by a name of ``importers``, given a string that
-    :func:`may name it <_maybe_module>`; or a name of ``modules``."""
+    one, or got by ``operator.getitem``, or what :data:`_IMPORTERS` return, called as an attribute or by a name of
+    ``importers``, given a string that :func:`may name it <_maybe_module>`; or a name of ``modules``."""
     if isinstance(node, ast.Name):
         return node.id in modules
     if isinstance(node, ast.Attribute) and _names_module(_dotted(node), own):
@@ -1740,6 +1740,9 @@ def _the_module(node: ast.AST | None, modules: frozenset[str], tables: frozenset
           and node.func.func.id == 'getattr' and len(node.func.args) == 2
           and isinstance(node.func.args[1], ast.Constant) and node.func.args[1].value in _LOOKUPS):
         key, table = (node.args[0] if node.args else None), node.func.args[0]
+    elif (isinstance(node, ast.Call) and _dotted(node.func) == 'operator.getitem' and len(node.args) == 2
+          and not node.keywords):
+        table, key = node.args  # as ``operator.getitem(sys.modules, ...)``
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and f'{node.func.id}()' in tables:
         return bool(node.args) and _maybe_module(node.args[0], own)  # as ``g(...)`` after ``g = sys.modules.get``
     elif isinstance(node, ast.Call) and _pins.referenced(node.func, _IMPORTERS, importers):
@@ -1751,19 +1754,44 @@ def _the_module(node: ast.AST | None, modules: frozenset[str], tables: frozenset
 
 def _table(node: ast.AST | None, tables: frozenset[str], own: str) -> bool:
     """Whether ``node`` may be ``sys.modules``: an attribute ``modules``, a name of ``tables``, or the item
-    ``'modules'``, subscripted or looked up by a method of :data:`_LOOKUPS`, of what :func:`_namespace_owner` reads as a
-    namespace or of a name ``tables`` holds as ``name.__dict__``, bound to one, as ``vars(sys)['modules']``,
-    ``sys.__dict__.get('modules')`` and ``d['modules']`` after ``d = sys.__dict__`` are, as JarryShaw/PyPCAPKit@b70bd81
-    and JarryShaw/PyPCAPKit@12669c8 read them."""
+    :func:`_modules_key` reads as ``'modules'``, subscripted or looked up by a method of :data:`_LOOKUPS`, of what
+    :func:`_spaced` reads as a namespace, or by a name ``tables`` holds as ``name.__dict__()``, bound to one, as
+    ``vars(sys)['modules']``, ``sys.__dict__.get('modules')``, ``d['modules']`` after ``d = sys.__dict__`` and
+    ``g('modules')`` after ``g = sys.__dict__.get`` are, as JarryShaw/PyPCAPKit@b70bd81, JarryShaw/PyPCAPKit@12669c8 and
+    JarryShaw/PyPCAPKit@1c1503f read them."""
     if isinstance(node, ast.Subscript):
         space, key = node.value, node.slice
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _LOOKUPS:
         space, key = node.func.value, (node.args[0] if node.args else None)
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and f'{node.func.id}.__dict__()' in tables:
+        return bool(node.args) and _modules_key(node.args[0], tables, own)
     else:
         return (isinstance(node, ast.Attribute) and node.attr == 'modules'
                 or isinstance(node, ast.Name) and node.id in tables)
-    return _spelt(key, own) == 'modules' and (_namespace_owner(space) is not None
-                                              or isinstance(space, ast.Name) and f'{space.id}.__dict__' in tables)
+    return _modules_key(key, tables, own) and _spaced(space, tables)
+
+
+def _modules_key(key: ast.AST | None, tables: frozenset[str], own: str) -> bool:
+    """Whether the key ``key`` is ``'modules'``: a string spelling it, or a name ``tables`` holds as ``name=modules``,
+    bound to one."""
+    return _spelt(key, own) == 'modules' or isinstance(key, ast.Name) and f'{key.id}=modules' in tables
+
+
+def _spaced(node: ast.AST | None, tables: frozenset[str]) -> bool:
+    """Whether ``node`` may be a namespace or a copy of one: what :func:`_namespace_owner` reads as one, a call of
+    ``builtins.vars``, a name ``tables`` holds as ``name.__dict__``, bound to one, or a copy of any of them by
+    ``dict()`` or ``copy()``, as ``dict(vars(sys))`` and ``vars(sys).copy()`` are. It is not :func:`_namespace_owner`,
+    since a copy of the module's own namespace written, as ``dict(vars(t))['N'] = ...``, is not the module written."""
+    if isinstance(node, ast.Call) and not node.keywords:
+        called = _dotted(node.func)
+        if called == 'builtins.vars' and len(node.args) == 1:
+            return True
+        if called in ('dict', 'builtins.dict') and len(node.args) == 1:
+            return _spaced(node.args[0], tables)  # as ``dict(vars(sys))``
+        if isinstance(node.func, ast.Attribute) and node.func.attr == 'copy' and not node.args:
+            return _spaced(node.func.value, tables)  # as ``vars(sys).copy()``
+    return (node is not None and _namespace_owner(node) is not None
+            or isinstance(node, ast.Name) and f'{node.id}.__dict__' in tables)
 
 
 #: What a helper whose result owns a ``patch.object`` may not read, by name, attribute or string, since each may
@@ -1780,7 +1808,9 @@ class _Owners(NamedTuple):
     #: The names bound to the module itself, as :func:`_patched` finds them.
     modules: frozenset[str]
     #: The names bound to ``sys.modules``, as :func:`_table` reads it, with ``name.__dict__`` for one bound to a
-    #: namespace and ``name()`` for one bound to a method of :data:`_LOOKUPS` of it.
+    #: namespace, ``name()`` for one bound to a method of :data:`_LOOKUPS` of it, ``name.__dict__()`` for one bound to
+    #: such a method of a namespace, and ``name=modules`` for one bound to the string, a parameter's default a binding
+    #: too.
     tables: frozenset[str]
     #: The names bound to one of :data:`_IMPORTERS`, as :func:`~tests._pins.call_aliases` finds them.
     importers: dict[str, frozenset[str]]
@@ -2706,13 +2736,18 @@ def _context(tree: ast.Module, own: str) -> tuple[_Owners, dict[str, frozenset[s
                                     for value in bound['patch']):
         patchers = {name: held for name, held in patchers.items() if name != 'patch'}  # a helper of its own
     importers = _call_aliases(tree, _IMPORTERS)
-    spaces = frozenset(f'{name}.__dict__' for name, values in bound.items()
-                       if any(value is not None and _namespace_owner(value) is not None for value in values))
-    tables = spaces | frozenset(name for name, values in bound.items()
-                                if any(_table(value, spaces, own) for value in values))
-    tables |= frozenset(f'{name}()' for name, values in bound.items() if any(
-        isinstance(value, ast.Attribute) and value.attr in _LOOKUPS and _table(value.value, tables, own)
-        for value in values))
+    pairs = [(name, value) for name, values in bound.items() for value in values if value is not None]
+    pairs += [(arg.arg, value) for node in ast.walk(tree)  # a parameter's default too
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+              for arg, value in [*zip([*node.args.posonlyargs, *node.args.args][::-1], node.args.defaults[::-1]),
+                                 *zip(node.args.kwonlyargs, node.args.kw_defaults)] if value is not None]
+    keys = frozenset(f'{name}=modules' for name, value in pairs if _spelt(value, own) == 'modules')
+    spaces = keys | frozenset(f'{name}.__dict__' for name, value in pairs if _spaced(value, frozenset()))
+    tables = spaces | frozenset(name for name, value in pairs if _table(value, spaces, own))
+    tables |= frozenset(f'{name}()' for name, value in pairs if isinstance(value, ast.Attribute)
+                        and value.attr in _LOOKUPS and _table(value.value, tables, own))
+    tables |= frozenset(f'{name}.__dict__()' for name, value in pairs if isinstance(value, ast.Attribute)
+                        and value.attr in _LOOKUPS and _spaced(value.value, tables))
     modules = frozenset(alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
                         for alias in node.names
                         if alias.asname and _names_module(alias.name, own) or alias.name == own)

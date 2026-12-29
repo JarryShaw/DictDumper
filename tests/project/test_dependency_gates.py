@@ -4749,16 +4749,20 @@ class DependencyGateScanTests(unittest.TestCase):
         ``patch.multiple`` or ``patch.dict``, stores or patches on the module by a name its text spells, a probe it
         calls included, as ``import tests.test_read as t`` and ``from tests import test_read`` bind it, is read as set,
         by ``setattr``, through its namespace, ``getattr(sys, 'modules')``, ``vars(sys)``'s or ``sys.__dict__``'s
-        ``'modules'``, got by ``get`` or off a name bound to the namespace too, by a name too, or
-        ``sys.modules.__getitem__``, by a name bound to it too, or by ``patch.multiple`` given a string naming it or a
-        target it cannot spell too, at import or in a function alike, so ``o.pat().start()``, ``new_callable=o.f`` and a
-        string target importing such a module rebind it; one it cannot spell sets any name, as does a relative import or
-        an import by a name it cannot spell, through any module spelling it, and a call of what an import binds given
-        the module or its name. One setting another name, one the module does not run, one not spelling it,
-        ``patch.multiple`` of a string naming another, another entry through ``vars(sys)`` or a name bound to
-        ``sys.modules.get``, an item of another namespace or of a dict display, an item ``'modules'`` of a name bound to
-        a dict, and a name bound to ``get`` of another mapping set none, as JarryShaw/PyPCAPKit@0974204 reads them
-        (#547)."""
+        ``'modules'``, of a copy of it by ``dict()`` or ``copy()`` too, ``builtins.vars(sys)``'s, got by ``get``, by a
+        name bound to its ``get`` or off a name bound to the namespace or to a copy of it too, or keyed by a name bound
+        to ``'modules'``, by a name too, a parameter's default among them, ``sys.modules.__getitem__``, by a name bound
+        to it too, or ``operator.getitem``, or by ``patch.multiple`` given a string naming it or a target it cannot
+        spell too, at import or in a function alike, so ``o.pat().start()``, ``new_callable=o.f`` and a string target
+        importing such a module rebind it; one it cannot spell sets any name, as does a relative import or an import by
+        a name it cannot spell, through any module spelling it, and a call of what an import binds given the module or
+        its name. One setting another name, one the module does not run, one not spelling it, ``patch.multiple`` of a
+        string naming another, another entry through ``vars(sys)`` or a name bound to ``sys.modules.get``, an item of
+        another namespace or of a dict display, an item ``'modules'`` of a name bound to a dict, of a copy of a dict
+        display, of ``dict()`` of one or of ``builtins.vars()`` given no argument, a name bound to ``get`` of another
+        mapping or of a dict display, another item through a name bound to ``get`` of another namespace or keyed by a
+        name bound to its key, a default bound to another mapping, and ``operator.getitem`` of another mapping set none,
+        as JarryShaw/PyPCAPKit@0974204 reads them (#547)."""
         gated = GATED.format(header='import sys\nfrom unittest import mock\nfrom importlib.util import find_spec\n'
                                     "N = 'furo'\n{body}", condition='find_spec(N) is not None')
         stores = {'third.py': "import tests.test_read as t\nt.N = 'yaml'\n"}
@@ -4857,6 +4861,37 @@ class DependencyGateScanTests(unittest.TestCase):
             'a store through a name bound to __getitem__ of a name bound to sys.modules': (
                 {'third.py': "import sys\nm = sys.modules\ng = m.__getitem__\ng('tests.test_read').N = 'yaml'\n"},
                 'import tests.third', 'yaml', False),
+            'a store through dict of vars of sys, its modules': (
+                {'third.py': "import sys\ndict(vars(sys))['modules']['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a copy of the __dict__ of sys, its modules': (
+                {'third.py': "import sys\nsys.__dict__.copy()['modules']['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to a copy of vars of sys, its modules': (
+                {'third.py': "import sys\nd = vars(sys).copy()\nd['modules']['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through builtins.vars of sys, its modules': (
+                {'third.py': "import builtins\nimport sys\n"
+                             "builtins.vars(sys)['modules']['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to get of the __dict__ of sys': (
+                {'third.py': "import sys\ng = sys.__dict__.get\ng('modules')['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through vars of sys by a name bound to modules': (
+                {'third.py': "import sys\nk = 'modules'\nvars(sys)[k]['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a default bound to sys.modules': (
+                {'third.py': "import sys\n\n\ndef f(n, m=sys.modules):\n    m['tests.test_read'].N = n\n\n\n"
+                             "f('yaml')\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a keyword-only default bound to sys.modules.__getitem__': (
+                {'third.py': "import sys\n\n\ndef f(*, g=sys.modules.__getitem__):\n"
+                             "    g('tests.test_read').N = 'yaml'\n\n\nf()\n"},
+                'import tests.third', 'yaml', False),
+            'a store through operator.getitem of sys.modules': (
+                {'third.py': "import operator\nimport sys\n"
+                             "operator.getitem(sys.modules, 'tests.test_read').N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
             'its namespace': ({'third.py': "import tests.test_read as t\nvars(t)['N'] = 'yaml'\n"},
                               'import tests.third', 'yaml', False),
             'handed the module': ({'o.py': "def mark(m):\n    m.N = 'yaml'\n"},
@@ -4892,6 +4927,43 @@ class DependencyGateScanTests(unittest.TestCase):
             'another entry through a name bound to sys.modules.get': (
                 {'third.py': "import sys\nimport tests.test_read\ng = sys.modules.get\ng('os').N = 'yaml'\n"},
                 'import tests.third', 'furo', True),
+            'an item modules of a copy of a dict display': (
+                {'third.py': "import types\nimport tests.test_read\n"
+                             "{'modules': {'tests.test_read': types.SimpleNamespace()}}.copy()['modules']"
+                             "['tests.test_read'].N = 'yaml'\n"}, 'import tests.third', 'furo', True),
+            'an item modules of dict of a dict display': (
+                {'third.py': "import types\nimport tests.test_read\n"
+                             "dict({'modules': {'tests.test_read': types.SimpleNamespace()}})['modules']"
+                             "['tests.test_read'].N = 'yaml'\n"}, 'import tests.third', 'furo', True),
+            'an item modules of builtins.vars given no argument': (
+                {'third.py': "import builtins\nimport types\nimport tests.test_read\n"
+                             "modules = {'tests.test_read': types.SimpleNamespace()}\n"
+                             "builtins.vars()['modules']['tests.test_read'].N = 'yaml'\n"}, 'import tests.third',
+                'furo', True),
+            'a name bound to get of a dict display': (
+                {'third.py': "import types\nimport tests.test_read\n"
+                             "g = {'modules': {'tests.test_read': types.SimpleNamespace()}}.get\n"
+                             "g('modules')['tests.test_read'].N = 'yaml'\n"}, 'import tests.third', 'furo', True),
+            'another item through a name bound to get of another namespace': (
+                {'third.py': "import types\nimport tests.test_read\n"
+                             "ns = types.SimpleNamespace(D={'tests.test_read': types.SimpleNamespace()})\n"
+                             "g = vars(ns).get\ng('D')['tests.test_read'].N = 'yaml'\n"}, 'import tests.third', 'furo',
+                True),
+            'an item of another namespace by a name bound to its key': (
+                {'third.py': "import types\nimport tests.test_read\n"
+                             "ns = types.SimpleNamespace(D={'tests.test_read': types.SimpleNamespace()})\n"
+                             "k = 'D'\nvars(ns)[k]['tests.test_read'].N = 'yaml'\n"}, 'import tests.third', 'furo',
+                True),
+            'a default bound to another mapping': (
+                {'third.py': "import types\nimport tests.test_read\n"
+                             "D = {'tests.test_read': types.SimpleNamespace()}\n\n\n"
+                             "def f(n, m=D):\n    m['tests.test_read'].N = n\n\n\nf('yaml')\n"}, 'import tests.third',
+                'furo', True),
+            'operator.getitem of another mapping': (
+                {'third.py': "import operator\nimport types\nimport tests.test_read\n"
+                             "D = {'tests.test_read': types.SimpleNamespace()}\n"
+                             "operator.getitem(D, 'tests.test_read').N = 'yaml'\n"}, 'import tests.third', 'furo',
+                True),
         }
         for label, (files, body, held, reads) in cases.items():
             with self.subTest(case=label):
