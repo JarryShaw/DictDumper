@@ -243,6 +243,37 @@ class ConversionRuleTests(ChangelogTreeMixin):
 
         self.assertEqual(markdown, '## 9.9.9 -- 2026-01-02\n\nOne paragraph.\n\nAnother.\n')
 
+    def test_rule_7_escapes_a_hash_quote_or_tag_opening_a_paragraph_or_a_bullet(self) -> None:
+        # docutils reads each as prose; Markdown, unescaped, as a heading, a block quote or HTML.
+        cases = {
+            '## two hashes\nwraps.\n': '\\## two hashes wraps.\n',
+            '# one hash\n': '\\# one hash\n',
+            '> a quote\n': '\\> a quote\n',
+            '<div>\n': '\\<div>\n',
+            'Intro\n\n## after a blank line\n': 'Intro\n\n\\## after a blank line\n',
+            'Section\n-------\n# under its title\n': '### Section\n\\# under its title\n',
+            '* ## a bullet\n': '- \\## a bullet\n',
+            '* # a bullet\n': '- \\# a bullet\n',
+            '* > a bullet\n': '- \\> a bullet\n',
+            '* <div> a bullet\n': '- \\<div> a bullet\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+
+    def test_rule_7_leaves_a_line_joined_onto_another_as_written(self) -> None:
+        # Mid-line, Markdown reads each as text, and rule 6 joins a ``## `` line as docutils does.
+        cases = {
+            'A paragraph\n## two hashes\n': 'A paragraph ## two hashes\n',
+            'A paragraph\n# one hash\n': 'A paragraph # one hash\n',
+            'A paragraph\n> a quote\n': 'A paragraph > a quote\n',
+            '* a bullet\n  # one hash\n': '- a bullet # one hash\n',
+            '* a bullet\n  > a quote\n': '- a bullet > a quote\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+
 
 class NewestEntryTests(ChangelogTreeMixin):
     """Which entry counts as the current release."""

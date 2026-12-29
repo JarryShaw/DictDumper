@@ -7,11 +7,13 @@ would pass. PyPCAPKit checks its README's protocol list against its docs (PyPCAP
 * :class:`TableTests` -- the table has one row for each class
   :func:`~tests.project.test_docs_family_table_unit.hierarchy` finds and for nothing
   else, each linking ``dictdumper.<module>.html`` on the docs site for the module
-  defining it, and :file:`docs/source` has the page each row links.
+  defining it, and :file:`docs/source` has the page each row links; the *About*
+  table of :file:`docs/source/index.rst` lists the same classes, each once.
 * :class:`FaultTests` -- each check names its fault on a README written for it.
 
 It imports :mod:`dictdumper` to walk the classes. The source distribution ships the
-README but, of :file:`docs/`, only the changelog pages, so there the page check skips.
+README but, of :file:`docs/`, only the changelog pages, so there the page and index
+checks skip.
 
 """
 
@@ -30,6 +32,8 @@ from tests.project.test_pages_versions import SITE
 SECTION = '\n## Documentation\n'
 #: A row of the table, capturing the class its first cell names and the page it links.
 ROW = re.compile(r'\|\s*\[`(?P<name>[^`]+)`\]\((?P<url>[^)\s]+)\)\s*\|.*')
+#: A row of the dumper table in docs/source/index.rst, capturing the module and the class its first cell names.
+INDEX_ROW = re.compile(r'^   \* - :class:`~(?P<module>dictdumper\.[\w.]+)\.(?P<name>\w+)`$', re.MULTILINE)
 
 #: The classes of a fixture, as :func:`dumpers` maps them: a base and its formats.
 CLASSES = {'Base': 'dictdumper.base', 'Alpha': 'dictdumper.formats.alpha', 'Beta': 'dictdumper.formats.beta'}
@@ -124,6 +128,15 @@ class TableTests(unittest.TestCase):
         """A page with no source is a dead link, and no other check follows a link into the docs."""
         docs()
         self.assertEqual(unbuilt(self.text, SOURCE_DIR), [])
+
+    def test_the_docs_index_lists_each_dumper_once(self) -> None:
+        """The About table of docs/source/index.rst repeats this one, so a dumper added to one is owed to the other."""
+        index = SOURCE_DIR / 'index.rst'
+        if not index.is_file():
+            self.skipTest('docs/source/index.rst is not shipped in the source distribution')
+        listed = [(m['name'], m['module']) for m in INDEX_ROW.finditer(index.read_text(encoding='utf-8'))]
+        self.assertEqual(len(listed), len(dict(listed)), 'a dumper with two rows')
+        self.assertEqual(dict(listed), dumpers())
 
 
 class FaultTests(unittest.TestCase):
