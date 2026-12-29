@@ -940,7 +940,8 @@ def rulesets() -> str:
 
 def describe_plan(plan: dict[str, Any], audit: tuple[str, list[str]], run_url: str) -> str:
     """The body's description: what moved and why, what the owner edits by hand, the audit."""
-    out = [f'The weekly [Python Versions run]({run_url}) recomputed `{TIER_FILE}` from python.org\'s release '
+    run = f'[Python Versions run]({run_url})' if run_url else 'Python Versions run'
+    out = [f'The weekly {run} recomputed `{TIER_FILE}` from python.org\'s release '
            'cycle, PyPy\'s releases, setup-python\'s builds and the hosted runner images (#162), and regenerated '
            'the prose that restates it.', '']
     if plan['changes'] or plan['latest'][0] != plan['latest'][1]:
@@ -1330,7 +1331,7 @@ def main(argv: list[str] | None = None, root: pathlib.Path = ROOT) -> int:
     update.add_argument('--github-output', action='store_true', help='write changed, publish, fingerprint')
     body = commands.add_parser('body', help="render a proposal's pull request body")
     body.add_argument('proposal')
-    body.add_argument('--audit-outcome', default='success')
+    body.add_argument('--audit-outcome', required=True)
     body.add_argument('--audit-log')
     body.add_argument('--run-url', default='')
     report = commands.add_parser('report', help="write a run's report from its plan")

@@ -60,8 +60,11 @@ footnote's), and a setext underline left on its own line or joined into the pros
 above it.
 
 It does **not** catch a bare ``name_`` reference, since a pattern loose enough to
-spot one fires on ordinary identifiers, nor a construct rule 6 joins into the
-middle of a line, where the line-anchored patterns have nothing to anchor to.
+spot one fires on ordinary identifiers, nor an enumerated list, a ``+`` bullet, a
+doctest block or an option list, since the patterns that would spot them fire on
+prose docutils reads as a paragraph (``Mix. It works.``), nor a construct rule 6
+joins into the middle of a line, where the line-anchored patterns have nothing to
+anchor to.
 
 A complaint cites a line of the **entry file**, the frame a reader can act on.
 Rule 6 makes the converted body far shorter than the file, so
