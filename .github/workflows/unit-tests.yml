@@ -153,10 +153,10 @@ jobs:
       - name: Install package and test dependencies
         run: python -m pip install -e '.[test]'
 
-      # The project pins run once, in `project-tests`, so each leg passes each one
-      # tests/_pins.py's project_pin_paths() prints as an `--ignore`. The rest of
-      # tests/project may vary by interpreter, so it runs on every leg, and under
-      # coverage on this one (#252).
+      # The project pins run in `project-tests`, not on each leg, so each leg
+      # passes each one tests/_pins.py's project_pin_paths() prints as an
+      # `--ignore`. The rest of tests/project may vary by interpreter, so it
+      # runs on every leg, and under coverage on this one (#252).
       - name: Run unit tests
         id: tests
         env:
