@@ -247,6 +247,7 @@ class ConversionRuleTests(ChangelogTreeMixin):
 
     def test_rule_7_escapes_a_hash_quote_or_tag_opening_a_paragraph_or_a_bullet(self) -> None:
         # docutils reads each as prose; Markdown, unescaped, as a heading, a block quote or HTML.
+        # An autolink is a link to both, and GitHub breaks it once escaped.
         cases = {
             '## two hashes\nwraps.\n': '\\## two hashes wraps.\n',
             '# one hash\n': '\\# one hash\n',
@@ -258,6 +259,11 @@ class ConversionRuleTests(ChangelogTreeMixin):
             '* # a bullet\n': '- \\# a bullet\n',
             '* > a bullet\n': '- \\> a bullet\n',
             '* <div> a bullet\n': '- \\<div> a bullet\n',
+            '<https://example.com> opens it\n': '<https://example.com> opens it\n',
+            '* <mailto:a@example.com> opens it\n': '- <mailto:a@example.com> opens it\n',
+            # CommonMark's scheme is 2 to 32 characters, so one letter is no autolink.
+            '<a:b> x\n': '\\<a:b> x\n',
+            '<ab:c> x\n': '<ab:c> x\n',
         }
         wrong = {entry: self.convert(entry) for entry in cases}
 
@@ -278,7 +284,8 @@ class ConversionRuleTests(ChangelogTreeMixin):
 
     def test_rule_4_opens_a_bullet_only_where_docutils_does(self) -> None:
         # docutils reads a ``*`` or ``-`` line under a paragraph's line, or deeper under a bullet's
-        # or a footnote's with no blank line between, as part of it.
+        # or a footnote's with no blank line between, as part of it, and one shallower than its
+        # block's first line as a new list item.
         cases = {
             'A paragraph line\n* continues it\n': 'A paragraph line * continues it\n',
             'A paragraph line\n- continues it\n': 'A paragraph line - continues it\n',
@@ -289,6 +296,12 @@ class ConversionRuleTests(ChangelogTreeMixin):
             '.. [1] A note.\n* a bullet\n': '[^1]: A note.\n- a bullet\n',
             '.. [1] A note line\n   * deeper continues it\n': '[^1]: A note line * deeper continues it\n',
             '.. [1] A note line\n   - deeper continues it\n': '[^1]: A note line - deeper continues it\n',
+            '* a\n\n  later para\n* b\n': '- a\n\n  later para\n- b\n',
+            '* a\n\n  * b\n\n    later\n  * c\n': '- a\n\n  - b\n\n    later\n  - c\n',
+            # docutils warns that explicit markup ends without a blank line here, so Sphinx's
+            # ``-W`` keeps this shape out of an entry.
+            '.. [1] A note.\n\n   More of it.\n* a bullet\n': '[^1]: A note.\n\nMore of it.\n- a bullet\n',
+            '* outer\n\n  * inner\n* next\n': '- outer\n\n  - inner\n- next\n',
         }
         wrong = {entry: self.convert(entry) for entry in cases}
 

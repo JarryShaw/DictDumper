@@ -30,8 +30,10 @@ these mechanical rules rather than a document converter:
    (``:class:``, ``:meth:`` ...) code spans of the name Sphinx displays;
 3. ``double backtick`` literals become single-backtick code spans;
 4. ``*`` bullets become ``-`` bullets, where docutils opens one: at a block's first
-   line, or under a bullet's or a footnote's line at no deeper indent; a ``*`` or
-   ``-`` line under a paragraph's line, or deeper under a bullet's, continues it;
+   line, under a bullet's or a footnote's line at no deeper indent, or under any
+   line at a shallower indent than its block's first; a ``*`` or ``-`` line under a
+   paragraph's line at its indent, or deeper under a bullet's or a footnote's,
+   continues it;
 5. ``[n]_`` / ``.. [n]`` footnotes become GitHub's ``[^n]`` / ``[^n]:``;
 6. each paragraph and each bullet is unwrapped onto one line, because a release
    body renders a single newline as a hard line break, and a nested bullet or a
@@ -39,7 +41,8 @@ these mechanical rules rather than a document converter:
    it;
 7. a ``#``, ``>`` or ``<`` opening a paragraph or a bullet, which docutils reads
    as prose and Markdown as a heading, a block quote or HTML, is escaped with a
-   backslash.
+   backslash, but for a ``<`` opening an autolink, ``<scheme:...>``, which both
+   read as a link and GitHub breaks once escaped.
 
 Everything else (``**strong**``, ``*emphasis*``) is already Markdown and is
 copied verbatim.
@@ -212,6 +215,12 @@ _RESIDUAL = (
     (re.compile(r'(?m)\S[ \t]+(?:={3,}|-{3,}|~{3,}|\^{3,}|"{3,})(?:[ \t]|$)'),
      'a setext underline joined into the prose above it'),
 )
+
+#: What rule 7 escapes at a block's start, after a bullet's ``- ``: a ``#``, ``>`` or
+#: ``<``, but not a ``<`` opening a CommonMark autolink, which docutils reads as a link
+#: too and GitHub renders ``\<https://example.com>`` as a link to
+#: ``https://example.com%3E``.
+_LEAD = re.compile(r'^((?:- )?)(#|>|<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>))')
 
 
 class ResidualMarkupError(RuntimeError):
@@ -405,9 +414,11 @@ def convert_traced(rst: str) -> tuple[str, list[tuple[int, int]]]:
         # 3. literals.
         line = re.sub(r'``([^`]+)``', r'`\1`', line)
         # 4. bullets, at any indent, but not under a paragraph's line, nor deeper under a
-        #    bullet's or a footnote's, which docutils joins one to.
+        #    bullet's or a footnote's, which docutils joins one to. One shallower than its
+        #    block's first line ends that block, as docutils ends a list item at an unindent.
         depth = len(line) - len(line.lstrip())
-        bullet = re.match(r'^\s*[*-] ', line) is not None and (lead or not prose and depth <= margin)
+        bullet = re.match(r'^\s*[*-] ', line) is not None and (
+            lead or depth < margin or not prose and depth <= margin)
         if bullet:
             line = re.sub(r'^(\s*)\* ', r'\1- ', line)
         # 5. footnotes.
@@ -477,9 +488,11 @@ def unwrap(lines: Sequence[str], origin: Sequence[int], *,
         heading = position in headings
         paragraph = bool(current) and re.match(r'\s*- |\[\^\d+\]: ', current[0][0]) is None
         # A bullet rule 4 opened: one under a paragraph's line, or deeper under a bullet's
-        # or a footnote's, continues it.
-        bullet = re.match(r'^\s*- ', line) is not None and not paragraph and (
-            not current or indent(line) <= indent(current[0][0]))
+        # or a footnote's, continues it, and one shallower than the open block's first line
+        # opens a bullet, as docutils ends a list item there.
+        bullet = re.match(r'^\s*- ', line) is not None and (
+            not current or indent(line) < indent(current[0][0])
+            or not paragraph and indent(line) <= indent(current[0][0]))
         # A line indented under a paragraph's line is a definition list, which no rule
         # converts: its row keeps the indent, which the residual guard reports.
         nested = paragraph and indent(line) > indent(current[0][0])
@@ -516,7 +529,7 @@ def unwrap(lines: Sequence[str], origin: Sequence[int], *,
             # 7. a block's first line only: a ``#``, ``>`` or ``<`` on a line joined onto
             #    another sits mid-line, where Markdown reads it as text.
             if not position and index not in titles:
-                text = re.sub(r'^((?:- )?)([#<>])', r'\1\\\2', text)
+                text = _LEAD.sub(r'\1\\\2', text)
             text = (' ' if position else ' ' * pads.get(index, 0)) + text
             sources.append((offset, source))
             out.append(text)
