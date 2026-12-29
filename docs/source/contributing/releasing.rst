@@ -49,7 +49,20 @@ A final release runs these steps in order (:issue:`126`):
    changelog already has, its wording or a claim the entry gets wrong (:issue:`319`).
 #. **A docs sweep** runs once they have closed and before the bump: the documentation
    re-checked against the code and the rules on :ref:`documentation`.
-#. **At a minor or major release, a test-suite audit** runs beside the docs sweep
+
+   .. _sweep-rounds:
+
+   It runs in rounds over the scope the release's scope issue sets, each on
+   ``develop``'s tip once the previous round's fixes have landed, and each reviewing
+   those fixes too. The rounds end at the first one that finds nothing, or once two
+   rounds in a row find only nits, whose nits are fixed before the release goes on
+   (:issue:`550`). A finding is **substantive** when the package, CI, a workflow, a
+   bot or the release does the wrong thing; when a user page, docstring or changelog
+   entry states wrongly what a typical call does; when it is a security exposure; or
+   when its fix needs the owner's decision or a change to the repository's settings.
+   Any other finding, such as an edge case worded loosely, a comment, help text or a
+   missing test pin, is a **nit**.
+#. **At a minor or major release, a test-suite audit** runs in the docs sweep's rounds
    (:issue:`295`). Its changes land in ``develop`` before ``develop`` merges into
    ``main``: straight to it where :ref:`a direct change <maintenance-direct-changes>`
    is allowed, and through a pull request otherwise. Each keeps

@@ -326,12 +326,13 @@ worker's report, since no pull request carries it.
    own, linked to the pull request. A separate pull request is for a follow-up on one
    already merged, or a concern genuinely apart from it (:issue:`303`, PyPCAPKit's
    rule).
-*  **A nit is fixed where it is found**, in the same round, rather than filed, since a
-   fix now saves a round trip. The fix is delegated -- to the original worker while it
-   holds the context, or to a fresh agent -- never made by the coordinator itself,
-   whose context is kept for coordinating, except for one in a pull request body or
-   commit message (`Actors and Roles`_). A nit that cannot be fixed on the spot is
-   filed together with the other nits of its area, in one issue, never one issue each.
+*  **A nit is fixed where it is found** (:ref:`what counts as one <sweep-rounds>`),
+   in the same round, rather than filed, since a fix now saves a round trip. The fix
+   is delegated -- to the original worker while it holds the context, or to a fresh
+   agent -- never made by the coordinator itself, whose context is kept for
+   coordinating, except for one in a pull request body or commit message (`Actors
+   and Roles`_). A nit that cannot be fixed on the spot is filed together with the
+   other nits of its area, in one issue, never one issue each.
 *  **Two or three queued issues of one lane may be paired in one pull request** --
    issues editing the same files, which would otherwise be serialised -- in one
    commit whose subject ends ``(#A, #B)``. A pull request is capped at three issues
