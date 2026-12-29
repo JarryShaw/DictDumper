@@ -748,7 +748,7 @@ class TestTheDocsSayIt(unittest.TestCase):
         self.assertEqual(_pins._COMPUTED_IMPORTS,  # pylint: disable=protected-access
                          frozenset({'import_module', '__import__'}))
         for phrase in ('A computed ``importlib.import_module`` or ``__import__`` argument',
-                       'a computed ``patch`` or ``find_spec`` target does not'):
+                       'a computed ``patch``, ``find_spec`` or ``runpy.run_module`` target does not'):
             with self.subTest(phrase=phrase):
                 self.assert_says(phrase)
 

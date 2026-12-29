@@ -56,6 +56,8 @@ _IMPORTING_CALLS = frozenset({'import_module', '__import__', 'patch', 'find_spec
 #: Of those, the ones whose computed argument may import anything at all. A computed ``patch``
 #: or ``find_spec`` target reads as importing nothing, as counting one would vary two modules
 #: that import nothing by it: test_dependency_gates' patch(case, ...), test_docs_footer_github_unit's find_spec(name).
+#: A computed ``run_module`` target reads as importing nothing too, for another reason: no
+#: module in the repository calls ``run_module``, so there is no case to err towards "varies" on.
 _COMPUTED_IMPORTS = frozenset({'import_module', '__import__'})
 #: Calls that run a file or a child process, so the files, directories and modules
 #: their arguments name run too.
@@ -755,10 +757,10 @@ def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[boo
 
     By the AST alone, and erring towards "varies": an unparsable file does, and so
     does an ``import_module`` or ``__import__`` whose target is computed, or a
-    file run whose name is; a computed ``patch`` or ``find_spec`` target imports
-    nothing here (:data:`_COMPUTED_IMPORTS`). A comparison counts in what the
-    region defines, not in what merely runs on import: a ``skipIf`` on a class
-    nothing asked for decides nothing here.
+    file run whose name is; a computed ``patch``, ``find_spec`` or ``run_module``
+    target imports nothing here (:data:`_COMPUTED_IMPORTS`). A comparison counts
+    in what the region defines, not in what merely runs on import: a ``skipIf`` on
+    a class nothing asked for decides nothing here.
 
     """
     tree = _parse_module(path)
@@ -844,8 +846,9 @@ def varies_by_interpreter(path: pathlib.Path | str) -> bool:
     A file or directory a string names runs whole when the string flows into a call
     that runs one, e.g. ``spec_from_file_location`` or ``subprocess.run``. A computed
     ``import_module`` or ``__import__`` argument, a computed ``.py`` name, or a file
-    that cannot be parsed counts as importing the package; a computed ``patch`` or
-    ``find_spec`` target does not. Code computed for ``exec`` or ``eval`` is not read.
+    that cannot be parsed counts as importing the package; a computed ``patch``,
+    ``find_spec`` or ``run_module`` target does not. Code computed for ``exec`` or
+    ``eval`` is not read.
 
     """
     start = pathlib.Path(path)

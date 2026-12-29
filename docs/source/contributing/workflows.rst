@@ -398,10 +398,10 @@ imports or runs counts under another name too: through a name that
 module binds it to anything else, and through ``getattr(subprocess, 'run')`` or
 ``(r := subprocess.run)``. A computed ``importlib.import_module`` or ``__import__``
 argument, or a ``.py`` name computed for a loader or a child process, counts as
-importing it, and so does a file that does not parse; a computed ``patch`` or
-``find_spec`` target does not. A test whose answer can vary by interpreter runs on
-every interpreter, so the rest of :file:`tests/project/` runs in Unit Tests' ``test``
-job, with the unit tests, under coverage on ``latest``.
+importing it, and so does a file that does not parse; a computed ``patch``,
+``find_spec`` or ``runpy.run_module`` target does not. A test whose answer can vary
+by interpreter runs on every interpreter, so the rest of :file:`tests/project/` runs
+in Unit Tests' ``test`` job, with the unit tests, under coverage on ``latest``.
 
 ``project-tests`` runs the pins on ``latest``, on every diff but a docs-only one,
 where ``test`` skips and it runs all of :file:`tests/project/`, and
