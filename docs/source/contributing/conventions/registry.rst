@@ -61,8 +61,9 @@ record of its :func:`repr`, and Tree writes the repr itself, as :data:`Ellipsis`
 
 **A mixin enumeration member that is a** :class:`str` **is spelt by its characters, one
 that is an** :class:`int`, :class:`float` **or** :class:`complex` **by that type's**
-:func:`repr`, **and any other by its mixed-in type's own** ``__str__`` **where it has one,
-else by its** ``str()``, as a key, a block name and a record's text.
+:func:`repr`, **and any other by its mixed-in type's** ``__str__`` **unless that is**
+:meth:`object.__str__`\ **, else by its** ``str()``, as a key, a block name and a
+record's text.
 :func:`~dictdumper.utilities.spelling.spell` checks in that order, taking
 ``_member_type_``'s ``__str__`` unless that is :class:`object`'s: ``3`` for a member
 ``A = 3`` of an enum mixing in :class:`int`, ``0:00:01`` for a :class:`datetime.timedelta`

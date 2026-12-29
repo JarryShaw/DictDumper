@@ -98,7 +98,7 @@ What a ❌ cell's words mean:
 *  **keys as text** -- each key written as the text
    :func:`~dictdumper.utilities.spelling.spell` gives it, so a reader gets a string:
    a string's by its characters, a number's by its type, a mixin enumeration member's
-   by its mixed-in type's ``__str__`` where that type has one of its own, and any
+   by its mixed-in type's ``__str__`` unless that is :class:`object`'s, and any
    other key's by its ``str()``. Two keys of one spelling, such as ``1`` and ``'1'``,
    are both written, and :func:`json.load`, :func:`plistlib.load` and PyYAML keep the
    last; TOML refuses the block with :exc:`ValueError`, since a table defines a key

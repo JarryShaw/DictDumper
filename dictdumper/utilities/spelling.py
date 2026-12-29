@@ -32,7 +32,7 @@ def spell(value: object) -> str:
         :class:`datetime.timedelta` gives ``0:00:01``, but an
         :class:`enum.IntEnum`, :class:`enum.IntFlag` or :class:`enum.StrEnum`
         member's is its value (:issue:`242`, :issue:`248`, :issue:`256`). A
-        member whose mixed-in type has no ``__str__`` of its own, a plain
+        member whose mixed-in type's ``__str__`` is :class:`object`'s, a plain
         :class:`enum.Enum`'s included, keeps ``str(value)``, as does a subclass
         of another type.
 

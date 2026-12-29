@@ -225,7 +225,12 @@ rules. Each refuses a force-push or a deletion of its branch, and requires a pul
 request, which needs no approval but every review thread resolved, and these checks,
 on a branch up to date with its base: ``Required checks passed``, one
 ``Compat Python 3.N`` per supported CPython, and ``Lint``. A deploy key, such as the
-maintenance one, and the admin role bypass both.
+maintenance one, the admin role and the agent App (:ref:`maintenance-workflow`) bypass
+both. Rulesets ``30719515`` on ``main`` and ``30719513`` on ``develop`` refuse a
+force-push or a deletion of their branch too, and only a deploy key and the admin role
+bypass them, so the App can push to either branch but neither force-push nor delete
+it (:issue:`601`). Ruleset ``30719516`` leaves creating, moving and deleting a ``v*``
+tag to the admin role.
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
    ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``,
@@ -391,11 +396,12 @@ skips only below ``latest``, where the pins run (`Workflow Scripts`_). A call th
 imports or runs counts under another name too: through a name that
 ``from subprocess import run as r`` or ``r = subprocess.run`` binds, unless the
 module binds it to anything else, and through ``getattr(subprocess, 'run')`` or
-``(r := subprocess.run)``. A computed import, or a ``.py`` name computed for a
-loader or a child process, counts as importing it, and so does a file that does not
-parse. A test whose answer can vary by interpreter runs on every interpreter, so the
-rest of :file:`tests/project/` runs in Unit Tests' ``test`` job, with the unit tests,
-under coverage on ``latest``.
+``(r := subprocess.run)``. A computed ``importlib.import_module`` or ``__import__``
+argument, or a ``.py`` name computed for a loader or a child process, counts as
+importing it, and so does a file that does not parse; a computed ``patch`` or
+``find_spec`` target does not. A test whose answer can vary by interpreter runs on
+every interpreter, so the rest of :file:`tests/project/` runs in Unit Tests' ``test``
+job, with the unit tests, under coverage on ``latest``.
 
 ``project-tests`` runs the pins on ``latest``, on every diff but a docs-only one,
 where ``test`` skips and it runs all of :file:`tests/project/`, and
@@ -493,23 +499,23 @@ too; a patch or store that may replace ``sys.modules`` itself, as ``patch.dict``
 ``import_module`` or ``resolve_name``, through which an import or a string patch finds
 a module, sets every entry. A patch of the module it does not see reads as patching
 nothing, and its module docstring lists those known, as one another module makes on
-this one or on a third this one reaches the module through, as ``os.path.m = ...``,
-one made through a patcher a class inherits, a function of another module or a method
-returns, or through an import hook, or one through an entry of ``sys.modules`` set by
-a module that one on the way runs other than by an import, as through
-``types.FunctionType`` over ``compile()``, :mod:`unittest`'s ``loadTestsFromName``,
-``pytest.importorskip`` or ``pydoc.locate`` of ``importlib.import_module``.
-:file:`tests/_dependency_gates.py` reads a test module as written, so a reach routed
-through other code is outside it: another module's attribute or a call's result other
-than those named here, as ``timeit.gc`` or ``functools.partial(__import__, 'sys')()``,
-a frame's ``f_builtins``, or a string another module runs, as ``timeit.timeit`` does;
-and ``patch.multiple`` given a string target reads as setting a member of :mod:`sys`
-or the import machinery only where it is a part of a probe's chain, what ``**`` gives,
-``sys.modules``, ``__import__``, ``import_module`` or ``resolve_name``, and a builtin
-the import machinery loads only where the string names :mod:`builtins`, so
-``patch.multiple('sys', meta_path=[])`` reads, as ``patch.dict`` given
-``'os.__builtins__'`` does (:issue:`550`). A flag whose condition is not a
-distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
+this one where this one does not run it, or on a third this one reaches the module
+through, as ``os.path.m = ...``, one made through a patcher a class inherits, a
+function of another module or a method returns, or through an import hook, or one
+through an entry of ``sys.modules`` set by a module that one on the way runs other
+than by an import, as through ``types.FunctionType`` over ``compile()``,
+:mod:`unittest`'s ``loadTestsFromName``, ``pytest.importorskip`` or ``pydoc.locate``
+of ``importlib.import_module``. :file:`tests/_dependency_gates.py` reads a test module
+as written, so a reach routed through other code is outside it: another module's
+attribute or a call's result other than those named here, as ``timeit.gc`` or
+``functools.partial(__import__, 'sys')()``, a frame's ``f_builtins``, or a string
+another module runs, as ``timeit.timeit`` does; and ``patch.multiple`` given a string
+target reads as setting a member of :mod:`sys` or the import machinery only where it
+is a part of a probe's chain, what ``**`` gives, ``sys.modules``, ``__import__``,
+``import_module`` or ``resolve_name``, and a builtin the import machinery loads only
+where the string names :mod:`builtins`, so ``patch.multiple('sys', meta_path=[])``
+reads, as ``patch.dict`` given ``'os.__builtins__'`` does (:issue:`550`). A flag whose
+condition is not a distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
 ``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with its reason.
 
 ``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
@@ -764,15 +770,15 @@ rewrite changes something that no open pull request from ``bot/python-versions``
 already proposes: with the App's token, it pushes that branch and opens or updates one
 pull request, whose body lists each change, why, and the ruleset contexts to edit by
 hand. Its checkout keeps no token, so the push goes through ``gh auth setup-git``
-(`Workflow Hardening`_). It never pushes ``main`` or edits a ruleset. Where
-``bot/python-versions`` holds a commit Python Versions did not make and its open pull
-request does not already propose the rewrite, ``detect`` fails rather than overwrite
-the branch, and ``pr`` does not run until that pull request is merged or closed or the
-branch is deleted. Where no pull request from the branch is open, as its last was
-merged or closed, ``pr`` restarts it from ``main``. Where moving the branch would
-change a workflow file ``main`` changed since, which the App's token cannot push,
-``pr`` deletes the branch and pushes it afresh, which closes its open pull request
-and opens a new one.
+(`Workflow Hardening`_). It never pushes ``main`` or edits a ruleset. Where the
+rewrite changes something and ``bot/python-versions`` holds a commit Python Versions
+did not make and its open pull request does not already propose the rewrite,
+``detect`` fails rather than overwrite the branch, and ``pr`` does not run until that
+pull request is merged or closed or the branch is deleted. Where no pull request from
+the branch is open, as its last was merged or closed, ``pr`` restarts it from
+``main``. Where moving the branch would change a workflow file ``main`` changed since,
+which the App's token cannot push, ``pr`` deletes the branch and pushes it afresh,
+which closes its open pull request and opens a new one.
 
 Issue and PR Kinds
 ------------------

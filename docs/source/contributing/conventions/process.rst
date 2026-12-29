@@ -34,7 +34,8 @@ Some paths are automated, and a label they set has had no human judgement behind
    pull requests: :file:`.github/dependabot.yml` configures the ``pip`` and
    ``github-actions`` ecosystems and no ``labels:`` key, so each update takes
    Dependabot's defaults -- ``dependencies`` always, with ``python`` on a ``pip``
-   update and ``github_actions`` on a workflow update.
+   update and ``github_actions`` on a workflow update. PyUp opens no pull requests
+   here: :file:`.pyup.yml` sets ``update: False``.
 *  **The issue templates** apply an issue-kind label from their front matter, before
    anyone reads the issue -- :file:`.github/ISSUE_TEMPLATE/bug_report.md` carries
    ``labels: bug`` and :file:`.github/ISSUE_TEMPLATE/feature_request.md` carries
