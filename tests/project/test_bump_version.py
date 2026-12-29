@@ -451,7 +451,7 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
     def test_the_script_runs_from_outside_the_checkout(self) -> None:
         env = dict(os.environ, GITHUB_OUTPUT=str(self.output))
         result = subprocess.run(  # nosec: B603
-            [sys.executable, str(SCRIPT), *self.args('--github-output')],
+            [sys.executable, '-B', str(SCRIPT), *self.args('--github-output')],
             cwd=self.tmp_path, env=env, capture_output=True, text=True, check=False, timeout=60)
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -468,7 +468,7 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
         (self.tmp_path / 'conda' / 'dictdumper').mkdir(parents=True)
 
         result = subprocess.run(  # nosec: B603
-            [sys.executable, str(self.tmp_path / 'util' / 'bump_version.py')],
+            [sys.executable, '-B', str(self.tmp_path / 'util' / 'bump_version.py')],
             cwd=self.tmp_path, capture_output=True, text=True, check=False, timeout=60)
 
         self.assertEqual(result.returncode, 0, result.stderr)

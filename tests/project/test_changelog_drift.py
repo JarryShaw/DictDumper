@@ -91,7 +91,7 @@ class TestTheStep(unittest.TestCase):
         self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-194-')))
         (self.root / 'bin').mkdir()
         launcher = self.root / 'bin' / 'python'
-        launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+        launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n', encoding='utf-8')
         launcher.chmod(0o755)
 
         # The script, a changelog of one entry, and CHANGELOG.md as the script generates it.
@@ -102,7 +102,7 @@ class TestTheStep(unittest.TestCase):
         (source / 'changelog').mkdir(parents=True)
         (source / 'changelog.rst').write_text(changelog_tests.INDEX, encoding='utf-8')
         (source / 'changelog' / '9.9.9.rst').write_text(changelog_tests.ENTRY, encoding='utf-8')
-        subprocess.run([sys.executable, 'util/changelog_md.py'], cwd=self.checkout,  # nosec: B603
+        subprocess.run([sys.executable, '-B', 'util/changelog_md.py'], cwd=self.checkout,  # nosec: B603
                        capture_output=True, check=True, timeout=60)
         self.output = self.checkout / 'CHANGELOG.md'
         self.generated = self.output.read_text(encoding='utf-8')

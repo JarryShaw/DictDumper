@@ -144,7 +144,7 @@ class TestTheScript(unittest.TestCase):
             import resource  # pylint: disable=import-outside-toplevel
             resource.setrlimit(resource.RLIMIT_FSIZE, (hard, hard))
 
-        return subprocess.run([sys.executable, str(SCRIPT), *command], cwd=self.tmp,  # nosec: B603
+        return subprocess.run([sys.executable, '-B', str(SCRIPT), *command], cwd=self.tmp,  # nosec: B603
                               preexec_fn=lower if hard else None, capture_output=True, text=True, check=False,
                               timeout=60)
 

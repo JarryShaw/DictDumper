@@ -295,7 +295,7 @@ class TestTheScript(unittest.TestCase):
                        capture_output=True, timeout=30)
 
     def run_script(self) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(SCRIPT), str(self.build), '--remote', str(self.repo)],  # nosec
+        return subprocess.run([sys.executable, '-B', str(SCRIPT), str(self.build), '--remote', str(self.repo)],  # nosec
                               capture_output=True, text=True, check=False, env=self.env, timeout=60)
 
     def test_it_writes_both_files_from_the_tags(self) -> None:

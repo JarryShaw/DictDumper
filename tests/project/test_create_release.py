@@ -311,7 +311,7 @@ class TestTheSteps(unittest.TestCase):
         # a wrapper, since a symlink out of a venv loses the venv's packages.
         (self.root / 'bin').mkdir()
         shim = self.root / 'bin' / 'python'
-        shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+        shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n', encoding='utf-8')
         shim.chmod(0o755)
 
     def run_step(self, job: str, name: str, **env: str) -> subprocess.CompletedProcess[str]:
@@ -424,7 +424,7 @@ class TestTheSteps(unittest.TestCase):
                                  ('release_status', '')})
         for script, command in sorted(found):
             with self.subTest(script=script, command=command):
-                result = subprocess.run([sys.executable, str(ROOT / 'util' / f'{script}.py'), '--help'],  # nosec
+                result = subprocess.run([sys.executable, '-B', str(ROOT / 'util' / f'{script}.py'), '--help'],  # nosec
                                         capture_output=True, text=True, check=True, timeout=60)
                 self.assertIn(command, result.stdout)
 

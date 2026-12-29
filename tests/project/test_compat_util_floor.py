@@ -100,7 +100,7 @@ def run_step(spec: dict[str, Any], cwd: pathlib.Path, tmp: pathlib.Path,
     if not launcher.exists():
         # A launcher, not a symlink: through a symlink a venv's interpreter starts as its base Python, without the
         # venv's packages.
-        launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+        launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n', encoding='utf-8')
         launcher.chmod(0o755)
     own = dict(spec['env'], LEG=LEG)
     if not warnings:

@@ -415,7 +415,7 @@ class TestScriptsImportIt(unittest.TestCase):
                 with self.subTest(script=path):
                     output.unlink(missing_ok=True)
                     env = child_environ(GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(tree / 'summary'), **extra)
-                    result = subprocess.run([sys.executable, path, *args], cwd=tree, env=env,  # nosec: B603
+                    result = subprocess.run([sys.executable, '-B', path, *args], cwd=tree, env=env,  # nosec: B603
                                             capture_output=True, text=True, check=False, timeout=60)
                     self.assertEqual(result.returncode, 0, result.stderr[-2000:])
                     probed = [(name, pathlib.Path(file).resolve())

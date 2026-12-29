@@ -105,7 +105,7 @@ class TestTheScript(unittest.TestCase):
     def run_script(self, *pythons: str, source: pathlib.Path | None = None,
                    **env: str) -> tuple[int, str]:
         """The script's exit status and output, run from the source tree's parent with ``env`` added."""
-        command = [sys.executable, str(SCRIPT), '--source', str(source or self.source), *pythons]
+        command = [sys.executable, '-B', str(SCRIPT), '--source', str(source or self.source), *pythons]
         done = subprocess.run(command, cwd=self.source.parent, env={**os.environ, **env},  # nosec: B603
                               capture_output=True, text=True, check=False, timeout=300)
         return done.returncode, done.stdout + done.stderr

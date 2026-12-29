@@ -240,7 +240,7 @@ class TestTheCheck(unittest.TestCase):
         root = f'http://127.0.0.1:{server.getsockname()[1]}/simple/'
         env = dict(os.environ, DICTDUMPER_INDEX_URL=root, DICTDUMPER_FILES='dist/*.whl', **LEVEL)
         start = time.monotonic()
-        result = subprocess.run([sys.executable, '-c', CHILD, str(UTIL)], cwd=self.root, env=env,  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', '-c', CHILD, str(UTIL)], cwd=self.root, env=env,  # nosec: B603
                                 capture_output=True, text=True, check=False, timeout=20)
         elapsed = time.monotonic() - start
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -284,7 +284,7 @@ class TestTheCheck(unittest.TestCase):
         self.assertEqual(index_listed.listed(page(WHEEL)), {WHEEL})
 
     def test_the_script_runs_as_the_step_runs_it(self) -> None:
-        result = subprocess.run([sys.executable, str(UTIL / 'index_listed.py'), '--help'],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(UTIL / 'index_listed.py'), '--help'],  # nosec: B603
                                 capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('usage: index_listed.py', result.stdout)

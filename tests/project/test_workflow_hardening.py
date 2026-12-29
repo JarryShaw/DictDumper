@@ -360,7 +360,7 @@ class TestUntrustedInput(unittest.TestCase):
         repo, head, older = 'JarryShaw/DictDumper', '0123456789abcdef' * 2 + '01234567', 'fedcba98' * 5
         tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
         (tmp / 'bin').mkdir()
-        for name, source in (('gh', FAKE_GH), ('python3', f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')):
+        for name, source in (('gh', FAKE_GH), ('python3', f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n')):
             (tmp / 'bin' / name).write_text(source, encoding='utf-8')
             (tmp / 'bin' / name).chmod(0o755)
         summary = tmp / 'artifacts' / 'coverage-summary-1' / 'coverage-summary.json'

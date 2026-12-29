@@ -354,7 +354,7 @@ class TestTheScript(unittest.TestCase):
                                           'download_fail': download_fail}), encoding='utf-8')
         for path in (self.output, self.report, self.log):
             path.unlink(missing_ok=True)
-        result = subprocess.run([sys.executable, str(SCRIPT), '--report', str(self.report)],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), '--report', str(self.report)],  # nosec: B603
                                 cwd=self.tmp, env=dict(self.base, **env), capture_output=True, text=True,
                                 check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

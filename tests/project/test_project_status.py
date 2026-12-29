@@ -1503,6 +1503,14 @@ class TestTheWorkflowCommands(unittest.TestCase):
         self.run_main(['--reconcile'], fake)
         self.assertEqual(fake.searches[0], f'repo:{REPO} is:open')
 
+    def test_the_repo_is_github_repository_else_this_one(self) -> None:
+        for env, expected in (({'GITHUB_REPOSITORY': 'o/r'}, 'o/r'), ({}, REPO), ({'GITHUB_REPOSITORY': ''}, REPO)):
+            fake = FakeGraphQL([])
+            with self.subTest(env=env), mock.patch.dict(os.environ, dict(env, GH_TOKEN='x'), clear=True), \
+                    mock.patch.object(project_status, 'fetch_item', side_effect=LookupError) as fetch:
+                self.assertRaises(LookupError, project_status.main, ['--item', '5'], graphql=fake)
+                self.assertEqual(fetch.call_args.args[1:], (expected, 5))
+
     def test_a_percent_in_the_repository_is_escaped(self) -> None:
         """Escaped all the same, though ``%`` is not in a repository name GitHub allows."""
         fake = FakeGraphQL([], issue_count=1)
@@ -1548,7 +1556,7 @@ class TestTheStepRunsTheFetchedScript(unittest.TestCase):
         self.bin.mkdir()
         (self.bin / 'gh.py').write_text(FAKE_GH, encoding='utf-8')
         for name, text in (('gh', f'#!/bin/sh\nexec "{sys.executable}" "{self.bin / "gh.py"}" "$@"\n'),
-                           ('python3', f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')):
+                           ('python3', f'#!/bin/sh\nexec "{sys.executable}" -B "$@"\n')):
             (self.bin / name).write_text(text, encoding='utf-8')
             (self.bin / name).chmod(0o755)
         self.temp = self.tmp / 'runner-temp'
@@ -1577,7 +1585,7 @@ class TestTheStepRunsTheFetchedScript(unittest.TestCase):
         # And the copy, run as the step runs it, imports the copy beside it as `_actions`, and no `util` module.
         with (self.temp / '_actions.py').open('a', encoding='utf-8') as helper:
             helper.write(PROBE)
-        imported = subprocess.run([sys.executable, str(self.temp / 'project_status.py'), '--help'],  # nosec: B603
+        imported = subprocess.run([sys.executable, '-B', str(self.temp / 'project_status.py'), '--help'],  # nosec: B603
                                   cwd=self.tmp, env=self.env, capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(imported.returncode, 0, imported.stderr[-2000:])
         probed = [(name, pathlib.Path(path).resolve())

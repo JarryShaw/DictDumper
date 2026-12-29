@@ -3,7 +3,8 @@
 A :file:`tests/project` module that imports :mod:`dictdumper`, or compares
 ``sys.version_info``, ``sys.implementation`` or the like, may answer differently on
 another interpreter, so it is no pin and ``test`` runs it on every leg; ``project-tests``
-runs the pins once. A test reading :file:`.github/` skips in the sdist, which does not ship it.
+runs the pins once. A test reading :file:`.github/` or the workflows page skips in the
+sdist, which ships neither.
 
 """
 
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
 TESTS = ['tests', '-p', 'no:cacheprovider']
 #: How both steps run ``python``: under :file:`util/cap_file_size.py` (#435).
 CAP = ['util/cap_file_size.py', 'python']
+#: The page whose *Project Pins* section says what the rule counts.
+PAGE = _pins.ROOT / 'docs' / 'source' / 'contributing' / 'workflows.rst'
 
 
 def scratch(case: unittest.TestCase) -> pathlib.Path:
@@ -650,6 +653,23 @@ class TestThePins(unittest.TestCase):
                         self.assertIs(_pins.is_project_pin(mutated), False)
 
 
+class TestTheDocsSayIt(unittest.TestCase):
+    """The workflows page's *Project Pins* section, against :mod:`tests._pins`."""
+
+    def test_the_workflows_page_says_which_computed_targets_import(self) -> None:
+        """As ``_COMPUTED_IMPORTS`` in :file:`tests/_pins.py` holds."""
+        if not PAGE.exists():
+            self.skipTest(f'{PAGE.relative_to(_pins.ROOT).as_posix()} is not shipped in the source distribution')
+        text = PAGE.read_text(encoding='utf-8')
+        section = ' '.join(text.split('\nProject Pins\n------------\n', 1)[1].split('\n----', 1)[0].split())
+        self.assertEqual(_pins._COMPUTED_IMPORTS,  # pylint: disable=protected-access
+                         frozenset({'import_module', '__import__'}))
+        for phrase in ('A computed ``importlib.import_module`` or ``__import__`` argument',
+                       'a computed ``patch`` or ``find_spec`` target does not'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+
 class TestTheSteps(unittest.TestCase):
     """``test`` and ``project-tests`` select through :data:`~tests._pins.PROJECT_PINS_SELECTOR`."""
 
@@ -671,7 +691,7 @@ class TestTheSteps(unittest.TestCase):
         bin_dir.mkdir(exist_ok=True)
         record = self.tmp / 'argv'
         record.unlink(missing_ok=True)
-        selected = f'exec {shlex.quote(sys.executable)} "$@"' if selector is None else selector
+        selected = f'exec {shlex.quote(sys.executable)} -B "$@"' if selector is None else selector
         python = bin_dir / 'python'
         python.write_text(f'#!/bin/sh\nif [ "$1" = "-c" ]; then\n  {selected}\nfi\n'
                           'printf "%s\\n" "$@" > "$RECORD"\n', encoding='utf-8')

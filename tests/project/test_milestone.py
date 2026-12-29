@@ -315,7 +315,7 @@ class TestOneItem(_Runs):
             paths.append(path)
             raise LookupError(path)
 
-        for env, expected in (({'GITHUB_REPOSITORY': 'o/r'}, 'o/r'), ({}, REPO)):
+        for env, expected in (({'GITHUB_REPOSITORY': 'o/r'}, 'o/r'), ({}, REPO), ({'GITHUB_REPOSITORY': ''}, REPO)):
             with self.subTest(env=env), mock.patch.dict(os.environ, env, clear=True), self.assertRaises(LookupError):
                 milestone.main(['--item', '2205', '--version-file', self.version], rest=rest)
             self.assertEqual(paths.pop(), f'repos/{expected}/issues/2205')

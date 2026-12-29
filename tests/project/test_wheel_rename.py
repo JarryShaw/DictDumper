@@ -119,7 +119,7 @@ class Scratch(unittest.TestCase):
     def run_script(self, name: str, major: int, minor: int,
                    *files: pathlib.Path) -> subprocess.CompletedProcess[str]:
         """``python util/wheel_rename.py files`` as implementation ``name`` at ``major.minor``."""
-        argv = [sys.executable, '-c', DRIVER, name, str(major), str(minor), str(SCRIPT), *map(str, files)]
+        argv = [sys.executable, '-B', '-c', DRIVER, name, str(major), str(minor), str(SCRIPT), *map(str, files)]
         return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=120,  # nosec
                               env=dict(os.environ, SOURCE_DATE_EPOCH='1700000000'))
 
