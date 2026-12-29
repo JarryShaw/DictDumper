@@ -490,6 +490,11 @@ class TestTheReleaseAppSteps(unittest.TestCase):
         spec = workflow(WORKFLOW)
         spec['jobs']['check']['secrets'] = 'inherit'
         self.assertEqual(_workflows.secret_readers(spec)[0], 'check')
+        # A step that has no name is placed by the action it uses, and a job that has no steps by its own keys.
+        spec = workflow(WORKFLOW)
+        spec['jobs']['pr']['steps'].append({'uses': 'actions/cache@v4', 'with': {'key': '${{ secrets.LEAK }}'}})
+        spec['jobs']['reuse'] = {'uses': './.github/workflows/other.yml', 'secrets': 'inherit'}
+        self.assertEqual(_workflows.secret_readers(spec)[-2:], ['pr: actions/cache@v4', 'reuse'])
 
     def test_a_literal_key_but_the_token_reads_nothing(self) -> None:
         """``github['sha']``, ``github.sha`` and ``GITHUB.SHA`` read nothing; ``github['token']`` and a key that is
@@ -849,6 +854,21 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual((fake.writes('POST'), fake.writes('PATCH')), ([], []))
 
+    def test_the_repository_defaults_to_the_runs(self) -> None:
+        """``$GITHUB_REPOSITORY`` where set, else this repository."""
+        for env, expected in (({'GITHUB_REPOSITORY': REPO}, REPO), ({'GITHUB_REPOSITORY': ''}, sync_develop.REPO)):
+            with self.subTest(**env):
+                calls: list[tuple[str, ...]] = []
+
+                def refuse(*argv: str) -> subprocess.CompletedProcess[str]:
+                    calls.append(argv)
+                    return done(1, stderr='gh: Server Error (HTTP 502)')
+
+                with (mock.patch.object(sync_develop, 'run', refuse), mock.patch.dict(os.environ, env),
+                      mock.patch('sys.stdout', new_callable=io.StringIO)):
+                    self.assertEqual(sync_develop.main(['--propose']), 1)
+                self.assertEqual([call[2] for call in calls], [f'repos/{expected}/branches/develop'])
+
     def test_a_level_develop_needs_nothing(self) -> None:
         """Not even the mirror moves."""
         code, output, _, _ = self.run_script('--check', ahead=0)
@@ -885,7 +905,7 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(code, 0)
         [created] = fake.writes('POST', f'repos/{REPO}/git/refs')
         self.assertEqual((fake.field(created, 'ref'), fake.field(created, 'sha')), (f'refs/heads/{MIRROR}', main))
-        self.assertEqual(fake.writes('PATCH', MIRROR_REF), [])
+        self.assertEqual((fake.writes('PATCH', MIRROR_REF), fake.comparisons()), ([], []))
         [opened] = fake.writes('POST', f'repos/{REPO}/pulls')
         self.assertLess(fake.calls.index(created), fake.calls.index(opened))
         self.assertIn(f'`main` at `{main[:9]}`', fake.field(opened, 'body'))
@@ -1080,6 +1100,7 @@ class TestTheScript(unittest.TestCase):
     def test_run_as_the_step_runs_it(self) -> None:
         """``python3 util/sync_develop.py`` from the root, with util/ first on the path, finds its import."""
         env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'PYTHON'))}
+        env['PYTHONDONTWRITEBYTECODE'] = '1'  # argv stays the step's, and util/ gets no bytecode
         result = subprocess.run([sys.executable, 'util/sync_develop.py', '--help'],  # nosec: B603
                                 cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)

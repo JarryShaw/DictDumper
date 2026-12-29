@@ -767,7 +767,8 @@ class ConditionTests(unittest.TestCase):
         over an array is membership; ``case`` returns the first true predicate's value, else its default; ``0`` is
         false; ``&&`` binds tighter than ``||``; ``||`` reads no operand past the one that decides it. And what the
         evaluator states besides: ``!`` binds tighter than ``==``, ``||`` returns an operand, not a boolean, ``''`` is
-        false and ``null`` compares as ``0``."""
+        false, ``null`` compares as ``0`` and reads as ``''``, ``true`` compares as ``1`` and an array as no number,
+        and ``${{true}}`` needs no spaces."""
         context = {'a': {'b-c': 'X'}, 'needs': {'v': {'result': 'skipped'}}}
         for condition, expected in (("${{ 'SUCCESS' == 'success' }}", True), ("${{ 'it''s' == 'IT''S' }}", True),
                                     ("${{ startsWith('V1.5.0', 'v') }}", True),
@@ -784,7 +785,12 @@ class ConditionTests(unittest.TestCase):
                                     ("${{ !a.b-c == 'other' }}", False), ("${{ (a.d || 'x') == 'x' }}", True),
                                     ("${{ '' }}", False), ("${{ a.d == 0 }}", True),
                                     ("${{ true || steps.nope.outputs.x == 'y' }}", True),
-                                    ('${{ 0 }}', False), ("${{ 25 == '25' }}", True), ("${{ 'true' == true }}", False)):
+                                    ('${{ 0 }}', False), ("${{ 25 == '25' }}", True), ("${{ 'true' == true }}", False),
+                                    ("${{ contains(null, 'l') }}", False), ('${{ 0 == a.d }}', True),
+                                    ('${{ true == true }}', True), ('${{ true == 1 }}', True),
+                                    ('${{ 1 == true }}', True), ("${{ fromJSON('[1]') == 1 }}", False),
+                                    ("${{ startsWith('a-v1', 'v') }}", False), ('${{true}}', True),
+                                    ("${{ case(false, 'a', true, '', 'c') == '' }}", True)):
             with self.subTest(condition=condition):
                 self.assertIs(evaluate_condition(condition, context), expected)
 

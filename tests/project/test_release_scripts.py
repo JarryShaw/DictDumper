@@ -105,7 +105,7 @@ class Scratch(unittest.TestCase):
     def script(self, name: str, *args: str, cwd: pathlib.Path | None = None,
                **env: str) -> subprocess.CompletedProcess[str]:
         """Run ``python util/<name>.py args`` as a step runs it, ``env`` on top of :attr:`env`."""
-        return subprocess.run([sys.executable, str(UTIL / f'{name}.py'), *args], cwd=cwd or self.root,  # nosec
+        return subprocess.run([sys.executable, '-B', str(UTIL / f'{name}.py'), *args], cwd=cwd or self.root,  # nosec
                               env={**self.env, **env}, capture_output=True, text=True, check=False, timeout=120)
 
 
@@ -319,8 +319,11 @@ class TestReleaseUpload(Scratch):
             f'release upload v1.0.0 dist/dictdumper-1.0.0-cp315-none-any.whl {repo}',
             f'release upload v1.0.0 dist/partial.whl {repo} --clobber',
         ])
-        self.assertIn('::notice title=dictdumper-1.0.0.tar.gz already on v1.0.0::', result.stdout)
-        self.assertIn("::warning title=partial.whl uploaded again::v1.0.0 holds it in state 'starter'", result.stdout)
+        self.assertEqual([line for line in result.stdout.splitlines() if line.startswith('::')], [
+            "::notice title=dictdumper-1.0.0.tar.gz already on v1.0.0::Left as published: this run's rebuild is not "
+            'byte-identical to it.',
+            "::warning title=partial.whl uploaded again::v1.0.0 holds it in state 'starter', not 'uploaded', so this "
+            'file replaces it.'])
         self.assertIn('dictdumper-1.0.0-cp315-none-any.whl -> v1.0.0', result.stdout)
 
     def test_a_pattern_matching_nothing_is_an_error(self) -> None:
@@ -425,6 +428,7 @@ class TestReleaseConda(Scratch):
         for fetched, runner, exists in (((200, REPLY), 'ubuntu-latest', 'true'),
                                         ((200, PER_PLATFORM), 'ubuntu-latest', 'false'),
                                         ((200, REPLY), 'macos-latest', 'false'),
+                                        ((203, REPLY), 'ubuntu-latest', 'false'),
                                         ((404, None), 'ubuntu-latest', 'false'),
                                         ((0, None), 'ubuntu-latest', 'false')):
             with self.subTest(fetched=fetched[0], runner=runner):

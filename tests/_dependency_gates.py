@@ -133,14 +133,15 @@ fails instead, from a chain derived link by link:
    conditional expression's test, an ``if`` whose arms bind a name the helper
    reads, and the value bound to such a name, since which way they turn its result
    is not followed.
-   A flag defined in another module resolves through the import. A gate with a probe
-   whose module this scan cannot read, needed or asked to be absent, alone or beside
-   probes it can, still gates, on nothing it can name, so
-   :mod:`tests.project.test_dependency_gates` refuses it rather than reading it as
-   requiring nothing, or as requiring only the rest.
+   A flag defined in another module resolves through the import, as
+   :func:`flag_requirements` says. A gate with a probe whose module this scan cannot
+   read, needed or asked to be absent, alone or beside probes it can, still gates,
+   on nothing it can name, so :mod:`tests.project.test_dependency_gates` refuses it
+   rather than reading it as requiring nothing, or as requiring only the rest.
 3. **Which jobs reach it and what they install**, from :func:`pytest_jobs`: each
-   job of :data:`WORKFLOW` that runs pytest, with the extras of its install line and
-   the paths it selects, the project pins :mod:`tests._pins` prints among them.
+   job of :data:`WORKFLOW` that runs ``python -m pytest``, with the extras of its
+   install line and the paths it selects, the project pins :mod:`tests._pins`
+   prints among them.
 
 :data:`MODULE_PROVIDERS` is the one hand-written link, since an import name and the
 distribution shipping it differ (``yaml`` is PyYAML's); which extra carries a
@@ -163,12 +164,13 @@ here, as ``timeit.gc`` or ``functools.partial(__import__, 'sys')()``, a frame's
 A store or patch another module of this repository makes on this one, at import or
 in a function, is read where this one runs it, by an absolute import, through one it
 imports, or by a string naming it, and its text spells this one's last name, as
-JarryShaw/PyPCAPKit@0974204 reads it; a call here of what a module of this repository
-binds, given this module or its name, sets any name. ``patch.dict`` of a name bound
-only to a new dict sets no entry (#547). An entry for any module refuses every
-probe, since the probed module may import it, as ``sphinx`` imports ``docutils``.
-A :mod:`unittest.mock` patch of the module that this scan does not see reads as
-patching nothing, and these are known (#319, #547):
+JarryShaw/PyPCAPKit@0974204 reads it, and through every module spelling that name
+where this one imports by a name this scan cannot spell; a call here of what a
+module of this repository binds, given this module or its name, sets any name.
+``patch.dict`` of a name bound only to a new dict sets no entry (#547). An entry for
+any module refuses every probe, since the probed module may import it, as ``sphinx``
+imports ``docutils``. A :mod:`unittest.mock` patch of the module that this scan does
+not see reads as patching nothing, and these are known (#319, #547):
 
 - a patch or store another module makes on this one, or on the locals of a frame
   of it, as through ``sys._getframe(1).f_locals``, where this one does not run
@@ -349,7 +351,7 @@ class Gate(NamedTuple):
 
 
 class Job(NamedTuple):
-    """A job of :data:`WORKFLOW` that runs pytest."""
+    """A job of :data:`WORKFLOW` that runs ``python -m pytest``."""
 
     #: Job name as the workflow spells it.
     name: str
@@ -410,7 +412,7 @@ def provided_by(requirements: tuple[Requirement, ...], provider: str) -> bool:
 
 
 def _strip_comment(line: str) -> str:
-    """``line`` up to its first ``#`` outside a double-quoted string."""
+    """``line`` up to its first ``#`` that an even number of double quotes precedes, since no backslash escapes one."""
     quoted = False
     for index, char in enumerate(line):
         if char == '"':
@@ -421,7 +423,7 @@ def _strip_comment(line: str) -> str:
 
 
 def _toml_array(text: str, name: str) -> tuple[Requirement, ...] | None:
-    """The ``name = [ ... ]`` array of double-quoted strings in ``text``.
+    """The ``name = [ ... ]`` array in ``text`` of double-quoted strings, none holding an escaped quote.
 
     Bracket-counted after stripping comments, since ``"requests[socks]"`` holds a
     ``]`` before the array's own.
@@ -931,9 +933,9 @@ def _code_text(node: ast.AST | None, tree: ast.Module, own: str) -> str | None:
     :func:`_replaced_attributes` reads, each ``str()`` of one, and each call, given nothing, of a ``def`` bound once,
     undecorated and taking nothing, whose body only returns one, or of a name bound once to a ``lambda`` taking
     nothing that returns one, is put as that string; a bytes constant, or a name bound once to one, given alone, as
-    the UTF-8 it decodes to, since ``exec``, ``eval`` and ``compile`` take it so, and one that does not decode runs
-    nothing; :data:`None` for anything else, as a parameter, a name bound twice, an item of a container, a class
-    attribute, ``str.replace`` or any other call."""
+    the UTF-8 it decodes to, though ``exec``, ``eval`` and ``compile`` decode it by its encoding cookie (PEP 263), and
+    one that does not decode as UTF-8 runs nothing; :data:`None` for anything else, as a parameter, a name bound twice,
+    an item of a container, a class attribute, ``str.replace`` or any other call."""
     bound, stored = _name_bindings(tree), _replaced_attributes(tree, own)
     defs: dict[str, list[ast.FunctionDef]] = {}
     for item in ast.walk(tree):
@@ -1484,10 +1486,11 @@ def _field(value: str | None, conversion: str | None, spec: str | None) -> str |
 def _formatted(template: str | None, args: list[str | None],
                keywords: dict[str, str | None]) -> str | None:
     """What ``template.format(*args, **keywords)`` gives, each field :func:`placed <_field>`. :data:`None` where a
-    field nests a field in its spec, or where its name is not empty, decimal digits or an identifier:
-    ``0.x`` naming an attribute, ``a[0]`` an item, or ``-1``. Otherwise a string holding :data:`_RAISES` where
-    ``str.format`` raises, but for a field naming no argument that is converted by ``!r`` or ``!a`` or given a
-    precision of 0, and for a template mixing numbered and automatic fields, which may give a string without it."""
+    field nests a field in its spec or places an argument given as :data:`None`, or where its name is not empty,
+    decimal digits or an identifier: ``0.x`` naming an attribute, ``a[0]`` an item, or ``-1``. Otherwise a string
+    holding :data:`_RAISES` where ``str.format`` raises, but for a field naming no argument that is converted by
+    ``!r`` or ``!a`` or given a precision of 0, and for a template mixing numbered and automatic fields, which may
+    give a string without it."""
     if template is None:
         return None
     parts, auto = [], iter(args)
@@ -2959,9 +2962,9 @@ def _path_changed(tree: ast.Module) -> bool:
     called and given only what :func:`_settled` reads, a comparison, a loop, one of :data:`_PATH_COPIERS` or ``format``
     given it first, as ``sys.path.insert(0, ...)``, ``p = sys.path``, ``operator.setitem(sys.path, ...)``,
     ``list.insert(sys.path, ...)`` and ``sys.path.__init__(...)`` do; imports one of them by name or ``*`` from
-    :mod:`sys`, or imports :mod:`site` at all, by a string too, given to any call first or as ``name=``, whose
-    ``addsitedir`` and ``main`` add to it and run ``.pth`` files; changes one by ``setattr`` or ``delattr``, or a
-    patch of any kind naming it or given a name it cannot spell, off what may be ``sys`` but a string
+    :mod:`sys`, or imports :mod:`site` at all, by a string constant too, given to any call first or as ``name=``,
+    whose ``addsitedir`` and ``main`` add to it and run ``.pth`` files; changes one by ``setattr`` or ``delattr``, or
+    a patch of any kind naming it or given a name it cannot spell, off what may be ``sys`` but a string
     ``patch.multiple`` is given, as ``patch.multiple('sys', meta_path=[])`` is, or by a string target ``patch``, or
     ``patch.dict`` where this scan spells it, cannot read as off anything else, as ``patch.dict('os.path', {})`` is,
     wherever in the module it is."""
@@ -4285,14 +4288,15 @@ def _set_on(source: pathlib.Path, own: str) -> frozenset[str]:
     """The names the module of this repository at ``source`` may set on the module ``own`` is the last part of the
     name of, itself or another, ``*`` standing for any: an attribute
     it stores or deletes on what :func:`_the_module` reads as the module, one ``patch.object`` given the module
-    patches, by a name it spells, and each keyword ``patch.multiple`` given it is, and the last part of a string
-    target of ``patch`` naming an attribute of the module, as ``sys.modules[__name__].q = mock.patch`` and
-    ``mock.patch('tests.o.q', ...)`` in ``tests.o`` set ``q``, and the name ``setattr`` or ``delattr`` is given with
-    the module, wherever in the module. Any, where it reaches the module's namespace, cannot be read,
-    is read on the way to reading itself, or gives one of those its target through ``*`` or ``**``,
-    ``patch.object`` the module and a name it cannot spell or may give through them, ``patch.multiple`` the module
-    and ``*`` or ``**``, or ``patch`` a target it cannot spell. Read for another module, ``__name__`` reads as that
-    module's name, so what it sets on itself so is read as set on that one too."""
+    patches, by a name it spells, and each keyword ``patch.multiple`` given it, a string naming it, or a target it
+    cannot spell, which may be either, is, and the last part of a string target of ``patch`` naming an attribute of the
+    module, as ``sys.modules[__name__].q = mock.patch`` and ``mock.patch('tests.o.q', ...)`` in ``tests.o`` set ``q``,
+    and the name ``setattr`` or ``delattr`` is given with the module, wherever in the module. Any, where it reaches the
+    module's namespace, cannot be read, is read on the way to reading itself, or gives one of those its target through
+    ``*`` or ``**``, ``patch.object`` the module and a name it cannot spell or may give through them, ``patch.multiple``
+    the module, a string naming it or a target it cannot spell, and ``*`` or ``**``, or ``patch`` a target it cannot
+    spell. Read for another module, ``__name__`` reads as that module's name, so what it sets on itself so is read as
+    set on that one too."""
     parsed = _parse(source)
     if parsed is None or (source, own) in _SELF_READING:
         return frozenset({'*'})
@@ -4322,7 +4326,8 @@ def _set_on(source: pathlib.Path, own: str) -> frozenset[str]:
                 keyword.arg is None for keyword in node.keywords)  # type: ignore[union-attr]
             if isinstance(target, ast.Starred) or target is None and unpacked:
                 return frozenset({'*'})
-            if method and _the_module(target, owners.modules, owners.tables, owners.importers, own):
+            if method and (_the_module(target, owners.modules, owners.tables, owners.importers, own)
+                           or method == 'multiple' and _maybe_module(target, own)):
                 attribute = _argument(node, 1, 'attribute')  # type: ignore[arg-type]
                 if unpacked and (method == 'multiple' or attribute is None or isinstance(attribute, ast.Starred)):
                     return frozenset({'*'})
@@ -4373,19 +4378,21 @@ def _repository_bound(name: str, paths: dict[str, tuple[str, ...]]) -> bool:
 def _others_set(tree: ast.Module, own: str) -> frozenset[str]:
     """The names of the module ``tree`` is, ``own`` the last part of its name, that another module of this
     repository it may run may set on it (:func:`_set_on`), ``*`` standing for any (#547): one that an absolute
-    import runs, or a string naming a module of this repository, as a ``patch`` target or what
-    ``importlib.import_module`` is given, and one those import in turn (:func:`_imported_sources`), counted only
+    import runs, or a string naming a module of this repository, as a target of ``patch``, ``patch.multiple`` or
+    ``patch.dict`` or what ``importlib.import_module``, ``__import__`` or one of :data:`_LOADERS` is given,
+    :func:`built in place <_spelt>` too, and one those import in turn (:func:`_imported_sources`), counted only
     where its text spells ``own`` (:func:`_spellings`), as JarryShaw/PyPCAPKit@0974204 counts them, every one
-    spelling it where a relative import or an import on the way cannot be read. So what it patches or stores on
-    the module at import, in a function this one calls, or in what such a function returns, as ``o.pat().start()``
-    is, and what ``new_callable`` or ``spec`` runs of it, are read. A call of a name an import of a module of this
-    repository binds (:func:`_repository_bound`) given the module or its name, anywhere in its arguments, sets any,
-    as ``o.mark(sys.modules[__name__])`` may."""
+    spelling it where a relative import, an import by a name this scan cannot spell, or an import on the way cannot
+    be read. So what it patches or stores on the module at import, in a function this one calls, or in what such a
+    function returns, as ``o.pat().start()`` is, and what ``new_callable`` or ``spec`` runs of it, are read. A call
+    of a name an import of a module of this repository binds (:func:`_repository_bound`) given the module or its
+    name, anywhere in its arguments, sets any, as ``o.mark(sys.modules[__name__])`` may."""
     spelling = _spellings(ROOT)
     spelt = spelling.get(own, frozenset()) | spelling.get('*', frozenset())
     roots: set[pathlib.Path] = set()
     unread: bool = False
-    owners = _context(tree, own)[0]
+    owners, patchers = _context(tree, own)
+    loaders = _call_aliases(tree, _IMPORTERS | _LOADERS)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -4398,6 +4405,23 @@ def _others_set(tree: ast.Module, own: str) -> frozenset[str]:
                 or _the_module(sub, owners.modules, owners.tables, owners.importers, own)
                 for arg in (*node.args, *(keyword.value for keyword in node.keywords)) for sub in ast.walk(arg)):
             return frozenset({'*'})  # what it calls is handed the module or its name
+        elif isinstance(node, ast.Call) and _pins.referenced(node.func, _IMPORTERS | _LOADERS, loaders):
+            given = node.args[0] if node.args else next(
+                (keyword.value for keyword in node.keywords if keyword.arg in ('name', 'mod_name', 'path')), None)
+            if isinstance(given, ast.Name) and given.id in owners.values:
+                given = owners.values[given.id]  # a name bound once to the string
+            named = None if given is None or isinstance(given, ast.Starred) else _spelt(given, own)
+            unread = unread or isinstance(given, ast.Starred) or any(
+                keyword.arg is None for keyword in node.keywords) or given is not None and named is None
+            if named is not None and named.startswith('.'):
+                unread = True  # its package is not known here
+            elif named is not None and re.fullmatch(r'\w+(?:[.:]\w+)*', named):
+                roots |= _module_sources(tuple(named.replace(':', '.').split('.')))
+        elif isinstance(node, ast.Call) and (method := _method(node, frozenset({'patch'}), patchers)) in (
+                '', 'multiple', 'dict'):
+            named = _spelt(_argument(node, 0, 'in_dict' if method == 'dict' else 'target'), own)
+            if named is not None and re.fullmatch(r'\w+(?:[.:]\w+)*', named):
+                roots |= _module_sources(tuple(named.replace(':', '.').split('.')))  # a target built in place
         elif isinstance(node, ast.ImportFrom) and node.module:
             base = tuple(node.module.split('.'))
             roots |= _module_sources(base)
@@ -6100,8 +6124,8 @@ _IMPORT_PATHS: weakref.WeakKeyDictionary[ast.AST, dict[str, list[str]]] = weakre
 
 def _parse(path: pathlib.Path) -> tuple[str, ast.Module] | None:
     """``path``'s source and tree, its ``getattr`` calls by any other way :func:`spelt as such <_getattrs>`, or
-    :data:`None` where it cannot be read or parsed. It is parsed once per path and source (:func:`_parsed`), and
-    no reader changes it, so each sees the same tree."""
+    :data:`None` where it cannot be read or parsed; a source nested too deep for :func:`ast.parse` or this scan raises.
+    It is parsed once per path and source (:func:`_parsed`), and no reader changes it, so each sees the same tree."""
     try:
         with tokenize.open(path) as stream:
             source = stream.read()
@@ -6389,9 +6413,9 @@ def module_flag_alternatives(path: pathlib.Path) -> dict[str, tuple[frozenset[st
 
 
 def _flag_imports(tree: ast.Module, own: str) -> dict[str, str]:
-    """``HAS_*`` flags ``tree``, the module ``own`` is the last part of the name of, imports by name at module level,
-    and the path of the module each came from, where that import is the flag's one binding there and nothing rebinds
-    it."""
+    """``HAS_*`` flags ``tree``, the module ``own`` is the last part of the name of, imports by name at module level
+    from a module file, by an absolute import, and the path of that file, where that import is the flag's one binding
+    there and nothing rebinds it."""
     settled = _scan(tree, own).settled
     imported: dict[str, str] = {}
     for node in _scope_nodes(tree.body):
@@ -6468,9 +6492,11 @@ def flag_requirements() -> dict[tuple[str, str], frozenset[str]]:
     """``(module, flag)`` -> the modules that flag needs importable.
 
     Keyed per module, since one flag name may probe different modules in two of
-    them. A flag imported from another module, by name or as ``<module>.HAS_*``,
-    resolves through that import. An ``or`` lists every side's modules here;
-    :func:`flag_alternatives` says which suffice.
+    them. A flag imported from another module by an absolute import, by
+    name from a module file or as ``<module>.HAS_*``, resolves through that
+    import; one imported relatively, or by name from a package, does not.
+    An ``or`` lists every side's modules here; :func:`flag_alternatives`
+    says which suffice.
 
     """
     return _resolved('requires')
@@ -6686,11 +6712,12 @@ def _selection(name: str, step: str) -> tuple[tuple[str, ...], tuple[str, ...], 
 
 
 def pytest_jobs(workflow: pathlib.Path | None = None) -> tuple[Job, ...]:
-    """The jobs of ``workflow``, :data:`WORKFLOW` by default, that run pytest.
+    """The jobs of ``workflow``, :data:`WORKFLOW` by default, that run ``python -m pytest``.
 
     Read off the comment-stripped text, the selection off the one step that runs
-    pytest, found by what it runs rather than its name. A job with other than one
-    install line, or other than one pytest step, is refused rather than guessed at.
+    ``python -m pytest``, found by what it runs rather than its name. A job with
+    other than one install line, or other than one pytest step, is refused rather
+    than guessed at.
 
     """
     text = (workflow or WORKFLOW).read_text(encoding='utf-8')

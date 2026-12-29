@@ -183,6 +183,15 @@ class TestTheTag(Scratch):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('CalledProcessError', result.stderr)
 
+    def test_a_file_it_skips_does_not_stop_the_wheels_after_it(self) -> None:
+        for name in ('dictdumper.whl', f'other-{VERSION}-py3-none-any.whl', f'dictdumper-{VERSION}.tar.gz'):
+            with self.subTest(name=name):
+                dist = self.dist()
+                result = self.run_script('cpython', 3, 15, build(dist / name), build(dist / NAME))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(sorted(path.name for path in dist.iterdir()),
+                                 sorted([name, f'dictdumper-{VERSION}-cp315-none-any.whl']))
+
 
 class TestLeftAlone(Scratch):
     """What the script leaves as it found it, before it would run ``wheel tags``."""

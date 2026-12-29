@@ -9,6 +9,7 @@ restores the registry when it ends.
 
 """
 
+import decimal
 import importlib
 import importlib.metadata
 import linecache
@@ -115,7 +116,7 @@ class TestBuiltInFormats(unittest.TestCase):
                     self.assertIs(dictdumper.get_dumper(KeepsCase(name.upper())), dumper_cls)
 
     def test_format_not_a_str_raises(self) -> None:
-        for value in (1, b'json', None):
+        for value in (1, b'json', None, decimal.Decimal('1')):
             with self.subTest(format=value):
                 message = f'^get_dumper takes a format name as a str, not {re.escape(repr(value))}$'
                 with self.assertRaisesRegex(TypeError, message):
@@ -333,7 +334,7 @@ class TestRegisteredFormats(unittest.TestCase):
 
     def test_format_not_a_str_raises_and_registers_nothing(self) -> None:
         before = dict(self.formats)
-        for value in (1, b'html', ['html']):
+        for value in (1, b'html', ['html'], decimal.Decimal('1')):
             with self.subTest(format=value):
                 message = f'^Bad takes its format name as a str, not {re.escape(repr(value))}$'
                 with self.assertRaisesRegex(TypeError, message):
@@ -357,7 +358,9 @@ class TestRegisteredFormats(unittest.TestCase):
         for declared, message in (([int], 'Bad.__type__ maps types to entries, not a list'),
                                   ({'int': 'write_number'}, "Bad registers a type, not 'int'"),
                                   ({int: 'nosuch'}, "Bad has no method 'nosuch' to write int"),
-                                  ({int: 1}, 'Bad needs an encoder or a method name for int, not 1')):
+                                  ({int: 1}, 'Bad needs an encoder or a method name for int, not 1'),
+                                  ({int: decimal.Decimal('1')},
+                                   "Bad needs an encoder or a method name for int, not Decimal('1')")):
             with self.subTest(declared=declared):
                 with self.assertRaisesRegex(TypeError, f'^{re.escape(message)}$'):
                     class Bad(dictdumper.Dumper, format='bad'):
@@ -454,7 +457,7 @@ class TestRegisterDumper(unittest.TestCase):
 
     def test_format_not_a_str_raises_and_registers_nothing(self) -> None:
         before = dict(self.formats)
-        for value in (1, b'json', None, ['json']):
+        for value in (1, b'json', None, ['json'], decimal.Decimal('1')):
             with self.subTest(format=value):
                 message = f'^register_dumper takes a format name as a str, not {re.escape(repr(value))}$'
                 with self.assertRaisesRegex(TypeError, message):

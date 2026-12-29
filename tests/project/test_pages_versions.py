@@ -74,8 +74,9 @@ READ_THE_DOCS = 'https://dictdumper.jarryshaw.me/'
 EVENTS = ('workflow_run', 'schedule', 'pull_request', 'workflow_dispatch')
 #: Release tags in PEP 440 order, each kind of pre- and post-release among them, its
 #: pre-releases on a line no real tag is on, so none is in :data:`UNBUILT`.
-RELEASES = ('v0.7.0', 'v0.8.4', 'v0.8.4.post2', 'v0.8.4.post10', 'v0.10.0', 'v1.10.0.dev1', 'v1.10.0a1',
-            'v1.10.0b1', 'v1.10.0rc1', 'v1.10.0', 'v1.10.0.post1.dev1', 'v1.10.0.post1', 'v1.10.1')
+RELEASES = ('v0.7.0', 'v0.8.4', 'v0.8.4.post2', 'v0.8.4.post10', 'v0.10.0', 'v1.10.0.dev1', 'v1.10.0.dev2',
+            'v1.10.0.dev10', 'v1.10.0a1', 'v1.10.0b1', 'v1.10b2', 'v1.10.0rc1', 'v1.10.0', 'v1.10.0.post1.dev1',
+            'v1.10.0.post1', 'v1.10.1')
 #: Tags that name no docs version.
 NOT_RELEASES = ('conda-0.8.5+0', 'conda-v1.0.0', 'v1.0.0+local', 'vfoo', 'v1.0.0-rc1', '1.0.0')
 #: The release tags Read the Docs never built, as measured for #424: a GET of each

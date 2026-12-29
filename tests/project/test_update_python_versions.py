@@ -545,6 +545,8 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         self.assertEqual(upv.label_targets('macos-latest', images), [upv.Target('darwin', None, 'arm64')])
         self.assertEqual(upv.label_targets('odd|label', images), [upv.Target('linux', '24.04', 'x64')])
         self.assertEqual(upv.cells('| a | b\\|'), ['a', 'b|'])
+        self.assertEqual((upv.cells('|a|b|'), upv.cells('| a | b')), (['a', 'b'], ['a', 'b']))
+        self.assertEqual(upv.markdown_tables('| a line, not a table\n'), [])
         with self.assertRaises(ValueError):
             upv.label_targets('ubuntu-20.04', images)
 
@@ -1025,6 +1027,15 @@ class TestTheCommands(_Tree):
         self.assertEqual((status, self.outputs()['publish']), (1, 'false'), printed)
         self.assertIn(f'::error title=Not overwriting {upv.BRANCH}::', printed)
 
+    def test_a_hand_commit_fails_nothing_when_nothing_changed(self) -> None:
+        """With nothing to propose no ``pr`` would start, so a hand edit on the open branch refuses nothing."""
+        self.assertEqual(self.main('update', '--sources', str(self.saved), '--write')[0], 0)
+        self.branch('a hand edit')
+        self.state_path.write_text(json.dumps({'repo': REPO, 'open': [5]}), encoding='utf-8')
+        status, printed = self.update()
+        self.assertEqual((status, self.outputs()['changed']), (0, 'false'), printed)
+        self.assertNotIn('::error', printed)
+
     def test_the_proposals_read_from_the_branch(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
             self.assertIsNone(upv.ahead(self.root, upv.BRANCH))
@@ -1245,7 +1256,9 @@ class TestTheCommands(_Tree):
     def test_the_body_fills_the_template(self) -> None:
         self.update()
         log = self.tmp / 'audit.log'
-        log.write_text('FAIL: test_x (tests.project.test_python_versions.TestY.test_x)\n'
+        # A test failing in two subtests is one failure.
+        log.write_text('FAIL: test_x (tests.project.test_python_versions.TestY.test_x) (case=1)\n'
+                       'FAIL: test_x (tests.project.test_python_versions.TestY.test_x) (case=2)\n'
                        'ERROR: test_z (tests.project.test_requires_python_floor.TestW)\n', encoding='utf-8')
         status, _ = self.main('body', str(self.tmp / 'proposal'), '--audit-outcome', 'failure',
                               '--audit-log', str(log), '--run-url', 'https://example.com/run')
@@ -1259,7 +1272,7 @@ class TestTheCommands(_Tree):
         self.assertIn('| `3.16` | -- | supported | python.org status `bugfix` |', body)
         self.assertIn('**Before merging, edit rulesets 26179617 (`main`) and 29530731 (`develop`)**', body)
         self.assertIn('- add `Compat Python 3.16`', body)
-        self.assertIn('- `tests.project.test_python_versions.TestY.test_x`', body)
+        self.assertEqual(body.count('- `tests.project.test_python_versions.TestY.test_x`'), 1)
         self.assertIn('- `tests.project.test_requires_python_floor.TestW.test_z`', body)
 
     def test_the_report_names_what_became_of_the_proposal(self) -> None:

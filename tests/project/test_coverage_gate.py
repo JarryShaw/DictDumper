@@ -82,7 +82,7 @@ class _Scratch(unittest.TestCase):
             (into / path).write_text(text, encoding='utf-8')
 
     def run_script(self, *argv: str, **env: str) -> tuple[int, str]:
-        result = subprocess.run([sys.executable, str(SCRIPT), *argv],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), *argv],  # nosec: B603
                                 cwd=self.work, env=dict(self.env, **env), capture_output=True, text=True,
                                 check=False, timeout=120)
         return result.returncode, result.stdout + result.stderr
@@ -214,7 +214,8 @@ class TestTheBaseGate(_Scratch):
                 self.assertIn(f"::error::Coverage not compared with the base: TOTAL is {total!r}", output)
 
     def test_a_base_predating_the_coverage_leg_passes_with_a_notice(self) -> None:
-        """A base predating the coverage leg, as v0.8.5's tree does, configures no coverage."""
+        """A base whose :file:`pyproject.toml` holds no ``[tool.coverage.run]`` table, as v0.8.5's does, predates the
+        coverage leg."""
         why = f'the base, {SHA[::-1][:9]}, predates the coverage leg, so it has no total to drop from'
         for pyproject in ('[project]\nname = "dictdumper"\n', '[tool.coverage.report]\nfail_under = 100\n'):
             with self.subTest(pyproject=pyproject):

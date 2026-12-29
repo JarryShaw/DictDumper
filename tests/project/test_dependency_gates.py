@@ -832,9 +832,9 @@ class DependencyGateScanTests(unittest.TestCase):
         ``os.sys`` or off what ``import_module`` or ``__import__`` returns, changed by a store, a method, a string
         ``patch`` or ``patch.dict``, or given a function; a store, ``setattr`` or a string ``patch`` on
         ``_frozen_importlib`` or ``_frozen_importlib_external``; ``setattr`` or ``patch.object`` of what an import
-        searches on :mod:`sys`, ``os.sys`` too; and :mod:`site`, which adds to it, reached by a string, as by
-        ``__import__('site')``, or imported under any arm of an ``if``, as under ``if TYPE_CHECKING:`` or
-        ``if False:``, each refuse a probe, as a flag and inline."""
+        searches on :mod:`sys`, ``os.sys`` too; and :mod:`site`, which adds to it, reached by a string constant, as by
+        ``__import__('site')``, or imported under any arm of an ``if``, as under ``if TYPE_CHECKING:`` or ``if False:``,
+        each refuse a probe, as a flag and inline."""
         header = ('import builtins\nimport contextlib\nimport importlib\nimport importlib.util\nimport sys\n'
                   "import types\nfrom unittest import mock\nN = 'json'\nM = sys.modules[__name__]\n")
         rows = {
@@ -1437,9 +1437,10 @@ class DependencyGateScanTests(unittest.TestCase):
 
     def test_bytes_code_and_a_lambda_returning_code_refuse_as_a_string_and_a_def_do(self) -> None:
         """``exec``, ``eval`` and ``compile`` given bytes clearing ``sys.meta_path``, as a constant or a name bound
-        once to one, run the UTF-8 it decodes to, and a name bound once to a ``lambda`` taking nothing that returns
-        such code is resolved as a ``def`` is, so each refuses, while bytes that do not decode, harmless code, ``str()``
-        of bytes and a ``lambda`` taking a parameter, which is not resolved, read (#562)."""
+        once to one, run the UTF-8 it decodes to, whatever its cookie, and a name bound once to a ``lambda`` taking
+        nothing that returns such code is resolved as a ``def`` is, so each refuses, while bytes that do not decode
+        as UTF-8, harmless code, ``str()`` of bytes and a ``lambda`` taking a parameter, which is not resolved,
+        read (#562)."""
         header = "import importlib\nimport importlib.util\nimport sys\nN = 'json'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         read, unread = frozenset({'json'}), frozenset()
@@ -1815,10 +1816,11 @@ class DependencyGateScanTests(unittest.TestCase):
 
     def test_a_module_the_scan_cannot_read_or_no_import_runs_neither_decides_nor_hides_a_reading(self) -> None:
         """A store in a module under a directory named with a dot, which no import runs, and a plain module of this
-        repository imported, from-imported or its attribute read, read as nothing rebinding ``N``, whereas a module
-        that does not parse, imported, called or patched through ``patch.object``, a namespace package called, and a
-        module or an attribute of a namespace package given to ``patch.dict``, may rebind it, so each refuses
-        (#550)."""
+        repository imported, from-imported or its attribute read, and a name a function of another module from-imports
+        off a namespace package, read only, read as nothing rebinding ``N``, whereas a module that does not parse and
+        spells ``test_read``, imported or beside a relative import, one that does not parse called or patched through
+        ``patch.object``, a namespace package called, and a module or an attribute of a namespace package given to
+        ``patch.dict``, may rebind it, so each refuses (#550)."""
         header = "import importlib\nimport importlib.util\nimport sys\nfrom unittest import mock\nN = 'json'\n"
         gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         store = "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"
@@ -1834,6 +1836,11 @@ class DependencyGateScanTests(unittest.TestCase):
                 {'broken.py': 'def (:\n'},
                 "import tests.broken\nmock.patch.object(tests.broken, 'X', 1).start()", False),
             'a plain module, imported': ({'patchy.py': 'X = 1\n'}, 'import tests.patchy\nx = tests.patchy.X', True),
+            'a name from-imported from a namespace package in a function, read only': (
+                {'../ns/sub/m.py': 'X = 1\n',
+                 'other.py': 'def make():\n    try:\n        from ns import x\n    except ImportError:\n'
+                             '        x = 1\n    return x\n\n\nq = make()\n'},
+                'import tests.other as b\nb.q', True),
             'a plain module, from-imported': ({'patchy.py': 'X = 1\n'}, 'from tests import patchy', True),
             'a namespace package, called': ({'../ns/sub/m.py': 'X = 1\n'}, 'import ns\nns.q(1)', False),
             'patch.dict of a module': (
@@ -4193,19 +4200,21 @@ class DependencyGateScanTests(unittest.TestCase):
 
     def test_another_modules_store_spelling_the_module_rebinds_and_the_first_listed_limit_does_not(self) -> None:
         """Each shape in which another module's code that spells the module's name rebinds ``N`` reads as such
-        (#547, #319): a patcher a function of another module returns, or a method of a class of one, started here;
-        a ``start`` here running a function of another module, given as ``new_callable``, or a metaclass
-        ``__dir__`` there, through ``spec``; a module on the way getting ``import_module`` or ``__import__`` from
-        ``pydoc.locate`` or ``pkgutil.resolve_name``, or a module of this repository from ``locate``, and so
-        importing one that stores ``N`` here; a string target importing a module that stores ``N`` here; and a plain
-        import of that module, or of one patching ``N`` here by ``patch.multiple`` given ``**``. One spelling the name
-        in pieces, as the first limit of :mod:`tests._dependency_gates` names it, reads as requiring ``furo``, though
-        ``N`` really is rebound, so that a change reading more of it shows."""
+        (#547, #319, #550): a patcher a function of another module returns, imports or gets off a class by a ``getattr``
+        of a name, or a method of a class of one returns, started here; a ``start`` here running a function of another
+        module, given as ``new_callable``, or a metaclass ``__dir__`` there, through ``spec``; a module on the way
+        getting ``import_module`` or ``__import__`` from ``pydoc.locate`` or ``pkgutil.resolve_name``, or a module of
+        this repository from ``locate``, and so importing one that stores ``N`` here; a string target importing a module
+        that stores ``N`` here; and a plain import of that module, or of one patching ``N`` here by ``patch.multiple``
+        given ``**``. One spelling the name in pieces, as the first limit of :mod:`tests._dependency_gates` names it,
+        reads as requiring ``furo``, though ``N`` really is rebound, so that a change reading more of it shows."""
         probe = ("import sys\nimport tests\nfrom unittest import mock\nfrom importlib.util import find_spec\n"
                  "N = 'furo'\n")
         gated = GATED.format(header=probe + '{body}', condition='find_spec(N) is not None')
         store = "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"
         stored = {'third.py': store}
+        helper = {'helper.py': 'from unittest.mock import patch as p\n'}
+        started = "import tests.other as b\nb.q('tests.test_read.N', 'yaml').start()"
         returns = "    return mock.patch('tests.test_read.N', 'yaml')\n"
         callable_ = {'other.py': store.replace("sys.modules['tests", "    sys.modules['tests").replace(
             'import sys\n', 'import sys\nX = 1\n\n\ndef f():\n') + '    return 2\n'}
@@ -4244,6 +4253,19 @@ class DependencyGateScanTests(unittest.TestCase):
                 {'other.py': "import sys\nfrom unittest import mock\nkw = {'N': 'yaml'}\n"
                              "mock.patch.multiple(sys.modules['tests.test_read'], **kw).start()\n"},
                 'import tests.other'),
+            'a patcher another module imports relatively inside a function, started here': (
+                {**helper, 'other.py': 'def make():\n    from .helper import p\n    return p\n\n\nq = make()\n'},
+                started),
+            'a patcher another module from-imports from a patching module inside a function, started here': (
+                {'other.py': 'def make():\n    from unittest.mock import patch as p\n    return p\n\n\nq = make()\n'},
+                started),
+            'a patcher another module from-imports from a module of this repository inside a function': (
+                {**helper, 'other.py': 'def make():\n    from tests.helper import p\n    return p\n\n\nq = make()\n'},
+                started),
+            'a patcher a class of another module holds, got by a getattr of a name': (
+                {'other.py': 'class K:\n    from unittest.mock import patch as p\n\n\nA = \'p\'\n\n\n'
+                             'def make():\n    return getattr(K, A)\n\n\nq = make()\n'},
+                started),
             'a module spelling the name in pieces, a stated limit': (
                 {'other.py': "import sys\nsys.modules['tests.test' + '_read'].N = 'yaml'\n"}, 'import tests.other'),
         }
@@ -4253,6 +4275,31 @@ class DependencyGateScanTests(unittest.TestCase):
                 self.assertEqual(_dependency_gates.module_flag_requirements(root / 'tests' / 'test_read.py'),
                                  {'HAS_X': frozenset({'furo'}) if 'limit' in label else frozenset()})
                 self.assertEqual(imported(self, root), 'yaml')
+
+    def test_a_name_another_module_binds_in_a_cycle_reads_once_its_trace_ends(self) -> None:
+        """What ``patch.dict`` is given off a module whose names lead only round to each other, as ``a = b`` beside
+        ``b = a``, may be the module, so it refuses under either gate, each name followed once so the trace ends
+        (#550)."""
+        header = "import importlib\nimport importlib.util\nimport sys\nfrom unittest import mock\nN = 'json'\n"
+        gates = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
+        body = "import tests._one\nmock.patch.dict(tests._one.a, {'x': 1}).start()"
+
+        def read(gate: str, found: list[tuple[frozenset[str], frozenset[str] | None]]) -> None:
+            root = suite(self, {'_one.py': 'b = {}\na = b\nb = a\n',
+                                'test_read.py': GATED.format(header=header + body, condition=gate)})
+            module = root / 'tests' / 'test_read.py'
+            found.append((_dependency_gates.module_flag_requirements(module)['HAS_X'],
+                          _dependency_gates.module_inline_requirements(module)[gate]))
+            found.append((frozenset({imported(self, root)}), frozenset()))
+
+        for gate in gates:
+            with self.subTest(gate=gate):
+                found: list[tuple[frozenset[str], frozenset[str] | None]] = []
+                reader = threading.Thread(target=read, args=(gate, found), daemon=True)
+                reader.start()
+                reader.join(60)
+                self.assertFalse(reader.is_alive(), 'the reading did not end within 60 seconds')
+                self.assertEqual(found, [(frozenset(),) * 2, (frozenset({'json'}), frozenset())])
 
     def test_a_patcher_a_name_holds_through_an_item_a_call_or_a_module_is_read(self) -> None:
         """A name bound to what may lead to a patcher another module binds, or to such a module, is read through each of
@@ -4697,14 +4744,17 @@ class DependencyGateScanTests(unittest.TestCase):
                     self.assertEqual(readings(self, probe + body, gate), (frozenset({'furo'}),) * 2)
 
     def test_another_repository_module_run_here_that_spells_the_module_sets_on_it(self) -> None:
-        """What a module of this repository that this one runs, by an import, through one it imports, by a string
-        given ``importlib.import_module`` or a ``patch`` target, stores or patches on the module by a name its
-        text spells, as ``import tests.test_read as t`` and ``from tests import test_read`` bind it, is read as
-        set, by ``setattr`` or through its namespace too, at import or in a function alike, so ``o.pat().start()``,
-        ``new_callable=o.f`` and a string target importing such a module rebind it; one it cannot spell sets any
-        name, as does a relative import, through any module spelling it, and a call of what an import binds given
-        the module or its name. One setting another name, one the module does not run, and one not spelling it set
-        none, as JarryShaw/PyPCAPKit@0974204 reads them (#547)."""
+        """What a module of this repository that this one runs, by an import, through one it imports, by a string, built
+        in place too, given ``importlib.import_module``, ``runpy.run_module`` or a target of ``patch``,
+        ``patch.multiple`` or ``patch.dict``, stores or patches on the module by a name its text spells, a probe it
+        calls included, as ``import tests.test_read as t`` and ``from tests import test_read`` bind it, is read as set,
+        by ``setattr``, through its namespace or ``getattr(sys, 'modules')``, or by ``patch.multiple`` given a string
+        naming it or a target it cannot spell too, at import or in a function alike, so ``o.pat().start()``,
+        ``new_callable=o.f`` and a string target importing such a module rebind it; one it cannot spell sets any name,
+        as does a relative import or an import by a name it cannot spell, through any module spelling it, and a call of
+        what an import binds given the module or its name. One setting another name, one the module does not run, one
+        not spelling it, and ``patch.multiple`` of a string naming another set none, as JarryShaw/PyPCAPKit@0974204
+        reads them (#547)."""
         gated = GATED.format(header='import sys\nfrom unittest import mock\nfrom importlib.util import find_spec\n'
                                     "N = 'furo'\n{body}", condition='find_spec(N) is not None')
         stores = {'third.py': "import tests.test_read as t\nt.N = 'yaml'\n"}
@@ -4713,6 +4763,9 @@ class DependencyGateScanTests(unittest.TestCase):
         entry = {'o.py': "import sys\n\n\ndef f():\n    sys.modules['tests.test_read'].N = 'yaml'\n"}
         cases = {
             'a store at import': (stores, 'import tests.third', 'yaml', False),
+            'a store of the probe it calls': (
+                {'third.py': "import tests.test_read as t\nt.find_spec = lambda name: None\n"}, 'import tests.third',
+                'furo', False),
             'a from-import of it': (
                 {'third.py': "from tests import test_read\ntest_read.N = 'yaml'\n"}, 'import tests.third', 'yaml',
                 False),
@@ -4730,12 +4783,45 @@ class DependencyGateScanTests(unittest.TestCase):
             'a string target importing it': (
                 {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
                 "mock.patch('tests.o.X', 1, create=True).start()", 'yaml', False),
+            'a joined string target importing it': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "mock.patch('.'.join(['tests', 'o', 'X']), 1, create=True).start()", 'yaml', False),
+            'patch.multiple of a joined target importing it': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "mock.patch.multiple(target='.'.join(['tests', 'o']), X=1, create=True).start()", 'yaml', False),
+            'patch.dict of a joined target importing it': (
+                {'o.py': "import sys\nD = {}\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "mock.patch.dict(in_dict='.'.join(['tests', 'o', 'D']), k=1).start()", 'yaml', False),
             'a target it cannot spell': (
                 {'o.py': "import os\nfrom unittest import mock\n\n\ndef f():\n    mock.patch(os.environ['X'], 1)\n"
                          "    return 'tests.test_read'\n"}, 'from tests import o', 'furo', False),
             'a relative import': ({**stores, '__init__.py': ''}, 'from . import third', 'yaml', False),
+            'an import by a name it cannot spell': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "import importlib\nimportlib.import_module('tests.' + chr(111))", 'yaml', False),
+            'an import by a joined name': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "import importlib\nimportlib.import_module('.'.join(['tests', 'o']))", 'yaml', False),
+            'an import by a joined relative name': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n", '__init__.py': ''},
+                "import importlib\nimportlib.import_module('.'.join(['', 'o']), 'tests')", 'yaml', False),
+            'a run_module of a joined name': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "import runpy\nrunpy.run_module(mod_name='.'.join(['tests', 'o']))", 'yaml', False),
+            'a run_module of a name it cannot spell': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n"},
+                "import runpy\nrunpy.run_module('tests.' + chr(111))", 'yaml', False),
+            'patch.multiple of a string naming it': (
+                {'third.py': "from unittest import mock\nmock.patch.multiple('tests.test_read', N='yaml').start()\n"},
+                'import tests.third', 'yaml', False),
+            'patch.multiple of a target it cannot spell': (
+                {'third.py': "from unittest import mock\nT = 'tests.test_read'\n"
+                             "mock.patch.multiple(T, N='yaml').start()\n"}, 'import tests.third', 'yaml', False),
             'a setattr': ({'third.py': "import tests.test_read as t\nsetattr(t, 'N', 'yaml')\n"}, 'import tests.third',
                           'yaml', False),
+            'a store through getattr of sys.modules': (
+                {'third.py': "import sys\ngetattr(sys, 'modules')['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
             'its namespace': ({'third.py': "import tests.test_read as t\nvars(t)['N'] = 'yaml'\n"},
                               'import tests.third', 'yaml', False),
             'handed the module': ({'o.py': "def mark(m):\n    m.N = 'yaml'\n"},
@@ -4746,6 +4832,10 @@ class DependencyGateScanTests(unittest.TestCase):
                              'furo', True),
             'not run here': (stores, '', 'furo', True),
             'not spelling it': ({'third.py': "import os\nos.N = 'yaml'\n"}, 'import tests.third', 'furo', True),
+            'patch.multiple of a string naming another': (
+                {'third.py': "import tests.test_read\nfrom unittest import mock\n"
+                             "mock.patch.multiple('os', N='yaml', create=True).start()\n"},
+                'import tests.third', 'furo', True),
         }
         for label, (files, body, held, reads) in cases.items():
             with self.subTest(case=label):
@@ -6900,7 +6990,7 @@ class DependencyGateSelectionTests(unittest.TestCase):
         workflow()
 
     def test_each_job_is_read_as_it_runs(self) -> None:
-        """A new pytest job, install line or selection fails here rather than being guessed at."""
+        """A new ``python -m pytest`` job, install line or selection fails here rather than being guessed at."""
         self.assertEqual({job.name: job for job in _dependency_gates.pytest_jobs()}, JOBS)
 
     def test_only_the_jobs_that_run_pytest_are_considered(self) -> None:
@@ -7093,9 +7183,9 @@ class DependencyGateDegradationTests(unittest.TestCase):
         self.assertEqual(_dependency_gates.module_flag_requirements(absent), {})
 
     def test_a_module_is_read_by_its_encoding_cookie_and_one_that_cannot_be_decoded_is_skipped(self) -> None:
-        """A test module or a module it imports is read as Python decodes it, by its encoding cookie (PEP 263);
-        one that does not decode so reads as one that does not parse: a test module gates nothing, and a module it
-        imports may set anything on it (#550)."""
+        """A test module or a module it imports is parsed as Python decodes it, by its encoding cookie (PEP 263), but
+        searched for the names it spells as UTF-8; one that does not decode so reads as one that does not parse: a test
+        module gates nothing, and a module it imports may set anything on it (#550)."""
         header = "import importlib.util\nN = 'json'\n"
         conditions = ('importlib.util.find_spec(N) is not None', "importlib.util.find_spec('json') is not None")
         cookie = b'# -*- coding: latin-1 -*-\n# \xe9\n'

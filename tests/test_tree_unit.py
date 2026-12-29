@@ -169,7 +169,7 @@ class TestTreeFile(unittest.TestCase):
         """A ``width`` that is no int, a bool included, raises TypeError and one below 1 ValueError, naming the
         value and writing nothing (#355)."""
         for width, error in (('40', TypeError), (40.0, TypeError), (True, TypeError), (0, ValueError),
-                             (-1, ValueError)):
+                             (-1, ValueError), (enum.IntEnum('Width', {'ZERO': 0}).ZERO, ValueError)):
             with self.subTest(width=width):
                 wanted = 'takes its width as an int' if error is TypeError else 'takes a width of at least 1'
                 with self.assertRaisesRegex(error, f'^Tree {wanted}, not {re.escape(repr(width))}$'):

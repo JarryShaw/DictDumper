@@ -209,6 +209,8 @@ class TestTheSteps(unittest.TestCase):
         self.assertEqual(build['cwd'], str(checkout))
         [test] = self.calls(*PYTEST)
         self.assertEqual(test['args'][len(PYTEST)], 'tests')
+        # Each skip is listed with its reason, so the log shows what the sdist left out.
+        self.assertIn('-rs', test['args'])
         tree = pathlib.Path(test['cwd'])
         # The archive's top-level directory, outside the checkout.
         self.assertTrue((tree / 'pyproject.toml').is_file(), tree)

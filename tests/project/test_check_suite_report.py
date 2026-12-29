@@ -104,6 +104,15 @@ class TestTheAssessment(unittest.TestCase):
         self.assertEqual((found.status, found.warned, found.dropped),
                          ('warning', ['`Compat Python 3.15`: `a`; `c`'], False))
 
+    def test_an_earlier_jobs_annotation_counts_and_is_dropped_too(self) -> None:
+        """Each passing job's annotations count or are dropped, not only the last one's."""
+        found = csr.assess([job('Compat Python 3.15', 'SUCCESS', ('WARNING', 'a')), job('Compat Python 3.11')],
+                           'success', 'scheduled')
+        self.assertEqual((found.status, found.warned), ('warning', ['`Compat Python 3.15`: `a`']))
+        found = csr.assess([job('Python 3.12', 'SUCCESS', ('WARNING', RETRY)), job('Python 3.11')], 'success',
+                           'scheduled')
+        self.assertEqual((found.status, found.dropped), ('success', True))
+
     def test_pips_retries_are_noise(self) -> None:
         nodes = [job('Python 3.12', 'SUCCESS', ('WARNING', RETRY))]
         found = csr.assess(nodes, 'success', 'scheduled')

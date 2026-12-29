@@ -193,6 +193,10 @@ def toml(value: Any) -> str:
         return json.dumps(value)
     if isinstance(value, dict):
         return '{%s}' % ', '.join(f'{json.dumps(key)} = {toml(item)}' for key, item in value.items())
+    if isinstance(value, list):
+        return '[%s]' % ', '.join(map(toml, value))
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
     raise TypeError(f'no TOML for {value!r}')
 
 
@@ -245,6 +249,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'a misspelt version': 'cpython 3.14.0: not spelt as',
             'a free-threaded build': 'cpython 3.14t: not spelt as',
             'an unknown key': 'cpython 3.13: an entry is {"tier": ...}, and nothing else',
+            'an entry that is no table': 'cpython 3.13: an entry is {"tier": ...}, and nothing else',
             'out of order': 'cpython: list the versions oldest first',
             'latest is not supported': "latest '3.11' is not a supported CPython version",
             'latest is not the newest': "latest '3.12' is not the newest supported CPython version",
@@ -253,6 +258,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'no latest': 'the top level holds "latest" and "versions", and nothing else',
             'no PyPy': '"versions" maps each of',
             'PyPy lists nothing': 'pypy lists no versions',
+            'versions is an array': '"versions" maps each of',
+            'PyPy is an array': 'pypy lists no versions',
             'GraalPy': '"versions" maps each of',
         }
         cases = {
@@ -261,6 +268,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'a misspelt version': dict(cpython, **{'3.14.0': {'tier': 'supported'}}),
             'a free-threaded build': dict(cpython, **{'3.14t': {'tier': 'supported'}}),
             'an unknown key': dict(cpython, **{'3.13': {'tier': 'supported', 'runner': 'ubuntu-24.04'}}),
+            'an entry that is no table': dict(cpython, **{'3.13': 1}),
             'out of order': dict(reversed(list(cpython.items()))),
         }
         for label, entries in cases.items():
@@ -273,6 +281,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
                             ('no latest', {'versions': versions}),
                             ('no PyPy', dict(FIXTURE, versions={'cpython': cpython})),
                             ('PyPy lists nothing', dict(FIXTURE, versions=dict(versions, pypy={}))),
+                            ('versions is an array', dict(FIXTURE, versions=['cpython', 'pypy'])),
+                            ('PyPy is an array', dict(FIXTURE, versions=dict(versions, pypy=['pypy3.11']))),
                             ('GraalPy', dict(FIXTURE, versions=dict(versions, graalpy={
                                 'graalpy-25.0': {'tier': 'supported'}})))):
             with self.subTest(case=label), self.assertRaisesRegex(ValueError, re.escape(reasons[label])):
@@ -321,7 +331,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
                 self.assertRegex(printed, rf'^::error title={title}::')
         # And as a workflow runs it, by path, with nothing but the runner's environment.
         output.unlink()
-        result = subprocess.run([sys.executable, str(SCRIPT), '--github-output'],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), '--github-output'],  # nosec: B603
                                 cwd=ROOT, env={'GITHUB_OUTPUT': str(output), 'PATH': ''},
                                 capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -12,6 +12,7 @@ the text ``JSON`` spells it as.
 """
 
 import datetime
+import decimal
 import math
 import os
 import re
@@ -200,6 +201,14 @@ class TestTOMLFile(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(load(self.path), {text: {text: text, 't': {text: text}}})
 
+    def test_string_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the string writer is written as a string of its ``str()``."""
+        class Decimals(dictdumper.TOML):
+            __type__ = {decimal.Decimal: '_append_string'}
+
+        Decimals(self.path)({'d': decimal.Decimal('1.5')}, name='x')
+        self.assertEqual(load(self.path), {'x': {'d': '1.5'}})
+
     def test_lone_surrogates_written_as_escapes(self) -> None:
         """A lone surrogate, which no TOML string holds, is written as the text of its escape, with a warning,
         in a value, a key and a block name alike, a value of a single surrogate included; the warning names a
@@ -361,13 +370,15 @@ class TestTOMLFile(unittest.TestCase):
         dumper = dictdumper.TOML(self.path)
         dumper({'a': 1}, name=1)
         written = read_bytes(self.path)
-        cases = [({}, '1'), ({}, 1), ({1: 1, '1': 2}, 'other'), ({'t': [{True: 1, 'True': 2}]}, 'other'),
-                 ({'t': [1, {1: 1, '1': 2}]}, 'other'), ({'t': {'a\ud800': 1, 'a\\ud800': 2}}, 'other')]
-        for block, name in cases:
+        table, key = 'table once, and a block is named', 'key once, and the table holds'
+        cases = [({}, '1', f'{table} 1'), ({}, 1, f'{table} 1'), ({1: 1, '1': 2}, 'other', f'{key} 1'),
+                 ({'t': [{True: 1, 'True': 2}]}, 'other', f'{key} True'),
+                 ({'t': [1, {1: 1, '1': 2}]}, 'other', f'{key} 1'),
+                 ({'t': {'a\ud800': 1, 'a\\ud800': 2}}, 'other', f'{key} "a\\\\ud800"')]
+        for block, name, message in cases:
             with (self.subTest(block=block, name=name),
                   warnings.catch_warnings(action='ignore', category=UnicodeWarning)):
-                with self.assertRaisesRegex(ValueError, r'^TOML defines a (table once, and a block is named|key once, '
-                                                        r'and the table holds) \S+ already$'):
+                with self.assertRaisesRegex(ValueError, f'^TOML defines a {re.escape(message)} already$'):
                     dumper(block, name=name)
                 self.assertEqual(read_bytes(self.path), written)
         dumper({1: None, '1': 2}, name='other')

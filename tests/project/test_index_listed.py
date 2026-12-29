@@ -155,11 +155,13 @@ class TestTheCheck(unittest.TestCase):
                 self.assertEqual(stderr.getvalue(), f'ANNOTATION_LEVEL is {level!r}, not one of error, warning.\n')
 
     def test_a_lagging_index_passes_once_it_lists_the_files(self) -> None:
-        replies = ((200, page()), (503, None), (200, page(WHEEL)), (200, page(WHEEL, SDIST)))
+        # A reply other than a 200 lists nothing, though its page parses.
+        replies = ((200, page()), (503, None), (203, page(WHEEL, SDIST)), (200, page(WHEEL)), (200, page(WHEEL, SDIST)))
         status, printed, urls, waits = self.check(*replies)
-        self.assertEqual((status, urls, waits), (0, [URL] * 4, 3))
+        self.assertEqual((status, urls, waits), (0, [URL] * 5, 4))
         self.assertIn(f'{URL}: HTTP 503, 2 of 2 files not listed (read 2 of {index_listed.ATTEMPTS})', printed)
-        self.assertIn(f'{URL}: HTTP 200, 1 of 2 files not listed (read 3 of {index_listed.ATTEMPTS})', printed)
+        self.assertIn(f'{URL}: HTTP 203, 2 of 2 files not listed (read 3 of {index_listed.ATTEMPTS})', printed)
+        self.assertIn(f'{URL}: HTTP 200, 1 of 2 files not listed (read 4 of {index_listed.ATTEMPTS})', printed)
         self.assertNotIn('::error', printed)
 
     def test_an_unreadable_index_leaves_the_files_unchecked(self) -> None:

@@ -119,7 +119,7 @@ class TestTheScript(unittest.TestCase):
         env = dict(self.env, GITHUB_OUTPUT=str(output))
         if own_pr is not None:
             env['OWN_PR'] = own_pr
-        result = subprocess.run([sys.executable, str(SCRIPT)], cwd=self.repo, env=env,  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT)], cwd=self.repo, env=env,  # nosec: B603
                                 capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines()), result.stdout

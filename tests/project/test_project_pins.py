@@ -137,6 +137,18 @@ class TestTheRule(unittest.TestCase):
             'a path a call builds': 'import importlib.util, os\nfrom tests._pins import ROOT\n'
                                     'importlib.util.spec_from_file_location("s", os.path.join(ROOT, "tests", '
                                     '"_support.py"))\n',
+            'a constant a function reads': 'import subprocess, sys\nSCRIPT = "import dictdumper"\ndef test():\n'
+                                           '    subprocess.run([sys.executable, "-c", SCRIPT])\n',
+            'a function called off an object': 'import subprocess, sys, types\ndef launch(script):\n'
+                                               '    subprocess.run([sys.executable, "-c", script])\n'
+                                               'NS = types.SimpleNamespace(launch=launch)\n'
+                                               'NS.launch("import dictdumper")\n',
+            'a first parameter named self, called bare': 'import subprocess, sys\ndef launch(self, script):\n'
+                                                         '    subprocess.run([sys.executable, "-c", script])\n'
+                                                         'launch(None, "import dictdumper")\n',
+            'a method of a literal': 'import subprocess, sys\n'
+                                     'subprocess.run([sys.executable, "-c", "import dictdumper ".strip()])\n',
+            'a version on the right': 'import sys\nNEW = (3, 13) <= sys.version_info\n',
             'unparsable': 'def broken(:\n',
         }
         for label, source in cases.items():
@@ -188,6 +200,8 @@ class TestTheRule(unittest.TestCase):
                                    ('a case rest', 'match {}:\n    case {**r}:\n        pass'))},
             'r unpacked beside a star': f'import subprocess, sys\nr, *rest = subprocess.run, 1\nr({child})\n',
             'getattr of another name': f'import subprocess, sys\ngetattr(subprocess, "getoutput")({child})\n',
+            'a call other than getattr': f'import subprocess, sys\nr = hasattr(subprocess, "run")\nr({child})\n',
+            'getattr given one argument': f'import subprocess, sys\nr = getattr(subprocess)\nr({child})\n',
         }
         for label, source in independent.items():
             with self.subTest(case=label):
@@ -272,6 +286,29 @@ class TestTheRule(unittest.TestCase):
             'an attribute of a helper module': 'from tests import _workflows as workflows\nROOT = workflows.ROOT\n',
             'a version only assigned': 'import types\nFAKE = types.SimpleNamespace()\nFAKE.version_info = (3, 5)\n',
             'a single word, no directory': 'import subprocess\nsubprocess.run(["make", "docs"])\n',
+            'another fact of sys or platform compared': 'import platform, sys\nMANY = len(sys.argv) > 1\n'
+                                                        'LINUX = platform.system() == "Linux"\n',
+            'a version read off no module': 'import types\nFAKE = types.SimpleNamespace(a=types.SimpleNamespace())\n'
+                                            'OLD = FAKE.a.version_info < FAKE.version_info\n',
+            'an attribute set on another object': 'import subprocess, sys, types\nOTHER = types.SimpleNamespace()\n'
+                                                  'OTHER.script = "import dictdumper"\nclass Test:\n'
+                                                  '    def test(self):\n'
+                                                  '        subprocess.run([sys.executable, "-c", self.script])\n',
+            'an annotation without a value': 'import subprocess, sys\nscript: str\nscript = "pass"\n'
+                                             'subprocess.run([sys.executable, "-c", script])\n',
+            'an attribute read off another object': 'import subprocess, sys, types\nclass Test:\n'
+                                                    '    def setUp(self):\n        self.script = "import dictdumper"\n'
+                                                    '    def test(self):\n        subprocess.run([sys.executable, "-c",'
+                                                    ' OTHER.script])\nOTHER = types.SimpleNamespace(script="pass")\n',
+            'an f-string naming no file': 'import subprocess, sys\n'
+                                          'subprocess.run([sys.executable, "-c", f"print({sys.argv!r})"])\n',
+            # A computed patch or find_spec target imports nothing here, as _COMPUTED_IMPORTS says.
+            'a computed patch target': 'from unittest import mock\nTARGET = "os." + "getcwd"\n'
+                                       'PATCH = mock.patch(TARGET)\n',
+            'a computed find_spec target': 'import importlib.util\nNAME = "j" + "son"\n'
+                                           'SPEC = importlib.util.find_spec(NAME)\n',
+            'another module run with -m': 'import subprocess, sys\nsubprocess.run([sys.executable, "-m", "pip"])\n',
+            'the package named in a list': 'ARGS = ["--name", "dictdumper"]\n',
         }
         for label, source in cases.items():
             with self.subTest(case=label):
@@ -310,6 +347,18 @@ class TestTheRule(unittest.TestCase):
                 self.assertIs(_pins.varies_by_interpreter(probe), False)
             with self.subTest(call='is_project_pin'):
                 self.assertIs(_pins.is_project_pin(probe), True)
+
+    def test_a_directory_names_the_files_under_it_alone(self) -> None:
+        """A module running a directory reads the files under it, not one beside it that imports the package."""
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        (root / 'util' / 'sub').mkdir(parents=True)
+        (root / 'util' / 'sub' / 'plain.py').write_text('VALUE = 1\n', encoding='utf-8')
+        (root / 'util' / 'varying.py').write_text('import dictdumper\n', encoding='utf-8')
+        probe = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_probe.py'
+        probe.write_text("import runpy\nrunpy.run_path('util/sub')\n", encoding='utf-8')
+        with classifying(root):
+            self.assertIs(_pins.varies_by_interpreter(probe), False)
 
     def test_the_files_a_module_may_run_by_path_are_followed(self) -> None:
         """A file a module runs by path under :file:`tests/`, :file:`util/` or :file:`docs/`, or at the root, is read,
@@ -391,6 +440,34 @@ class TestTheRule(unittest.TestCase):
             # CPython's names share one context node: one already read is passed over, not the end of the walk.
             '_shared_context_helper': ('import sys\nNEW = bool(sys.version_info >= (3, 13))\nVALUE = NEW\n',
                                        'from tests._shared_context_helper import VALUE\n', True),
+            # A name an except clause binds, or an annotated assignment, is defined there too.
+            '_except_helper': ('import sys\ntry:\n    pass\nexcept ImportError:\n'
+                               '    VALUE = sys.version_info >= (3, 13)\n',
+                               'from tests._except_helper import VALUE\n', True),
+            '_annotated_helper': ('import sys\nVALUE: bool = sys.version_info >= (3, 13)\n',
+                                  'from tests._annotated_helper import VALUE\n', True),
+            # A name a definition stores is not one it reads.
+            '_stored_helper': ('import sys\nwith open(__file__) as NEW:\n    VALUE = 1\n'
+                               'NEW = sys.version_info >= (3, 13)\n',
+                               'from tests._stored_helper import VALUE\n', False),
+            # The name a statement imports among others is the one followed.
+            '_two_names_helper': ('OTHER = "pass"\nSCRIPT = "import dictdumper"\n',
+                                  'import subprocess, sys\nfrom tests._two_names_helper import OTHER, SCRIPT\n'
+                                  'subprocess.run([sys.executable, "-c", SCRIPT])\n', True),
+            '_renamed_helper': ('SCRIPT = "import dictdumper"\n',
+                                'import subprocess, sys\nfrom tests._renamed_helper import SCRIPT as S\n'
+                                'subprocess.run([sys.executable, "-c", S])\n', True),
+            # A module used bare is read whole; one imported under a name of its own, for what is read off it.
+            '_bare_helper': ('def check():\n    import dictdumper\n',
+                             'from tests import _bare_helper as helper\nCHECKS = [helper]\n', True),
+            '_import_as_helper': ('VALUE = 1\ndef check():\n    import dictdumper\n',
+                                  'import tests._import_as_helper as helper\nVALUE = helper.VALUE\n', False),
+            '_plain_import_helper': ('def check():\n    import dictdumper\n',
+                                     'import tests._plain_import_helper\ntests._plain_import_helper.check()\n', True),
+            '_unaliased_helper': ('def check():\n    import dictdumper\n',
+                                  'from tests import _unaliased_helper\n_unaliased_helper.check()\n', True),
+            '_star_helper': ('import sys\nNEW = sys.version_info >= (3, 13)\n', 'from tests._star_helper import *\n',
+                             True),
         }
         for name, (helper, source, varies) in cases.items():
             with self.subTest(case=name):
@@ -429,6 +506,21 @@ class TestTheRule(unittest.TestCase):
             '_assigned_helper': (launch + '    script = "import dictdumper"\n'
                                  '    subprocess.run([sys.executable, "-c", script])\n'
                                  'VALUE = 1\nlaunch("pass")\n', True),
+            # A parameter a function nested in it assigns is bound all the same.
+            '_nested_assigned_helper': (launch + '    def inner():\n        script = "pass"\n'
+                                        '    subprocess.run([sys.executable, "-c", script])\n'
+                                        'def later():\n    launch("import dictdumper")\n'
+                                        'VALUE = 1\nlaunch("pass")\n', False),
+            # A method is no function the module calls.
+            '_method_helper': ('class Helper:\n    def check(self):\n        import dictdumper\n'
+                               'def check():\n    pass\nVALUE = 1\ncheck()\n', False),
+            # A function's own decorator runs only when the function does.
+            '_nested_decorator_helper': ('def register(function):\n    import dictdumper\n    return function\n'
+                                         'def outer():\n    @register\n    def inner():\n        pass\n'
+                                         'VALUE = 1\n', False),
+            # A default runs.
+            '_default_helper': ('def load():\n    import dictdumper\ndef check(value=load()):\n    pass\n'
+                                'VALUE = 1\n', True),
             # Bound to what this call passes, not to every argument the module passes it.
             '_rebound_helper': (launch + '    subprocess.run([sys.executable, "-c", script])\n'
                                 'def later():\n    launch("import dictdumper")\nVALUE = 1\nlaunch("pass")\n', False),
@@ -455,6 +547,11 @@ class TestTheRule(unittest.TestCase):
             '_repr_helper': ('import importlib.util\ndef load(name):\n'
                              '    importlib.util.spec_from_file_location(name, f"util/{name!r}.py")\n'
                              'VALUE = 1\nload("plain")\n', True),
+            # A number is no literal name, nor is one formatted with a spec.
+            '_number_helper': (load + 'load(1)\n', True),
+            '_format_spec_helper': ('import importlib.util\ndef load(name):\n'
+                                    '    importlib.util.spec_from_file_location(name, f"util/{name:>5}.py")\n'
+                                    'VALUE = 1\nload("plain")\n', True),
         }
         root = scratch(self)
         (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)

@@ -86,6 +86,10 @@ class RenderingTests(unittest.TestCase):
         self.assertEqual([fault for kind, keys in PER_TYPE.items()
                           for fault in self.wrong(keys, self.config.get(kind) or {}, f'{kind}.')], [])
 
+    def test_each_diagram_keeps_its_natural_size(self) -> None:
+        """The plugin's own sizing fits every diagram into one 500px box as wide as the page."""
+        self.assertEqual((setting('mermaid_width'), setting('mermaid_height')), ('fit-content', 'auto'))
+
 
 if __name__ == '__main__':
     unittest.main()

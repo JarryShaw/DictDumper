@@ -52,7 +52,9 @@ LOADABLE_DIRS = ('tests', 'util', 'docs')
 #: :func:`unittest.mock.patch`, which imports its target's module, and ``find_spec``
 #: imports a dotted name's parents.
 _IMPORTING_CALLS = frozenset({'import_module', '__import__', 'patch', 'find_spec'})
-#: Of those, the ones whose computed argument may import anything at all.
+#: Of those, the ones whose computed argument may import anything at all. A computed ``patch``
+#: or ``find_spec`` target reads as importing nothing, as counting one would vary two modules
+#: that import nothing by it: test_dependency_gates' patch(case, ...), test_docs_footer_github_unit's find_spec(name).
 _COMPUTED_IMPORTS = frozenset({'import_module', '__import__'})
 #: Calls that run a file or a child process, so the files, directories and modules
 #: their arguments name run too.
@@ -751,9 +753,11 @@ def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[boo
     and the regions of other repository files it runs.
 
     By the AST alone, and erring towards "varies": an unparsable file does, and so
-    does an import whose target is computed, or a file run whose name is. A
-    comparison counts in what the region defines, not in what merely runs on
-    import: a ``skipIf`` on a class nothing asked for decides nothing here.
+    does an ``import_module`` or ``__import__`` whose target is computed, or a
+    file run whose name is; a computed ``patch`` or ``find_spec`` target imports
+    nothing here (:data:`_COMPUTED_IMPORTS`). A comparison counts in what the
+    region defines, not in what merely runs on import: a ``skipIf`` on a class
+    nothing asked for decides nothing here.
 
     """
     tree = _parse_module(path)
@@ -834,8 +838,9 @@ def varies_by_interpreter(path: pathlib.Path | str) -> bool:
     a function it imports runs as a name taken, and a method it calls is not followed.
     A file or directory a string names runs whole when the string flows into a call
     that runs one, e.g. ``spec_from_file_location`` or ``subprocess.run``. A computed
-    import, a computed ``.py`` name, or a file that cannot be parsed counts as
-    importing the package. Code computed for ``exec`` or ``eval`` is not read.
+    ``import_module`` or ``__import__`` argument, a computed ``.py`` name, or a file
+    that cannot be parsed counts as importing the package; a computed ``patch`` or
+    ``find_spec`` target does not. Code computed for ``exec`` or ``eval`` is not read.
 
     """
     start = pathlib.Path(path)

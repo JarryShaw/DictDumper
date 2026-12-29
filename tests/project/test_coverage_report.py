@@ -80,7 +80,7 @@ class TestTheReport(unittest.TestCase):
         (self.part / 'coverage-tests-outcome').write_text(outcome + '\n', encoding='utf-8')
 
     def report(self) -> tuple[int, str]:
-        result = subprocess.run([sys.executable, str(SCRIPT), 'coverage-data'],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), 'coverage-data'],  # nosec: B603
                                 cwd=self.work, env=self.env, capture_output=True, text=True, check=False, timeout=60)
         return result.returncode, result.stdout + result.stderr
 
@@ -126,6 +126,15 @@ class TestTheReport(unittest.TestCase):
             '| `dictdumper/mod.py` | 4 | 1 | 2 | 1 | 66.67% |', '| `dictdumper/sub` | 2 | 0 | 0 | 0 | 100.00% |', '',
             'Per-file detail: the `coverage-html` artifact of [this run](https://example.invalid/run).', '',
             '<!-- dictdumper-coverage-report -->', '']))
+
+    def test_a_total_over_passing_tests_is_not_partial(self) -> None:
+        self.measure()
+        status, output = self.report()
+        self.assertEqual(status, 0, output)
+        summary = json.loads((self.work / 'coverage-comment' / 'coverage-summary.json').read_text(encoding='utf-8'))
+        head = f"**Coverage: {summary['total']:.2f}%** (Python 3.15, `{SHA[:9]}`"
+        self.assertEqual(self.page.read_text(encoding='utf-8').splitlines()[0], head + ')')
+        self.assertEqual(self.render(summary).stdout.splitlines()[0], head + ', Unit Tests run success)')
 
     def test_the_comment_refuses_an_artifact_off_the_shape(self) -> None:
         good = {'total': 90.0, 'tests': 'success', 'python': '3.15',

@@ -372,6 +372,7 @@ class TestFailedBlock(unittest.TestCase):
         self.assertEqual(record.seek(10), 10)
         record.write('abc')
         self.assertEqual(record.tell(), 13)
+        self.assertEqual(record.seek(0, os.SEEK_CUR), 13)
         self.assertEqual(record.seek(11), 11)
         self.assertEqual(record.seek(0, os.SEEK_END), 13)
         self.assertEqual(record.getvalue(), 'abc')

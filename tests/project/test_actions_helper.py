@@ -362,7 +362,7 @@ class TestScriptsImportIt(unittest.TestCase):
         ``_actions`` imported, for the first branch to find.
 
         """
-        result = subprocess.run([sys.executable, '-c', IMPORTS, mode, *RUNS], cwd=ROOT,  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', '-c', IMPORTS, mode, *RUNS], cwd=ROOT,  # nosec: B603
                                 env=child_environ(), capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         return json.loads(result.stdout)

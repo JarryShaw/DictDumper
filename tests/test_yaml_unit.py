@@ -14,6 +14,7 @@ its own type and ``repr``, and a key or a block name against the text ``JSON`` s
 
 import array
 import datetime
+import decimal
 import math
 import os
 import re
@@ -193,6 +194,14 @@ class TestYAMLFile(unittest.TestCase):
             dictdumper.YAML(self.path)({text: text}, name=text)
             with self.subTest(text=text):
                 self.assertEqual(documents(self.path), [{'name': text, 'value': {text: text}}])
+
+    def test_string_writer_takes_other_types(self) -> None:
+        """A type a subclass registers to the string writer is written as a string of its ``str()``."""
+        class Decimals(dictdumper.YAML):
+            __type__ = {decimal.Decimal: '_append_string'}
+
+        Decimals(self.path)({'d': decimal.Decimal('1.5')}, name='x')
+        self.assertEqual(documents(self.path), [{'name': 'x', 'value': {'d': '1.5'}}])
 
     def test_lone_surrogates_written_as_escapes(self) -> None:
         """A lone surrogate, whose escape libyaml refuses, is written as the text of its escape, a high surrogate
