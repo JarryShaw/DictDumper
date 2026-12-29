@@ -304,8 +304,8 @@ class TestTheSummaryCopy(unittest.TestCase):
     def test_a_copy_whose_write_fails_is_dropped_and_the_summary_kept(self) -> None:
         """Closed and left behind after the write that failed, and the summary written all the same."""
         copy = mock.Mock(write=mock.Mock(side_effect=OSError('disk full')))
-        with self.page.open('a', encoding='utf-8') as file:
-            teed = _actions._Teed(file, copy)  # pylint: disable=protected-access
+        # Closing it afterwards closes the summary alone.
+        with _actions._Teed(self.page.open('a', encoding='utf-8'), copy) as teed:  # pylint: disable=protected-access
             teed.write('one\n')
             teed.write('two\n')
             teed.flush()

@@ -48,10 +48,11 @@ PROJECT_PIN_PACKAGE = 'dictdumper'
 #: there reads its text, the same on every leg.
 LOADABLE_DIRS = ('tests', 'util', 'docs')
 
-#: Calls that import the module their first argument names. ``patch`` is
-#: :func:`unittest.mock.patch`, which imports its target's module, and ``find_spec``
-#: imports a dotted name's parents.
-_IMPORTING_CALLS = frozenset({'import_module', '__import__', 'patch', 'find_spec'})
+#: Calls that import the module their first argument, or their ``name``, ``target`` or
+#: ``mod_name`` keyword, names. ``patch`` is :func:`unittest.mock.patch`, which imports
+#: its target's module, ``find_spec`` imports a dotted name's parents, and ``run_module``
+#: is :func:`runpy.run_module`, which imports the module it runs.
+_IMPORTING_CALLS = frozenset({'import_module', '__import__', 'patch', 'find_spec', 'run_module'})
 #: Of those, the ones whose computed argument may import anything at all. A computed ``patch``
 #: or ``find_spec`` target reads as importing nothing, as counting one would vary two modules
 #: that import nothing by it: test_dependency_gates' patch(case, ...), test_docs_footer_github_unit's find_spec(name).
@@ -651,7 +652,7 @@ def _flowing_strings(expressions: Iterable[ast.AST], path: pathlib.Path,
                 continue
             values = _bound_values(tree, node, bound)
             todo.extend((value, where) for value in values)
-            origin = _imported_from(tree, where, node.id) if isinstance(node, ast.Name) and not values else None
+            origin = _imported_from(tree, where, node.id) if isinstance(node, ast.Name) else None
             if origin is not None and origin not in origins:
                 origins.add(origin)
                 todo.append((ast.Name(id=origin[1], ctx=ast.Load()), origin[0]))
@@ -786,7 +787,10 @@ def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[boo
                 # Both kinds where a name may hold either: ``x = mock.patch`` and ``x = subprocess.run``.
                 through = referenced(node.func, _CALLS, _calls(tree))
                 if through & _IMPORTING_CALLS:
-                    target = _literal(tree, node.args[0], binding) if node.args else None
+                    first = node.args[0] if node.args else next(
+                        (keyword.value for keyword in node.keywords
+                         if keyword.arg in ('name', 'target', 'mod_name')), None)
+                    target = None if first is None else _literal(tree, first, binding)
                     if target is not None:
                         modules.append((target, None))
                     elif through & _COMPUTED_IMPORTS:
@@ -804,11 +808,11 @@ def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[boo
             elif _compares_interpreter(node) and defined and id(node) not in skips:
                 return True, frozenset()
             elif isinstance(node, (ast.List, ast.Tuple)):
-                # ``[sys.executable, '-m', 'dictdumper']``
+                # ``[sys.executable, '-m', 'dictdumper']``, the module spelt or held by a name
                 values = [_literal(tree, element, binding) for element in node.elts]
-                if any(first == '-m' and second is not None and _is_package(second)
-                       for first, second in itertools.pairwise(values)):
-                    return True, frozenset()
+                for first, element in zip(values, node.elts[1:]):
+                    if first == '-m' and any(map(_is_package, _flowing_strings([element], path, binding)[0])):
+                        return True, frozenset()
 
     regions: set[_Region] = {(file, None) for file in files}
     for module, taken in modules:
@@ -828,8 +832,9 @@ def varies_by_interpreter(path: pathlib.Path | str) -> bool:
 
     By the AST of the module and of the repository code it runs: whether any of it
     imports :data:`PROJECT_PIN_PACKAGE` -- an ``import`` at any depth, an
-    ``import_module``, ``__import__``, ``mock.patch`` or ``find_spec`` naming it, a
-    child's ``import dictdumper`` or ``-m dictdumper``, each call made by any name
+    ``import_module``, ``__import__``, ``mock.patch``, ``find_spec`` or ``runpy.run_module``
+    naming it, first or by keyword, a child's ``import dictdumper`` or ``-m dictdumper``,
+    the module spelt or held by a name, each call made by any name
     :func:`call_aliases` finds for it -- or compares
     ``sys.version_info``, ``sys.implementation`` or the like, but for the
     ``sys.version_info`` comparison in a skip :data:`_LATEST_SKIPS` names. A module taken names

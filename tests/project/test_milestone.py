@@ -112,7 +112,8 @@ class TestReadVersion(unittest.TestCase):
         self.assertEqual(milestone.read_version(path), '3.1.4')
 
     def test_only_a_top_level_string(self) -> None:
-        for text in ("def f():\n    __version__ = '1.0'\n", "__version__ = VERSION\n", "version = '1.0'\n"):
+        for text in ("def f():\n    __version__ = '1.0'\n", "__version__ = VERSION\n", "version = '1.0'\n",
+                     '__version__ = 3\n'):
             with self.subTest(text=text):
                 self.assertRaises(ValueError, milestone.read_version, self.write(text))
 
@@ -300,6 +301,13 @@ class _Runs(unittest.TestCase):
 
 class TestOneItem(_Runs):
     """``--item N``: one issue or pull request, re-read from the API."""
+
+    def test_a_mode_is_required(self) -> None:
+        """Neither ``--item`` nor ``--backfill`` is a usage error, before anything is read or written."""
+        fake = FakeRest([pull(2205, merged=True)])
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
+            self.run_main([], fake)
+        self.assertEqual((caught.exception.code, fake.patches), (2, []))
 
     def test_a_merged_pull_request_gets_the_milestone(self) -> None:
         fake = FakeRest([pull(2205, merged=True)])
@@ -620,6 +628,16 @@ class TestRateLimit(unittest.TestCase):
                                                  f'repos/{REPO}/issues/400', '--input', '-'])
         self.assertEqual(run.call_args.kwargs['input'], '{"milestone": 10}')
         self.assertEqual(self.slept, [])
+
+    def test_a_request_without_a_body_sends_none(self) -> None:
+        """A request without a body passes no ``--input`` and no stdin, and reads ``gh``'s stdout as text."""
+        run = mock.MagicMock(return_value=completed(UPDATED))
+        with mock.patch.object(milestone.subprocess, 'run', run):
+            self.assertEqual(milestone.gh_rest('GET', f'repos/{REPO}/issues/400'),
+                             {'number': 400, 'milestone': {'number': 10}})
+        self.assertEqual(run.call_args.args[0], ['gh', 'api', '--include', '-X', 'GET', f'repos/{REPO}/issues/400'])
+        self.assertEqual({key: run.call_args.kwargs[key] for key in ('input', 'capture_output', 'text', 'check')},
+                         {'input': None, 'capture_output': True, 'text': True, 'check': False})
 
     def test_a_secondary_limit_backs_off_and_retries(self) -> None:
         run = self.call(completed(SECONDARY, 1), completed(SECONDARY, 1), completed(UPDATED))

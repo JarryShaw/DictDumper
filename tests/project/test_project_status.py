@@ -1140,8 +1140,10 @@ class TestBoardSync(unittest.TestCase):
 
     def test_merged_is_done(self) -> None:
         fake = FakeGraphQL([item(9, 'wip', state='MERGED', kind='PullRequest', on_board='In review')])
-        self.run_main(['--item', '9'], fake)
+        _, out = self.run_main(['--item', '9'], fake)
         self.assertEqual(fake.mutations, [('set', 'PVTI_9', OPTIONS['Done'])])
+        # A board write alone counts as a change.
+        self.assertIn('1 of 1 item(s) changed', out)
 
     def test_dry_run_mutates_nothing(self) -> None:
         fake = FakeGraphQL([item(5, 'wip', on_board='Pending')])
@@ -1166,6 +1168,23 @@ class TestBoardSync(unittest.TestCase):
         self.assertEqual(fake.searches, [f'repo:{REPO} is:open', f'repo:{REPO} is:closed closed:>=2026-12-07'])
         self.assertEqual(fake.mutations, [('set', 'PVTI_1', OPTIONS['WIP']),
                                           ('set', 'PVTI_2', OPTIONS['Done'])])
+
+    def test_a_reconcile_dates_its_closed_search_from_today_by_default(self) -> None:
+        """The nightly run passes no ``today``: the recently closed are counted back from the current date."""
+        fake = FakeGraphQL([item(1, 'wip', on_board='Pending')])
+        before = datetime.date.today()
+        with mock.patch.dict(os.environ, {'GH_TOKEN': 'x'}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(project_status.main(['--reconcile', '--repo', REPO], graphql=fake), 0)
+        since = {(day - datetime.timedelta(days=project_status.RECENT_DAYS)).isoformat()
+                 for day in (before, datetime.date.today())}
+        self.assertIn(fake.searches[1], {f'repo:{REPO} is:closed closed:>={day}' for day in since})
+
+    def test_a_mode_is_required(self) -> None:
+        fake = FakeGraphQL([item(1, 'wip', on_board='Pending')])
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
+            self.run_main([], fake)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual((fake.searches, fake.mutations), ([], []))
 
     def test_a_complete_reconcile_does_not_warn(self) -> None:
         _, out = self.run_main(['--reconcile'], FakeGraphQL([item(1, on_board='Pending')]))

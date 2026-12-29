@@ -753,6 +753,7 @@ class ConditionTests(unittest.TestCase):
                                     ("matrix.python-version != '3.11'", {False}),
                                     ('${{ steps.v.outputs.version == matrix.python-version }}', {True, False}),
                                     ('${{ always() }}', {True}), ('${{ !cancelled() }}', {True, False}),
+                                    ('${{ success() }}', {True, False}),
                                     ("${{ failure() && steps.r.outcome == 'failure' }}", {True, False}),
                                     ('${{ fromJSON(steps.v.outputs.ok) }}', {True, False}),
                                     ("${{ startsWith(github.ref, 'refs/tags/') }}", {True, False}),
@@ -801,7 +802,7 @@ class ConditionTests(unittest.TestCase):
         for condition in ('${{ toJSON(github) }}', '${{ case(true) }}', '${{ case(true, 1) }}',
                           "${{ case(true, 'a', false, 'b') }}", '${{ always(1) }}', '${{ github.ref == }}',
                           '${{ (github.ref }}', "${{ github.ref 'x' }}", '${{ a ~ b }}', '${{ && }}',
-                          "${{ github.ref }} == ${{ 'x' }}"):
+                          "${{ github.ref }} == ${{ 'x' }}", '${{ == true) }}'):
             with self.subTest(condition=condition), self.assertRaises(UnsupportedExpression):
                 outcomes(condition, {})
         for status in ('cancelled', 'success', 'failure'):
@@ -809,6 +810,18 @@ class ConditionTests(unittest.TestCase):
                 evaluate_condition(f'{status}()', {})
         with self.assertRaises(UnsupportedExpression):
             evaluate_condition('steps.x.outcome', {'matrix': {}})
+        # Half a template is no expression, whatever the rest would read as.
+        for condition in ('${{ github.ref', 'github.ref }}'):
+            with self.subTest(condition=condition), self.assertRaises(UnsupportedExpression):
+                parse_condition(condition)
+
+    def test_an_array_or_an_object_is_true_and_has_no_property(self) -> None:
+        """An array or an object reads as true, and a path past an array reads as ``null``, as Actions reads them."""
+        context = {'a': {'l': ['x'], 'o': {}}}
+        for condition in ("${{ fromJSON('[]') }}", "${{ fromJSON('{}') }}", '${{ a.l }}', '${{ a.o }}',
+                          '${{ a.l.x == null }}'):
+            with self.subTest(condition=condition):
+                self.assertIs(evaluate_condition(condition, context), True)
 
 
 if __name__ == '__main__':

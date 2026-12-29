@@ -452,7 +452,7 @@ class TestTheFailuresWarn(_FakeGitHub):
                 self.assertEqual(self.calls(), [])
 
     def test_a_bad_command_line_exits_2(self) -> None:
-        """A missing mode or status, or an unknown mode."""
+        """A missing mode, status, category, title or report, or an unknown mode."""
         base = [sys.executable, '-B', str(SCRIPT), '--category', CATEGORY, '--title', TITLE,
                 '--report', str(self.report)]
         for args in ((), ('--mode', 'scheduled'), ('--status', 'success'),
@@ -464,6 +464,16 @@ class TestTheFailuresWarn(_FakeGitHub):
                                         capture_output=True, text=True, check=False, timeout=60)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn('usage: discussion_report.py', result.stderr)
+                self.assertEqual(self.calls(), [])
+        full = [*base, '--mode', 'scheduled', '--status', 'success']
+        for flag in ('--category', '--title', '--report'):
+            with self.subTest(missing=flag):
+                if self.log_path.exists():
+                    self.log_path.unlink()
+                at = full.index(flag)
+                result = subprocess.run(full[:at] + full[at + 2:], cwd=self.tmp, env=self.env(),  # nosec: B603
+                                        capture_output=True, text=True, check=False, timeout=60)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertEqual(self.calls(), [])
 
     def test_errors_beside_the_data_warn(self) -> None:

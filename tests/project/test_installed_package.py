@@ -123,6 +123,9 @@ class TestTheScript(unittest.TestCase):
             'dictdumper.orphan': pathlib.Path('orphan.py'),
         })
 
+    def test_the_default_source_is_this_repositorys_package(self) -> None:
+        self.assertEqual(installed_package.SOURCE, _workflows.ROOT / 'dictdumper')
+
     def test_a_complete_install_passes(self) -> None:
         python, package = self.venv('complete')
         status, output = self.run_script(python)
@@ -238,6 +241,9 @@ class TestTheProbe(unittest.TestCase):
 
     def test_json_that_is_not_an_object_is_refused(self) -> None:
         self.assertRefused("print('[]')\n", 'the probe exited 0 with no report: []')
+
+    def test_an_interpreter_that_prints_nothing_is_refused(self) -> None:
+        self.assertRefused('pass\n', 'the probe exited 0 with no report')
 
     def test_a_report_from_a_run_that_failed_is_refused(self) -> None:
         self.assertRefused(self.REPORT + 'raise SystemExit(1)\n', 'the probe exited 1 with no report: ')

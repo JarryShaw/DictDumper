@@ -410,6 +410,17 @@ class TestUntrustedInput(unittest.TestCase):
                 self.assertEqual([call.partition(' --jq ')[0] for call in lines], made)
                 notice = f'::notice::No open PR has {head} as its head; nothing to comment on.\n'
                 self.assertEqual(done.stdout, '' if len(made) > 1 else notice)
+        # A run whose coverage job uploaded nothing: the download fails, and the step posts nothing.
+        del env['ARTIFACTS']
+        calls.write_text('', encoding='utf-8')
+        (replies / f'GET-{prefix}_pulls.json').write_text(json.dumps([pull]), encoding='utf-8')
+        argv = bash_argv('-e', '-c', step['run'], executable=str(shutil.which('bash')))
+        done = subprocess.run(argv, env=env, capture_output=True, text=True, check=False, timeout=60)  # nosec: B603
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([call.partition(' --jq ')[0] for call in calls.read_text(encoding='utf-8').splitlines()],
+                         commented[:2])
+        self.assertEqual(done.stdout, '::notice::Run 51336728506 uploaded no coverage-summary artifact '
+                                      '(the coverage job did not get that far).\n')
 
     def test_the_artifacts_reach_coverage_comment_by_name(self) -> None:
         steps = workflow('unit-tests.yml')['jobs']['coverage']['steps']

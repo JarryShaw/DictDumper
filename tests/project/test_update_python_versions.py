@@ -442,6 +442,20 @@ class TestTheRules(_Tree):
         self.assertNotIn('docs/source/index.rst', texts)
         self.assertIn(upv.TIER_FILE, texts)
 
+    def test_a_pre_release_without_a_build_is_not_reported(self) -> None:
+        """A ``feature`` branch is reported once setup-python has a build of it, and not before."""
+        self.sources['manifest'] = [release for release in self.sources['manifest']
+                                    if not release['version'].startswith('3.16.')]
+        plan, _ = self.plan()
+        self.assertEqual(plan['notes'], [])
+
+    def test_a_listed_pypy_without_a_stable_build_leaves(self) -> None:
+        (self.root / upv.TIER_FILE).write_text(
+            TIER_TEXT.replace('"pypy3.12"', '"pypy3.10" = { tier = "supported" }\n"pypy3.12"'), encoding='utf-8')
+        plan, _ = self.plan()
+        self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']],
+                         [('pypy3.10', None, 'PyPy has no stable Linux x64 build of it')])
+
     def test_pypy_follows_its_newest_stable_release(self) -> None:
         self.pypy('8.2.0', '3.13.1')
         plan, texts = self.plan()
@@ -469,6 +483,17 @@ class TestTheRules(_Tree):
         self.assertEqual(plan['changes'], [])
         self.assertIn('pypy3.13 (only in PyPy 8.2.0rc1, a pre-release) is not written', self.notes(plan, 'held'))
 
+    def test_a_pypy_pre_release_is_held_once_where_numbered_and_alone(self) -> None:
+        """Held once per Python version; not for one a stable release has, nor for a build that is not numbered."""
+        self.pypy('8.2.0rc1', '3.13.0', stable=False)
+        self.pypy('8.2.0rc2', '3.13.0', stable=False)
+        self.pypy('8.2.0rc2', '3.12.16', stable=False)
+        self.pypy('nightly', '3.14.0', stable=False)
+        plan, _ = self.plan()
+        self.assertEqual(plan['changes'], [])
+        self.assertEqual([note for note in self.notes(plan, 'held') if note.startswith('pypy')],
+                         ['pypy3.13 (only in PyPy 8.2.0rc2, a pre-release) is not written'])
+
     def test_what_the_rules_cannot_read_raises(self) -> None:
         cases = {
             'an unknown status': (lambda: self.status('3.16', 'retired'), "CPython 3.16: unknown status 'retired'"),
@@ -491,13 +516,15 @@ class TestTheRules(_Tree):
         self.assertNotEqual(upv.fingerprint('3.15', versions), upv.fingerprint('3.15', dict(versions, pypy={})))
 
     def test_no_stable_linux_pypy_release_is_refused_by_name(self) -> None:
-        """A stable PyPy built for macOS alone, beside a Linux pre-release, leaves none to follow."""
-        self.sources['pypy'] = [{'pypy_version': '8.1.1', 'python_version': '3.12.12', 'stable': True,
-                                 'files': [{'platform': 'darwin', 'arch': 'arm64'}]},
-                                {'pypy_version': '8.2.0rc1', 'python_version': '3.13.0', 'stable': False,
-                                 'files': [{'platform': 'linux', 'arch': 'x64'}]}]
-        with self.assertRaisesRegex(ValueError, '^PyPy lists no stable Linux x64 release$'):
-            self.plan()
+        """A stable PyPy with no Linux x64 build, beside a Linux pre-release, leaves none to follow."""
+        for platform, arch in (('darwin', 'arm64'), ('linux', 'aarch64'), ('win64', 'x64')):
+            with self.subTest(platform=platform, arch=arch):
+                self.sources['pypy'] = [{'pypy_version': '8.1.1', 'python_version': '3.12.12', 'stable': True,
+                                         'files': [{'platform': platform, 'arch': arch}]},
+                                        {'pypy_version': '8.2.0rc1', 'python_version': '3.13.0', 'stable': False,
+                                         'files': [{'platform': 'linux', 'arch': 'x64'}]}]
+                with self.assertRaisesRegex(ValueError, '^PyPy lists no stable Linux x64 release$'):
+                    self.plan()
 
     def test_legs_named_from_no_matrix_the_file_writes_are_refused_by_name(self) -> None:
         """The required contexts are the compatibility legs' names, so a job name with no leg in it, or a matrix
@@ -547,6 +574,9 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         self.assertEqual(upv.cells('| a | b\\|'), ['a', 'b|'])
         self.assertEqual((upv.cells('|a|b|'), upv.cells('| a | b')), (['a', 'b'], ['a', 'b']))
         self.assertEqual(upv.markdown_tables('| a line, not a table\n'), [])
+        # Two lines are a table only when the second is its delimiter row, which may end it.
+        self.assertEqual(upv.markdown_tables('| a | b |\n| c | d |\n'), [])
+        self.assertEqual(upv.markdown_tables('| a | b |\n| --- | --- |\n'), [[['a', 'b']]])
         with self.assertRaises(ValueError):
             upv.label_targets('ubuntu-20.04', images)
 
@@ -773,6 +803,13 @@ class TestTheDescription(unittest.TestCase):
                     'this branch -- the next run keeps commits that are not its own.',
                     *(f'- `tests.t{number}`' for number in range(15)), *rest, '', 'Regenerated: `README.md`.']))
 
+    def test_the_description_takes_the_placeholders_line(self) -> None:
+        """Under the template's heading, in place of its placeholder line."""
+        checkout()
+        body = upv.fill_template((ROOT / upv.TEMPLATE).read_text(encoding='utf-8'), 'A description.', 'success')
+        self.assertIn('### Description of Your *Pull Request* and Other Information\n\nA description.\n', body)
+        self.assertNotIn('Explanation of your *pull request*', body)
+
     def test_a_template_without_the_placeholder_ends_with_the_description(self) -> None:
         self.assertEqual(upv.fill_template('- [ ] `ci`\n\n', 'A description.', 'success'),
                          '- [x] `ci`\n\nA description.\n')
@@ -876,6 +913,17 @@ class TestTheProse(unittest.TestCase):
         for label, (text, facts, problem) in cases.items():
             with self.subTest(case=label):
                 self.assertEqual(upv.apply_claims(text, [self.CLAIM], facts), (text, [problem]))
+
+    def test_each_claim_is_rewritten_in_place_past_one_it_cannot_rewrite(self) -> None:
+        """A value of another length moves no group after it, and a claim it cannot rewrite leaves the next to be."""
+        facts = dict(FACTS, supported=['3.9', '3.10'], pypy=['pypy3.10'])
+        rewritten = f'CI tests CPython 3.9{chr(0x2013)}3.10 and PyPy 3.10.'
+        self.assertEqual(upv.apply_claims(self.SENTENCE, [self.CLAIM], facts), (rewritten, []))
+        for claim, problem in ((upv.Claim('nowhere', lambda facts: ()), '`nowhere` matches 0 times'),
+                               (upv.Claim('CI', lambda facts: None),
+                                '`CI` cannot state a list that is empty or has a gap')):
+            with self.subTest(claim=claim.pattern):
+                self.assertEqual(upv.apply_claims(self.SENTENCE, [claim, self.CLAIM], facts), (rewritten, [problem]))
 
     def test_a_list_it_cannot_rewrite_is_a_problem(self) -> None:
         self.assertEqual(upv.rewrite_classifiers(self.CLASSIFIERS, FACTS)[1], [])
@@ -998,12 +1046,16 @@ class TestTheCommands(_Tree):
         self.assertEqual(sorted(path.name for path in (proposal / 'sources').iterdir()),
                          sorted(source.filename for source in upv.SOURCES.values()))
         self.assertIn('3.16: -- -> supported (python.org status `bugfix`)', printed)
+        self.assertIn('\nlatest: 3.15 -> 3.16\n', printed)
+        self.assertNotIn('\n+++ b/', printed)  # no --diff, so no diff
         self.assertIn('rulesets 26179617 and 29530731: add Compat Python 3.16', printed)
         # No --write, so the tree is as it was.
         self.assertEqual((self.root / upv.TIER_FILE).read_text(encoding='utf-8'), TIER_TEXT)
         status, printed = self.main('update', '--sources', str(self.saved), '--write', '--diff')
         self.assertEqual(status, 0, printed)
-        self.assertIn('+"3.16" = { tier = "supported" }', printed)
+        self.assertIn('\n+"3.16" = { tier = "supported" }\n', printed)
+        self.assertIn('\n "3.15" = { tier = "supported" }\n', printed)  # a kept line, as context
+        self.assertFalse(self.output.exists())  # no --github-output, so no outputs
         self.assertIn('"3.16"', (self.root / upv.TIER_FILE).read_text(encoding='utf-8'))
 
     def test_an_open_proposal_of_these_versions_is_not_pushed_again(self) -> None:
@@ -1034,6 +1086,7 @@ class TestTheCommands(_Tree):
         self.state_path.write_text(json.dumps({'repo': REPO, 'open': [5]}), encoding='utf-8')
         status, printed = self.update()
         self.assertEqual((status, self.outputs()['changed']), (0, 'false'), printed)
+        self.assertNotIn('latest:', printed)  # latest stays where it is
         self.assertNotIn('::error', printed)
 
     def test_the_proposals_read_from_the_branch(self) -> None:
@@ -1329,6 +1382,11 @@ class TestTheCommands(_Tree):
                                                         f'{" ".join(upv.REQUIRED_JOB)} names its legs from no matrix '
                                                         'the file writes\n'))
 
+    def test_a_command_is_required(self) -> None:
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
+            self.main()
+        self.assertEqual(caught.exception.code, 2)
+
     def test_a_failure_is_one_error_and_exit_1(self) -> None:
         status, printed = self.main('update', '--sources', str(self.tmp / 'nowhere'))
         self.assertEqual(status, 1)
@@ -1427,6 +1485,10 @@ class TestTheWorkflow(unittest.TestCase):
 
     def step(self, job: str, name: str) -> dict[str, Any]:
         return next(step for step in self.jobs[job]['steps'] if step.get('name') == name)
+
+    def test_the_script_reads_and_writes_the_checkout_it_is_in(self) -> None:
+        """The workflow runs it by path in the checkout, which ``main`` reads and writes unless told otherwise."""
+        self.assertEqual(upv.ROOT, ROOT)
 
     def test_it_runs_weekly_or_on_dispatch_one_run_at_a_time(self) -> None:
         self.assertEqual(set(self.spec['on']), {'schedule', 'workflow_dispatch'})

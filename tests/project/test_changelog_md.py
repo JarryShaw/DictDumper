@@ -239,6 +239,12 @@ class ConversionRuleTests(ChangelogTreeMixin):
         self.assertEqual([problem.split(': ')[1] for problem in changelog_md.residual(markdown)],
                          ['a setext underline joined into the prose above it'])
 
+    def test_rule_1_reads_an_underline_as_docutils_does(self) -> None:
+        # One punctuation character repeated, under a title that may end the entry; ``=-=-=`` is text.
+        self.assertEqual(self.convert('Title\n=-=-=\n\nProse.\n'), 'Title =-=-=\n\nProse.\n')
+        self.assertEqual(self.convert('Prose.\n\nFixed\n~~~~~\n'), 'Prose.\n\n#### Fixed\n')
+        self.assertEqual(self.convert('Prose.\n\nA\n-\n'), 'Prose.\n\n### A\n')
+
     def test_rule_6_collapses_blank_runs_and_drops_a_leading_one(self) -> None:
         markdown = self.convert('\n\n9.9.9 -- 2026-01-02\n===================\n\n\n\n'
                                 'One paragraph.\n\n\nAnother.\n')
@@ -351,6 +357,12 @@ class NewestEntryTests(ChangelogTreeMixin):
     def test_toctree_options_and_blank_lines_are_not_entries(self) -> None:
         self.assertEqual(changelog_md.read_toctree(self.make_tree()), ['changelog/9.9.9'])
 
+    def test_an_entry_on_the_line_after_the_directive_is_read(self) -> None:
+        # docutils reads a body that follows the directive line with no option or blank line.
+        index = self.make_tree(index='.. toctree::\n   changelog/9.9.9\n   changelog/9.9.8\n')
+
+        self.assertEqual(changelog_md.read_toctree(index), ['changelog/9.9.9', 'changelog/9.9.8'])
+
     def test_a_dedented_line_ends_the_toctree(self) -> None:
         index = self.make_tree(index=INDEX + '\nchangelog/9.9.8 is prose here, not an entry.\n\n.. note::\n\n'
                                '   changelog/9.9.7 is in the body of another directive.\n')
@@ -441,7 +453,7 @@ class ExtlinksRoleTests(ChangelogTreeMixin):
     def test_a_conf_py_without_a_table_reads_as_empty(self) -> None:
         conf = pathlib.Path(tempfile.mkdtemp()) / 'conf.py'
         self.addCleanup(shutil.rmtree, conf.parent, True)
-        conf.write_text("project = 'x'\n", encoding='utf-8')
+        conf.write_text("import os\nproject = 'x'\nos.environ['SPHINX'] = '1'\n", encoding='utf-8')
 
         self.assertEqual(changelog_md.read_extlinks(conf), {})
 
@@ -495,6 +507,7 @@ class PythonRoleTests(ChangelogTreeMixin):
 
         self.assertIn('`JSON` and `default()`.', markdown)
         self.assertNotIn('dictdumper.', markdown)
+        self.assertIn('`Dumper` alone.', self.body(':class:`~Dumper` alone.'))
 
     def test_a_leading_dot_is_dropped_from_the_name(self) -> None:
         markdown = self.body(':exc:`.DumperError`, :meth:`.Dumper.default` and :class:`~.JSON`.')
@@ -701,6 +714,20 @@ class ComplaintLocationTests(ChangelogTreeMixin):
 
         self.assertEqual(entry.split('\n')[number - 1], ':term:`sys.modules` opens a paragraph.')
 
+    def test_a_construct_in_a_title_cites_the_title_line(self) -> None:
+        entry = ENTRY + '\nThe |version| section\n---------------------\n\nProse.\n'
+
+        number, = self.cited(self.complaints(entry))
+
+        self.assertEqual(entry.split('\n')[number - 1], 'The |version| section')
+
+    def test_a_construct_closing_a_paragraph_cites_its_own_line(self) -> None:
+        entry = ENTRY + '\nA paragraph that ends on |x|.\n\nThe next one.\n'
+
+        number, = self.cited(self.complaints(entry))
+
+        self.assertEqual(entry.split('\n')[number - 1], 'A paragraph that ends on |x|.')
+
     def test_complaints_arrive_in_the_entrys_order(self) -> None:
         # The patterns list the hyperlink before the substitution; a reader walks the file.
         entry = ENTRY + '\nA |substitution| reference.\n\nA `link <https://example.invalid/>`_ reference.\n'
@@ -770,7 +797,9 @@ class CheckModeTests(ChangelogTreeMixin):
 
         self.assertEqual(status, 1)
         self.assertIn('drifted', stderr)
-        self.assertIn('+- **Added** -- JSON escaping', stderr)  # a unified diff of what moved
+        line = next(line for line in changelog_md.render(index).split('\n') if 'JSON escaping' in line)
+        # A unified diff of what moved, one line of the file per line.
+        self.assertIn(f'\n-{line.replace("JSON escaping", "JSON escapinG", 1)}\n+{line}\n', stderr)
 
     def test_check_fails_when_only_the_final_newline_differs(self) -> None:
         index = self.make_tree()

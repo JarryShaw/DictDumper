@@ -320,6 +320,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
         self.assertEqual(self.parse_github_output(output.read_text(encoding='utf-8')), live_outputs())
         self.assertEqual(self.main('latest', 'conda'),
                          (0, f"{live_outputs()['latest']}\n{live_outputs()['conda']}\n"))
+        # Without names, every output, a line each.
+        self.assertEqual(self.main(), (0, ''.join(f'{name}: {value}\n' for name, value in live_outputs().items())))
         stale = self.write(dict(FIXTURE, latest='3.11'))
         for argv, env, title in ((('nope',), None, 'Cannot read the Python versions'),
                                  (('--github-output',), None, 'GITHUB_OUTPUT is not set'),

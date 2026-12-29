@@ -199,6 +199,14 @@ class CitationFormattingTests(unittest.TestCase):
         bare = FIXTURE.replace('version: 0.8.5', 'version: 1.0.0a1')
         self.assertIn('\nversion: 1.0.0\n', bump_version.plan_citation(bare, '1.0.0', '2026-12-14'))
 
+    def test_a_trailing_comment_after_a_quoted_value_is_lost_and_the_quoting_kept(self) -> None:
+        commented = FIXTURE.replace('version: 0.8.5', 'version: "0.8.5"  # the release').replace(
+            "date-released: '2026-10-30'", "date-released: '2026-10-30'  # the day")
+
+        rewritten = bump_version.plan_citation(commented, '0.8.5.post1', '2026-12-14')
+
+        self.assertIn('\nversion: "0.8.5.post1"\ndate-released: \'2026-12-14\'\nreferences:\n', rewritten)
+
     def test_a_trailing_comment_is_lost(self) -> None:
         # An acknowledged limit: telling it from a ``#`` in a quoted scalar needs
         # the YAML round trip this rewrite avoids.
@@ -333,6 +341,9 @@ class VersionReadTests(ScratchMixin, unittest.TestCase):
 
     def test_a_plain_assignment_is_read(self) -> None:
         self.assertEqual(self.read(INIT_TAIL), '0.8.5')
+        # Beside assignments to an attribute, an item and several names, which assign no __version__.
+        self.assertEqual(self.read("import os\nos.sep = '/'\nos.environ['X'] = '1'\nfirst, second = 1, 2\n"
+                                   "__version__ = '0.8.5'\n"), '0.8.5')
 
     def test_the_last_assignment_counts(self) -> None:
         """As on import, so a later one is read, and refused if it is no string literal."""

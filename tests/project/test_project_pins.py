@@ -74,11 +74,27 @@ class TestTheRule(unittest.TestCase):
             'import_module, computed': 'import importlib\ndef f(name):\n    importlib.import_module(name)\n',
             'mock.patch target': 'from unittest import mock\n@mock.patch("dictdumper.dumper.Dumper")\n'
                                  'def test(_):\n    pass\n',
+            # A target passed by keyword names it as one passed first does.
+            'mock.patch target by keyword': 'from unittest import mock\n'
+                                            '@mock.patch(target="dictdumper.dumper.Dumper")\ndef test(_):\n    pass\n',
+            'find_spec by keyword': 'import importlib.util\n'
+                                    'SPEC = importlib.util.find_spec(name="dictdumper.formats")\n',
+            'import_module by keyword': 'import importlib\nimportlib.import_module(name="dictdumper")\n',
+            'run_module by keyword': 'import runpy\nrunpy.run_module(mod_name="dictdumper")\n',
+            # -m with the module a name holds, and the module runpy runs.
+            '-m held by a name': 'import subprocess, sys\nMODULE = "dictdumper"\n'
+                                 'subprocess.run([sys.executable, "-m", MODULE])\n',
+            'run_module': 'import runpy\nrunpy.run_module("dictdumper")\n',
             '-m in a child': 'import subprocess, sys\nsubprocess.run([sys.executable, "-m", "dictdumper"])\n',
+            '-c through a call given it by keyword': 'import subprocess, sys\ndef argv(code):\n'
+                                                     '    return [sys.executable, "-c", code]\n'
+                                                     'subprocess.run(argv(code="import dictdumper"))\n',
             '-c in a child': 'import subprocess, sys\nSCRIPT = "import dictdumper"\n'
                              'subprocess.run([sys.executable, "-c", SCRIPT])\n',
             '-c in an f-string of names': 'import subprocess, sys\nSCRIPT = "import dictdumper"\n'
                                           'subprocess.run(f"{sys.executable} -c \'{SCRIPT}\'", shell=True)\n',
+            '-c in a concatenation': 'import subprocess, sys\n'
+                                     'subprocess.run([sys.executable, "-c", "import dictdumper" + "\\n"])\n',
             '-c beside an f-string of literals': 'import subprocess, sys\n'
                                                  'subprocess.run([sys.executable, "-c", "import dictdumper", f"x"])\n',
             'version branch': 'import sys, unittest\n@unittest.skipIf(sys.version_info < (3, 13), "")\n'
@@ -259,6 +275,13 @@ class TestTheRule(unittest.TestCase):
                          '    case t:\n        pass\n')
         self.assertEqual(_pins.name_bindings(tree), {'q': (None, None), 's': (None, None), 't': (None,)})
 
+    def test_call_aliases_has_each_function_hold_itself(self) -> None:
+        """Each of the functions holds itself, even one the module binds to another, and a name bound to one
+        holds it (#319)."""
+        tree = ast.parse('from subprocess import run as r\nrun = check_call\n')
+        self.assertEqual(_pins.call_aliases(tree, frozenset({'run', 'check_call'})),
+                         {'run': frozenset({'run'}), 'check_call': frozenset({'check_call'}), 'r': frozenset({'run'})})
+
     def test_name_bindings_reads_a_type_parameter_as_binding_none(self) -> None:
         """On a tree built by hand, so 3.11, which has no type parameter syntax, checks it too (#319)."""
         class Param(ast.AST):
@@ -283,6 +306,9 @@ class TestTheRule(unittest.TestCase):
             'names it in prose': 'MESSAGE = "run python -c \'import dictdumper\' to check"\n'
                                  'PATH = "util/bump_version.py"\n',
             'a dotted name, not imported': 'NAME = "dictdumper.formats.json"\n',
+            # A name taken from a module outside the repository is not followed there.
+            'a name another library binds': 'import subprocess, sys\nfrom os import devnull\n'
+                                            'subprocess.run([sys.executable, devnull])\n',
             'a script that imports nothing, by path': 'import importlib.util\nfrom tests._pins import ROOT\n'
                                                       'importlib.util.spec_from_file_location('
                                                       '"m", ROOT / "util" / "milestone.py")\n',
@@ -457,6 +483,11 @@ class TestTheRule(unittest.TestCase):
             '_two_names_helper': ('OTHER = "pass"\nSCRIPT = "import dictdumper"\n',
                                   'import subprocess, sys\nfrom tests._two_names_helper import OTHER, SCRIPT\n'
                                   'subprocess.run([sys.executable, "-c", SCRIPT])\n', True),
+            # A name the module also assigns holds what the helper binds too, since which binding runs is not read.
+            '_reassigned_helper': ('SCRIPT = "import dictdumper"\n',
+                                   'import os, subprocess, sys\nfrom tests._reassigned_helper import SCRIPT\n'
+                                   'if os.name == "nt":\n    SCRIPT = "pass"\n'
+                                   'subprocess.run([sys.executable, "-c", SCRIPT])\n', True),
             '_renamed_helper': ('SCRIPT = "import dictdumper"\n',
                                 'import subprocess, sys\nfrom tests._renamed_helper import SCRIPT as S\n'
                                 'subprocess.run([sys.executable, "-c", S])\n', True),
@@ -471,6 +502,10 @@ class TestTheRule(unittest.TestCase):
                                   'from tests import _unaliased_helper\n_unaliased_helper.check()\n', True),
             '_star_helper': ('import sys\nNEW = sys.version_info >= (3, 13)\n', 'from tests._star_helper import *\n',
                              True),
+            # A name taken from a helper that cannot be parsed counts as importing the package.
+            '_unparsable_helper': ('def broken(:\n',
+                                   'import subprocess, sys\nfrom tests._unparsable_helper import SCRIPT\n'
+                                   'subprocess.run([sys.executable, "-c", SCRIPT])\n', True),
         }
         for name, (helper, source, varies) in cases.items():
             with self.subTest(case=name):
@@ -527,6 +562,13 @@ class TestTheRule(unittest.TestCase):
             # Bound to what this call passes, not to every argument the module passes it.
             '_rebound_helper': (launch + '    subprocess.run([sys.executable, "-c", script])\n'
                                 'def later():\n    launch("import dictdumper")\nVALUE = 1\nlaunch("pass")\n', False),
+            # A lambda in it reads the parameter from the function around it, so it too holds what this call
+            # passes, unless the lambda binds the name itself.
+            '_lambda_helper': (launch + '    (lambda: subprocess.run([sys.executable, "-c", script]))()\n'
+                               'def later():\n    launch("import dictdumper")\nVALUE = 1\nlaunch("pass")\n', False),
+            '_lambda_walrus_helper': (launch + '    (lambda: [script := "import dictdumper",'
+                                      ' subprocess.run([sys.executable, "-c", script])])()\n'
+                                      'VALUE = 1\nlaunch("pass")\n', True),
             '_fstring_helper': ('import importlib.util\ndef load(name):\n'
                                 '    importlib.util.spec_from_file_location(name, f"util/{name}.py")\n'
                                 'VALUE = 1\nload("plain")\n', False),
@@ -611,6 +653,13 @@ class TestTheRule(unittest.TestCase):
                        'util/milestone.py', 'tests/project/test_absent.py'):
             with self.subTest(module=module):
                 self.assertIs(_pins.is_project_pin(module), False)
+        # A file there that is not Python is no test module, whatever it holds.
+        root = scratch(self)
+        (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
+        notes = root / 'tests' / _pins.PROJECT_PINS_DIR / 'test_notes.txt'
+        notes.write_text('VALUE = 1\n', encoding='utf-8')
+        with classifying(root), mock.patch.object(_pins, 'TESTS_ROOT', root / 'tests'):
+            self.assertIs(_pins.is_project_pin(notes), False)
 
 
 class TestThePins(unittest.TestCase):

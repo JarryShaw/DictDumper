@@ -528,6 +528,7 @@ class TestReleaseConda(Scratch):
             release.wait(60)
             return 200, REPLY
 
+        before = set(threading.enumerate())
         with (mock.patch.object(release_conda, 'request', side_effect=stalled) as request,
               mock.patch.object(release_conda, 'DEADLINE', 0.5)):
             start = time.monotonic()
@@ -535,6 +536,10 @@ class TestReleaseConda(Scratch):
             elapsed = time.monotonic() - start
         self.assertEqual(request.call_count, 1)
         self.assertLess(elapsed, 10)
+        # The stalled read is left to a daemon thread, which ends with the script.
+        left = [thread for thread in threading.enumerate() if thread not in before]
+        self.assertTrue(left)
+        self.assertTrue(all(thread.daemon for thread in left), left)
 
     def test_the_deadline_holds_the_waits_and_two_stalled_reads_inside_the_job(self) -> None:
         self.assertGreaterEqual(release_conda.DEADLINE, sum(release_conda.WAITS) + 2 * TIMEOUT)

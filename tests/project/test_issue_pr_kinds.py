@@ -331,6 +331,9 @@ class TestPublishing(unittest.TestCase):
                       text)
         self.assertIn('up to #3', text)
         self.assertIn('https://run', text)
+        # The description takes the placeholder's line, under its heading.
+        self.assertIn('### Description of Your *Pull Request* and Other Information\n\nRegenerated `', text)
+        self.assertTrue(text.endswith(' rather than this branch.\n'), text[-40:])
         self.assertNotIn('Explanation of your *pull request*', text)
         self.assertIn('[Searched]', text)
 

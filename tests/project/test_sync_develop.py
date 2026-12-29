@@ -845,6 +845,12 @@ class TestTheScript(unittest.TestCase):
                 code = sync_develop.main([*args, '--repo', REPO])
             return code, output.read_text(encoding='utf-8'), stdout.getvalue(), fake
 
+    def test_a_mode_is_required(self) -> None:
+        """Neither ``--check``, ``--merge`` nor ``--propose`` is a usage error, before anything is read."""
+        with self.assertRaises(SystemExit) as caught, mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.run_script()
+        self.assertEqual(caught.exception.code, 2)
+
     def test_a_develop_that_does_not_exist_yet_is_a_notice(self) -> None:
         code, output, stdout, fake = self.run_script('--check', develop=False)
         self.assertEqual((code, output), (0, 'behind=false\n'))
@@ -1070,6 +1076,9 @@ class TestTheScript(unittest.TestCase):
                     self.assertRegex(body, r"(?m)^- \[ \] `[^`]+` passes, and a test case covers the change -- not "
                                            r"run here; this pull request's checks run it$")
                     self.assertNotIn('&emsp; Explanation', body)
+                    # The description takes the placeholder's line, under its heading.
+                    self.assertIn('### Description of Your *Pull Request* and Other Information\n\nMerges `main` at',
+                                  body)
                     self.assertTrue(body.endswith('Opened by the Sync Develop workflow.\n'), body[-80:])
                     self.assertEqual(body.count('Merges `main` at'), 1)
 

@@ -191,7 +191,8 @@ class TestTheStep(unittest.TestCase):
     def assertReran(self, done: subprocess.CompletedProcess[str], calls: list[str]) -> None:
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(calls[-1], f'api -X POST --silent repos/{REPO}/actions/runs/{RUN_ID}/rerun-failed-jobs')
-        self.assertIn('::notice title=Re-run (#543)::', done.stdout)
+        # gh api --silent prints nothing, so the notice is the step's last line.
+        self.assertTrue(done.stdout.splitlines()[-1].startswith('::notice title=Re-run (#543)::'), done.stdout)
 
     def assertNotRerun(self, done: subprocess.CompletedProcess[str], calls: list[str],
                        why: str, level: str = 'notice') -> None:

@@ -134,6 +134,9 @@ class TestTheAssessment(unittest.TestCase):
     def test_code_is_one_inert_line(self) -> None:
         self.assertEqual(csr.code('a `b`\n  c @someone'), "`a 'b' c @someone`")
         self.assertEqual(csr.code('x' * 300), f'`{"x" * 197}...`')
+        # At most 200 characters: 200 stay whole, and 201 are cut.
+        self.assertEqual(csr.code('x' * 200), f'`{"x" * 200}`')
+        self.assertEqual(csr.code('x' * 201), f'`{"x" * 197}...`')
 
     def test_a_run_whose_legs_all_skipped_tested_nothing(self) -> None:
         legs = csr.WORKFLOWS['Unit Tests'].legs
@@ -221,6 +224,10 @@ class TestTheSummaries(unittest.TestCase):
         self.assertLess(tail.index('<code>Python 3.15'), tail.index('<code>Coverage'))
         missing = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, found, nodes, False, [], 'HTTP 404')
         self.assertTrue(missing.endswith('\n\nThe job summaries could not be read: `HTTP 404`.'), missing)
+        # Jobs that could not be read leave the summaries in the report it can write.
+        unread = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, csr.assess(None, 'success', 'push'), None,
+                            False, [('Coverage', 'total')], '')
+        self.assertIn('could not be read, so none is named here.\n\n**Job summaries:**\n\n<details>', unread)
 
     def test_summaries_that_do_not_fit_are_counted(self) -> None:
         nodes = [job('Coverage')]
@@ -362,6 +369,13 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(sorted(outputs), ['mode', 'post', 'status', 'title'])
         report = self.report.read_text(encoding='utf-8') if self.report.exists() else None
         return result, outputs, report
+
+    def test_a_command_line_without_the_report_exits_2(self) -> None:
+        """Only a malformed command line exits 2, before anything is read or written."""
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT)], cwd=self.tmp, env=self.base,  # nosec: B603
+                                capture_output=True, text=True, check=False, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertFalse(self.output.exists())
 
     def test_a_push_run_names_its_thread_and_status(self) -> None:
         nodes = [job('Python 3.11'), job('Coverage'), job('Docs build', 'FAILURE')]
