@@ -168,8 +168,10 @@ class TestTheScript(unittest.TestCase):
         outputs, printed = self.classify()
         self.assertEqual(outputs, {'code': 'true', 'test-only': 'false'})
         self.assertIn('::warning title=Could not list the changed files::git diff exited 128', printed)
-        # Unescaped, so git's stderr keeps its lines.
-        self.assertNotIn('%0A', printed)
+        # Escaped, so the one command carries git's whole stderr and the closing sentence.
+        warning = next(line for line in printed.splitlines() if line.startswith('::warning'))
+        self.assertIn('%0A', warning)
+        self.assertTrue(warning.endswith('. Treating the diff as code.'))
 
     def test_an_empty_diff_is_code(self) -> None:
         """A ``HEAD`` that adds nothing to its parent lists no file, which is code too."""

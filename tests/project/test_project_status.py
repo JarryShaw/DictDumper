@@ -691,6 +691,13 @@ class TestWorkflowSafety(unittest.TestCase):
         self.assertEqual(sorted(types), sorted(['opened', 'reopened', 'labeled', 'unlabeled', 'closed',
                                                 'milestoned', 'demilestoned', 'status_changed']))
 
+    def test_the_pull_request_events(self) -> None:
+        # A draft marked ready changes the status of the issues it closes, and a close or merge moves the
+        # pull request to *Done*.
+        types = [value for path, value in self.pairs if path == ('on', 'pull_request_target', 'types')]
+        self.assertEqual(sorted(types), sorted(['opened', 'reopened', 'labeled', 'unlabeled', 'closed',
+                                                'ready_for_review']))
+
 
 _TITLE = '${{ github.event.issue.title }}'
 _INPUT = '${{ inputs.x }}'

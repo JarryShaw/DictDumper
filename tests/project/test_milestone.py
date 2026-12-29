@@ -112,8 +112,9 @@ class TestReadVersion(unittest.TestCase):
         self.assertEqual(milestone.read_version(path), '3.1.4')
 
     def test_any_target_of_an_assignment(self) -> None:
-        # Beside assignments to an attribute and several names, and one naming it among other names.
-        path = self.write("import os\nos.sep = '/'\nfirst, second = 1, 2\n__version__ = VERSION = '3.1.4'\n")
+        # Beside assignments to an attribute, an item and several names, and one naming it among other names.
+        path = self.write("import os\nos.sep = '/'\nos.environ['X'] = '1'\nfirst, second = 1, 2\n"
+                          "__version__ = VERSION = '3.1.4'\n")
         self.assertEqual(milestone.read_version(path), '3.1.4')
 
     def test_only_a_top_level_string(self) -> None:

@@ -37,13 +37,16 @@ class Representing(str):
 
 
 class Spelt:
-    """An object whose ``str()`` is the ``str`` subclass it holds."""
+    """An object whose ``str()`` is the ``str`` subclass it holds, and whose ``__format__`` gives other text."""
 
     def __init__(self, text: str) -> None:
         self.text = text
 
     def __str__(self) -> str:
         return self.text
+
+    def __format__(self, spec: str) -> str:
+        return 'FORMATTED'
 
 
 class Renamed(str):

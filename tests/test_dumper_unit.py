@@ -611,6 +611,20 @@ class TestRegistry(unittest.TestCase):
         local = type('Local', (Lines,), {})
         self.assertIs(local.register(Amount, str), str)
 
+    def test_false_encoder_is_an_entry(self) -> None:
+        """Only ``None`` is no encoder: a callable that is false registers, and encodes the value."""
+        class Empty:
+            def __len__(self) -> int:
+                return 0
+
+            def __call__(self, o: object) -> str:
+                return 'empty'
+
+        local = type('Local', (Lines,), {})
+        encoder = Empty()
+        self.assertIs(local.register(Amount, encoder), encoder)
+        self.assertEqual(self.dump(local, Amount('1')), "BEGIN\na: v='empty'\nEND\n")
+
     def test_register_as_a_decorator(self) -> None:
         local = type('Local', (Lines,), {})
 

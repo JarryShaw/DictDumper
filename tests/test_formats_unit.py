@@ -265,6 +265,14 @@ class TestRegisteredFormats(unittest.TestCase):
             with self.subTest(dumper=dumper.__name__):
                 self.assertNotIn(dumper, self.formats.values())
 
+    def test_empty_keyword_is_a_name(self) -> None:
+        """Only ``None`` registers nothing: an empty name is held, as ``register_dumper`` holds it."""
+        class Blank(dictdumper.Dumper, format=''):
+            pass
+
+        self.assertIs(self.formats[''], Blank)
+        self.assertIs(dictdumper.get_dumper(''), Blank)
+
     def test_subclass_registers_only_with_a_keyword_of_its_own(self) -> None:
         class HTML(dictdumper.Dumper, format='html'):
             pass

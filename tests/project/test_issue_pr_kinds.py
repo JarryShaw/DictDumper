@@ -251,7 +251,7 @@ class TestPublishing(unittest.TestCase):
             source.write_text(TEXT, encoding='utf-8')
             with (mock.patch.object(issue_pr_kinds, 'run', fake),
                   mock.patch.object(issue_pr_kinds, 'OUTPUT', pathlib.Path(tmp, 'out.json')),
-                  mock.patch.object(issue_pr_kinds, 'body', return_value='body'),
+                  mock.patch.object(issue_pr_kinds, 'body', side_effect=lambda text, url: f'{url}\n{text}'),
                   mock.patch.dict(os.environ, {'APP_SLUG': 'dictdumper-release', 'APP_BOT_ID': bot_id}),
                   mock.patch('sys.stdout', new_callable=io.StringIO) as out):
                 self.assertEqual(issue_pr_kinds.publish('o/r', source, 'https://run'), 0)
@@ -279,7 +279,7 @@ class TestPublishing(unittest.TestCase):
              f'HEAD:refs/heads/{issue_pr_kinds.BRANCH}')])
         self.assertEqual(fake.made('gh', 'pr', 'create'), [
             ('gh', 'pr', 'create', '--repo', 'o/r', '--base', 'develop', '--head', issue_pr_kinds.BRANCH,
-             '--title', issue_pr_kinds.TITLE, '--body', 'body')])
+             '--title', issue_pr_kinds.TITLE, '--body', f'https://run\n{TEXT}')])
 
     def test_an_open_pull_request_is_updated_by_the_push_alone(self) -> None:
         fake = self.publish(remote='a' * 40, open_pr=True)

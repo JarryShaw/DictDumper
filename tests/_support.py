@@ -223,10 +223,13 @@ class Odd(decimal.Decimal):
 
 
 class OddPair(complex):
-    """A ``complex`` whose own ``str()`` is not its number."""
+    """A ``complex`` whose own ``str()`` is not its number, and whose ``__format__`` gives other text."""
 
     def __str__(self) -> str:
         return 'other'
+
+    def __format__(self, spec: str) -> str:
+        return 'formatted'
 
 
 #: Keys every format writes by their own ``str()``: a member of an enum mixing

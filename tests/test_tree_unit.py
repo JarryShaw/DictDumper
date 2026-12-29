@@ -31,8 +31,8 @@ from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
 from tests._support import (ATOMS, DICT_SHAPES, FROZENDICT, NO_FROZENDICT, NO_SENTINEL, OWN_TEXT_KEYS, SENTINEL,
-                            TYPE_MIXIN_MEMBERS, Color, check_golden, dict_entry_replaced, make_tempdir, read_text,
-                            written_alike)
+                            TYPE_MIXIN_MEMBERS, Amount, Color, check_golden, dict_entry_replaced, make_tempdir,
+                            read_text, written_alike)
 
 #: Characters ``str.isprintable()`` rejects, which Tree escapes but a line feed in a value the string or date writer
 #: writes (#354, #362, #370), of each class: the C0 controls, DEL and the C1 controls, format characters, the bidi
@@ -361,8 +361,9 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n')
 
     def test_string_writer_takes_other_types(self) -> None:
-        """A type a subclass registers to the string writer is written by its ``str()``, whatever its ``__format__``
-        gives, on its key's row and in a list: only a ``str`` is read by its characters (#474, #523)."""
+        """A value of a type a subclass registers to the string writer is written as ``spell()`` spells it, on its key's
+        row and in a list, whatever its ``__format__`` gives: a ``Decimal`` here by its ``str()``, and a member of an
+        enum mixing ``Decimal`` in by ``Decimal``'s ``__str__`` (#474, #523)."""
         class Formatted(decimal.Decimal):
             def __format__(self, spec: str) -> str:
                 return 'formatted'
@@ -371,8 +372,10 @@ class TestTreeValues(unittest.TestCase):
             __type__ = {decimal.Decimal: '_append_string'}
 
         path = os.path.join(self.tmpdir, 'out.txt')
-        Decimals(path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5'), 'l': [Formatted('3.5')]}, name='x')
-        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n  |-- l\n        |--> 3.5\n')
+        Decimals(path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5'), 'm': Amount.A,
+                        'l': [Formatted('3.5'), Amount.A]}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n  |-- m -> 1.50\n  |-- l\n'
+                                          '        |--> 3.5\n        |--> 1.50\n')
 
     def test_string_writer_takes_other_types_as_a_str(self) -> None:
         """A value of a type a subclass registers to the string writer is written as a ``str`` of its text, on a key's
@@ -1040,7 +1043,8 @@ class TestTreeValues(unittest.TestCase):
     def test_check_newline_override_reads_emptiness_by_contents(self) -> None:
         """A ``str`` or ``bytes`` subclass is ``NIL`` on its key's row whatever a subclass's ``check_newline`` says if
         it holds no characters or bytes, as Tree writes it, and is otherwise laid out by the override as a ``str`` of
-        its characters or a ``bytes`` of its bytes is, whatever its own ``len()`` and truth say (#474, #478, #515)."""
+        its characters or a ``bytes`` of its bytes is, whatever its own ``len()``, truth and ``str()`` say (#474, #478,
+        #515)."""
         class Hollow(str):
             def __len__(self) -> int:
                 return 0
@@ -1054,6 +1058,14 @@ class TestTreeValues(unittest.TestCase):
 
             def __bool__(self) -> bool:
                 return True
+
+        class Blank(str):
+            def __str__(self) -> str:
+                return ''
+
+        class Named(str):
+            def __str__(self) -> str:
+                return 'ab'
 
         class HollowBytes(bytes):
             def __len__(self) -> int:
@@ -1075,11 +1087,11 @@ class TestTreeValues(unittest.TestCase):
         path = os.path.join(self.tmpdir, 'out.txt')
         for answer in (True, False):
             tree = self.answering(answer)
-            for value in (Phantom(''), PhantomBytes(b'')):
+            for value in (Phantom(''), Named(''), PhantomBytes(b'')):
                 with self.subTest(answer=answer, type=type(value).__name__):
                     tree(path)(placed(value), name='x')
                     self.assertEqual(read_text(path), self.dump(placed(value)))
-            for value, contents in ((Hollow('ab'), 'ab'), (HollowBytes(b'ab'), b'ab')):
+            for value, contents in ((Hollow('ab'), 'ab'), (Blank('ab'), 'ab'), (HollowBytes(b'ab'), b'ab')):
                 with self.subTest(answer=answer, type=type(value).__name__):
                     tree(path)(placed(contents), name='x')
                     expected = read_text(path)

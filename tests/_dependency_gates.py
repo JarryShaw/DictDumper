@@ -3836,18 +3836,15 @@ def _held_read(node: ast.AST, flow: _Flow, reaching: bool) -> bool:
 def _imported_sources(source: pathlib.Path) -> frozenset[pathlib.Path] | None:
     """The sources of this repository an import anywhere in the module at ``source`` may run: an ``import``, a ``from``
     import, relative ones resolved against its package, and one of :data:`_IMPORTERS` or :data:`_LOADERS`, as
-    ``pkgutil.resolve_name``, ``pydoc.locate`` and ``runpy.run_module``, given a string it spells, first or by
-    keyword, and for
-    ``__import__`` each name of a ``fromlist`` display under it too, against its package where it is given a ``level``
-    and ``globals()``; :data:`None` where it cannot be read, may change where an import resolves
+    ``pkgutil.resolve_name``, ``pydoc.locate`` and ``runpy.run_module``, given a string it spells, first or by keyword,
+    and for ``__import__`` each name of a ``fromlist`` display under it too, against its package where it is given a
+    ``level`` and ``globals()`` second; :data:`None` where it cannot be read, may change where an import resolves
     (:func:`_repackaged`, :func:`_path_changed`), imports by a name, ``fromlist`` or ``level`` it cannot spell, or
-    relatively given other
-    globals, gives ``__import__`` ``*`` or ``**``, gives ``pkgutil.resolve_name`` or ``pydoc.locate``
-    (:data:`_RESOLVERS`) a name :func:`_resolving` reads as getting what may import or run a module, as
-    ``'os.sys.modules'`` and ``'importlib.import_module'`` are, reaches one of those any way but a call of it or a
-    name bound only to
-    it, as through ``map`` or ``functools.partial``, or reaches one of :data:`_RUN_ANY` at all, as ``exec`` of a file
-    and ``spec.loader.exec_module`` do, which may run any.
+    relatively given ``globals()`` by keyword or other globals, gives ``__import__`` ``*`` or ``**``, gives
+    ``pkgutil.resolve_name`` or ``pydoc.locate`` (:data:`_RESOLVERS`) a name :func:`_resolving` reads as getting what
+    may import or run a module, as ``'os.sys.modules'`` and ``'importlib.import_module'`` are, reaches one of those any
+    way but a call of it or a name bound only to it, as through ``map`` or ``functools.partial``, or reaches one of
+    :data:`_RUN_ANY` at all, as ``exec`` of a file and ``spec.loader.exec_module`` do, which may run any.
     """
     parsed = _parse(source)
     if parsed is None or _repackaged(parsed[1]) or _path_changed(parsed[1]):
@@ -5342,7 +5339,7 @@ def _patched(tree: ast.Module, own: str) -> frozenset[str]:
     string ``patch`` is given whose rest, a ``:`` read as a ``.``, names it, called, entered or decorating alike, a
     string :func:`spelt <_spelt>` with ``__name__`` too, or names an entry of ``sys.modules`` it may set
     (:attr:`_Owners.written`). A target ``patch`` is given that cannot be spelt, one given through ``*`` or ``**`` to
-    any of them, and ``patch`` reached any way but a call or a name bound to it, as through a list or
+    any of them, and ``patch`` reached any way but a call or an import of it, as through a list, an assignment or
     ``functools.partial``, or as an attribute but ``object``, ``multiple``, ``dict`` and ``stopall``, as
     ``patch.__call__``, patch any name, as does a ``patch.object`` owner that is not :func:`foreign <_foreign>`, and so
     does a string ``patch`` or ``patch.multiple`` is given whose owner :func:`_target` cannot tell from the module. The
@@ -6518,9 +6515,9 @@ def _flag_imports(tree: ast.Module, own: str) -> dict[str, str]:
 
 
 def _module_imports(tree: ast.Module, own: str) -> dict[str, str]:
-    """Names ``tree``, the module ``own`` is the last part of the name of, binds at module level to another module
-    of the repository, and that module's path, where that import is the name's one binding there and nothing rebinds
-    it."""
+    """Names ``tree``, the module ``own`` is the last part of the name of, binds at module level to another module of
+    the repository by an absolute ``from`` import or an ``import`` with ``as``, and that module's path, where that
+    import is the name's one binding there and nothing rebinds it."""
     settled = _scan(tree, own).settled
     bound: dict[str, str] = {}
     for node in _scope_nodes(tree.body):
@@ -6582,12 +6579,12 @@ def _resolved(field: str) -> dict[tuple[str, str], Any]:
 def flag_requirements() -> dict[tuple[str, str], frozenset[str]]:
     """``(module, flag)`` -> the modules that flag needs importable.
 
-    Keyed per module, since one flag name may probe different modules in two of
-    them. A flag imported from another module by an absolute import, by
-    name from a module file or as ``<module>.HAS_*``, resolves through that
-    import; one imported relatively, or by name from a package, does not.
-    An ``or`` lists every side's modules here; :func:`flag_alternatives`
-    says which suffice.
+    Keyed per module, since one flag name may probe different modules in two of them. A flag another module defines,
+    imported by an absolute import, by name from that module's file without ``as``, or read as ``<module>.HAS_*`` off a
+    name a ``from`` import or an ``import ... as`` binds to that module, resolves through that import; one imported
+    relatively, by name from a package or ``as`` any name, or read off a name a plain ``import`` binds, as
+    ``tests.HAS_X`` after ``import tests``, does not. An ``or`` lists every side's modules here;
+    :func:`flag_alternatives` says which suffice.
 
     """
     return _resolved('requires')

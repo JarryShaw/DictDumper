@@ -9,11 +9,15 @@ would pass. PyPCAPKit checks its README's protocol list against its docs (PyPCAP
   else, each linking ``dictdumper.<module>.html`` on the docs site for the module
   defining it, and :file:`docs/source` has the page each row links; the *About*
   table of :file:`docs/source/index.rst` lists the same classes, each once.
+* :class:`LinkTests` -- each other link into the docs site from the README or
+  :file:`SECURITY.md` names a page with a source under :file:`docs/source`, and its
+  anchor a section title or an explicit target on that page, as docutils gives its
+  ``id``: Sphinx builds neither file, so it follows none of their links.
 * :class:`FaultTests` -- each check names its fault on a README written for it.
 
 It imports :mod:`dictdumper` to walk the classes. The source distribution ships the
-README but, of :file:`docs/`, only the changelog pages, so there the page and index
-checks skip.
+README but, of :file:`docs/`, only the changelog pages, and not :file:`SECURITY.md`,
+so there the page, index and link checks skip.
 
 """
 
@@ -24,7 +28,7 @@ import re
 import tempfile
 import unittest
 
-from tests.project.test_docs_diagram_sources_unit import README, SOURCE_DIR, docs
+from tests.project.test_docs_diagram_sources_unit import README, ROOT, SOURCE_DIR, docs
 from tests.project.test_docs_family_table_unit import hierarchy
 from tests.project.test_pages_versions import SITE
 
@@ -34,6 +38,15 @@ SECTION = '\n## Documentation\n'
 ROW = re.compile(r'\|\s*\[`(?P<name>[^`]+)`\]\((?P<url>[^)\s]+)\)\s*\|.*')
 #: A row of the dumper table in docs/source/index.rst, capturing the module and the class its first cell names.
 INDEX_ROW = re.compile(r'^   \* - :class:`~(?P<module>dictdumper\.[\w.]+)\.(?P<name>\w+)`$', re.MULTILINE)
+
+#: The files at the repository root whose links into the docs site :class:`LinkTests` follows.
+LINKED = ('README.md', 'SECURITY.md')
+#: A link into the docs site, up to the first character that ends one in Markdown or prose.
+DOCS_LINK = re.compile(re.escape(SITE) + r'[^\s()<>\[\]"\'`|]*')
+#: A section title over its underline in a reST page, capturing the title.
+TITLE = re.compile(r'^(?P<title>\S.*)\n([=\-~^"\'`#*+<>])\2+$', re.MULTILINE)
+#: An explicit target in a reST page, capturing its name.
+TARGET = re.compile(r'^\.\. _(?P<name>[^:\n]+):$', re.MULTILINE)
 
 #: The classes of a fixture, as :func:`dumpers` maps them: a base and its formats.
 CLASSES = {'Base': 'dictdumper.base', 'Alpha': 'dictdumper.formats.alpha', 'Beta': 'dictdumper.formats.beta'}
@@ -92,6 +105,31 @@ def unbuilt(text: str, source: pathlib.Path) -> list[str]:
     return found
 
 
+def section_id(title: str) -> str:
+    """The ``id`` docutils gives a section titled ``title`` in ASCII, as ``docutils.nodes.make_id`` derives it."""
+    return re.sub(r'^[-0-9]+|-+$', '', re.sub(r'[^a-z0-9]+', '-', ' '.join(title.lower().split())))
+
+
+def dead(text: str, source: pathlib.Path) -> list[str]:
+    """Each link into the docs site in ``text`` whose page has no source under ``source``, or whose anchor
+    is not the ``id`` of a section title or explicit target on that page. Punctuation closing a link
+    is no part of it."""
+    found: list[str] = []
+    for match in DOCS_LINK.finditer(text):
+        url = match[0].rstrip('.,;:!?*')
+        name, _, anchor = url.removeprefix(SITE).partition('#')
+        page = source / f'{name.removesuffix(".html") or "index"}.rst'
+        if not page.is_file():
+            found.append(f'{url}: names no page under {source.name}/')
+            continue
+        body = page.read_text(encoding='utf-8')
+        names = [title['title'] for title in TITLE.finditer(body)] + TARGET.findall(body)
+        ids = {section_id(each) for each in names}
+        if anchor and anchor not in ids:
+            found.append(f'{url}: names no section or target on {page.name}')
+    return found
+
+
 def row(name: str, module: str) -> str:
     """A row of the table linking ``name`` to the page of ``module``."""
     return f'| [`{name}`]({SITE}{module}.html) | Text |'
@@ -125,7 +163,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(faults(self.text, dumpers()), [], 'fix the dumper table in README.md')
 
     def test_each_row_links_a_page_the_docs_build(self) -> None:
-        """A page with no source is a dead link, and no other check follows a link into the docs."""
+        """A page with no source is a dead link, which Sphinx, building no README, never follows."""
         docs()
         self.assertEqual(unbuilt(self.text, SOURCE_DIR), [])
 
@@ -137,6 +175,23 @@ class TableTests(unittest.TestCase):
         listed = [(m['name'], m['module']) for m in INDEX_ROW.finditer(index.read_text(encoding='utf-8'))]
         self.assertEqual(len(listed), len(dict(listed)), 'a dumper with two rows')
         self.assertEqual(dict(listed), dumpers())
+
+
+class LinkTests(unittest.TestCase):
+    """The README's and SECURITY.md's other links into the docs site, against the pages and their anchors."""
+
+    def setUp(self) -> None:
+        docs()
+        self.texts = {name: (ROOT / name).read_text(encoding='utf-8') for name in LINKED}
+
+    def test_the_check_reads_the_links(self) -> None:
+        """A pattern that missed every link would pass on nothing."""
+        self.assertEqual([name for name, text in self.texts.items() if not DOCS_LINK.search(text)], [])
+
+    def test_each_link_reaches_its_page_and_anchor(self) -> None:
+        """A renamed heading or target, or a mistyped page or anchor, leaves a link no build reports."""
+        self.assertEqual([f'{name}: {fault}' for name, text in self.texts.items() for fault in dead(text, SOURCE_DIR)],
+                         [])
 
 
 class FaultTests(unittest.TestCase):
@@ -175,6 +230,27 @@ class FaultTests(unittest.TestCase):
                 (source / f'{module}.rst').write_text('', encoding='utf-8')
             self.assertEqual(unbuilt(readme(self.base, self.alpha, self.beta), source),
                              [f'Beta: {SITE}dictdumper.formats.beta.html names no page under source/'])
+
+    def test_a_dead_page_or_anchor(self) -> None:
+        """A heading's ``id`` and a target's, each as docutils spells it, are anchors; another anchor, or a
+        page with no source, is not, and punctuation closing a link hides neither."""
+        with tempfile.TemporaryDirectory() as scratch:
+            source = pathlib.Path(scratch) / 'source'
+            source.mkdir()
+            (source / 'usage.rst').write_text('.. _My_Label:\n\nUsage\n=====\n\nAppending Blocks & More\n'
+                                              '-----------------------\n', encoding='utf-8')
+            links = ('usage.html', 'usage.html#usage', 'usage.html#my-label', 'usage.html#appending-blocks-more',
+                     'usage.html#appending-blocks', 'ext.html#usage', '#label', 'usage.html#My_Label',
+                     'usage.html#usage.x', 'sub/usage.html')
+            self.assertEqual(dead(' '.join(f'({SITE}{link})' for link in links), source),
+                             [f'{SITE}usage.html#appending-blocks: names no section or target on usage.rst',
+                              f'{SITE}ext.html#usage: names no page under source/',
+                              f'{SITE}#label: names no page under source/',
+                              f'{SITE}usage.html#My_Label: names no section or target on usage.rst',
+                              f'{SITE}usage.html#usage.x: names no section or target on usage.rst',
+                              f'{SITE}sub/usage.html: names no page under source/'])
+            self.assertEqual(dead(f'See {SITE}usage.html#usage, {SITE}usage.html. Not {SITE}usage.html#gone.', source),
+                             [f'{SITE}usage.html#gone: names no section or target on usage.rst'])
 
 
 if __name__ == '__main__':

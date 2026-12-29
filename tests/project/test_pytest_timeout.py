@@ -136,7 +136,7 @@ def step_timeout(document: dict[str, Any], job: dict[str, Any], step: dict[str, 
 
 
 def short_caps(documents: dict[str, Any], default: float) -> list[str]:
-    """Each cap over a step of ``documents`` running pytest that is not twice its timeout, as ``file job 'step': why``.
+    """Each cap over a pytest step of ``documents`` that is under twice its timeout, as ``file job 'step': why``.
 
     A cap is the job's ``timeout-minutes``, which it must set, and the step's own,
     if any: each a whole number of minutes, and each binding.
@@ -245,6 +245,15 @@ class TestTheSetting(unittest.TestCase):
              documents('python -m pytest --timeout 300', step={'env': {'PYTEST_TIMEOUT': 900}}), False),
             ('a PYTEST_TIMEOUT over a longer -o timeout=',
              documents('python -m pytest -o timeout=900', step={'env': {'PYTEST_TIMEOUT': 300}}), False),
+            ('the longer of two --timeout runs',
+             documents('python -m pytest --timeout 150 || python -m pytest --timeout 301'), True),
+            ('a step PYTEST_TIMEOUT over a shorter job one',
+             documents('python -m pytest', {'env': {'PYTEST_TIMEOUT': 300}}, {'env': {'PYTEST_TIMEOUT': 301}}), True),
+            ('a --timeout read whole, not its leading digits', documents('python -m pytest --timeout 9e2'), True),
+            ('a --timeout in a comment or an echo',
+             documents('# --timeout 900\necho "--timeout 900"\npython -m pytest'), False),
+            ('another variable ending in PYTEST_TIMEOUT', documents('MY_PYTEST_TIMEOUT=900 python -m pytest'), False),
+            ('a fractional --timeout', documents('python -m pytest --timeout 1.5'), False),
         )
         for label, document, refused in rows:
             with self.subTest(label):

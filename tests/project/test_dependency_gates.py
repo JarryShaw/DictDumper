@@ -3678,11 +3678,11 @@ class DependencyGateScanTests(unittest.TestCase):
         ``__package__``, by item or ``setattr`` too, and an ``__import__`` given its level or ``fromlist`` through ``*``
         or ``**``, or globals other than ``globals()``, may run any module, each really rebinding ``N``; so may one
         setting an attribute of another by ``setattr`` of a name built of constants that spells ``__package__`` or of
-        one it cannot spell, or by an item of what ``vars`` or a ``__dict__`` gives that it cannot spell or by a method
-        of it, and a package's ``__init__`` extending its own ``__path__``. A level resolves against the package of a
-        subpackage's module or of a package's ``__init__``, ``globals()`` given an ``__import__`` as its globals, which
-        it only reads, does not move it, and nor does ``setattr`` of a name built of constants spelling another
-        (#319)."""
+        one it cannot spell, by ``object.__setattr__`` of one it cannot spell, or by an item of what ``vars`` or a
+        ``__dict__`` gives that it cannot spell or by a method of it, and a package's ``__init__`` extending its own
+        ``__path__``. A level resolves against the package of a subpackage's module or of a package's ``__init__``,
+        ``globals()`` given an ``__import__`` as its globals, second or, on one given no level, by keyword, which it
+        only reads, does not move it, and nor does ``setattr`` of a name built of constants spelling another (#319)."""
         probe = ("import sys\nimport tests\nfrom unittest import mock\nfrom importlib.util import find_spec\n"
                  "N = 'furo'\n")
         gated = GATED.format(header=probe + '{body}', condition='find_spec(N) is not None')
@@ -3734,6 +3734,10 @@ class DependencyGateScanTests(unittest.TestCase):
                 {**moved, 'other.py': 'import tests.helper\n' + level,
                  'helper.py': "import os\nimport sys\nsetattr(sys.modules['tests.other'], '__pack' + os.environ.get("
                               "'Q', 'age__'), 'tests.sub')\n"}, named, False),
+            "a third module setting another's __package__ by object.__setattr__ of a name it cannot spell": (
+                {**moved, 'other.py': 'import tests.helper\n' + level,
+                 'helper.py': "import os\nimport sys\nobject.__setattr__(sys.modules['tests.other'], '__pack' + "
+                              "os.environ.get('Q', 'age__'), 'tests.sub')\n"}, named, False),
             "a third module setting another's __package__ through vars() by a key it cannot spell": (
                 {**moved, 'other.py': 'import tests.helper\n' + level,
                  'helper.py': "import os\nimport sys\nvars(sys.modules['tests.other'])['__pack' + os.environ.get("
@@ -3775,6 +3779,11 @@ class DependencyGateScanTests(unittest.TestCase):
             'a level 1 __import__ in a subpackage, a decoy above': (
                 {'sub/__init__.py': '', 'sub/other.py': "__import__('third', globals(), level=1)\nN = 1\n",
                  'sub/third.py': 'X = 1\n',
+                 'third.py': "import sys\nsys.modules['tests.sub.other'] = sys.modules['tests.test_read']\n"},
+                "import tests.sub.other\nmock.patch.object(tests.sub.other, 'N', 'yaml').start()", True),
+            'a level 1 from import in a subpackage beside __import__ given globals() by keyword, a decoy above': (
+                {'sub/__init__.py': '', 'sub/third.py': 'X = 1\n',
+                 'sub/other.py': "from . import third\n__import__('json', globals=globals())\nN = 1\n",
                  'third.py': "import sys\nsys.modules['tests.sub.other'] = sys.modules['tests.test_read']\n"},
                 "import tests.sub.other\nmock.patch.object(tests.sub.other, 'N', 'yaml').start()", True),
             '__import__ given globals() on the way, a decoy above': (
@@ -3944,8 +3953,9 @@ class DependencyGateScanTests(unittest.TestCase):
         import or a star import binds, or off another name for a module, or held in a tuple, a ``dict`` or a class body,
         leads to the patcher that name holds, as a ``from`` import of it does, and so does a chain off a class the
         module binds; and ``__import__`` given its arguments through ``*`` returns a module it cannot tell: each really
-        rebinding ``N``. A star import of a module binding no patcher, a class attribute holding none, and a chain off a
-        name a ``from`` import binds beside a class holding a patcher, lead to none (#319)."""
+        rebinding ``N``. A star import of a module binding no patcher, a class attribute holding none, a chain off a
+        name a ``from`` import binds beside a class holding a patcher, and one off ``path`` as ``from os import path``
+        binds it, lead to none (#319)."""
         probe = ("import sys\nimport tests\nfrom unittest import mock\nfrom importlib.util import find_spec\n"
                  "N = 'furo'\nM = sys.modules[__name__]\n")
         gated = GATED.format(header=probe + '{body}', condition='find_spec(N) is not None')
@@ -3989,6 +3999,8 @@ class DependencyGateScanTests(unittest.TestCase):
             'a star import of a module binding plain values': (
                 {'helper.py': 'x = 1\n', 'other.py': 'from tests.helper import *\nq = x\n'},
                 'import tests.other as o\no.q.bit_length()', True),
+            'a chain off a name a from import of a module outside this repository binds': (
+                {'other.py': 'from os import path\n'}, "import tests.other as o\no.path.join('a', 'b')", True),
             'a class attribute holding a plain value': (
                 {'other.py': 'class K:\n    q = 1\n\n\nX = K.q\n'}, 'import tests.other as o\no.X.bit_length()', True),
         }

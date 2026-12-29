@@ -202,12 +202,17 @@ class TestTOMLFile(unittest.TestCase):
                 self.assertEqual(load(self.path), {text: {text: text, 't': {text: text}}})
 
     def test_string_writer_takes_other_types(self) -> None:
-        """A type a subclass registers to the string writer is written as a string of its ``str()``."""
+        """A type a subclass registers to the string writer is written as a string of its ``str()``, whatever its
+        ``__format__`` gives."""
+        class Formatted(decimal.Decimal):
+            def __format__(self, spec: str) -> str:
+                return 'formatted'
+
         class Decimals(dictdumper.TOML):
             __type__ = {decimal.Decimal: '_append_string'}
 
-        Decimals(self.path)({'d': decimal.Decimal('1.5')}, name='x')
-        self.assertEqual(load(self.path), {'x': {'d': '1.5'}})
+        Decimals(self.path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5')}, name='x')
+        self.assertEqual(load(self.path), {'x': {'d': '1.5', 'f': '2.5'}})
 
     def test_lone_surrogates_written_as_escapes(self) -> None:
         """A lone surrogate, which no TOML string holds, is written as the text of its escape, with a warning,
@@ -354,7 +359,15 @@ class TestTOMLFile(unittest.TestCase):
                     self.assertTrue(same(load(self.path)['block']['v'], back))
 
     def test_date_isoformat_not_a_str(self) -> None:
-        """A date whose ``isoformat()`` is no ``str`` is written by its ``str()``, natively where TOML reads it so."""
+        """A date whose ``isoformat()`` is no ``str`` is written by its ``str()``, whatever its ``__format__`` gives,
+        natively where TOML reads it so."""
+        class Formatted:
+            def __str__(self) -> str:
+                return '2020-12-31'
+
+            def __format__(self, spec: str) -> str:
+                return 'FORMATTED'
+
         class Day(datetime.date):
             def isoformat(self) -> object:  # type: ignore[override]
                 return datetime.date(2020, 12, 31)
@@ -363,8 +376,13 @@ class TestTOMLFile(unittest.TestCase):
             def isoformat(self) -> object:  # type: ignore[override]
                 return 31
 
+        class Shown(datetime.date):
+            def isoformat(self) -> object:  # type: ignore[override]
+                return Formatted()
+
         self.assertEqual(self.dump(Day(2020, 1, 1)), datetime.date(2020, 12, 31))
         self.assertEqual(self.dump(Text(2020, 1, 1)), '31')
+        self.assertEqual(self.dump(Shown(2020, 1, 1)), datetime.date(2020, 12, 31))
 
     def test_date_isoformat_by_its_characters_not_its_str(self) -> None:
         """A date whose ``isoformat()`` is a ``str`` subclass with a ``str()`` of other text is written by its

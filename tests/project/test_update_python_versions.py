@@ -459,6 +459,8 @@ class TestTheRules(_Tree):
         plan, _ = self.plan()
         self.assertEqual([note['kind'] for note in plan['notes']], ['held'])
         self.assertIn('3.16 (python.org status `prerelease`) is a pre-release', plan['notes'][0]['text'])
+        # The file keeps no pre-release tier, so 3.16 is not written.
+        self.assertNotIn('3.16', [change['version'] for change in plan['changes']])
 
     def test_a_listed_pypy_without_a_stable_build_leaves(self) -> None:
         (self.root / upv.TIER_FILE).write_text(
@@ -1572,10 +1574,11 @@ class TestFetching(unittest.TestCase):
 
     def test_fetch_tries_as_many_times_as_it_is_given(self) -> None:
         requests = mock.Mock(get=mock.Mock(side_effect=OSError('down')))
-        with mock.patch.dict(sys.modules, requests=requests), mock.patch.object(upv.time, 'sleep'):
+        with mock.patch.dict(sys.modules, requests=requests), mock.patch.object(upv.time, 'sleep') as sleep:
             with self.assertRaises(OSError):
                 upv.fetch('pypy', attempts=2)
         self.assertEqual(requests.get.call_count, 2)
+        self.assertEqual(sleep.call_args_list, [mock.call(5)])
 
     def test_with_no_directory_every_source_is_fetched(self) -> None:
         with mock.patch.object(upv, 'fetch', side_effect=lambda name: f'{name} text'):
