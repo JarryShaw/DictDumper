@@ -3891,7 +3891,7 @@ def _imported_sources(source: pathlib.Path) -> frozenset[pathlib.Path] | None:
                     node.func, _RESOLVERS, importers) and _resolving(named):
                 return None
             parts = tuple(named.replace(':', '.').split('.'))
-            if _pins.referenced(node.func, frozenset({'__import__'}), importers):
+            if '__import__' in _pins.referenced(node.func, _IMPORTERS | _LOADERS, importers):
                 if any(isinstance(arg, ast.Starred) for arg in node.args) or any(
                         keyword.arg is None for keyword in node.keywords):
                     return None
@@ -3904,7 +3904,7 @@ def _imported_sources(source: pathlib.Path) -> frozenset[pathlib.Path] | None:
                         return None
                     parts = (*package[:len(package) - level.value + 1], *parts)
             found |= _module_sources(parts)
-            if _pins.referenced(node.func, frozenset({'__import__'}), importers):
+            if '__import__' in _pins.referenced(node.func, _IMPORTERS | _LOADERS, importers):
                 listed = node.args[3] if len(node.args) > 3 else next(
                     (keyword.value for keyword in node.keywords if keyword.arg == 'fromlist'), None)
                 if listed is None or isinstance(listed, ast.Constant) and not listed.value:
@@ -4434,18 +4434,42 @@ def _repository_bound(name: str, paths: dict[str, tuple[str, ...]]) -> bool:
     return any(path.startswith('.') or _repository(tuple(path.split('.'))) is not None for path in paths.get(name, ()))
 
 
+def _fromlist(node: ast.Call, own: str) -> tuple[str, ...] | None:
+    """The names of the ``fromlist`` the call ``node`` of ``__import__`` is given, as :func:`_spelt` spells them with
+    ``own`` for ``__name__``: ``()`` for none, a false constant or an empty display; :data:`None` where it is given
+    ``*`` among its arguments, a ``level`` but ``0``, or a ``fromlist`` other than a list or tuple display of names it
+    spells, ``'*'`` not among them, as :func:`_imported_sources` reads one."""
+    if any(isinstance(arg, ast.Starred) for arg in node.args):
+        return None
+    level = node.args[4] if len(node.args) > 4 else next(
+        (keyword.value for keyword in node.keywords if keyword.arg == 'level'), None)
+    listed = node.args[3] if len(node.args) > 3 else next(
+        (keyword.value for keyword in node.keywords if keyword.arg == 'fromlist'), None)
+    if level is not None and not (isinstance(level, ast.Constant) and level.value == 0):
+        return None
+    if listed is None or isinstance(listed, ast.Constant) and not listed.value:
+        return ()
+    if not isinstance(listed, (ast.List, ast.Tuple)):
+        return None
+    names = tuple(name for name in (_spelt(element, own) for element in listed.elts)
+                  if name is not None and name != '*')
+    return names if len(names) == len(listed.elts) else None
+
+
 def _others_set(tree: ast.Module, own: str) -> frozenset[str]:
     """The names of the module ``tree`` is, ``own`` the last part of its name, that another module of this
     repository it may run may set on it (:func:`_set_on`), ``*`` standing for any (#547): one that an absolute
     import runs, or a string naming a module of this repository, as a target of ``patch``, ``patch.multiple`` or
     ``patch.dict`` or what ``importlib.import_module``, ``__import__`` or one of :data:`_LOADERS` is given,
-    :func:`built in place <_spelt>` too, and one those import in turn (:func:`_imported_sources`), counted only
-    where its text spells ``own`` (:func:`_spellings`), as JarryShaw/PyPCAPKit@0974204 counts them, every one
-    spelling it where a relative import, an import by a name this scan cannot spell, or an import on the way cannot
-    be read. So what it patches or stores on the module at import, in a function this one calls, or in what such a
-    function returns, as ``o.pat().start()`` is, and what ``new_callable`` or ``spec`` runs of it, are read. A call
-    of a name an import of a module of this repository binds (:func:`_repository_bound`) given the module or its
-    name, anywhere in its arguments, sets any, as ``o.mark(sys.modules[__name__])`` may."""
+    :func:`built in place <_spelt>` too, each name of ``__import__``'s ``fromlist`` under it too
+    (:func:`_fromlist`), and one those import in turn (:func:`_imported_sources`), counted only where its text
+    spells ``own`` (:func:`_spellings`), as JarryShaw/PyPCAPKit@0974204 counts them, every one spelling it where a
+    relative import, ``__import__`` given a ``level`` or a ``fromlist`` :func:`_fromlist` cannot read, an import by
+    a name this scan cannot spell, or an import on the way cannot be read. So what it patches or stores on the
+    module at import, in a function this one calls, or in what such a function returns, as ``o.pat().start()`` is,
+    and what ``new_callable`` or ``spec`` runs of it, are read. A call of a name an import of a module of this
+    repository binds (:func:`_repository_bound`) given the module or its name, anywhere in its arguments, sets any,
+    as ``o.mark(sys.modules[__name__])`` may."""
     spelling = _spellings(ROOT)
     spelt = spelling.get(own, frozenset()) | spelling.get('*', frozenset())
     roots: set[pathlib.Path] = set()
@@ -4470,12 +4494,18 @@ def _others_set(tree: ast.Module, own: str) -> frozenset[str]:
             if isinstance(given, ast.Name) and given.id in owners.values:
                 given = owners.values[given.id]  # a name bound once to the string
             named = None if given is None or isinstance(given, ast.Starred) else _spelt(given, own)
+            listed = _fromlist(node, own) if '__import__' in _pins.referenced(
+                node.func, _IMPORTERS | _LOADERS, loaders) else ()
             unread = unread or isinstance(given, ast.Starred) or any(
                 keyword.arg is None for keyword in node.keywords) or given is not None and named is None
+            unread = unread or listed is None  # a level, whose package is not known here, or a fromlist unread
             if named is not None and named.startswith('.'):
                 unread = True  # its package is not known here
             elif named is not None and re.fullmatch(r'\w+(?:[.:]\w+)*', named):
-                roots |= _module_sources(tuple(named.replace(':', '.').split('.')))
+                parts = tuple(named.replace(':', '.').split('.'))
+                roots |= _module_sources(parts)
+                for name in listed or ():
+                    roots |= _module_sources((*parts, *name.split('.')))  # each name of its fromlist too
         elif isinstance(node, ast.Call) and (method := _method(node, frozenset({'patch'}), patchers)) in (
                 '', 'multiple', 'dict'):
             named = _spelt(_argument(node, 0, 'in_dict' if method == 'dict' else 'target'), own)
@@ -5017,7 +5047,7 @@ def _called_module(node: ast.AST, importers: dict[str, frozenset[str]], own: str
     if not named or named.startswith('.'):
         return ()
     parts = tuple(named.split('.'))
-    if not _pins.referenced(node.func, frozenset({'__import__'}), importers):
+    if '__import__' not in _pins.referenced(node.func, _IMPORTERS, importers):
         return parts
     if any(isinstance(arg, ast.Starred) for arg in node.args) or any(keyword.arg is None for keyword in node.keywords):
         return ()
@@ -6183,8 +6213,10 @@ _IMPORT_PATHS: weakref.WeakKeyDictionary[ast.AST, dict[str, list[str]]] = weakre
 
 def _parse(path: pathlib.Path) -> tuple[str, ast.Module] | None:
     """``path``'s source and tree, its ``getattr`` calls by any other way :func:`spelt as such <_getattrs>`, or
-    :data:`None` where it cannot be read or parsed; a source nested too deep for :func:`ast.parse` or this scan raises.
-    It is parsed once per path and source (:func:`_parsed`), and no reader changes it, so each sees the same tree."""
+    :data:`None` where it cannot be read or parsed, brackets and indentation nested past the tokenizer's limits among
+    them; a source nested too deep otherwise, for :func:`ast.parse` or this scan, raises, as a :exc:`RecursionError` or
+    :exc:`MemoryError`. It is parsed once per path and source (:func:`_parsed`), and no reader changes it, so each sees
+    the same tree."""
     try:
         with tokenize.open(path) as stream:
             source = stream.read()
@@ -6478,7 +6510,7 @@ def _flag_imports(tree: ast.Module, own: str) -> dict[str, str]:
     settled = _scan(tree, own).settled
     imported: dict[str, str] = {}
     for node in _scope_nodes(tree.body):
-        if isinstance(node, ast.ImportFrom) and node.module is not None:
+        if isinstance(node, ast.ImportFrom) and node.module is not None and not node.level:
             for alias in node.names:
                 if alias.name.startswith('HAS_') and alias.asname is None and alias.name in settled:
                     imported[alias.name] = node.module.replace('.', '/') + '.py'
