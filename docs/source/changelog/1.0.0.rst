@@ -502,7 +502,7 @@ Project Infrastructure
 ----------------------
 
 * The workflows, tests and tooling follow PyPCAPKit's: Unit Tests and Python
-  Compatibility, Lint, CodeQL, a 100% coverage floor, Dependabot in place of
-  PyUp, per-format pytest modules, and a gated Create Release publishing to PyPI,
+  Compatibility, Lint, CodeQL, a 100% coverage floor, Dependabot for dependency
+  updates, per-format pytest modules, and a gated Create Release publishing to PyPI,
   TestPyPI and Anaconda (:issue:`131`, :issue:`149`, :issue:`150`, :issue:`155`,
   :issue:`156`, :issue:`160`, :issue:`161`).

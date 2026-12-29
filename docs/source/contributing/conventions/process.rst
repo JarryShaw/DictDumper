@@ -51,7 +51,7 @@ defect.
 
 **Type -- what kind of change it is.** Each corresponds to the subject prefix of the
 commit (``CONTRIBUTING.md``), so on a pull request whose subject carries a type the
-label and the message agree by construction:
+label and the message agree by construction, Dependabot's pull requests aside:
 
 .. list-table::
    :header-rows: 1
@@ -80,9 +80,11 @@ label and the message agree by construction:
 
 .. note::
 
-   ``build`` has no row: it is Dependabot's prefix alone, as in ``build(deps):``, and
-   Dependabot's pull requests take no type label, only ``dependencies`` and their
-   ecosystem's label (*Scope*, below). A packaging change of our own is ``chore``.
+   ``build`` has no row, as no subject here takes it. Dependabot's subjects are
+   ``chore(deps):`` and ``chore(deps-dev):``, and its pull requests take no type
+   label, only ``dependencies`` and their ecosystem's label (*Scope*, below), so
+   the generated release notes file them under *Dependencies*
+   (:file:`.github/release.yml`). A packaging change of our own is ``chore``.
 
 **Issue kind**, for issues rather than pull requests: ``design`` marks a pattern being
 decided rather than a defect or a request, alongside ``bug``, ``enhancement`` and

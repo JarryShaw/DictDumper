@@ -398,4 +398,5 @@ starts no run. Each job is safe to re-run:
 through its uploads has to finish them.
 
 **A release writes one ref.** ``tag`` pushes ``conda-<version>+0`` alone, and no job
-pushes a branch, so no ruleset needs a bypass for a release.
+pushes a branch, so no job needs a ruleset bypass; the ``v*`` tag that starts a
+release is pushed by the admin role (:doc:`workflows`).
