@@ -4749,13 +4749,16 @@ class DependencyGateScanTests(unittest.TestCase):
         ``patch.multiple`` or ``patch.dict``, stores or patches on the module by a name its text spells, a probe it
         calls included, as ``import tests.test_read as t`` and ``from tests import test_read`` bind it, is read as set,
         by ``setattr``, through its namespace, ``getattr(sys, 'modules')``, ``vars(sys)``'s or ``sys.__dict__``'s
-        ``'modules'``, by a name too, or ``sys.modules.__getitem__``, or by ``patch.multiple`` given a string naming it
-        or a target it cannot spell too, at import or in a function alike, so ``o.pat().start()``, ``new_callable=o.f``
-        and a string target importing such a module rebind it; one it cannot spell sets any name, as does a relative
-        import or an import by a name it cannot spell, through any module spelling it, and a call of what an import
-        binds given the module or its name. One setting another name, one the module does not run, one not spelling it,
-        ``patch.multiple`` of a string naming another, and another entry through ``vars(sys)``, an item of another
-        namespace or of a dict display set none, as JarryShaw/PyPCAPKit@0974204 reads them (#547)."""
+        ``'modules'``, got by ``get`` or off a name bound to the namespace too, by a name too, or
+        ``sys.modules.__getitem__``, by a name bound to it too, or by ``patch.multiple`` given a string naming it or a
+        target it cannot spell too, at import or in a function alike, so ``o.pat().start()``, ``new_callable=o.f`` and a
+        string target importing such a module rebind it; one it cannot spell sets any name, as does a relative import or
+        an import by a name it cannot spell, through any module spelling it, and a call of what an import binds given
+        the module or its name. One setting another name, one the module does not run, one not spelling it,
+        ``patch.multiple`` of a string naming another, another entry through ``vars(sys)`` or a name bound to
+        ``sys.modules.get``, an item of another namespace or of a dict display, an item ``'modules'`` of a name bound to
+        a dict, and a name bound to ``get`` of another mapping set none, as JarryShaw/PyPCAPKit@0974204 reads them
+        (#547)."""
         gated = GATED.format(header='import sys\nfrom unittest import mock\nfrom importlib.util import find_spec\n'
                                     "N = 'furo'\n{body}", condition='find_spec(N) is not None')
         stores = {'third.py': "import tests.test_read as t\nt.N = 'yaml'\n"}
@@ -4839,6 +4842,21 @@ class DependencyGateScanTests(unittest.TestCase):
             'a store through sys.modules.__getitem__': (
                 {'third.py': "import sys\nsys.modules.__getitem__('tests.test_read').N = 'yaml'\n"},
                 'import tests.third', 'yaml', False),
+            'a store through get of the __dict__ of sys, its modules': (
+                {'third.py': "import sys\nsys.__dict__.get('modules')['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to the __dict__ of sys, its modules': (
+                {'third.py': "import sys\nd = sys.__dict__\nd['modules']['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to sys.modules.__getitem__': (
+                {'third.py': "import sys\ng = sys.modules.__getitem__\ng('tests.test_read').N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to the modules of a name bound to the __dict__ of sys': (
+                {'third.py': "import sys\nd = sys.__dict__\nm = d['modules']\nm['tests.test_read'].N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
+            'a store through a name bound to __getitem__ of a name bound to sys.modules': (
+                {'third.py': "import sys\nm = sys.modules\ng = m.__getitem__\ng('tests.test_read').N = 'yaml'\n"},
+                'import tests.third', 'yaml', False),
             'its namespace': ({'third.py': "import tests.test_read as t\nvars(t)['N'] = 'yaml'\n"},
                               'import tests.third', 'yaml', False),
             'handed the module': ({'o.py': "def mark(m):\n    m.N = 'yaml'\n"},
@@ -4864,6 +4882,16 @@ class DependencyGateScanTests(unittest.TestCase):
                 {'third.py': "import types\nimport tests.test_read\n"
                              "{'modules': {'tests.test_read': types.SimpleNamespace()}}['modules']['tests.test_read']"
                              ".N = 'yaml'\n"}, 'import tests.third', 'furo', True),
+            'an item modules of a name bound to a dict': (
+                {'third.py': "import types\nimport tests.test_read\n"
+                             "d = {'modules': {'tests.test_read': types.SimpleNamespace()}}\n"
+                             "d['modules']['tests.test_read'].N = 'yaml'\n"}, 'import tests.third', 'furo', True),
+            'a name bound to get of another mapping': (
+                {'third.py': "import types\nimport tests.test_read\nD = {'tests.test_read': types.SimpleNamespace()}\n"
+                             "g = D.get\ng('tests.test_read').N = 'yaml'\n"}, 'import tests.third', 'furo', True),
+            'another entry through a name bound to sys.modules.get': (
+                {'third.py': "import sys\nimport tests.test_read\ng = sys.modules.get\ng('os').N = 'yaml'\n"},
+                'import tests.third', 'furo', True),
         }
         for label, (files, body, held, reads) in cases.items():
             with self.subTest(case=label):
