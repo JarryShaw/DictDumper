@@ -521,16 +521,19 @@ jobs:
         run: python -m sphinx -b html -W -n docs/source "$RUNNER_TEMP/dictdumper-docs-build"
 
   # tests/, run from the extracted sdist, which ships only the changelog pages
-  # of docs/ and leaves out .github/ and the Makefile: a test reading a file the
-  # sdist does not ship fails here
-  # unless it skips, as MANIFEST.in says it does. One run, on `latest`, as what
-  # the sdist ships does not vary by interpreter. The sdist ships README.md, so
-  # this runs on every diff, docs-only included, and `required-checks` needs it.
+  # of docs/ and leaves out .github/ and the Makefile: a test reading a file
+  # the sdist does not ship fails here unless it skips, as MANIFEST.in says it
+  # does. One run, on `latest`, as what the sdist ships does not vary by
+  # interpreter. The sdist ships README.md, so this runs on every diff,
+  # docs-only included, and `required-checks` needs it.
+  # Its cap is `project-tests`' 20 minutes (#607): it runs the whole suite from
+  # the sdist on one Python, and its longest pass, 7m57s, is over half of 15;
+  # run 52461171437 ran past a 10-minute cap.
   sdist-tests:
     name: Sdist tests
     if: ${{ inputs.gate-only != true }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

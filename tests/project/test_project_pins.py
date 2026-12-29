@@ -827,6 +827,12 @@ class TestTheSteps(unittest.TestCase):
         self.assertIsInstance(cap, int)
         self.assertGreaterEqual(cap, 20)
 
+    def test_sdist_tests_keeps_at_least_project_tests_cap(self) -> None:
+        """#607: Project tests' 20 minutes, since the suite from the sdist passed in up to 7m57s and ran past 10."""
+        cap = _workflows.job('unit-tests.yml', 'sdist-tests')['timeout-minutes']
+        self.assertIsInstance(cap, int)
+        self.assertGreaterEqual(cap, 20)
+
 
 if __name__ == '__main__':
     unittest.main()
