@@ -427,6 +427,5 @@ run pending on ``main``.
 
 **A release writes one ref, or two from a dispatch.** ``tag`` pushes
 ``conda-<version>+0`` alone, and no job pushes a branch. A ``v*`` tag pushed to start
-a release is pushed by the admin role, and one a dispatch's ``github`` creates goes
-through the release App, the one creation that needs a ruleset bypass
-(:doc:`workflows`).
+a release needs a bypass actor's push, and one a dispatch's ``github`` creates goes
+through the release App, which needs a bypass entry of its own (:doc:`workflows`).
