@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Attach files to an existing GitHub Release, leaving those it already has alone (#160).
 
 The step "Upload package to GitHub Release" of the ``pypi`` and ``conda`` jobs of
@@ -39,15 +38,11 @@ import os
 # gh, with a fixed argument list and no shell.
 import subprocess  # nosec: B404
 import sys
-from typing import TYPE_CHECKING
 
 try:  # run as `python util/release_upload.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.release_upload, or loaded by path
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Optional
 
 __all__ = ['ASSETS_JQ', 'gh', 'states', 'expand', 'main']
 
@@ -55,7 +50,7 @@ __all__ = ['ASSETS_JQ', 'gh', 'states', 'expand', 'main']
 ASSETS_JQ = '.assets[] | [.name, .state] | @tsv'
 
 
-def gh(*args: 'str', capture: 'bool' = False) -> 'tuple[int, str]':
+def gh(*args: str, capture: bool = False) -> tuple[int, str]:
     """Run ``gh args``: its status as the shell reports it, and with ``capture`` its output.
 
     The output loses its trailing newlines. A ``gh`` missing from ``PATH`` is
@@ -73,9 +68,9 @@ def gh(*args: 'str', capture: 'bool' = False) -> 'tuple[int, str]':
     return _actions.exit_status(result.returncode), output
 
 
-def states(published: 'str') -> 'dict[str, str]':
+def states(published: str) -> dict[str, str]:
     """``{name: state}`` of ``published``, the view's lines; a name listed twice keeps its last state."""
-    found = {}  # type: dict[str, str]
+    found: dict[str, str] = {}
     for line in published.split('\n'):
         name, _, state = line.partition('\t')
         if name:
@@ -83,16 +78,16 @@ def states(published: 'str') -> 'dict[str, str]':
     return found
 
 
-def expand(pattern: 'str') -> 'list[str]':
+def expand(pattern: str) -> list[str]:
     """The files one line of ``$DICTDUMPER_ASSETS`` names, as an unquoted shell ``$pattern`` gives them."""
-    files = []  # type: list[str]
+    files: list[str] = []
     for word in pattern.split():
         matches = sorted(glob.glob(word)) if glob.has_magic(word) else []
         files.extend(matches or [word])
     return files
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Upload what the release lacks of ``$DICTDUMPER_ASSETS``; the exit status."""
     argparse.ArgumentParser(description=__doc__.split('\n', 1)[0]).parse_args(argv)
     tag = os.environ['DICTDUMPER_RELEASE_TAG']

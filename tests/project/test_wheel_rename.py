@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#230: :file:`util/wheel_rename.py` retags a wheel's ``WHEEL`` and ``RECORD`` with its name.
 
 Each case writes a stub ``dictdumper`` wheel as setuptools builds one,
@@ -63,13 +62,13 @@ runpy.run_path(script, run_name='__main__')
 '''
 
 
-def hashed(data: 'bytes') -> 'tuple[str, str]':
+def hashed(data: bytes) -> tuple[str, str]:
     """``data``'s ``RECORD`` hash and size: urlsafe base64 sha256, unpadded."""
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode('ascii')
     return f'sha256={digest}', str(len(data))
 
 
-def build(path: 'pathlib.Path') -> 'pathlib.Path':
+def build(path: pathlib.Path) -> pathlib.Path:
     """The stub wheel at ``path``, its members and ``RECORD`` as setuptools writes them."""
     files = {'dictdumper/__init__.py': f"__version__ = '{VERSION}'\n".encode(),
              f'dictdumper-{VERSION}.dist-info/METADATA':
@@ -84,19 +83,19 @@ def build(path: 'pathlib.Path') -> 'pathlib.Path':
     return path
 
 
-def members(path: 'pathlib.Path') -> 'dict[str, bytes]':
+def members(path: pathlib.Path) -> dict[str, bytes]:
     """Every file in the wheel at ``path``, by name."""
     with zipfile.ZipFile(path) as archive:
         return {info.filename: archive.read(info) for info in archive.infolist() if not info.is_dir()}
 
 
-def record(files: 'dict[str, bytes]') -> 'dict[str, tuple[str, str]]':
+def record(files: dict[str, bytes]) -> dict[str, tuple[str, str]]:
     """The wheel's ``RECORD`` rows, as ``(hash, size)`` by name."""
     rows = csv.reader(io.StringIO(files[RECORD].decode('utf-8')))
     return {path: (digest, size) for path, digest, size in rows}
 
 
-def tags(files: 'dict[str, bytes]') -> 'list[str]':
+def tags(files: dict[str, bytes]) -> list[str]:
     """The ``Tag`` lines of the wheel's ``WHEEL``."""
     return email.parser.BytesParser().parsebytes(files[WHEEL]).get_all('Tag', [])
 
@@ -104,26 +103,23 @@ def tags(files: 'dict[str, bytes]') -> 'list[str]':
 class Scratch(unittest.TestCase):
     """A scratch directory, and the script run in it as an interpreter."""
 
-    temp = None  # type: ClassVar[tempfile.TemporaryDirectory[str]]
+    temp: ClassVar[str] = None
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.temp = tempfile.TemporaryDirectory(prefix='dictdumper-230-')  # pylint: disable=consider-using-with
+        # Its cleanup runs even when a subclass's setUpClass raises after this, as tearDownClass would not.
+        cls.temp = cls.enterClassContext(tempfile.TemporaryDirectory(prefix='dictdumper-230-'))
 
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temp.cleanup()
-
-    def dist(self) -> 'pathlib.Path':
+    def dist(self) -> pathlib.Path:
         """A fresh ``dist`` directory."""
-        path = pathlib.Path(tempfile.mkdtemp(dir=self.temp.name)) / 'dist'
+        path = pathlib.Path(tempfile.mkdtemp(dir=self.temp)) / 'dist'
         path.mkdir()
         return path
 
-    def run_script(self, name: 'str', major: 'int', minor: 'int',
-                   *files: 'pathlib.Path') -> 'subprocess.CompletedProcess[str]':
+    def run_script(self, name: str, major: int, minor: int,
+                   *files: pathlib.Path) -> subprocess.CompletedProcess[str]:
         """``python util/wheel_rename.py files`` as implementation ``name`` at ``major.minor``."""
-        argv = [sys.executable, '-c', DRIVER, name, str(major), str(minor), str(SCRIPT), *map(str, files)]
+        argv = [sys.executable, '-B', '-c', DRIVER, name, str(major), str(minor), str(SCRIPT), *map(str, files)]
         return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=120,  # nosec
                               env=dict(os.environ, SOURCE_DATE_EPOCH='1700000000'))
 
@@ -132,14 +128,14 @@ class Scratch(unittest.TestCase):
 class TestTheTag(Scratch):
     """The script's wheel carries its filename's tag inside, and verifies."""
 
-    built = None  # type: ClassVar[pathlib.Path]
+    built: ClassVar[pathlib.Path] = None
 
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
-        cls.built = build(pathlib.Path(cls.temp.name) / NAME)
+        cls.built = build(pathlib.Path(cls.temp) / NAME)
 
-    def retag(self, name: 'str', major: 'int', minor: 'int') -> 'pathlib.Path':
+    def retag(self, name: str, major: int, minor: int) -> pathlib.Path:
         """The built wheel's copy after the script runs as implementation ``name`` at ``major.minor``."""
         dist = self.dist()
         shutil.copy2(self.built, dist)
@@ -187,6 +183,15 @@ class TestTheTag(Scratch):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('CalledProcessError', result.stderr)
 
+    def test_a_file_it_skips_does_not_stop_the_wheels_after_it(self) -> None:
+        for name in ('dictdumper.whl', f'other-{VERSION}-py3-none-any.whl', f'dictdumper-{VERSION}.tar.gz'):
+            with self.subTest(name=name):
+                dist = self.dist()
+                result = self.run_script('cpython', 3, 15, build(dist / name), build(dist / NAME))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(sorted(path.name for path in dist.iterdir()),
+                                 sorted([name, f'dictdumper-{VERSION}-cp315-none-any.whl']))
+
 
 class TestLeftAlone(Scratch):
     """What the script leaves as it found it, before it would run ``wheel tags``."""
@@ -233,6 +238,13 @@ class TestTheStep(unittest.TestCase):
         self.assertIn('wheel', steps['Install and Setup']['run'].split())
         self.assertEqual(steps['Build Package']['run'].split('\n'),
                          ['python -m build', 'python util/wheel_rename.py dist/*.whl', ''])
+
+    def test_the_latest_leg_alone_keeps_the_source_distribution(self) -> None:
+        if not _workflows.WORKFLOWS.is_dir():
+            raise unittest.SkipTest('.github/ is not shipped in the source distribution')
+        (step,) = [step for step in _workflows.steps('create-release.yml', 'pypi')
+                   if step.get('run') == 'rm dist/*.tar.gz']
+        self.assertEqual(step['if'], '${{ matrix.python-version != needs.python-versions.outputs.latest }}')
 
 
 if __name__ == '__main__':

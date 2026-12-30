@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Keep ``stable`` at ``main``'s head, for Read the Docs to build ``stable`` from (#158).
 
 Read the Docs builds its ``stable`` version from a branch named ``stable`` where one
@@ -18,7 +17,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from typing import TYPE_CHECKING
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import _actions
@@ -26,16 +24,13 @@ try:  # run as `python util/<script>.py`, with util/ first on sys.path
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
     from util import _actions, sync_develop
 
-if TYPE_CHECKING:
-    from typing import Optional
-
 __all__ = ['MIRROR', 'main']
 
 #: The branch Read the Docs builds ``stable`` from, a mirror of ``main``.
 MIRROR = 'stable'
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f'Force-update {MIRROR} to {sync_develop.HEAD}\'s head.')
     parser.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY') or sync_develop.REPO,
                         help=f'repository (default: $GITHUB_REPOSITORY, else {sync_develop.REPO})')

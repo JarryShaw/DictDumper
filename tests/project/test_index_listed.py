@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#230: :file:`util/index_listed.py` fails a ``pypi`` leg whose file the index does not list.
 
 * :class:`TestTheCheck` runs :func:`main` over a stand-in index, its
@@ -71,7 +70,7 @@ CHILD = ('import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
 LEVEL = {'ANNOTATION_LEVEL': 'error'}
 
 
-def load(name: 'str') -> 'ModuleType':
+def load(name: str) -> ModuleType:
     """:file:`util/<name>.py`, which is a script and not a package, with :file:`util/` on :data:`sys.path`."""
     spec = importlib.util.spec_from_file_location(name, UTIL / f'{name}.py')
     assert spec is not None and spec.loader is not None
@@ -87,7 +86,7 @@ def load(name: 'str') -> 'ModuleType':
 index_listed = load('index_listed')
 
 
-def page(*names: 'str') -> 'dict[str, Any]':
+def page(*names: str) -> dict[str, Any]:
     """The project's page as the simple API's JSON form gives it, listing ``names``."""
     return {'meta': {'api-version': '1.4'}, 'name': 'dictdumper',
             'files': [{'filename': name, 'hashes': {'sha256': '0f3a3b4cb34e034e'}} for name in names]}
@@ -97,24 +96,20 @@ class TestTheCheck(unittest.TestCase):
     """:func:`main` as the step runs it, over the replies ``fetch`` is given."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-230-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-230-')))
         (self.root / 'dist').mkdir()
         for name in (WHEEL, SDIST):
             (self.root / 'dist' / name).write_bytes(name.encode())
-        cwd = os.getcwd()
-        os.chdir(self.root)
-        self.addCleanup(os.chdir, cwd)
+        self.enterContext(contextlib.chdir(self.root))
 
-    def check(self, *replies: 'tuple[int, Any]', files: 'str' = 'dist/*', level: 'str' = 'error',
-              index: 'str' = 'https://pypi.org/simple/') -> 'tuple[int, str, list[str], int]':
+    def check(self, *replies: tuple[int, Any], files: str = 'dist/*', level: str = 'error',
+              index: str = 'https://pypi.org/simple/') -> tuple[int, str, list[str], int]:
         """The exit status, the output, the URLs read and the waits, with ``fetch`` answering ``replies``."""
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': index, 'DICTDUMPER_FILES': files, 'ANNOTATION_LEVEL': level}
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
-                mock.patch.object(index_listed, 'fetch', side_effect=replies) as fetch, \
-                mock.patch.object(index_listed.time, 'sleep') as sleep:
+        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
+              mock.patch.object(index_listed, 'fetch', side_effect=replies) as fetch,
+              mock.patch.object(index_listed.time, 'sleep') as sleep):
             status = index_listed.main([])
         for call in sleep.call_args_list:
             self.assertEqual(call, mock.call(index_listed.DELAY))
@@ -160,11 +155,13 @@ class TestTheCheck(unittest.TestCase):
                 self.assertEqual(stderr.getvalue(), f'ANNOTATION_LEVEL is {level!r}, not one of error, warning.\n')
 
     def test_a_lagging_index_passes_once_it_lists_the_files(self) -> None:
-        replies = ((200, page()), (503, None), (200, page(WHEEL)), (200, page(WHEEL, SDIST)))
+        # A reply other than a 200 lists nothing, though its page parses.
+        replies = ((200, page()), (503, None), (203, page(WHEEL, SDIST)), (200, page(WHEEL)), (200, page(WHEEL, SDIST)))
         status, printed, urls, waits = self.check(*replies)
-        self.assertEqual((status, urls, waits), (0, [URL] * 4, 3))
+        self.assertEqual((status, urls, waits), (0, [URL] * 5, 4))
         self.assertIn(f'{URL}: HTTP 503, 2 of 2 files not listed (read 2 of {index_listed.ATTEMPTS})', printed)
-        self.assertIn(f'{URL}: HTTP 200, 1 of 2 files not listed (read 3 of {index_listed.ATTEMPTS})', printed)
+        self.assertIn(f'{URL}: HTTP 203, 2 of 2 files not listed (read 3 of {index_listed.ATTEMPTS})', printed)
+        self.assertIn(f'{URL}: HTTP 200, 1 of 2 files not listed (read 4 of {index_listed.ATTEMPTS})', printed)
         self.assertNotIn('::error', printed)
 
     def test_an_unreadable_index_leaves_the_files_unchecked(self) -> None:
@@ -173,6 +170,13 @@ class TestTheCheck(unittest.TestCase):
         self.assertEqual((status, urls), (1, ['https://test.pypi.org/simple/dictdumper/'] * index_listed.ATTEMPTS))
         self.assertIn(f'::error title={WHEEL} unchecked on test.pypi.org::https://test.pypi.org/simple/dictdumper/ '
                       f'answered HTTP nothing to the last of {index_listed.ATTEMPTS} reads', printed)
+        self.assertIn('https://test.pypi.org/simple/dictdumper/: HTTP unread, 1 of 1 files not listed '
+                      f'(read 1 of {index_listed.ATTEMPTS})', printed)
+        # A status read, if not a 200, is the one named.
+        status, printed, _, _ = self.check(*[(503, None)] * index_listed.ATTEMPTS, files='dist/*.whl')
+        self.assertEqual(status, 1)
+        self.assertIn(f'::error title={WHEEL} unchecked on pypi.org::{URL} answered HTTP 503 to the last of '
+                      f'{index_listed.ATTEMPTS} reads', printed)
 
     def test_a_re_run_passes_on_the_files_already_there(self) -> None:
         # The rebuild's bytes are not the earlier upload's, which skip-existing kept.
@@ -185,19 +189,19 @@ class TestTheCheck(unittest.TestCase):
         # #411: a read's timeout holds per address, so a stalled index held each of the reads that long.
         clock = [0.0]
 
-        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def stalled(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
             clock[0] += 3600
             return 0, None
 
-        def wait(seconds: 'float') -> 'None':
+        def wait(seconds: float) -> None:
             clock[0] += seconds
 
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl', **LEVEL}
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
-                mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch, \
-                mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]), \
-                mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep:
+        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
+              mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch,
+              mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]),
+              mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep):
             status = index_listed.main([])
         self.assertEqual((status, [call.args[0] for call in fetch.call_args_list], sleep.call_count), (1, [URL], 0))
         self.assertIn(f"::error title={WHEEL} unchecked on pypi.org::{URL}: the check's {index_listed.DEADLINE} s "
@@ -211,20 +215,20 @@ class TestTheCheck(unittest.TestCase):
         cost = (deadline - 1.5 * delay) / 2
         clock = [0.0]
 
-        def lagging(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def lagging(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
             clock[0] += cost
             return 200, page()
 
-        def wait(seconds: 'float') -> 'None':
+        def wait(seconds: float) -> None:
             clock[0] += seconds
 
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl', **LEVEL}
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
-                mock.patch.object(index_listed, 'fetch', side_effect=lagging), \
-                mock.patch.object(index_listed, 'read', wraps=index_listed.read) as read, \
-                mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]), \
-                mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep:
+        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
+              mock.patch.object(index_listed, 'fetch', side_effect=lagging),
+              mock.patch.object(index_listed, 'read', wraps=index_listed.read) as read,
+              mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]),
+              mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep):
             status = index_listed.main([])
         self.assertEqual([call.args[1] for call in read.call_args_list], [deadline, deadline - cost - delay])
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [delay, deadline - 2 * cost - delay])
@@ -239,12 +243,11 @@ class TestTheCheck(unittest.TestCase):
 
     def test_a_stalled_read_does_not_hold_the_exit(self) -> None:
         # The read's thread is a daemon: any other would keep the script alive for the read's 60 s timeout.
-        server = socket.create_server(('127.0.0.1', 0))  # listens, and never answers
-        self.addCleanup(server.close)
+        server = self.enterContext(socket.create_server(('127.0.0.1', 0)))  # listens, and never answers
         root = f'http://127.0.0.1:{server.getsockname()[1]}/simple/'
         env = dict(os.environ, DICTDUMPER_INDEX_URL=root, DICTDUMPER_FILES='dist/*.whl', **LEVEL)
         start = time.monotonic()
-        result = subprocess.run([sys.executable, '-c', CHILD, str(UTIL)], cwd=self.root, env=env,  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', '-c', CHILD, str(UTIL)], cwd=self.root, env=env,  # nosec: B603
                                 capture_output=True, text=True, check=False, timeout=20)
         elapsed = time.monotonic() - start
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -252,20 +255,38 @@ class TestTheCheck(unittest.TestCase):
         self.assertIn(f"::{root}dictdumper/: the check's 1 s ran out after 1 of {index_listed.ATTEMPTS} reads",
                       result.stdout)
 
+    def test_a_read_waits_for_its_answer_and_gives_none_past_its_seconds(self) -> None:
+        """:func:`read` waits up to its seconds for :func:`fetch`'s answer, and gives ``(0, None)`` past them."""
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
+            time.sleep(0.2)
+            return 200, page(WHEEL)
+
+        def stalled(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
+            release.wait(60)
+            return 200, page(WHEEL)
+
+        with mock.patch.object(index_listed, 'fetch', side_effect=slow):
+            self.assertEqual(index_listed.read(URL, 10), (200, page(WHEEL)))
+        with mock.patch.object(index_listed, 'fetch', side_effect=stalled):
+            self.assertEqual(index_listed.read(URL, 0.05), (0, None))
+
     def test_a_stalled_read_is_given_up_at_the_deadline(self) -> None:
         # The read would list both files, had the check waited for it.
         release = threading.Event()
         self.addCleanup(release.set)
 
-        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def stalled(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
             release.wait(60)
             return 200, page(WHEEL, SDIST)
 
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*', **LEVEL}
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
-                mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch, \
-                mock.patch.object(index_listed, 'DEADLINE', 0.5):
+        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
+              mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch,
+              mock.patch.object(index_listed, 'DEADLINE', 0.5)):
             start = time.monotonic()
             status = index_listed.main([])
             elapsed = time.monotonic() - start
@@ -288,7 +309,7 @@ class TestTheCheck(unittest.TestCase):
         self.assertEqual(index_listed.listed(page(WHEEL)), {WHEEL})
 
     def test_the_script_runs_as_the_step_runs_it(self) -> None:
-        result = subprocess.run([sys.executable, str(UTIL / 'index_listed.py'), '--help'],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(UTIL / 'index_listed.py'), '--help'],  # nosec: B603
                                 capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('usage: index_listed.py', result.stdout)
@@ -320,8 +341,8 @@ class TestFetch(unittest.TestCase):
         cut = mock.MagicMock(status=200)
         cut.__enter__.return_value = cut
         cut.read.side_effect = http.client.IncompleteRead(b'{"files": [', 89)
-        with self.subTest(error='IncompleteRead'), \
-                mock.patch.object(index_listed.urllib.request, 'urlopen', return_value=cut):
+        with (self.subTest(error='IncompleteRead'),
+              mock.patch.object(index_listed.urllib.request, 'urlopen', return_value=cut)):
             self.assertEqual(index_listed.fetch(URL), (0, None))
         with tempfile.TemporaryDirectory(prefix='dictdumper-230-') as tmp:
             garbled = pathlib.Path(tmp) / 'page'
@@ -339,7 +360,7 @@ class TestTheSteps(unittest.TestCase):
         self.steps = self.job['steps']
         self.names = [step.get('name') for step in self.steps]
 
-    def step(self, name: 'str') -> 'dict[str, Any]':
+    def step(self, name: str) -> dict[str, Any]:
         return self.steps[self.names.index(name)]
 
     def test_each_check_follows_the_github_upload(self) -> None:

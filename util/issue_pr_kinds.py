@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Regenerate the issue and pull request kinds the roles test reads (#437).
 
 :file:`tests/project/test_docs_issue_pr_roles_unit.py` checks that each
@@ -32,15 +31,11 @@ import re
 # The gh and git CLIs, with a fixed argument list and no shell.
 import subprocess  # nosec: B404
 import sys
-from typing import TYPE_CHECKING
 
 try:  # run as `python util/issue_pr_kinds.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.issue_pr_kinds, or loaded by path
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Optional
 
 __all__ = ['ROOT', 'REPO', 'PATH', 'OUTPUT', 'ROLES', 'PER_LINE', 'JQ', 'BRANCH', 'BASE', 'TITLE', 'TEMPLATE',
            'WORKFLOWS_REFUSAL', 'run', 'fetch', 'render', 'open_pull_request', 'should_publish', 'body', 'push',
@@ -75,7 +70,7 @@ TEMPLATE = ROOT / '.github' / 'PULL_REQUEST_TEMPLATE.md'
 WORKFLOWS_REFUSAL = 'without `workflows` permission'
 
 
-def run(*argv: 'str', check: 'bool' = True) -> 'subprocess.CompletedProcess[str]':
+def run(*argv: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     """``argv`` in :data:`ROOT`; a failure raises :exc:`RuntimeError` unless ``check`` is false."""
     proc = subprocess.run(list(argv), cwd=ROOT, capture_output=True, text=True, check=False)  # nosec: B603 B607
     if check and proc.returncode != 0:
@@ -83,7 +78,7 @@ def run(*argv: 'str', check: 'bool' = True) -> 'subprocess.CompletedProcess[str]
     return proc
 
 
-def fetch(repo: 'str' = REPO) -> 'dict[int, str]':
+def fetch(repo: str = REPO) -> dict[int, str]:
     """Every issue and pull request number of ``repo``, mapped to its role."""
     proc = run('gh', 'api', '--paginate', f'repos/{repo}/issues?state=all&per_page=100', '--jq', JQ)
     kinds = {}
@@ -95,7 +90,7 @@ def fetch(repo: 'str' = REPO) -> 'dict[int, str]':
     return kinds
 
 
-def render(kinds: 'dict[int, str]') -> 'str':
+def render(kinds: dict[int, str]) -> str:
     """``kinds`` as the file's JSON: each role's sorted numbers, :data:`PER_LINE` a line."""
     blocks = []
     for role in ROLES:
@@ -106,7 +101,7 @@ def render(kinds: 'dict[int, str]') -> 'str':
     return '{\n' + ',\n'.join(blocks) + '\n}\n'
 
 
-def open_pull_request(repo: 'str') -> 'Optional[str]':
+def open_pull_request(repo: str) -> str | None:
     """The open pull request from ``repo``'s own :data:`BRANCH` into :data:`BASE`, by number.
 
     ``gh pr list --head`` also matches a fork's branch of that name, which is not this one.
@@ -118,7 +113,7 @@ def open_pull_request(repo: 'str') -> 'Optional[str]':
     return numbers[0] if numbers else None
 
 
-def should_publish(repo: 'str', text: 'str') -> 'bool':
+def should_publish(repo: str, text: str) -> bool:
     """Whether ``text``, written to :data:`PATH`, is a change the open pull request does not already hold."""
     if run('git', 'diff', '--quiet', '--', PATH, check=False).returncode == 0:
         return False
@@ -129,7 +124,7 @@ def should_publish(repo: 'str', text: 'str') -> 'bool':
     return held.returncode != 0 or held.stdout != text
 
 
-def body(kinds_text: 'str', run_url: 'str') -> 'str':
+def body(kinds_text: str, run_url: str) -> str:
     """The pull request template, ``test`` ticked, filled in for a refresh."""
     newest = max(number for numbers in json.loads(kinds_text).values() for number in numbers)
     text = TEMPLATE.read_text(encoding='utf-8')
@@ -138,21 +133,21 @@ def body(kinds_text: 'str', run_url: 'str') -> 'str':
                   r"\1 -- not run here; this pull request's checks run it", text)
     description = (f'Regenerated `{PATH}` from the tracker with `python util/issue_pr_kinds.py`, up to #{newest}, '
                    'so `tests/project/test_docs_issue_pr_roles_unit.py` checks every role citing a number '
-                   f'up to it. Opened by the Issue and PR Kinds workflow ({run_url}); a later run force-pushes '
-                   f'this branch, so edit `{BASE}` rather than this branch.')
+                   'up to it. Opened by the Issue and PR Kinds workflow' + (f' ({run_url})' if run_url else '') +
+                   f'; a later run force-pushes this branch, so edit `{BASE}` rather than this branch.')
     placeholder = re.search(r'(?m)^&emsp; Explanation of your \*pull request\*.*$', text)
     if placeholder is None:
         return text.rstrip('\n') + '\n\n' + description + '\n'
     return text[:placeholder.start()] + description + text[placeholder.end():].rstrip('\n') + '\n'
 
 
-def push(lease: 'str') -> 'subprocess.CompletedProcess[str]':
+def push(lease: str) -> subprocess.CompletedProcess[str]:
     """``HEAD`` to ``origin``'s :data:`BRANCH`, if that is still at ``lease`` (``''``: absent)."""
     return run('git', 'push', f'--force-with-lease=refs/heads/{BRANCH}:{lease}', 'origin',
                f'HEAD:refs/heads/{BRANCH}', check=False)
 
 
-def publish(repo: 'str', source: 'pathlib.Path', run_url: 'str') -> 'int':
+def publish(repo: str, source: pathlib.Path, run_url: str) -> int:
     """Commit ``source`` as :data:`PATH` on :data:`BRANCH`, push it, and open its pull request if none is."""
     slug = os.environ.get('APP_SLUG', '')
     if not re.fullmatch(r'[\w-]+', slug):
@@ -190,7 +185,7 @@ def publish(repo: 'str', source: 'pathlib.Path', run_url: 'str') -> 'int':
     return 0
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='Regenerate the issue and pull request kinds the roles test reads.')
     parser.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY') or REPO,
                         help=f'repository to read (default: $GITHUB_REPOSITORY, else {REPO})')

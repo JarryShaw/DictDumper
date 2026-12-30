@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#157: :file:`util/project_status.py` and the workflow that runs it.
 
 :file:`.github/workflows/project-status.yml` sets each item's *Status* on the
@@ -55,14 +54,15 @@ from tests import _workflows
 from tests._bash import bash_argv
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
     from types import ModuleType
-    from typing import Any, Iterable, Iterator, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 WORKFLOW = 'project-status.yml'
 
 
-def load_script(name: 'str') -> 'ModuleType':
+def load_script(name: str) -> ModuleType:
     """:file:`util/<name>.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location(name, ROOT / 'util' / f'{name}.py')
     assert spec is not None and spec.loader is not None
@@ -71,7 +71,7 @@ def load_script(name: 'str') -> 'ModuleType':
     return module
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     """The workflow ``name``, parsed; the caller skips where :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
@@ -282,7 +282,7 @@ class TestStartedMilestones(unittest.TestCase):
         self.assertEqual(self.started([], set()), (set(), ''))
 
 
-def documented_rows(marker: 'str', header: 'tuple[str, str]') -> 'list[tuple[str, str]]':
+def documented_rows(marker: str, header: tuple[str, str]) -> list[tuple[str, str]]:
     """``(status, when)`` per row of the first table after ``marker`` in the script's docstring, in order."""
     text = project_status.__doc__
     start = text.index(marker)
@@ -298,7 +298,7 @@ def documented_rows(marker: 'str', header: 'tuple[str, str]') -> 'list[tuple[str
     return rows
 
 
-def alternatives(when: 'str', known: 'dict[str, dict]') -> 'list[dict]':
+def alternatives(when: str, known: dict[str, dict]) -> list[dict]:
     """The inputs a documented *When* cell describes, one per ``, or`` alternative.
 
     Each is ``it carries ``label```` or a phrase of ``known``, as keyword overrides; a
@@ -317,7 +317,7 @@ def alternatives(when: 'str', known: 'dict[str, dict]') -> 'list[dict]':
     return out
 
 
-def condition(when: 'str') -> 'list[dict]':
+def condition(when: str) -> list[dict]:
     """The inputs a *When* cell of the board's table describes."""
     return alternatives(when, {
         'the item is closed or merged': {'closed': True},
@@ -327,8 +327,8 @@ def condition(when: 'str') -> 'list[dict]':
     })
 
 
-def evaluate(*conditions: 'dict') -> 'str':
-    labels = set()  # type: set[str]
+def evaluate(*conditions: dict) -> str:
+    labels: set[str] = set()
     flags = {'closed': False, 'pull_request': False, 'linked_open_pr': False}
     for cond in conditions:
         labels |= cond.get('labels', set())
@@ -345,7 +345,7 @@ class TestDocsAgreeWithCode(unittest.TestCase):
     statuses = project_status.STATUSES
     function = staticmethod(status_for)
     #: The inputs the table leaves to the prose beside it.
-    undocumented = frozenset()  # type: frozenset[str]
+    undocumented: frozenset[str] = frozenset()
 
     def setUp(self) -> None:
         self.rows = self.rows_of()
@@ -380,7 +380,7 @@ class TestDocsAgreeWithCode(unittest.TestCase):
         self.assertIn('PROJECT_TOKEN', text)
 
 
-def issue_condition(when: 'str') -> 'list[dict]':
+def issue_condition(when: str) -> list[dict]:
     """The inputs a *When* cell of the issue-status table describes."""
     return alternatives(when, {
         'a linked pull request is open and not a draft': {'linked': [READY]},
@@ -390,9 +390,9 @@ def issue_condition(when: 'str') -> 'list[dict]':
     })
 
 
-def evaluate_issue(*conditions: 'dict') -> 'object':
-    labels = set()  # type: set[str]
-    linked = []  # type: list[tuple[str, bool]]
+def evaluate_issue(*conditions: dict) -> object:
+    labels: set[str] = set()
+    linked: list[tuple[str, bool]] = []
     started = False
     for cond in conditions:
         labels |= cond.get('labels', set())
@@ -418,7 +418,7 @@ class TestIssueDocsAgreeWithCode(TestDocsAgreeWithCode):
         self.assertIsNone(issue_status_for(['wip'], closed=True, linked=[READY], started=True))
 
 
-def strip_comments(text: 'str') -> 'str':
+def strip_comments(text: str) -> str:
     """``text`` without whole-line ``#`` comments, which may *mention* the forbidden."""
     return '\n'.join(row for row in text.splitlines() if not row.strip().startswith('#'))
 
@@ -441,7 +441,7 @@ SPLICED_SUFFIXES = (('container', 'options'), ('steps', 'working-directory'),
                     ('run', 'working-directory'))
 
 
-def expression_spliced(path: 'tuple[str, ...]') -> 'bool':
+def expression_spliced(path: tuple[str, ...]) -> bool:
     """Whether a ``${{ }}`` at ``path`` is substituted into a command before it runs."""
     if path[-1:] and path[-1] in SHELL_EVALUATED:
         return True
@@ -462,7 +462,7 @@ class UnsupportedYAML(ValueError):
     """A line :func:`scan` cannot read with certainty, so it refuses the file."""
 
 
-def _scalar(value: 'str', lineno: 'int') -> 'str':
+def _scalar(value: str, lineno: int) -> str:
     """``value`` unquoted, or :exc:`UnsupportedYAML` if it is not a one-line scalar.
 
     Single-quoted, double-quoted without escapes, and plain scalars that YAML would
@@ -482,7 +482,7 @@ def _scalar(value: 'str', lineno: 'int') -> 'str':
     return value
 
 
-def scan(text: 'str') -> 'list[tuple[tuple[str, ...], str]]':
+def scan(text: str) -> list[tuple[tuple[str, ...], str]]:
     """Every scalar in a workflow, as ``(key path, value)``; list indices dropped.
 
     A line scan rather than a YAML parser, because it is the guard and a guard
@@ -502,10 +502,10 @@ def scan(text: 'str') -> 'list[tuple[tuple[str, ...], str]]':
 
     """
     lines = text.splitlines()
-    out = []  # type: list[tuple[tuple[str, ...], str]]
-    stack = []  # type: list[tuple[int, str]]
+    out: list[tuple[tuple[str, ...], str]] = []
+    stack: list[tuple[int, str]] = []
     #: Column a line must not be deeper than, when the line before ended in a scalar.
-    inline = None  # type: Optional[int]
+    inline: int | None = None
     i = 0
     # NOTE: not PyPCAPKit's `line` and `item`: tests/_pins.py reads names without their
     # scope, and those name this module's fixtures, so an importer would be no pin.
@@ -570,7 +570,7 @@ def scan(text: 'str') -> 'list[tuple[tuple[str, ...], str]]':
     return out
 
 
-def yaml_pairs(node: 'Any', path: 'tuple[str, ...]' = ()) -> 'Iterator[tuple[tuple[str, ...], str]]':
+def yaml_pairs(node: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], str]]:
     """Every scalar of a parsed workflow, as ``(key path, value)``; list indices dropped.
 
     :func:`scan`'s output, computed from PyYAML's reading instead, for the
@@ -588,7 +588,7 @@ def yaml_pairs(node: 'Any', path: 'tuple[str, ...]' = ()) -> 'Iterator[tuple[tup
         yield path, node.strip() if isinstance(node, str) else str(node)
 
 
-def payload_outside_env(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list[tuple[str, ...]]':
+def payload_outside_env(pairs: Iterable[tuple[tuple[str, ...], str]]) -> list[tuple[str, ...]]:
     """Paths of values reading the event payload, beyond the item number, outside ``env:``."""
     found = []
     for path, value in pairs:
@@ -599,12 +599,12 @@ def payload_outside_env(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list
     return found
 
 
-def spliced(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list[tuple[tuple[str, ...], str]]':
+def spliced(pairs: Iterable[tuple[tuple[str, ...], str]]) -> list[tuple[tuple[str, ...], str]]:
     """The values of ``pairs`` that an expression would be spliced into, as :func:`expression_spliced` reads them."""
     return [(path, value) for path, value in pairs if path and expression_spliced(path)]
 
 
-def evaluate_expression(value: 'str', context: 'dict') -> 'object':
+def evaluate_expression(value: str, context: dict) -> object:
     """Evaluate a workflow value's ``${{ }}`` parts against ``context``.
 
     Enough of the expression language for these workflows' ``concurrency:`` --
@@ -612,7 +612,7 @@ def evaluate_expression(value: 'str', context: 'dict') -> 'object':
     ``||`` returning an operand, as GitHub's do. An unknown context is ``null``.
 
     """
-    def one(expr: 'str') -> 'object':
+    def one(expr: str) -> object:
         expr = re.sub(r'\bgithub\.[\w.]+', lambda m: repr(context.get(m.group(0))), expr)
         expr = expr.replace('&&', ' and ').replace('||', ' or ')
         return eval(expr, {'__builtins__': {}},  # nosec: B307 - test-only, fixed input
@@ -626,7 +626,7 @@ def evaluate_expression(value: 'str', context: 'dict') -> 'object':
     return ''.join(part if n % 2 == 0 else str(one(part)) for n, part in enumerate(parts))
 
 
-def workflow_text(name: 'str') -> 'str':
+def workflow_text(name: str) -> str:
     """The text of the workflow ``name``; the caller skips where :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
@@ -691,6 +691,13 @@ class TestWorkflowSafety(unittest.TestCase):
         self.assertEqual(sorted(types), sorted(['opened', 'reopened', 'labeled', 'unlabeled', 'closed',
                                                 'milestoned', 'demilestoned', 'status_changed']))
 
+    def test_the_pull_request_events(self) -> None:
+        # A draft marked ready changes the status of the issues it closes, and a close or merge moves the
+        # pull request to *Done*.
+        types = [value for path, value in self.pairs if path == ('on', 'pull_request_target', 'types')]
+        self.assertEqual(sorted(types), sorted(['opened', 'reopened', 'labeled', 'unlabeled', 'closed',
+                                                'ready_for_review']))
+
 
 _TITLE = '${{ github.event.issue.title }}'
 _INPUT = '${{ inputs.x }}'
@@ -725,7 +732,7 @@ SHELL_SAFE = (f'      - name: x\n        shell: bash -e {{0}}\n'
               f'        env:\n          X: {_INPUT}\n        run: echo "$X"\n')
 
 
-def _spliced_key_fixtures(value: 'str') -> 'dict[str, tuple[str, tuple[str, ...]]]':
+def _spliced_key_fixtures(value: str) -> dict[str, tuple[str, tuple[str, ...]]]:
     """A workflow per :data:`SPLICED_SUFFIXES` key holding ``value``, with its path."""
     return {
         'container options': (f'jobs:\n  j:\n    container:\n      image: alpine\n      options: {value}\n',
@@ -756,7 +763,7 @@ SPLICED_SAFE = _spliced_key_fixtures('--cpus 1')
 ENV_NAMED_OPTIONS = f'{_STEPS}      - name: x\n        env:\n          options: {_INPUT}\n        run: echo\n'
 
 
-def guard_trips(text: 'str') -> 'bool':
+def guard_trips(text: str) -> bool:
     """Whether :meth:`TestWorkflowSafety.test_no_expression_inside_a_run_script` fails on ``text``."""
     try:
         pairs = scan(text)
@@ -864,7 +871,7 @@ class TestYAMLAgreesWithTheScanner(unittest.TestCase):
         self.doc = _workflows.loads(self.raw)
 
     def test_same_scalars(self) -> None:
-        def norm(pairs: 'Iterable[tuple[tuple[str, ...], str]]') -> 'list[tuple[tuple[str, ...], str]]':
+        def norm(pairs: Iterable[tuple[tuple[str, ...], str]]) -> list[tuple[tuple[str, ...], str]]:
             return sorted((path, ' '.join(str(value).split()).lower()) for path, value in pairs)
         self.assertEqual(norm(scan(self.raw)), norm(yaml_pairs(self.doc)))
 
@@ -912,7 +919,7 @@ class TestConcurrency(unittest.TestCase):
         self.concurrency = {path[1]: value for path, value in scan(workflow_text(WORKFLOW))
                             if path[:1] == ('concurrency',)}
 
-    def group(self, context: 'dict') -> 'object':
+    def group(self, context: dict) -> object:
         return evaluate_expression(self.concurrency['group'], context)
 
     def test_item_events(self) -> None:
@@ -1018,6 +1025,11 @@ class FakeGraphQL:
             raise RuntimeError(f'gh api graphql failed (1): {name} refused')
 
     def __call__(self, query, variables):
+        # GitHub refuses a variable the query does not declare, and a declared non-null one not sent.
+        header = re.search(r'^(?:query|mutation)\((.*)\) \{$', query, re.MULTILINE)
+        declared = dict(re.findall(r'\$(\w+): (\w+!?)(?=,|$)', header[1] if header else ''))
+        required = {name for name, kind in declared.items() if kind.endswith('!')}
+        assert required <= variables.keys() <= declared.keys(), (sorted(variables), declared)
         if 'user(login' in query:
             return {'user': {'projectV2': {'id': self.project_id}}}
         if 'node(id: $project)' in query:
@@ -1086,6 +1098,20 @@ class FakeGraphQL:
                                              'last': {'nodes': last}}}}
 
 
+class TestGhGraphQL(unittest.TestCase):
+    """:func:`util.project_status.gh_graphql` sends the request on standard input and returns its ``data``."""
+
+    def test_the_data_or_the_failure(self) -> None:
+        answered = subprocess.CompletedProcess(['gh'], 0, stdout='{"data": {"a": 1}}', stderr='')
+        refused = subprocess.CompletedProcess(['gh'], 1, stdout='', stderr='gh: Bad credentials (HTTP 401)\n')
+        with mock.patch.object(project_status.subprocess, 'run', side_effect=[answered, refused]) as run:
+            self.assertEqual(project_status.gh_graphql('{ a }', {'x': 1}), {'a': 1})
+            with self.assertRaisesRegex(RuntimeError, r'^gh api graphql failed \(1\): gh: Bad credentials'):
+                project_status.gh_graphql('{ a }', {})
+        self.assertEqual(run.call_args_list[0].args, (['gh', 'api', 'graphql', '--input', '-'],))
+        self.assertEqual(run.call_args_list[0].kwargs['input'], '{"query": "{ a }", "variables": {"x": 1}}')
+
+
 class TestBoardSync(unittest.TestCase):
     """The script against a fake endpoint: what it mutates, and when it skips."""
 
@@ -1126,8 +1152,10 @@ class TestBoardSync(unittest.TestCase):
 
     def test_merged_is_done(self) -> None:
         fake = FakeGraphQL([item(9, 'wip', state='MERGED', kind='PullRequest', on_board='In review')])
-        self.run_main(['--item', '9'], fake)
+        _, out = self.run_main(['--item', '9'], fake)
         self.assertEqual(fake.mutations, [('set', 'PVTI_9', OPTIONS['Done'])])
+        # A board write alone counts as a change.
+        self.assertIn('1 of 1 item(s) changed', out)
 
     def test_dry_run_mutates_nothing(self) -> None:
         fake = FakeGraphQL([item(5, 'wip', on_board='Pending')])
@@ -1153,6 +1181,23 @@ class TestBoardSync(unittest.TestCase):
         self.assertEqual(fake.mutations, [('set', 'PVTI_1', OPTIONS['WIP']),
                                           ('set', 'PVTI_2', OPTIONS['Done'])])
 
+    def test_a_reconcile_dates_its_closed_search_from_today_by_default(self) -> None:
+        """The nightly run passes no ``today``: the recently closed are counted back from the current date."""
+        fake = FakeGraphQL([item(1, 'wip', on_board='Pending')])
+        before = datetime.date.today()
+        with mock.patch.dict(os.environ, {'GH_TOKEN': 'x'}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(project_status.main(['--reconcile', '--repo', REPO], graphql=fake), 0)
+        since = {(day - datetime.timedelta(days=project_status.RECENT_DAYS)).isoformat()
+                 for day in (before, datetime.date.today())}
+        self.assertIn(fake.searches[1], {f'repo:{REPO} is:closed closed:>={day}' for day in since})
+
+    def test_a_mode_is_required(self) -> None:
+        fake = FakeGraphQL([item(1, 'wip', on_board='Pending')])
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
+            self.run_main([], fake)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual((fake.searches, fake.mutations), ([], []))
+
     def test_a_complete_reconcile_does_not_warn(self) -> None:
         _, out = self.run_main(['--reconcile'], FakeGraphQL([item(1, on_board='Pending')]))
         self.assertNotIn('::warning', out)
@@ -1165,6 +1210,13 @@ class TestBoardSync(unittest.TestCase):
         self.assertNotIn('::warning', out)
         self.assertEqual([mutation for mutation in fake.mutations if mutation[0] == 'set'],
                          [('set', f'PVTI_{number}', OPTIONS['WIP']) for number in range(1, 6)])
+
+    def test_a_search_returning_all_it_matched_at_the_cap_is_whole(self) -> None:
+        fake = FakeGraphQL([item(1, 'wip', on_board='Pending')])
+        with mock.patch.object(project_status, 'SEARCH_LIMIT', 1):
+            code, out = self.run_main(['--reconcile'], fake)
+        self.assertEqual(code, 0)
+        self.assertNotIn('::warning', out)
 
     def test_a_truncated_reconcile_warns(self) -> None:
         # Search returns at most 1000 results; issueCount still says how many matched.
@@ -1338,9 +1390,12 @@ class TestIssueStatusSync(unittest.TestCase):
 
     def test_a_write_that_reopened_an_issue_closes_it_again(self) -> None:
         cases = [
+            (('COMPLETED', None), ('close', 'node-3', 'COMPLETED', None), 'COMPLETED'),
             (('NOT_PLANNED', None), ('close', 'node-3', 'NOT_PLANNED', None), 'NOT_PLANNED'),
             (('DUPLICATE', 'node-9'), ('close', 'node-3', 'DUPLICATE', 'node-9'), 'DUPLICATE'),
             ((None, None), ('close', 'node-3', None, None), 'no reason'),
+            # A reason closeIssue does not take is left out.
+            (('REOPENED', None), ('close', 'node-3', None, None), 'no reason'),
         ]
         for closed, close, reason in cases:
             with self.subTest(closed=closed):
@@ -1349,6 +1404,20 @@ class TestIssueStatusSync(unittest.TestCase):
                 self.assertEqual(fake.issue_writes, [('status', 'node-3', STATUS_IDS['In progress']), close])
                 self.assertIn('::warning title=Project Status::#3 closed while its status was being set, which '
                               f'reopened it; closed it again ({reason}).', out)
+
+    def test_a_write_that_left_an_issue_closed_closes_nothing(self) -> None:
+        fake = FakeGraphQL([item(3, 'wip', on_board='WIP')], closed_meanwhile={3: ('COMPLETED', None)})
+        reopened = fake.set_status
+
+        def set_status(issue, status):
+            answer = reopened(issue, status)
+            answer['setIssueStatus']['issue']['state'] = 'CLOSED'
+            return answer
+
+        fake.set_status = set_status
+        _, out = self.run_main(['--item', '3'], fake)
+        self.assertEqual(fake.issue_writes, [('status', 'node-3', STATUS_IDS['In progress'])])
+        self.assertNotIn('closed it again', out)
 
     def test_a_pull_request_syncs_the_issues_it_closes(self) -> None:
         fake = FakeGraphQL([item(10, kind='PullRequest', on_board='In review', closes=(11,)),
@@ -1360,9 +1429,13 @@ class TestIssueStatusSync(unittest.TestCase):
 
     def test_a_merge_into_the_default_branch_leaves_its_issues_status(self) -> None:
         # GitHub closes the issues as the merge lands; an open status would reopen them.
-        for base, writes in (('main', []), ('develop', [('status', 'node-11', STATUS_IDS['In progress'])])):
-            with self.subTest(base=base):
-                fake = FakeGraphQL([item(10, kind='PullRequest', state='MERGED', base=base, on_board='Done',
+        # An open one into it closes none, so its issues are synced.
+        for state, base, board, writes in (
+                ('MERGED', 'main', 'Done', []),
+                ('MERGED', 'develop', 'Done', [('status', 'node-11', STATUS_IDS['In progress'])]),
+                ('OPEN', 'main', 'In review', [('status', 'node-11', STATUS_IDS['In progress'])])):
+            with self.subTest(state=state, base=base):
+                fake = FakeGraphQL([item(10, kind='PullRequest', state=state, base=base, on_board=board,
                                          closes=(11,)),
                                     item(11, 'wip', on_board='Pending', links=[MERGED])], statuses={11: 'In review'})
                 self.run_main(['--item', '10'], fake)
@@ -1485,6 +1558,14 @@ class TestTheWorkflowCommands(unittest.TestCase):
         self.run_main(['--reconcile'], fake)
         self.assertEqual(fake.searches[0], f'repo:{REPO} is:open')
 
+    def test_the_repo_is_github_repository_else_this_one(self) -> None:
+        for env, expected in (({'GITHUB_REPOSITORY': 'o/r'}, 'o/r'), ({}, REPO), ({'GITHUB_REPOSITORY': ''}, REPO)):
+            fake = FakeGraphQL([])
+            with self.subTest(env=env), mock.patch.dict(os.environ, dict(env, GH_TOKEN='x'), clear=True), \
+                    mock.patch.object(project_status, 'fetch_item', side_effect=LookupError) as fetch:
+                self.assertRaises(LookupError, project_status.main, ['--item', '5'], graphql=fake)
+                self.assertEqual(fetch.call_args.args[1:], (expected, 5))
+
     def test_a_percent_in_the_repository_is_escaped(self) -> None:
         """Escaped all the same, though ``%`` is not in a repository name GitHub allows."""
         fake = FakeGraphQL([], issue_count=1)
@@ -1525,14 +1606,12 @@ class TestTheStepRunsTheFetchedScript(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt' or shutil.which('bash') is None:  # pragma: no cover
             self.skipTest('the step is a bash script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-157-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-')))
         self.bin = self.tmp / 'bin'
         self.bin.mkdir()
         (self.bin / 'gh.py').write_text(FAKE_GH, encoding='utf-8')
         for name, text in (('gh', f'#!/bin/sh\nexec "{sys.executable}" "{self.bin / "gh.py"}" "$@"\n'),
-                           ('python3', f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')):
+                           ('python3', f'#!/bin/sh\nexec "{sys.executable}" -B "$@"\n')):
             (self.bin / name).write_text(text, encoding='utf-8')
             (self.bin / name).chmod(0o755)
         self.temp = self.tmp / 'runner-temp'
@@ -1561,7 +1640,7 @@ class TestTheStepRunsTheFetchedScript(unittest.TestCase):
         # And the copy, run as the step runs it, imports the copy beside it as `_actions`, and no `util` module.
         with (self.temp / '_actions.py').open('a', encoding='utf-8') as helper:
             helper.write(PROBE)
-        imported = subprocess.run([sys.executable, str(self.temp / 'project_status.py'), '--help'],  # nosec: B603
+        imported = subprocess.run([sys.executable, '-B', str(self.temp / 'project_status.py'), '--help'],  # nosec: B603
                                   cwd=self.tmp, env=self.env, capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(imported.returncode, 0, imported.stderr[-2000:])
         probed = [(name, pathlib.Path(path).resolve())

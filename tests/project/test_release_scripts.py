@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
 """#160: the :file:`util/release_*.py` scripts, run as Create Release's steps run them.
 
 * :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of
   a scratch bare repository, standing in for ``origin``.
-* :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``.
+* :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``,
+  and its ``--jq`` filter with ``jq`` over a release's assets.
 * :class:`TestReleaseConda` reads stand-in Anaconda replies, retried through a
   stand-in opener as ``curl --retry 3`` retries, within the ``conda`` job's cap
   (#425), runs ``build`` against a stand-in ``conda``, and ``downloaded`` over a
@@ -40,7 +40,7 @@ from tests import _workflows
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Optional
+    from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 UTIL = ROOT / 'util'
@@ -50,7 +50,7 @@ MAINTENANCE = {'maintenance.auto': 'false', 'maintenance.autoDetach': 'false', '
 BARE = {**MAINTENANCE, 'receive.autogc': 'false'}
 
 
-def load(name: 'str') -> 'ModuleType':
+def load(name: str) -> ModuleType:
     """:file:`util/<name>.py`, which is a script and not a package, with :file:`util/` on :data:`sys.path`."""
     spec = importlib.util.spec_from_file_location(name, UTIL / f'{name}.py')
     assert spec is not None and spec.loader is not None
@@ -68,7 +68,7 @@ release_status = load('release_status')
 release_upload = load('release_upload')
 
 
-def outputs(path: 'pathlib.Path') -> 'dict[str, str]':
+def outputs(path: pathlib.Path) -> dict[str, str]:
     """The ``name=value`` and ``name<<EOF`` outputs in the ``$GITHUB_OUTPUT`` file at ``path``."""
     found, lines = {}, iter(path.read_text(encoding='utf-8').splitlines()) if path.exists() else iter(())
     for line in lines:
@@ -84,9 +84,7 @@ class Scratch(unittest.TestCase):
     """A scratch directory, and an environment isolated from the caller's git and ``PATH`` extras."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-160-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-160-')))
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         home = self.root / 'home'
@@ -98,16 +96,16 @@ class Scratch(unittest.TestCase):
                     'XDG_CONFIG_HOME': str(home / '.config'), 'GIT_CONFIG_NOSYSTEM': '1', 'LC_ALL': 'C',
                     'GITHUB_OUTPUT': str(self.output), 'GITHUB_REPOSITORY': 'JarryShaw/DictDumper'}
 
-    def stub(self, name: 'str', source: 'str') -> 'None':
+    def stub(self, name: str, source: str) -> None:
         """Put a Python program named ``name`` first on ``PATH``."""
         path = self.bin / name
         path.write_text(f'#!{sys.executable}\n{source}', encoding='utf-8')
         path.chmod(0o755)
 
-    def script(self, name: 'str', *args: 'str', cwd: 'Optional[pathlib.Path]' = None,
-               **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    def script(self, name: str, *args: str, cwd: pathlib.Path | None = None,
+               **env: str) -> subprocess.CompletedProcess[str]:
         """Run ``python util/<name>.py args`` as a step runs it, ``env`` on top of :attr:`env`."""
-        return subprocess.run([sys.executable, str(UTIL / f'{name}.py'), *args], cwd=cwd or self.root,  # nosec
+        return subprocess.run([sys.executable, '-B', str(UTIL / f'{name}.py'), *args], cwd=cwd or self.root,  # nosec
                               env={**self.env, **env}, capture_output=True, text=True, check=False, timeout=120)
 
 
@@ -133,21 +131,21 @@ class TestReleaseTags(Scratch):
         self.run_sha = self.git('rev-parse', 'HEAD')
         self.git('push', '-q', 'origin', 'HEAD:refs/heads/main')
 
-    def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'str':
+    def git(self, *args: str, cwd: pathlib.Path | None = None) -> str:
         result = subprocess.run(['git', *args], cwd=cwd or self.clone, env=self.env, check=True,  # nosec: B603 B607
                                 capture_output=True, text=True, timeout=60)
         return result.stdout.strip()
 
-    def tag_origin(self, tag: 'str', commit: 'str') -> 'None':
+    def tag_origin(self, tag: str, commit: str) -> None:
         """Tag ``commit`` on ``origin`` alone, as a tag pushed from elsewhere."""
         self.git('tag', '-m', tag, tag, commit, cwd=self.origin)
 
-    def remote_refs(self) -> 'dict[str, str]':
+    def remote_refs(self) -> dict[str, str]:
         lines = self.git('for-each-ref', '--format=%(refname) %(objecttype) %(*objectname)%(objectname)',
                          cwd=self.origin).splitlines()
         return {ref: rest for ref, _, rest in (line.partition(' ') for line in lines)}
 
-    def tags(self, command: 'str', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    def tags(self, command: str, **env: str) -> subprocess.CompletedProcess[str]:
         return self.script('release_tags', command, cwd=self.clone, DICTDUMPER_RUN_SHA=self.run_sha, **env)
 
     def test_check_passes_where_every_tag_names_the_run_commit(self) -> None:
@@ -257,6 +255,17 @@ class TestReleaseTags(Scratch):
                 self.assertEqual(set(after) - set(before), set() if hidden else {'refs/tags/conda-1.0.0+0'})
 
 
+#: What ``release view`` writes for a release holding the source distribution and a
+#: partial upload, as :data:`ASSETS` gives them.
+VIEW = 'dictdumper-1.0.0.tar.gz\tuploaded\npartial.whl\tstarter\n'
+#: The assets ``gh release view --json assets`` writes for that release, some fields left out.
+ASSETS = {'assets': [
+    {'apiUrl': 'https://api.github.com/repos/JarryShaw/DictDumper/releases/assets/1', 'contentType': 'application/gzip',
+     'downloadCount': 3, 'label': 'Source distribution', 'name': 'dictdumper-1.0.0.tar.gz', 'size': 52034,
+     'state': 'uploaded'},
+    {'apiUrl': 'https://api.github.com/repos/JarryShaw/DictDumper/releases/assets/2', 'contentType': 'application/zip',
+     'downloadCount': 0, 'label': '', 'name': 'partial.whl', 'size': 0, 'state': 'starter'},
+]}
 #: A ``gh`` that logs its arguments, prints ``$GH_VIEW`` for ``release view``,
 #: and exits ``$GH_VIEW_STATUS`` or ``$GH_UPLOAD_STATUS``.
 FAKE_GH = '''\
@@ -281,16 +290,28 @@ class TestReleaseUpload(Scratch):
         for name in ('dictdumper-1.0.0-cp315-none-any.whl', 'dictdumper-1.0.0.tar.gz', 'partial.whl'):
             (self.root / 'dist' / name).write_text(name, encoding='utf-8')
 
-    def upload(self, assets: 'str', view: 'str' = '', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    def upload(self, assets: str, view: str = '', **env: str) -> subprocess.CompletedProcess[str]:
         return self.script('release_upload', DICTDUMPER_RELEASE_TAG='v1.0.0', DICTDUMPER_ASSETS=assets,
                            GH_LOG=str(self.log), GH_VIEW=view, **env)
 
-    def calls(self) -> 'list[str]':
+    def calls(self) -> list[str]:
         return self.log.read_text(encoding='utf-8').splitlines()
 
+    @unittest.skipIf(shutil.which('jq') is None, 'needs jq')
+    def test_the_filter_reads_each_assets_name_and_state(self) -> None:
+        """:data:`~util.release_upload.ASSETS_JQ`, run with ``jq -r`` as gh runs a ``--jq``, over :data:`ASSETS`."""
+        jq = [str(shutil.which('jq')), '-r', release_upload.ASSETS_JQ]
+        done = subprocess.run(jq, input=json.dumps(ASSETS), capture_output=True, text=True, check=True,  # nosec: B603
+                              timeout=30)
+        self.assertEqual(done.stdout, VIEW)
+        self.assertEqual(release_upload.states(done.stdout),
+                         {'dictdumper-1.0.0.tar.gz': 'uploaded', 'partial.whl': 'starter'})
+
+    def test_a_name_listed_twice_keeps_its_last_state(self) -> None:
+        self.assertEqual(release_upload.states('a.whl\tstarter\na.whl\tuploaded\n'), {'a.whl': 'uploaded'})
+
     def test_each_state_is_handled(self) -> None:
-        view = 'dictdumper-1.0.0.tar.gz\tuploaded\npartial.whl\tstarter\n'
-        result = self.upload('dist/*', view)
+        result = self.upload('dist/*', VIEW)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         repo = '--repo JarryShaw/DictDumper'
         self.assertEqual(self.calls(), [
@@ -298,8 +319,11 @@ class TestReleaseUpload(Scratch):
             f'release upload v1.0.0 dist/dictdumper-1.0.0-cp315-none-any.whl {repo}',
             f'release upload v1.0.0 dist/partial.whl {repo} --clobber',
         ])
-        self.assertIn('::notice title=dictdumper-1.0.0.tar.gz already on v1.0.0::', result.stdout)
-        self.assertIn("::warning title=partial.whl uploaded again::v1.0.0 holds it in state 'starter'", result.stdout)
+        self.assertEqual([line for line in result.stdout.splitlines() if line.startswith('::')], [
+            "::notice title=dictdumper-1.0.0.tar.gz already on v1.0.0::Left as published: this run's rebuild is not "
+            'byte-identical to it.',
+            "::warning title=partial.whl uploaded again::v1.0.0 holds it in state 'starter', not 'uploaded', so this "
+            'file replaces it.'])
         self.assertIn('dictdumper-1.0.0-cp315-none-any.whl -> v1.0.0', result.stdout)
 
     def test_a_pattern_matching_nothing_is_an_error(self) -> None:
@@ -337,14 +361,14 @@ CURL_WAITS = (1, 2, 4)
 CONDA_REST = 5
 
 
-def opener(*answers: 'Any') -> 'mock.MagicMock':
+def opener(*answers: Any) -> mock.MagicMock:
     """A stand-in ``urlopen`` that raises each exception of ``answers`` in turn and replies each status with a body.
 
     A status is ``(status, body)``: a ``200`` opens a reply whose body is ``body`` as JSON, and any other raises
     :exc:`urllib.error.HTTPError` with it, as ``urlopen`` does.
 
     """
-    def answer(url: 'str', timeout: 'float') -> 'Any':  # pylint: disable=unused-argument
+    def answer(url: str, timeout: float) -> Any:  # pylint: disable=unused-argument
         given = next(queue)
         if isinstance(given, BaseException):
             raise given
@@ -390,12 +414,12 @@ class TestReleaseConda(Scratch):
             with self.subTest(reply=reply):
                 self.assertFalse(release_conda.published(reply, 'noarch', 'py'))
 
-    def leg(self, fetched: 'tuple[int, Any]', runner: 'str' = 'ubuntu-latest') -> 'tuple[int, str]':
+    def leg(self, fetched: tuple[int, Any], runner: str = 'ubuntu-latest') -> tuple[int, str]:
         # No DICTDUMPER_PYTHON_VERSION: one package serves every Python (#384).
         env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_CONDA_OS': runner, 'GITHUB_OUTPUT': str(self.output)}
         printed = io.StringIO()
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed), \
-                mock.patch.object(release_conda, 'fetch', return_value=fetched) as fetch:
+        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
+              mock.patch.object(release_conda, 'fetch', return_value=fetched) as fetch):
             status = release_conda.main(['leg'])
         fetch.assert_called_once_with('https://api.anaconda.org/release/jarryshaw/dictdumper/1.0.0')
         return status, printed.getvalue()
@@ -404,6 +428,7 @@ class TestReleaseConda(Scratch):
         for fetched, runner, exists in (((200, REPLY), 'ubuntu-latest', 'true'),
                                         ((200, PER_PLATFORM), 'ubuntu-latest', 'false'),
                                         ((200, REPLY), 'macos-latest', 'false'),
+                                        ((203, REPLY), 'ubuntu-latest', 'false'),
                                         ((404, None), 'ubuntu-latest', 'false'),
                                         ((0, None), 'ubuntu-latest', 'false')):
             with self.subTest(fetched=fetched[0], runner=runner):
@@ -412,6 +437,15 @@ class TestReleaseConda(Scratch):
                 self.assertEqual(status, 0)
                 self.assertEqual(outputs(self.output), {'DICTDUMPER_LEG_EXISTS': exists})
                 self.assertEqual('::notice title=Conda leg already published::' in printed, exists == 'true')
+
+    def test_a_leg_anaconda_has_is_not_uploaded_again(self) -> None:
+        if not _workflows.WORKFLOWS.is_dir():
+            self.skipTest('.github/ is not shipped in the source distribution')
+        steps = _workflows.steps('create-release.yml', 'conda')
+        (check,) = [step for step in steps if step.get('id') == 'check_leg']
+        self.assertEqual(check['run'], 'python3 util/release_conda.py leg')
+        (upload,) = [step for step in steps if step.get('name') == 'Upload conda packages to Anaconda']
+        self.assertEqual(upload['if'], "${{ steps.check_leg.outputs.DICTDUMPER_LEG_EXISTS != 'true' }}")
 
     def test_fetch_reads_a_reply_and_survives_a_failure(self) -> None:
         reply = self.root / 'reply.json'
@@ -423,13 +457,13 @@ class TestReleaseConda(Scratch):
             self.assertEqual(release_conda.fetch((self.root / 'missing').as_uri()), (0, None))
         self.assertEqual(sleep.call_count, len(release_conda.WAITS))
         refused = release_conda.urllib.error.HTTPError(release_conda.ANACONDA_URL, 404, 'Not Found', {}, None)
-        with self.subTest(error='HTTPError'), mock.patch.object(release_conda.time, 'sleep'), \
-                mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=refused):
+        with (self.subTest(error='HTTPError'), mock.patch.object(release_conda.time, 'sleep'),
+              mock.patch.object(release_conda.urllib.request, 'urlopen', side_effect=refused)):
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (404, None))
         # read() answers (0, None) for a thread that raised too, so request() is read directly, over each failure it
         # meets: OSErrors, json.load()'s JSONDecodeError (a ValueError) and HTTPExceptions that are no OSError (#415).
 
-        def reply(**read: 'Any') -> 'mock.MagicMock':
+        def reply(**read: Any) -> mock.MagicMock:
             answer = mock.MagicMock(status=200)
             answer.__enter__.return_value = answer
             answer.read.configure_mock(**read)
@@ -444,11 +478,11 @@ class TestReleaseConda(Scratch):
             with self.subTest(error=error), mock.patch.object(release_conda.urllib.request, 'urlopen', **urlopen):
                 self.assertEqual(release_conda.request(release_conda.ANACONDA_URL), (0, None))
 
-    def fetched(self, *answers: 'Any') -> 'tuple[tuple[int, Any], int, list[float]]':
+    def fetched(self, *answers: Any) -> tuple[tuple[int, Any], int, list[float]]:
         """:func:`release_conda.fetch`'s answer, its reads and its waits, over :func:`opener`'s ``answers``."""
         urlopen = opener(*answers)
-        with mock.patch.object(release_conda.urllib.request, 'urlopen', urlopen), \
-                mock.patch.object(release_conda.time, 'sleep') as sleep:
+        with (mock.patch.object(release_conda.urllib.request, 'urlopen', urlopen),
+              mock.patch.object(release_conda.time, 'sleep') as sleep):
             answer = release_conda.fetch(release_conda.ANACONDA_URL)
         return answer, urlopen.call_count, [call.args[0] for call in sleep.call_args_list]
 
@@ -478,16 +512,16 @@ class TestReleaseConda(Scratch):
         clock = [0.0]
         deadline, cost = release_conda.DEADLINE, 58.5
 
-        def lagging(url: 'str', seconds: 'float') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def lagging(url: str, seconds: float) -> tuple[int, Any]:  # pylint: disable=unused-argument
             clock[0] += min(cost, seconds)
             return 503, None
 
-        def wait(seconds: 'float') -> 'None':
+        def wait(seconds: float) -> None:
             clock[0] += seconds
 
-        with mock.patch.object(release_conda, 'read', side_effect=lagging) as read, \
-                mock.patch.object(release_conda.time, 'monotonic', side_effect=lambda: clock[0]), \
-                mock.patch.object(release_conda.time, 'sleep', side_effect=wait) as sleep:
+        with (mock.patch.object(release_conda, 'read', side_effect=lagging) as read,
+              mock.patch.object(release_conda.time, 'monotonic', side_effect=lambda: clock[0]),
+              mock.patch.object(release_conda.time, 'sleep', side_effect=wait) as sleep):
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (503, None))
         self.assertEqual([call.args[1] for call in read.call_args_list],
                          [deadline, deadline - cost - 1, deadline - 2 * cost - 3])
@@ -499,17 +533,22 @@ class TestReleaseConda(Scratch):
         release = threading.Event()
         self.addCleanup(release.set)
 
-        def stalled(url: 'str') -> 'tuple[int, Any]':  # pylint: disable=unused-argument
+        def stalled(url: str) -> tuple[int, Any]:  # pylint: disable=unused-argument
             release.wait(60)
             return 200, REPLY
 
-        with mock.patch.object(release_conda, 'request', side_effect=stalled) as request, \
-                mock.patch.object(release_conda, 'DEADLINE', 0.5):
+        before = set(threading.enumerate())
+        with (mock.patch.object(release_conda, 'request', side_effect=stalled) as request,
+              mock.patch.object(release_conda, 'DEADLINE', 0.5)):
             start = time.monotonic()
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (0, None))
             elapsed = time.monotonic() - start
         self.assertEqual(request.call_count, 1)
         self.assertLess(elapsed, 10)
+        # The stalled read is left to a daemon thread, which ends with the script.
+        left = [thread for thread in threading.enumerate() if thread not in before]
+        self.assertTrue(left)
+        self.assertTrue(all(thread.daemon for thread in left), left)
 
     def test_the_deadline_holds_the_waits_and_two_stalled_reads_inside_the_job(self) -> None:
         self.assertGreaterEqual(release_conda.DEADLINE, sum(release_conda.WAITS) + 2 * TIMEOUT)
@@ -527,7 +566,7 @@ class TestReleaseConda(Scratch):
             self.assertEqual(release_conda.fetch(release_conda.ANACONDA_URL), (200, REPLY))
         self.assertEqual(urlopen.call_args.kwargs, {'timeout': TIMEOUT})
 
-    def build(self, built: 'str', runner: 'str' = 'ubuntu-latest', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    def build(self, built: str, runner: str = 'ubuntu-latest', **env: str) -> subprocess.CompletedProcess[str]:
         self.stub('conda', FAKE_CONDA)
         return self.script('release_conda', 'build', DICTDUMPER_CONDA_OS=runner, DICTDUMPER_PYTHON_VERSION='3.13',
                            CONDA_LOG=str(self.root / 'conda.log'), CONDA_BUILT=built, TMPDIR=str(self.root), **env)
@@ -565,6 +604,7 @@ class TestReleaseConda(Scratch):
                 result = self.build(built, runner)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f'::error title={title}::', result.stdout)
+                self.assertEqual(result.stdout.count('::error '), 1, result.stdout)
                 self.assertNotIn('packages', outputs(self.output))
 
     def test_a_failing_or_missing_conda_ends_with_its_status(self) -> None:
@@ -574,7 +614,7 @@ class TestReleaseConda(Scratch):
                              DICTDUMPER_PYTHON_VERSION='3.13', PATH=str(self.bin), TMPDIR=str(self.root))
         self.assertEqual(result.returncode, 127)
 
-    def downloaded(self, *names: 'str') -> 'subprocess.CompletedProcess[str]':
+    def downloaded(self, *names: str) -> subprocess.CompletedProcess[str]:
         directory = self.root / 'conda-package'
         directory.mkdir()
         for name in names:
@@ -618,6 +658,7 @@ STATUS_CASES = (
      'notice', 'Nothing to release', 0),
     ({'DICTDUMPER_UNIT_TESTS': 'failure', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
     ({'DICTDUMPER_UNIT_TESTS': 'cancelled', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
+    ({'DICTDUMPER_UNIT_TESTS': 'abandoned', **SKIPPED}, 'warning', 'Release blocked by the test gate', 0),
     ({**SKIPPED, 'DICTDUMPER_GITHUB_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
     ({'DICTDUMPER_PYPI_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
     ({'DICTDUMPER_TAG_JOB': 'cancelled', **CONDA_SKIPPED}, 'warning', 'Release did not complete', 0),
@@ -642,6 +683,21 @@ class TestReleaseStatus(Scratch):
                 self.assertEqual(result.returncode, status, result.stdout + result.stderr)
                 self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
                 self.assertTrue(result.stdout.startswith(f'::{level} title={title}::'), result.stdout)
+
+    def test_a_job_no_runner_acquired_did_not_complete(self) -> None:
+        """Create Release run 51703280274's ``env:``: a ``conda-test`` leg no runner acquired left it
+        ``abandoned``, which GitHub does not document, and ``conda`` skipped after it. Any result but ``success``
+        or ``skipped`` reads so, a value GitHub adds later included."""
+        for result in ('abandoned', 'a-result-github-adds-later'):
+            with self.subTest(result=result):
+                proc = self.script('release_status', **{**COMPLETE, 'DICTDUMPER_CONDA_TEST_JOB': result,
+                                                        'DICTDUMPER_CONDA_JOB': 'skipped'})
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(proc.stdout.splitlines(), [
+                    '::warning title=Release did not complete::github=success tag=success pypi=success '
+                    f'conda-build=success conda-test={result} conda=skipped for 1.0.0. A release job did not '
+                    'complete: it failed, was cancelled, got no runner or had its approval rejected, so the jobs '
+                    "after it skipped; see its log or annotations, then re-run this run's failed jobs."])
 
     def test_the_complete_notice_names_every_job(self) -> None:
         result = self.script('release_status', **COMPLETE)

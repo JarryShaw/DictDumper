@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: the Python versions are declared once, in :file:`.github/python-versions.toml`.
 
 :file:`util/python_versions.py` reads the file, and each workflow takes its
@@ -41,7 +40,7 @@ from tests import _workflows
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'python_versions.py'
@@ -61,7 +60,7 @@ FIXTURE = {
 }
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/python_versions.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('python_versions', SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -73,19 +72,19 @@ def load_script() -> 'ModuleType':
 python_versions = load_script()
 
 
-def checkout() -> 'None':
+def checkout() -> None:
     """Skip the caller where :file:`.github/` is missing, as in the source distribution."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
 
 
-def live_outputs() -> 'dict[str, str]':
+def live_outputs() -> dict[str, str]:
     """Every output the script writes for the file as it stands."""
     checkout()
     return python_versions.outputs(python_versions.load())
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     checkout()
     return _workflows.load(name)
 
@@ -98,7 +97,7 @@ LIGHT = re.compile(r"\$\{\{ fromJSON\(needs\.changes\.outputs\.test-only == 'tru
                    r'(?P<cut>needs\.[\w-]+\.outputs\.[\w-]+) \|\| (?P<full>needs\.[\w-]+\.outputs\.[\w-]+)\) \}\}')
 
 
-def script_output(name: 'str', job_id: 'str', ref: 'str') -> 'str':
+def script_output(name: str, job_id: str, ref: str) -> str:
     """The script output that reference ``ref``, read in job ``job_id``, ends at.
 
     A ``needs`` reference is followed through the job it names, which must be in
@@ -122,7 +121,7 @@ def script_output(name: 'str', job_id: 'str', ref: 'str') -> 'str':
     return output
 
 
-def resolve(name: 'str', job_id: 'str', text: 'Any') -> 'Any':
+def resolve(name: str, job_id: str, text: Any) -> Any:
     """What ``text`` reads from the script's outputs, or :data:`None` if it reads none."""
     match = READ.fullmatch(str(text).strip())
     if match is None:
@@ -133,7 +132,7 @@ def resolve(name: 'str', job_id: 'str', text: 'Any') -> 'Any':
     return json.loads(values[output]) if match.group(1) else values[output]
 
 
-def matrix(name: 'str', job_id: 'str', light: 'bool' = False) -> 'dict[str, Any]':
+def matrix(name: str, job_id: str, light: bool = False) -> dict[str, Any]:
     """Job ``job_id``'s ``strategy.matrix``, each expression read from the script.
 
     A :data:`LIGHT` matrix is read as a push expands it, or with ``light`` as a
@@ -153,7 +152,7 @@ def matrix(name: 'str', job_id: 'str', light: 'bool' = False) -> 'dict[str, Any]
     return {key: resolve(name, job_id, value) if isinstance(value, str) else value for key, value in raw.items()}
 
 
-def legs(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+def legs(spec: dict[str, Any]) -> list[dict[str, Any]]:
     """The matrix combinations GitHub expands ``spec`` to, in its order.
 
     The original combinations are the base axes' product, less each one an
@@ -166,12 +165,12 @@ def legs(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
     """
     spec = dict(spec)
     include, exclude = spec.pop('include', []), spec.pop('exclude', [])
-    originals = [{}] if spec else []  # type: list[dict[str, Any]]
+    originals: list[dict[str, Any]] = [{}] if spec else []
     for key, values in spec.items():
         originals = [dict(combo, **{key: str(value)}) for combo in originals for value in values]
     originals = [combo for combo in originals
                  if not any(all(combo.get(key) == str(value) for key, value in entry.items()) for entry in exclude)]
-    added = []  # type: list[dict[str, Any]]
+    added: list[dict[str, Any]] = []
     for entry in include:
         entry = {key: str(value) if key in spec else value for key, value in entry.items()}
         matched = [combo for combo in originals
@@ -183,17 +182,21 @@ def legs(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
     return originals + added
 
 
-def setups(job: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+def setups(job: dict[str, Any]) -> list[dict[str, Any]]:
     """A job's setup-python steps."""
     return [step for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/setup-python@')]
 
 
-def toml(value: 'Any') -> 'str':
+def toml(value: Any) -> str:
     """``value`` as a TOML value, every table inline; JSON's string escapes are TOML's."""
     if isinstance(value, str):
         return json.dumps(value)
     if isinstance(value, dict):
         return '{%s}' % ', '.join(f'{json.dumps(key)} = {toml(item)}' for key, item in value.items())
+    if isinstance(value, list):
+        return '[%s]' % ', '.join(map(toml, value))
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
     raise TypeError(f'no TOML for {value!r}')
 
 
@@ -201,18 +204,16 @@ class TestTheFileAndTheScript(unittest.TestCase):
     """The file is well formed, and the script reads it as a runner's ``python3`` would."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
 
-    def write(self, data: 'dict[str, Any]') -> 'pathlib.Path':
+    def write(self, data: dict[str, Any]) -> pathlib.Path:
         """``data`` written as a version file, one top-level key per line."""
         path = self.tmp / 'python-versions.toml'
         path.write_text(''.join(f'{json.dumps(key)} = {toml(value)}\n' for key, value in data.items()),
                         encoding='utf-8')
         return path
 
-    def main(self, *argv: 'str', github_output: 'Optional[str]' = None) -> 'tuple[int, str]':
+    def main(self, *argv: str, github_output: str | None = None) -> tuple[int, str]:
         """The script's ``main`` run in this process, with its status and stdout."""
         environ = {key: value for key, value in os.environ.items() if key != 'GITHUB_OUTPUT'}
         if github_output is not None:
@@ -223,7 +224,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
         return status, stdout.getvalue()
 
     @staticmethod
-    def parse_github_output(text: 'str') -> 'dict[str, str]':
+    def parse_github_output(text: str) -> dict[str, str]:
         """``$GITHUB_OUTPUT`` as the runner reads it: ``name=value`` lines."""
         return dict(line.split('=', 1) for line in text.splitlines())
 
@@ -248,6 +249,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'a misspelt version': 'cpython 3.14.0: not spelt as',
             'a free-threaded build': 'cpython 3.14t: not spelt as',
             'an unknown key': 'cpython 3.13: an entry is {"tier": ...}, and nothing else',
+            'an entry that is no table': 'cpython 3.13: an entry is {"tier": ...}, and nothing else',
             'out of order': 'cpython: list the versions oldest first',
             'latest is not supported': "latest '3.11' is not a supported CPython version",
             'latest is not the newest': "latest '3.12' is not the newest supported CPython version",
@@ -256,6 +258,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'no latest': 'the top level holds "latest" and "versions", and nothing else',
             'no PyPy': '"versions" maps each of',
             'PyPy lists nothing': 'pypy lists no versions',
+            'versions is an array': '"versions" maps each of',
+            'PyPy is an array': 'pypy lists no versions',
             'GraalPy': '"versions" maps each of',
         }
         cases = {
@@ -264,6 +268,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'a misspelt version': dict(cpython, **{'3.14.0': {'tier': 'supported'}}),
             'a free-threaded build': dict(cpython, **{'3.14t': {'tier': 'supported'}}),
             'an unknown key': dict(cpython, **{'3.13': {'tier': 'supported', 'runner': 'ubuntu-24.04'}}),
+            'an entry that is no table': dict(cpython, **{'3.13': 1}),
             'out of order': dict(reversed(list(cpython.items()))),
         }
         for label, entries in cases.items():
@@ -276,6 +281,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
                             ('no latest', {'versions': versions}),
                             ('no PyPy', dict(FIXTURE, versions={'cpython': cpython})),
                             ('PyPy lists nothing', dict(FIXTURE, versions=dict(versions, pypy={}))),
+                            ('versions is an array', dict(FIXTURE, versions=['cpython', 'pypy'])),
+                            ('PyPy is an array', dict(FIXTURE, versions=dict(versions, pypy=['pypy3.11']))),
                             ('GraalPy', dict(FIXTURE, versions=dict(versions, graalpy={
                                 'graalpy-25.0': {'tier': 'supported'}})))):
             with self.subTest(case=label), self.assertRaisesRegex(ValueError, re.escape(reasons[label])):
@@ -313,6 +320,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
         self.assertEqual(self.parse_github_output(output.read_text(encoding='utf-8')), live_outputs())
         self.assertEqual(self.main('latest', 'conda'),
                          (0, f"{live_outputs()['latest']}\n{live_outputs()['conda']}\n"))
+        # Without names, every output, a line each.
+        self.assertEqual(self.main(), (0, ''.join(f'{name}: {value}\n' for name, value in live_outputs().items())))
         stale = self.write(dict(FIXTURE, latest='3.11'))
         for argv, env, title in ((('nope',), None, 'Cannot read the Python versions'),
                                  (('--github-output',), None, 'GITHUB_OUTPUT is not set'),
@@ -324,7 +333,7 @@ class TestTheFileAndTheScript(unittest.TestCase):
                 self.assertRegex(printed, rf'^::error title={title}::')
         # And as a workflow runs it, by path, with nothing but the runner's environment.
         output.unlink()
-        result = subprocess.run([sys.executable, str(SCRIPT), '--github-output'],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), '--github-output'],  # nosec: B603
                                 cwd=ROOT, env={'GITHUB_OUTPUT': str(output), 'PATH': ''},
                                 capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -337,8 +346,8 @@ class TestTheFileAndTheScript(unittest.TestCase):
                     for alias in node.names}
         imported |= {node.module.split('.')[0] for node in ast.walk(tree)
                      if isinstance(node, ast.ImportFrom) and node.module and not node.level}
-        self.assertLessEqual(imported, {'__future__', '_actions', 'argparse', 'json', 'os', 'pathlib', 're', 'sys',
-                                        'tomllib', 'typing', 'util'})
+        self.assertLessEqual(imported, {'__future__', '_actions', 'argparse', 'collections', 'json', 'os', 'pathlib',
+                                        're', 'sys', 'tomllib', 'typing', 'util'})
         checkout()
         found = []
         for path in sorted(_workflows.WORKFLOWS.glob('*.yml')):
@@ -391,6 +400,14 @@ class TestTheMatrixExpansion(unittest.TestCase):
                      *({'os': 'windows-latest', 'version': '16', 'environment': where}
                        for where in ('staging', 'production'))):
             self.assertNotIn(gone, found)
+
+    def test_an_include_value_matches_an_axis_value_of_another_type(self) -> None:
+        """GitHub's example: ``node: 16`` in an entry matches the ``16`` axis value, and the combination reads it
+        as the string the axis holds."""
+        self.assertEqual(legs({'os': ['windows-latest', 'ubuntu-latest'], 'node': [14, 16], 'include': [
+            {'os': 'windows-latest', 'node': 16, 'npm': 6}]}), [
+            {'os': 'windows-latest', 'node': '14'}, {'os': 'windows-latest', 'node': '16', 'npm': 6},
+            {'os': 'ubuntu-latest', 'node': '14'}, {'os': 'ubuntu-latest', 'node': '16'}])
 
     def test_a_matrix_of_include_alone_runs_each_entry(self) -> None:
         """With no axis there is no original combination, so no entry merges into another."""

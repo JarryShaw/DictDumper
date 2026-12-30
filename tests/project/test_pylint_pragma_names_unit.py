@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#433: every ``# pylint:`` pragma in :mod:`dictdumper` names a real message.
 
 A pragma that misspells its message, as ``import-outside-top-level`` does for
@@ -27,7 +26,7 @@ import unittest
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Iterable, Iterator
+    from collections.abc import Iterable, Iterator
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: The package ``make pylint`` lints, whose pragmas are checked.
@@ -54,7 +53,7 @@ KNOWN_MESSAGES = frozenset({
 })
 
 
-def names(comment: 'str') -> 'Iterator[str]':
+def names(comment: str) -> Iterator[str]:
     """The message names the ``pylint:`` pragmas in ``comment`` list."""
     for pragma in PRAGMA.finditer(comment):
         assignment = ASSIGNMENT.match(pragma.group(1))
@@ -66,7 +65,7 @@ def names(comment: 'str') -> 'Iterator[str]':
                 yield name
 
 
-def pragmas(path: 'pathlib.Path') -> 'Iterator[tuple[int, str]]':
+def pragmas(path: pathlib.Path) -> Iterator[tuple[int, str]]:
     """The line and message name of each pragma entry in the comments of ``path``."""
     with path.open('rb') as file:
         for token in tokenize.tokenize(file.readline):
@@ -75,14 +74,14 @@ def pragmas(path: 'pathlib.Path') -> 'Iterator[tuple[int, str]]':
                     yield token.start[0], name
 
 
-def package_pragmas(package: 'pathlib.Path' = PACKAGE) -> 'list[tuple[str, int, str]]':
+def package_pragmas(package: pathlib.Path = PACKAGE) -> list[tuple[str, int, str]]:
     """Every pragma entry under ``package``, as the file, line and message name."""
     return [(path.relative_to(package.parent).as_posix(), line, name)
             for path in sorted(package.rglob('*.py'))
             for line, name in pragmas(path)]
 
 
-def unknown(entries: 'Iterable[tuple[str, int, str]]') -> 'list[str]':
+def unknown(entries: Iterable[tuple[str, int, str]]) -> list[str]:
     """The entries whose name is not on :data:`KNOWN_MESSAGES`, as ``file:line: name``."""
     return [f'{path}:{line}: {name}' for path, line, name in entries if name not in KNOWN_MESSAGES]
 

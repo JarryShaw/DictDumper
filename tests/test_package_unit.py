@@ -10,7 +10,8 @@ import subprocess  # nosec: B404
 import sys
 import types
 import unittest
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import dictdumper
 import dictdumper.dumper
@@ -43,9 +44,12 @@ class TestLayout(unittest.TestCase):
     HOMES = {
         'dictdumper.dumper': ('Dumper',),
         'dictdumper.formats.json': ('JSON',),
+        'dictdumper.formats.jsonl': ('JSONL',),
         'dictdumper.formats.plist': ('PLIST',),
+        'dictdumper.formats.toml': ('TOML',),
         'dictdumper.formats.tree': ('Tree',),
         'dictdumper.formats.xml': ('XML',),
+        'dictdumper.formats.yaml': ('YAML',),
         'dictdumper.toolkit.dumper': ('encode_array', 'encode_complex', 'encode_deque', 'encode_enum', 'encode_items',
                                       'encode_namespace', 'encode_span', 'encode_text', 'encode_timedelta',
                                       'encode_timezone', 'encode_zone'),
@@ -72,7 +76,7 @@ class TestLayout(unittest.TestCase):
 
     def test_helpers_export_every_name_they_define(self) -> None:
         """A ``dictdumper.toolkit`` or ``dictdumper.utilities`` module defines public names only, and lists each in
-        ``__all__`` (#151, #183)."""
+        ``__all__`` (#151, #183). A dunder, such as ``__all__`` or ``__lazy_modules__``, exports nothing (#581)."""
         for package in self.HELPERS:
             for path in sorted(importlib.resources.files(package).iterdir()):
                 if path.name.endswith('.py') and path.name != '__init__.py':
@@ -83,7 +87,7 @@ class TestLayout(unittest.TestCase):
                         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
                             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                             defined.update(target.id for target in targets if isinstance(target, ast.Name))
-                    defined.discard('__all__')
+                    defined = {name for name in defined if not (name.startswith('__') and name.endswith('__'))}
                     module = importlib.import_module(f'{package}.{path.name.removesuffix(".py")}')
                     with self.subTest(module=module.__name__):
                         self.assertEqual(sorted(module.__all__), sorted(defined))
@@ -148,8 +152,9 @@ class TestImport(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), dictdumper.__file__)
 
     def test_exports(self) -> None:
-        self.assertEqual(dictdumper.__all__, ['JSON', 'PLIST', 'Tree'])
-        for name in ('Dumper', 'XML', 'JSON', 'PLIST', 'Tree', 'get_dumper', 'register_dumper'):
+        self.assertEqual(dictdumper.__all__, ['JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'YAML'])
+        for name in ('Dumper', 'XML', 'JSON', 'JSONL', 'PLIST', 'TOML', 'Tree', 'YAML', 'get_dumper',
+                     'register_dumper'):
             with self.subTest(name=name):
                 self.assertTrue(hasattr(dictdumper, name))
 
@@ -166,11 +171,79 @@ class TestImport(unittest.TestCase):
         del namespace['__builtins__']
         self.assertEqual(namespace, {'get_dumper': package.get_dumper, 'register_dumper': package.register_dumper})
 
+    def test_loads_no_sax_utilities(self) -> None:
+        """The XML escape is the package's own, so the import loads neither ``xml.sax.saxutils`` nor the
+        ``urllib.request`` it imports (#581)."""
+        code = ('import sys, dictdumper; print(dictdumper.__file__); '
+                "print([name for name in ('xml.sax.saxutils', 'urllib.request') if name in sys.modules])")
+        result = subprocess.run([sys.executable, '-c', code],  # nosec
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [dictdumper.__file__, '[]'])
+
+
+class TestLazyImports(unittest.TestCase):
+    """``inspect`` and ``importlib.metadata`` load on first use on Python 3.15, through ``__lazy_modules__`` (PEP 810),
+    which earlier Pythons ignore (#581)."""
+
+    #: The modules a ``dictdumper`` module imports lazily wherever it imports them at module level.
+    LAZY = ('importlib.metadata', 'inspect')
+
+    def test_each_module_lists_them_before_its_imports(self) -> None:
+        """A module importing one at module level lists it in ``__lazy_modules__``, assigned above its first import,
+        and lists nothing it does not import."""
+        found = sorted(info.name for info in pkgutil.walk_packages(dictdumper.__path__, 'dictdumper.'))
+        users = []
+        for name in ('dictdumper', *found):
+            body = ast.parse(inspect.getsource(importlib.import_module(name))).body
+            imported = {alias.name for node in body if isinstance(node, ast.Import) for alias in node.names}
+            listed = [node for node in body if isinstance(node, ast.Assign)
+                      and any(isinstance(target, ast.Name) and target.id == '__lazy_modules__'
+                              for target in node.targets)]
+            with self.subTest(module=name):
+                wanted = sorted(imported.intersection(self.LAZY))
+                if not wanted and not listed:
+                    continue
+                users.append(name)
+                self.assertEqual(len(listed), 1)
+                self.assertEqual(sorted(ast.literal_eval(listed[0].value)), wanted)
+                first = min(node.lineno for node in body if isinstance(node, (ast.Import, ast.ImportFrom)))
+                self.assertLess(listed[0].lineno, first)
+        self.assertEqual(users, ['dictdumper.formats', 'dictdumper.utilities.warnings'])
+
+    @unittest.skipIf(sys.version_info < (3, 15), 'Python 3.15 implements PEP 810')
+    def test_loaded_on_first_use(self) -> None:
+        """Importing the package loads neither; finding a format by entry point loads ``importlib.metadata``, and a
+        warning ``inspect``."""
+        code = '\n'.join((
+            'import sys, warnings, dictdumper',
+            'from dictdumper.utilities.exceptions import FormatError',
+            'from dictdumper.utilities.warnings import warn',
+            'print(dictdumper.__file__)',
+            f'lazy = {self.LAZY!r}',
+            'print([name in sys.modules for name in lazy])',
+            'try:',
+            "    dictdumper.get_dumper('no such format')",
+            'except FormatError:',
+            '    pass',
+            'print([name in sys.modules for name in lazy])',
+            'with warnings.catch_warnings():',
+            "    warnings.simplefilter('ignore')",
+            "    warn('message')",
+            'print([name in sys.modules for name in lazy])',
+        ))
+        result = subprocess.run([sys.executable, '-c', code],  # nosec
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(),
+                         [dictdumper.__file__, '[False, False]', '[True, False]', '[True, True]'])
+
 
 class TestSignatures(unittest.TestCase):
     """Each public signature takes its input positionally and a closed keyword set after it (#136)."""
 
-    CLASSES = (dictdumper.Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree)
+    CLASSES = (dictdumper.Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML,
+               dictdumper.Tree, dictdumper.YAML)
 
     @staticmethod
     def params(func: Callable[..., Any], skip: int = 1) -> list[tuple[str, object]]:

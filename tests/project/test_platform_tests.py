@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#434: Unit Tests' ``platforms`` job runs the unit suite on Windows and macOS.
 
 The wheel and the noarch conda package install on both, and the dumpers write in
@@ -37,7 +36,7 @@ LONG = ('actions/setup-python', 'Install package and test dependencies', 'Run un
 REST = 5
 
 
-def update_python_versions() -> 'Any':
+def update_python_versions() -> Any:
     """:file:`util/update_python_versions.py`, loaded by path."""
     spec = importlib.util.spec_from_file_location('update_python_versions', ROOT / 'util' / 'update_python_versions.py')
     assert spec is not None and spec.loader is not None

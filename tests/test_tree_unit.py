@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``Tree`` output, compared as text, and ``indent``, which holds a branch's indentation while Tree writes it.
 
 Non-ASCII output, UTF-8 under any locale, is checked by
@@ -23,16 +22,17 @@ import types
 import unittest
 import uuid
 from collections.abc import Iterator
-from typing import SupportsIndex, TextIO
+from typing import Self, SupportsIndex, TextIO
 from unittest import mock
 
 import dictdumper
-from dictdumper.formats.tree import _Wrapper
+from dictdumper.formats.tree import _continues, _Wrapper
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
-from tests._support import (ATOMS, OWN_TEXT_KEYS, TYPE_MIXIN_MEMBERS, Color, check_golden, make_tempdir,
-                            read_text)
+from tests._support import (ATOMS, DICT_SHAPES, FROZENDICT, NO_FROZENDICT, NO_SENTINEL, OWN_TEXT_KEYS, SENTINEL,
+                            TYPE_MIXIN_MEMBERS, Amount, Color, check_golden, dict_entry_replaced, make_tempdir,
+                            read_text, written_alike)
 
 #: Characters ``str.isprintable()`` rejects, which Tree escapes but a line feed in a value the string or date writer
 #: writes (#354, #362, #370), of each class: the C0 controls, DEL and the C1 controls, format characters, the bidi
@@ -169,9 +169,10 @@ class TestTreeFile(unittest.TestCase):
         """A ``width`` that is no int, a bool included, raises TypeError and one below 1 ValueError, naming the
         value and writing nothing (#355)."""
         for width, error in (('40', TypeError), (40.0, TypeError), (True, TypeError), (0, ValueError),
-                             (-1, ValueError)):
+                             (-1, ValueError), (enum.IntEnum('Width', {'ZERO': 0}).ZERO, ValueError)):
             with self.subTest(width=width):
-                with self.assertRaisesRegex(error, re.escape(repr(width))):
+                wanted = 'takes its width as an int' if error is TypeError else 'takes a width of at least 1'
+                with self.assertRaisesRegex(error, f'^Tree {wanted}, not {re.escape(repr(width))}$'):
                     dictdumper.Tree(self.path, width=width)  # type: ignore[arg-type]
                 self.assertFalse(os.path.exists(self.path))
 
@@ -360,8 +361,9 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n')
 
     def test_string_writer_takes_other_types(self) -> None:
-        """A type a subclass registers to the string writer is written by its ``str()``, whatever its ``__format__``
-        gives, on its key's row and in a list: only a ``str`` is read by its characters (#474, #523)."""
+        """A value of a type a subclass registers to the string writer is written as ``spell()`` spells it, on its key's
+        row and in a list, whatever its ``__format__`` gives: a ``Decimal`` here by its ``str()``, and a member of an
+        enum mixing ``Decimal`` in by ``Decimal``'s ``__str__`` (#474, #523)."""
         class Formatted(decimal.Decimal):
             def __format__(self, spec: str) -> str:
                 return 'formatted'
@@ -370,8 +372,10 @@ class TestTreeValues(unittest.TestCase):
             __type__ = {decimal.Decimal: '_append_string'}
 
         path = os.path.join(self.tmpdir, 'out.txt')
-        Decimals(path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5'), 'l': [Formatted('3.5')]}, name='x')
-        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n  |-- l\n        |--> 3.5\n')
+        Decimals(path)({'d': decimal.Decimal('1.5'), 'f': Formatted('2.5'), 'm': Amount.A,
+                        'l': [Formatted('3.5'), Amount.A]}, name='x')
+        self.assertEqual(read_text(path), 'x\n  |-- d -> 1.5\n  |-- f -> 2.5\n  |-- m -> 1.50\n  |-- l\n'
+                                          '        |--> 3.5\n        |--> 1.50\n')
 
     def test_string_writer_takes_other_types_as_a_str(self) -> None:
         """A value of a type a subclass registers to the string writer is written as a ``str`` of its text, on a key's
@@ -433,7 +437,7 @@ class TestTreeValues(unittest.TestCase):
         class Data:
             text: str
 
-            def __new__(cls, text: str) -> 'Data':
+            def __new__(cls, text: str) -> Self:
                 data = object.__new__(cls)
                 data.text = text
                 return data
@@ -459,7 +463,7 @@ class TestTreeValues(unittest.TestCase):
         class Data:
             text: str
 
-            def __new__(cls, text: str) -> 'Data':
+            def __new__(cls, text: str) -> Self:
                 data = object.__new__(cls)
                 data.text = text
                 return data
@@ -604,7 +608,7 @@ class TestTreeValues(unittest.TestCase):
         dictdumper.Tree(path)({Key(): 'v'}, name=Key())
         self.assertEqual(read_text(path), 'key\n  |-- key -> v\n')
 
-    def layouts(self, writer: str, cases: 'list[tuple[object, ...]]') -> None:
+    def layouts(self, writer: str, cases: list[tuple[object, ...]]) -> None:
         """Each registered value, written by a subclass registering its type to ``writer``, against the value of the
         type that writer is named for, on a key's row, under an empty key, nested and in a list, at either width, and
         against the text a case pins after the two, if it pins one."""
@@ -735,6 +739,42 @@ class TestTreeValues(unittest.TestCase):
         for value in (None, 0, 1.5, True, (1, 2), {1}):
             with self.subTest(value=value):
                 self.assertIs(dictdumper.Tree.check_newline(value, width=0), False)
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth, in a list and as a block, and
+        ``check_newline`` answers for it as for that dict, so a writer of a subclass's own lays the two out alike
+        (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.Tree, self.tmpdir, value))
+
+        class Counting(dictdumper.Tree):
+            __type__ = {dict: '_append_count', FROZENDICT: '_append_count'}
+
+            def _append_count(self, value: dict, file: TextIO) -> None:
+                self._append_string(f'{len(value)} items', file)
+
+        for value in ({'a': 1}, {}):
+            with self.subTest(value=value):
+                self.assertIs(dictdumper.Tree.check_newline(FROZENDICT(value)), dictdumper.Tree.check_newline(value))
+                self.assertEqual(*written_alike(Counting, self.tmpdir, {'k': value}))
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_keeps_the_format_writer(self) -> None:
+        """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
+        byte as ``Tree`` writes the same dict, which the subclass writes its own way (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.Tree, self.tmpdir, value)
+                self.assertEqual(frozen_file, base_file)
+                self.assertNotEqual(plain_file, base_file)
+
+    @unittest.skipIf(SENTINEL is None, NO_SENTINEL)
+    def test_sentinel_by_its_repr(self) -> None:
+        """A sentinel is written by its ``repr``, as a string, its name unless it was given a repr (#584)."""
+        self.assertEqual(self.dump({'s': ATOMS['sentinel'], 'r': [ATOMS['sentinel_of_its_own_repr']]}),
+                         'x\n  |-- s -> MISSING\n  |-- r\n        |--> <unset>\n')
 
     def test_registered_to_the_date_writer_laid_out_by_its_isoformat(self) -> None:
         """A type a subclass registers to the date writer goes below its key where its ``isoformat()`` holds a line
@@ -880,8 +920,8 @@ class TestTreeValues(unittest.TestCase):
             Old(os.path.join(self.tmpdir, 'out.txt'))({'s': 'x'}, name='x')
 
     @staticmethod
-    def answering(answer: bool, entries: 'dict[type, str] | None' = None,
-                  asked: 'list[object] | None' = None) -> type[dictdumper.Tree]:
+    def answering(answer: bool, entries: dict[type, str] | None = None,
+                  asked: list[object] | None = None) -> type[dictdumper.Tree]:
         """A subclass registering ``entries`` whose ``check_newline`` returns ``answer`` of any value, adding each value
         it is asked of to ``asked``."""
         class Answering(dictdumper.Tree):
@@ -1003,7 +1043,8 @@ class TestTreeValues(unittest.TestCase):
     def test_check_newline_override_reads_emptiness_by_contents(self) -> None:
         """A ``str`` or ``bytes`` subclass is ``NIL`` on its key's row whatever a subclass's ``check_newline`` says if
         it holds no characters or bytes, as Tree writes it, and is otherwise laid out by the override as a ``str`` of
-        its characters or a ``bytes`` of its bytes is, whatever its own ``len()`` and truth say (#474, #478, #515)."""
+        its characters or a ``bytes`` of its bytes is, whatever its own ``len()``, truth and ``str()`` say (#474, #478,
+        #515)."""
         class Hollow(str):
             def __len__(self) -> int:
                 return 0
@@ -1017,6 +1058,14 @@ class TestTreeValues(unittest.TestCase):
 
             def __bool__(self) -> bool:
                 return True
+
+        class Blank(str):
+            def __str__(self) -> str:
+                return ''
+
+        class Named(str):
+            def __str__(self) -> str:
+                return 'ab'
 
         class HollowBytes(bytes):
             def __len__(self) -> int:
@@ -1038,11 +1087,11 @@ class TestTreeValues(unittest.TestCase):
         path = os.path.join(self.tmpdir, 'out.txt')
         for answer in (True, False):
             tree = self.answering(answer)
-            for value in (Phantom(''), PhantomBytes(b'')):
+            for value in (Phantom(''), Named(''), PhantomBytes(b'')):
                 with self.subTest(answer=answer, type=type(value).__name__):
                     tree(path)(placed(value), name='x')
                     self.assertEqual(read_text(path), self.dump(placed(value)))
-            for value, contents in ((Hollow('ab'), 'ab'), (HollowBytes(b'ab'), b'ab')):
+            for value, contents in ((Hollow('ab'), 'ab'), (Blank('ab'), 'ab'), (HollowBytes(b'ab'), b'ab')):
                 with self.subTest(answer=answer, type=type(value).__name__):
                     tree(path)(placed(contents), name='x')
                     expected = read_text(path)
@@ -1306,17 +1355,15 @@ class TestTreeValues(unittest.TestCase):
         self.assertEqual(read_text(path), 'x\n  |-- d -> 61 62\n  |-- items\n        |--> 61 62\n')
 
     def test_bytes_writer_takes_a_buffer_by_its_bytes(self) -> None:
-        """A type a subclass registers to the bytes writer with no ``hex()``, such as an ``array.array``, or a
-        ``pickle.PickleBuffer`` where ``pickle`` has one, is written as a ``bytes`` of its buffer is: empty, short or on
-        rows of its own, on a key's row, nested and in a list, at any width, whatever its own ``len()`` and truth, so a
-        true one with an empty buffer is ``NIL`` (#482)."""
+        """A type a subclass registers to the bytes writer with no ``hex()``, such as an ``array.array`` or a
+        ``pickle.PickleBuffer``, is written as a ``bytes`` of its buffer is: empty, short or on rows of its own, on a
+        key's row, nested and in a list, at any width, whatever its own ``len()`` and truth, so a true one with an empty
+        buffer is ``NIL`` (#482)."""
         class Unsized(array.array):
             def __len__(self) -> int:
                 return 0
 
-        entries: dict[type, str] = {array.array: '_append_bytes'}
-        if hasattr(pickle, 'PickleBuffer'):
-            entries[pickle.PickleBuffer] = '_append_bytes'
+        entries: dict[type, str] = {array.array: '_append_bytes', pickle.PickleBuffer: '_append_bytes'}
 
         class Arrays(dictdumper.Tree):
             __type__ = entries
@@ -1325,9 +1372,7 @@ class TestTreeValues(unittest.TestCase):
             return {'k': value, 'n': {'k': value}, 'items': [value, [value]]}
 
         values: list[object] = [array.array('B', data) for data in (b'', b'\x01\x02', b'\x01' * 16, b'\x01' * 20)]
-        values += [array.array('H', [1, 2]), Unsized('B', b'\x01\x02')]
-        if hasattr(pickle, 'PickleBuffer'):
-            values.append(pickle.PickleBuffer(b''))
+        values += [array.array('H', [1, 2]), Unsized('B', b'\x01\x02'), pickle.PickleBuffer(b'')]
         path = os.path.join(self.tmpdir, 'out.txt')
         for value in values:
             data = memoryview(value).tobytes()
@@ -1658,26 +1703,23 @@ class TestTreeValues(unittest.TestCase):
 
     def test_bytes_writer_reads_a_buffer_that_is_not_contiguous(self) -> None:
         """A type a subclass registers to the bytes writer with no ``hex()`` is written by the bytes of a ``memoryview``
-        of it, contiguous or not: a ``pickle.PickleBuffer`` of a strided view, where ``pickle`` has one (CPython's
-        comes from ``_pickle``), and from 3.12 a type whose ``__buffer__`` returns such a view; 3.11 reads no
-        ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError`` (#493)."""
+        of it, contiguous or not: a ``pickle.PickleBuffer`` of a strided view, and from 3.12 a type whose ``__buffer__``
+        returns such a view; 3.11 reads no ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError``
+        (#493)."""
         class Strided:
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'abcd')[::2]
 
-        entries: dict[type, str] = {Strided: '_append_bytes'}
-        if hasattr(pickle, 'PickleBuffer'):
-            entries[pickle.PickleBuffer] = '_append_bytes'
+        entries: dict[type, str] = {Strided: '_append_bytes', pickle.PickleBuffer: '_append_bytes'}
 
         class Buffers(dictdumper.Tree):
             __type__ = entries
 
         path = os.path.join(self.tmpdir, 'out.txt')
         expected = 'x\n  |-- k -> 61 63\n  |-- items\n        |--> 61 63\n'
-        if hasattr(pickle, 'PickleBuffer'):
-            value = pickle.PickleBuffer(memoryview(b'abcd')[::2])
-            Buffers(path)({'k': value, 'items': [value]}, name='x')
-            self.assertEqual(read_text(path), expected)
+        value = pickle.PickleBuffer(memoryview(b'abcd')[::2])
+        Buffers(path)({'k': value, 'items': [value]}, name='x')
+        self.assertEqual(read_text(path), expected)
         if sys.version_info >= (3, 12):
             Buffers(path)({'k': Strided(), 'items': [Strided()]}, name='x')
             self.assertEqual(read_text(path), expected)
@@ -1707,6 +1749,28 @@ class TestTreeValues(unittest.TestCase):
                 file = io.StringIO()
                 dumper.write(value, file)
                 self.assertEqual(file.getvalue(), text)
+
+    def test_string_writer_takes_other_types_through_write(self) -> None:
+        """The string writer lays out a value of a type a subclass registers to it by its text, when ``write()`` hands
+        it the value as it is, as the branch and list writers hand it a ``str``: a line feed starts a row, the width
+        cuts it and an empty one is ``NIL`` (#479, #515)."""
+        class Note:
+            def __init__(self, text: str) -> None:
+                self.text = text
+
+            def __str__(self) -> str:
+                return self.text
+
+        class Notes(dictdumper.Tree):
+            __type__ = {Note: '_append_string'}
+
+        dumper = Notes(os.path.join(self.tmpdir, 'out.txt'), width=10)
+        for text, expected in (('ab', '-> ab'), ('ab\ncd', '\n  |--> ab\n       cd'),
+                               ('x' * 20, '\n  |--> ' + 'x' * 10 + '\n       ' + 'x' * 10), ('', '-> NIL')):
+            with self.subTest(text=text):
+                file = io.StringIO()
+                dumper.write(Note(text), file)
+                self.assertEqual(file.getvalue(), expected)
 
     def test_tuple_and_sets(self) -> None:
         """Tuples and sets become a branch of their type and items."""
@@ -2143,6 +2207,12 @@ class TestTreeValues(unittest.TestCase):
             f'             {marks}\n'
         ))
 
+    def test_a_lone_regional_indicator_is_cut_from_what_follows(self) -> None:
+        """A regional indicator with no pair is cut from the character after it, as any other character is: the
+        pairing rule keeps only a flag's two together (#355)."""
+        self.assertEqual(self.dump({'u': 'x' * 39 + '\U0001F1FA' + 'yy'}),
+                         f'x\n  |-- u\n        |--> {"x" * 39}\U0001F1FA\n             yy\n')
+
     def test_cut_keeps_marks_without_a_base_whole(self) -> None:
         """A word of combining marks alone, longer than a row, stays whole on a row of its own, at the start of a value
         as after a space (#355)."""
@@ -2517,6 +2587,19 @@ class TestTreeValues(unittest.TestCase):
                         registered(path, width=width)({'v': item, 'l': [item]}, name='x')
                         texts.append(read_raw(path))
                     self.assertEqual(*texts)
+        with self.subTest(case='a frozendict'):
+            if FROZENDICT is None:
+                self.skipTest(NO_FROZENDICT)
+            truthy = type('TruthyFrozendict', (FROZENDICT,), {'__bool__': lambda self: True})
+            falsy = type('FalsyFrozendict', (FROZENDICT,), {'__bool__': lambda self: False})
+            falsy_dict = type('FalsyDict', (dict,), {'__bool__': lambda self: False})
+            for width in (1, 2, 10, 40, 200):
+                self.assertEqual(*files(width, [
+                    {'v': FROZENDICT({'a': 'b c', 1: [FROZENDICT()]}), 't': truthy(), 'f': falsy({'a': 1}),
+                     'l': [truthy(), FROZENDICT({'b': 'c'})]},
+                    {'v': {'a': 'b c', 1: [{}]}, 't': TruthyDict(), 'f': falsy_dict({'a': 1}),
+                     'l': [TruthyDict(), {'b': 'c'}]}]))
+            self.assertEqual(*files(40, [truthy(), {}], names=('x -> NIL', 'x')))
         with self.subTest(case='a string spelling an empty block after it'):
             dictdumper.Tree(path)({'k': 'a\nb\n\nc -> NIL'}, name='x')
             spelt = read_raw(path)
@@ -2750,6 +2833,26 @@ class TestTreeValues(unittest.TestCase):
                     self.dump({'k': value})
                     self.assertGreater(len(copied), 100)
                     self.assertLess(sum(copied), 2 * size)
+
+    def test_regional_indicators_scanned_in_linear_time(self) -> None:
+        """A cut inside a run of regional indicators reads back no further than the start of the row it cuts, so the
+        characters the cuts read come to a few times the word's length, where reading back to the word's start would
+        come to its square over twice the width (#370)."""
+        reads: list[object] = []
+
+        class Counted(str):
+            def __getitem__(self, key: SupportsIndex | slice) -> str:
+                reads.append(key)
+                return super().__getitem__(key)
+
+        def counted(text: str, index: int, start: int = 0) -> bool:
+            return _continues(Counted(text), index, start)
+
+        size = 20_000
+        with mock.patch(f'{_Wrapper.__module__}._continues', counted):
+            self.dump({'k': '\U0001F1E6' * size})
+        self.assertGreater(len(reads), 100)
+        self.assertLess(len(reads), 4 * size)
 
     def test_nan_and_infinity(self) -> None:
         self.assertEqual(self.dump({'nan': float('nan'), 'inf': float('inf'), 'ninf': float('-inf')}), (

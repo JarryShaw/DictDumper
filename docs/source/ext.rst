@@ -98,6 +98,7 @@ A dumper writing each block as an HTML description list:
 
    import decimal
    import html
+   import types
    from typing import Any, Literal, TextIO
 
    from dictdumper.dumper import Dumper
@@ -116,7 +117,7 @@ A dumper writing each block as an HTML description list:
            bool: '_append_text',
            int: '_append_text',
            float: '_append_text',
-           type(None): '_append_text',
+           types.NoneType: '_append_text',
            dict: '_append_dict',
            # NOTE: an encoder, whose result is written in turn.
            bytes: bytes.hex,

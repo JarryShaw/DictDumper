@@ -22,7 +22,7 @@ def make_object(o: Any, value: Any, **fields: Any) -> collections.OrderedDict[st
 
     Returns:
         The record, holding ``o``'s type name as ``type``, then ``value``, then
-        ``fields`` in order.
+        ``fields`` in order; a field named ``type`` replaces the type name.
 
     """
     obj: collections.OrderedDict[str, Any] = collections.OrderedDict()

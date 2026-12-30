@@ -6,7 +6,7 @@ tree-view branch holds while it is written.
 
 """
 import contextlib
-from typing import Iterator
+from collections.abc import Iterator
 
 __all__ = ['TEMP_BRANCH', 'TEMP_SPACES', 'indent']
 

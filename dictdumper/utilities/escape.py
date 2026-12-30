@@ -8,7 +8,6 @@ data, and :func:`escape_key` for a PLIST ``<key>``.
 """
 import re
 import string
-from xml.sax.saxutils import escape  # nosec: B406 # escape() quotes text and parses no XML
 
 from dictdumper.utilities.warnings import warn
 
@@ -127,8 +126,9 @@ def encode_xml(value: object) -> str:
 
     """
     # NOTE: a str subclass, as value or as its str(), is read by its characters, never through a method it overrides,
-    # such as the replace() escape() calls (#474, #477).
-    return escape(str.__str__(value if isinstance(value, str) else str(value)), {'\r': '&#13;'})
+    # such as replace() (#474, #477).
+    text = str.__str__(value if isinstance(value, str) else str(value))
+    return text.replace('&', '&amp;').replace('>', '&gt;').replace('<', '&lt;').replace('\r', '&#13;')
 
 
 def escape_key(value: object) -> str:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The ``XML`` base dumper, through ``PLIST`` and a subclass defined here.
 
 ``XML`` is abstract, so only its subclasses are constructed (#135).
@@ -83,8 +82,7 @@ class TestPLISTAsXML(unittest.TestCase):
     def assertPlistDocument(self, keys: list) -> None:
         """Parse the file as XML: one ``plist`` root holding a ``dict`` with ``keys``."""
         self.assertTrue(read_text(self.path).startswith('<?xml version="1.0" encoding="UTF-8"?>\n'))
-        document = xml.dom.minidom.parse(self.path)
-        self.addCleanup(document.unlink)
+        document = self.enterContext(xml.dom.minidom.parse(self.path))
         self.assertEqual(document.doctype.name, 'plist')
         self.assertEqual(document.doctype.publicId, '-//Apple//DTD PLIST 1.0//EN')
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Post a run's report to its thread in a Discussions category (#162).
 
 The ``Post the report to Discussions`` step of the ``discussion`` job runs it in
@@ -18,9 +17,12 @@ Each step runs, from the checkout's root and on the runner's ``python3``::
 with ``GITHUB_REPOSITORY`` and ``GH_TOKEN`` in the environment. ``FILE`` is the
 Markdown report the reporting job wrote, and ``STATUS``, one of :data:`STATUSES`,
 how the run ended: a job's ``result``, or ``warning`` for a run that passed with
-warnings. A report with no pull request to comment on goes here, whatever started
-its run. One category holds every report, one thread per report, found by its
-exact title, written ``<workflow file stem>: <report name>``, as in
+warnings. Any other value, such as the undocumented ``abandoned`` GitHub gives a
+job no runner acquired, reads as ``failure``, so the report still posts and its
+marker stays one of :data:`STATUSES`. A report with no pull request to comment
+on goes here, whatever started its run. One category holds every report, one
+thread per report, found by its exact title, written
+``<workflow file stem>: <report name>``, as in
 ``cron-python-versions: Python version update report``; CI Reports keys a relayed
 run's thread on its workflow, branch and mode, as ``unit-tests: develop push runs``.
 So the script:
@@ -74,12 +76,12 @@ except ImportError:  # imported as util.<script>, or loaded by path, from the re
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
-__all__ = ['MARKER', 'RECENT', 'LIMIT', 'TITLE', 'STATUSES', 'MODES', 'ApiError', 'last_status', 'should_post',
-           'provenance', 'compose', 'main']
+__all__ = ['MARKER', 'RECENT', 'LIMIT', 'TITLE', 'STATUSES', 'MODES', 'ApiError', 'read_status', 'last_status',
+           'should_post', 'provenance', 'compose', 'main']
 
-#: The values ``--status`` takes: a job's ``result``, and ``warning``.
+#: The statuses a report carries: a job's ``result``, and ``warning``.
 STATUSES = ('success', 'warning', 'failure', 'cancelled', 'skipped')
 #: The values ``--mode`` takes.
 MODES = ('scheduled', 'push')
@@ -148,7 +150,7 @@ class ApiError(Exception):
     """A ``gh api graphql`` call that did not return data."""
 
 
-def graphql(query: 'str', variables: 'dict[str, Any]') -> 'dict[str, Any]':
+def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
     """Run ``query`` through ``gh api graphql`` and return its ``data``."""
     body = json.dumps({'query': query, 'variables': variables})
     try:
@@ -168,13 +170,18 @@ def graphql(query: 'str', variables: 'dict[str, Any]') -> 'dict[str, Any]':
     return answer['data']
 
 
-def warn(message: 'str') -> 'int':
+def warn(message: str) -> int:
     """Write the one ``::warning`` of a report not posted; the exit status, 0."""
     _actions.annotate('warning', message, title=TITLE)
     return 0
 
 
-def last_status(bodies: 'list[str]') -> 'str':
+def read_status(value: str) -> str:
+    """``--status``'s ``value`` where it is one of :data:`STATUSES`, and ``failure`` otherwise."""
+    return value if value in STATUSES else 'failure'
+
+
+def last_status(bodies: list[str]) -> str:
     """The status in the newest of ``bodies``, oldest first, that carries a marker; ``success`` if none does."""
     for body in reversed(bodies):
         found = MARKER_RE.findall(body or '')
@@ -183,14 +190,14 @@ def last_status(bodies: 'list[str]') -> 'str':
     return 'success'
 
 
-def should_post(mode: 'str', status: 'str', previous: 'str') -> 'bool':
+def should_post(mode: str, status: str, previous: str) -> bool:
     """Whether a run in ``mode`` that ended ``status`` posts, after a last post that ended ``previous``."""
     if mode == 'scheduled':
         return True
     return status != 'success' or previous != 'success'
 
 
-def provenance(env: 'dict[str, str]', status: 'str', run_url: 'str' = '', sha: 'str' = '') -> 'str':
+def provenance(env: dict[str, str], status: str, run_url: str = '', sha: str = '') -> str:
     """The line naming the run, its commit and its ``status``, ``run_url`` and ``sha`` over this run's."""
     server, repo, run = (env.get(key, '') for key in ('GITHUB_SERVER_URL', 'GITHUB_REPOSITORY', 'GITHUB_RUN_ID'))
     if not run_url and server and repo and run:
@@ -206,7 +213,7 @@ def provenance(env: 'dict[str, str]', status: 'str', run_url: 'str' = '', sha: '
     return f'The run ended `{status}`.'
 
 
-def compose(report: 'str', line: 'str', status: 'str') -> 'str':
+def compose(report: str, line: str, status: str) -> str:
     """The comment for ``report``: the report, the provenance ``line`` and the marker, within :data:`LIMIT`."""
     footer = f'\n\n---\n{line}\n{MARKER.format(status)}'
     text = report.strip()
@@ -217,9 +224,9 @@ def compose(report: 'str', line: 'str', status: 'str') -> 'str':
     return text + footer
 
 
-def find_thread(owner: 'str', name: 'str', category: 'str', title: 'str') -> 'Optional[dict[str, Any]]':
+def find_thread(owner: str, name: str, category: str, title: str) -> dict[str, Any] | None:
     """The oldest thread in ``category`` titled exactly ``title``, if any."""
-    after = None  # type: Optional[str]
+    after: str | None = None
     for _ in range(MAX_PAGES):
         page = graphql(THREADS_QUERY, {'owner': owner, 'name': name, 'category': category, 'after': after})
         threads = page['repository']['discussions']
@@ -232,8 +239,8 @@ def find_thread(owner: 'str', name: 'str', category: 'str', title: 'str') -> 'Op
     raise ApiError(f'read {MAX_PAGES} pages of threads without reaching the end')
 
 
-def post(category_name: 'str', title: 'str', report: 'str', env: 'dict[str, str]', *,
-         mode: 'str', status: 'str', line: 'str') -> 'int':
+def post(category_name: str, title: str, report: str, env: dict[str, str], *,
+         mode: str, status: str, line: str) -> int:
     """Post ``report`` to the thread ``title`` in ``category_name`` if ``mode`` says to; the exit status."""
     owner, _, name = env['GITHUB_REPOSITORY'].partition('/')
     repo = f'{owner}/{name}'
@@ -275,14 +282,17 @@ def post(category_name: 'str', title: 'str', report: 'str', env: 'dict[str, str]
     return 0
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Read the arguments and the report, and post it; the exit status, 0 unless the arguments are bad."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('--category', required=True, help='the Discussions category, by name')
     parser.add_argument('--title', required=True, help="the report's thread, by its exact title")
     parser.add_argument('--report', required=True, type=pathlib.Path, help='the Markdown report to post')
-    parser.add_argument('--mode', required=True, choices=MODES, help='scheduled posts every run; push, see above')
-    parser.add_argument('--status', required=True, choices=STATUSES, help='how the run ended')
+    parser.add_argument('--mode', required=True, choices=MODES,
+                        help='scheduled posts every run; push posts a run that did not succeed, and one that did '
+                             'only when the last report did not')
+    parser.add_argument('--status', required=True, type=read_status,
+                        help=f"how the run ended, one of {', '.join(STATUSES)}; any other reads as failure")
     parser.add_argument('--run-url', default='', help='the run that wrote the report, where it is not this one')
     parser.add_argument('--sha', default='', help='the commit that run is for, where it is not GITHUB_SHA')
     args = parser.parse_args(argv)

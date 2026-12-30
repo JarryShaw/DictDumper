@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#193: Lint's ``discussion`` job, which posts a run's report to Discussions.
 
 * :class:`TestTheJob` pins :file:`lint.yml`: ``discussion`` alone holds
@@ -71,17 +70,17 @@ FOUND = ('dictdumper/a.py:1:0: W1514: Using open without explicitly specifying a
 BASH = shutil.which('bash') is not None and os.name != 'nt'
 
 
-def discussion() -> 'dict[str, Any]':
+def discussion() -> dict[str, Any]:
     return lint()['jobs']['discussion']
 
 
-def posting(name: 'str') -> 'dict[str, Any]':
+def posting(name: str) -> dict[str, Any]:
     """The step ``name`` of the ``discussion`` job, which must be the only one so named."""
     [step] = [entry for entry in discussion()['steps'] if entry.get('name') == name]
     return step
 
 
-def run_step(script: 'str', root: 'pathlib.Path', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+def run_step(script: str, root: pathlib.Path, **env: str) -> subprocess.CompletedProcess[str]:
     """``script``, a step's ``run:``, as the runner's ``bash -e`` runs it, in ``root / 'work'``."""
     path = root / 'step.sh'
     path.write_text(script, encoding='utf-8')
@@ -199,7 +198,7 @@ class TestThePylintBlock(unittest.TestCase):
     def setUp(self) -> None:
         lint()  # skips the test without .github/
 
-    def run_pylint(self, log: 'str', status: 'int') -> 'tuple[int, list[str]]':
+    def run_pylint(self, log: str, status: int) -> tuple[int, list[str]]:
         """The step's exit status, and the lines of its block."""
         with tempfile.TemporaryDirectory(prefix='dictdumper-193-pylint-') as tmp:
             root = pathlib.Path(tmp)
@@ -238,7 +237,7 @@ class TestTheReportStep(unittest.TestCase):
     def setUp(self) -> None:
         lint()  # skips the test, not each subtest, without .github/
 
-    def report(self, blocks: 'str' = '', **env: 'str') -> 'tuple[str, str]':
+    def report(self, blocks: str = '', **env: str) -> tuple[str, str]:
         """The report the step wrote, and the ``status`` it handed on."""
         with tempfile.TemporaryDirectory(prefix='dictdumper-193-report-') as tmp:
             root = pathlib.Path(tmp)
@@ -255,7 +254,7 @@ class TestTheReportStep(unittest.TestCase):
             return report, output.read_text(encoding='utf-8')
 
     @staticmethod
-    def lines(**env: 'str') -> 'str':
+    def lines(**env: str) -> str:
         kinds = {**dict.fromkeys(ADVISORY, 'advisory'), **dict.fromkeys((*BLOCKING, ACTIONLINT), 'blocking')}
         return '### Lint\n\n' + ''.join(f'- {tool}, {kinds[tool]}: {env.get(tool.upper(), "not run")}\n'
                                         for tool in TOOLS)
@@ -293,7 +292,7 @@ class TestThePostStep(unittest.TestCase):
     def setUp(self) -> None:
         lint()  # skips the test, not each subtest, without .github/
 
-    def post(self, result: 'str', status: 'str') -> 'list[str]':
+    def post(self, result: str, status: str) -> list[str]:
         with tempfile.TemporaryDirectory(prefix='dictdumper-193-post-') as tmp:
             root = pathlib.Path(tmp)
             (root / 'bin').mkdir()

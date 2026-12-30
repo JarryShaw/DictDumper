@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#160: :file:`.github/workflows/create-release.yml` publishes nothing ungated, unapproved or off its commit.
 
 * :class:`TestTheGates`: every publisher needs the release test gate and
@@ -40,6 +39,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from tests._util_floors import skip_unless_util_latest
 
 if TYPE_CHECKING:
     from typing import Any
@@ -93,18 +93,18 @@ READS = {'github': {'secrets.RELEASE_APP_PRIVATE_KEY', 'secrets.GITHUB_TOKEN'},
          'conda': {'secrets.ANACONDA_TOKEN', 'secrets.GITHUB_TOKEN'}}
 
 
-def jobs() -> 'dict[str, Any]':
+def jobs() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(WORKFLOW)['jobs']
 
 
-def needs(job: 'dict[str, Any]') -> 'list[str]':
+def needs(job: dict[str, Any]) -> list[str]:
     value = job.get('needs', [])
     return [value] if isinstance(value, str) else list(value)
 
 
-def closure(spec: 'dict[str, Any]', name: 'str') -> 'set[str]':
+def closure(spec: dict[str, Any], name: str) -> set[str]:
     """Every job ``name`` needs, directly or through another."""
     found, todo = set(), needs(spec[name])
     while todo:
@@ -115,11 +115,11 @@ def closure(spec: 'dict[str, Any]', name: 'str') -> 'set[str]':
     return found
 
 
-def text(step: 'dict[str, Any]') -> 'str':
+def text(step: dict[str, Any]) -> str:
     return f"{step.get('uses', '')}\n{step.get('run', '')}"
 
 
-def read(spec: 'dict[str, Any]') -> 'dict[str, set[str]]':
+def read(spec: dict[str, Any]) -> dict[str, set[str]]:
     """What each job of ``spec``, a parsed workflow, reads by :func:`tests._workflows.job_reads`, where it reads any."""
     return {job_id: found for job_id in spec['jobs'] if (found := _workflows.job_reads(spec, job_id))}
 
@@ -305,18 +305,16 @@ class TestTheSteps(unittest.TestCase):
         jobs()
         if shutil.which('bash') is None:
             raise unittest.SkipTest('bash not found on PATH')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-160-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-160-')))
         self.output = self.root / 'output'
         # `python` is the interpreter running the tests, as setup-python puts it on PATH:
         # a wrapper, since a symlink out of a venv loses the venv's packages.
         (self.root / 'bin').mkdir()
         shim = self.root / 'bin' / 'python'
-        shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+        shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n', encoding='utf-8')
         shim.chmod(0o755)
 
-    def run_step(self, job: 'str', name: 'str', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    def run_step(self, job: str, name: str, **env: str) -> subprocess.CompletedProcess[str]:
         step = next(step for step in jobs()[job]['steps'] if step.get('name') == name)
         self.output.write_text('', encoding='utf-8')
         environ = {'PATH': os.pathsep.join((str(self.root / 'bin'), os.environ.get('PATH', ''))),
@@ -324,10 +322,11 @@ class TestTheSteps(unittest.TestCase):
         return subprocess.run(bash_argv('-e', '-o', 'pipefail', '-c', step['run']),  # nosec
                               cwd=self.root, env=environ, capture_output=True, text=True, check=False, timeout=60)
 
-    def outputs(self) -> 'dict[str, str]':
+    def outputs(self) -> dict[str, str]:
         return dict(line.split('=', 1) for line in self.output.read_text(encoding='utf-8').splitlines())
 
     def test_get_version_reads_the_tree_as_text(self) -> None:
+        skip_unless_util_latest('util/bump_version.py')
         (self.root / 'util').mkdir()
         for name in ('bump_version.py', '_actions.py'):
             shutil.copy(ROOT / 'util' / name, self.root / 'util' / name)
@@ -361,7 +360,7 @@ class TestTheSteps(unittest.TestCase):
                 self.assertEqual(re.findall(r'::warning title=([^:]+)::', result.stdout),
                                  [warning] if warning else [])
 
-    def explain(self, outcome: 'str') -> 'str':
+    def explain(self, outcome: str) -> str:
         """The one line "Explain a refused release" prints, after the App's token step ended ``outcome``."""
         step = next(step for step in jobs()['github']['steps'] if step.get('name') == 'Explain a refused release')
         env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_APP_TOKEN_OUTCOME': outcome}
@@ -378,6 +377,8 @@ class TestTheSteps(unittest.TestCase):
 
     def test_a_refused_release_with_github_token_names_the_apps_setup(self) -> None:
         """#425: ``skipped``, as ``vars.RELEASE_APP_CLIENT_ID`` was unset."""
+        mint = next(step for step in jobs()['github']['steps'] if step.get('id') == 'app_token')
+        self.assertEqual(mint['if'], "${{ vars.RELEASE_APP_CLIENT_ID != '' }}")
         for outcome in ('skipped', 'failure', ''):
             with self.subTest(outcome=outcome):
                 message = self.explain(outcome)
@@ -425,7 +426,7 @@ class TestTheSteps(unittest.TestCase):
                                  ('release_status', '')})
         for script, command in sorted(found):
             with self.subTest(script=script, command=command):
-                result = subprocess.run([sys.executable, str(ROOT / 'util' / f'{script}.py'), '--help'],  # nosec
+                result = subprocess.run([sys.executable, '-B', str(ROOT / 'util' / f'{script}.py'), '--help'],  # nosec
                                         capture_output=True, text=True, check=True, timeout=60)
                 self.assertIn(command, result.stdout)
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#466: every sparse ``actions/checkout`` has a second attempt for when a stall fails the first.
 
 A sparse checkout fetches with ``--filter=blob:none``, so its blobs come from the
@@ -37,20 +36,20 @@ RETRY = 'Retry the checkout'
 WRAPPED = re.compile(r'\$\{\{\s*(?P<expr>.*?)\s*\}\}')
 
 
-def sparse(step: 'dict[str, Any]') -> 'bool':
+def sparse(step: dict[str, Any]) -> bool:
     """Whether ``step`` is a sparse ``actions/checkout``."""
     return (_workflows.pinned(step.get('uses'), 'actions/checkout')
             and 'sparse-checkout' in (step.get('with') or {}))
 
 
-def condition(step: 'dict[str, Any]') -> 'str':
+def condition(step: dict[str, Any]) -> str:
     """The step's ``if:``, unwrapped from ``${{ }}``."""
     text = str(step.get('if', '')).strip()
     match = WRAPPED.fullmatch(text)
     return match['expr'] if match else text
 
 
-def jobs() -> 'list[tuple[str, str, dict[str, Any]]]':
+def jobs() -> list[tuple[str, str, dict[str, Any]]]:
     """``(workflow, job, job)`` for every job of every workflow that runs steps, or the caller skipped where
     :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
@@ -60,17 +59,17 @@ def jobs() -> 'list[tuple[str, str, dict[str, Any]]]':
             for job_id, job in _workflows.load(path.name)['jobs'].items() if 'steps' in job]
 
 
-def firsts(job: 'dict[str, Any]') -> 'list[int]':
+def firsts(job: dict[str, Any]) -> list[int]:
     """The index of each first attempt of a sparse checkout in ``job``."""
     return [index for index, step in enumerate(job['steps']) if sparse(step) and step.get('name') != RETRY]
 
 
 class TestPairs(unittest.TestCase):
 
-    def test_found(self) -> 'None':
+    def test_found(self) -> None:
         self.assertTrue(any(firsts(job) for _, _, job in jobs()), 'no sparse checkout found')
 
-    def test_first_attempt(self) -> 'None':
+    def test_first_attempt(self) -> None:
         for workflow, job_id, job in jobs():
             for index in firsts(job):
                 step = job['steps'][index]
@@ -79,7 +78,7 @@ class TestPairs(unittest.TestCase):
                     self.assertIs(step.get('continue-on-error'), True)
                     self.assertIsInstance(step.get('timeout-minutes'), int)
 
-    def test_second_attempt(self) -> 'None':
+    def test_second_attempt(self) -> None:
         for workflow, job_id, job in jobs():
             for index in firsts(job):
                 first = job['steps'][index]
@@ -94,7 +93,7 @@ class TestPairs(unittest.TestCase):
                     self.assertEqual(second.get('uses'), first.get('uses'))
                     self.assertEqual(second.get('with'), first.get('with'))
 
-    def test_second_attempt_fails_its_job_uncapped(self) -> 'None':
+    def test_second_attempt_fails_its_job_uncapped(self) -> None:
         for workflow, job_id, job in jobs():
             for index in firsts(job):
                 second = job['steps'][index + 1]
@@ -102,14 +101,14 @@ class TestPairs(unittest.TestCase):
                     self.assertNotIn('continue-on-error', second)
                     self.assertNotIn('timeout-minutes', second)
 
-    def test_every_second_attempt_follows_a_first(self) -> 'None':
+    def test_every_second_attempt_follows_a_first(self) -> None:
         for workflow, job_id, job in jobs():
             for index, step in enumerate(job['steps']):
                 if step.get('name') == RETRY:
                     with self.subTest(workflow=workflow, job=job_id, step=index):
                         self.assertIn(index - 1, firsts(job))
 
-    def test_caps_fit(self) -> 'None':
+    def test_caps_fit(self) -> None:
         for workflow, job_id, job in jobs():
             pairs = firsts(job)
             if not pairs:

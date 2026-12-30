@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Bump ``dictdumper.__version__``, and the metadata that moves with it.
 
 The current version is read from :data:`INIT` through :mod:`ast`, never by
@@ -24,15 +23,13 @@ reported and skipped, but one without a top-level ``version`` field raises
 
 """
 
-from __future__ import annotations
-
 import argparse
 import ast
 import datetime
 import os
 import pathlib
 import sys
-from typing import TYPE_CHECKING, cast
+from collections.abc import Sequence
 
 from packaging.version import Version
 
@@ -40,9 +37,6 @@ try:  # run as `python util/bump_version.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.bump_version, or loaded by path
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Optional, Sequence, Union
 
 __all__ = ['CitationFieldError', 'bump', 'read_version', 'current_version', 'rewrite_init',
            'read_citation', 'plan_citation', 'main']
@@ -94,7 +88,7 @@ def read_version(text: str, filename: str = '<unknown>') -> str:
     return version
 
 
-def current_version(path: Union[str, os.PathLike[str]] = INIT) -> str:
+def current_version(path: str | os.PathLike[str] = INIT) -> str:
     """Read the version about to be bumped from the file at ``path``, as :func:`read_version`."""
     with open(path, 'r', encoding='utf-8') as file:
         return read_version(file.read(), os.fspath(path))
@@ -111,27 +105,20 @@ def bump(version: str) -> str:
     ver_obj = Version(version)
     base_version = ver_obj.base_version
 
-    if ver_obj.is_devrelease:
-        dev = cast('int', ver_obj.dev)
-        pre_str = ''
-        if ver_obj.pre is not None:
-            pre_tuple = cast('tuple[str, int]', ver_obj.pre)
-            pre_str = pre_tuple[0] + str(pre_tuple[1])
-        post_str = '' if ver_obj.post is None else '.post' + str(ver_obj.post)
-        return base_version + pre_str + post_str + '.dev' + str(dev + 1)
+    match ver_obj:
+        case Version(dev=int(dev), pre=pre, post=post):
+            pre_str = '' if pre is None else f'{pre[0]}{pre[1]}'
+            post_str = '' if post is None else f'.post{post}'
+            return f'{base_version}{pre_str}{post_str}.dev{dev + 1}'
+        case Version(pre=(letter, number)):
+            return f'{base_version}{letter}{number + 1}'
+        case Version(post=int(post)):
+            return f'{base_version}.post{post + 1}'
 
-    if ver_obj.is_prerelease:
-        pre = cast('tuple[str, int]', ver_obj.pre)
-        return base_version + pre[0] + str(pre[1] + 1)
-
-    if ver_obj.is_postrelease:
-        post = cast('int', ver_obj.post)
-        return base_version + '.post' + str(post + 1)
-
-    return base_version + '.post1'
+    return f'{base_version}.post1'
 
 
-def rewrite_init(path: Union[str, os.PathLike[str]], new_ver: str) -> None:
+def rewrite_init(path: str | os.PathLike[str], new_ver: str) -> None:
     """Write ``new_ver`` into the ``__version__`` assignment at ``path``.
 
     Every other line, and each line's terminator, is carried through byte for
@@ -142,7 +129,7 @@ def rewrite_init(path: Union[str, os.PathLike[str]], new_ver: str) -> None:
         RuntimeError: If the rewritten file would not read back as ``new_ver``.
 
     """
-    contents = []  # type: list[str]
+    contents: list[str] = []
     with open(path, 'r', encoding='utf-8', newline='') as in_file:
         for line in in_file:
             body = line.rstrip('\r\n')
@@ -169,13 +156,13 @@ def _restyle(key: str, body: str, value: str) -> str:
     current = body[len(key):].strip()
 
     quote = ''
-    if len(current) > 1 and current[0] in ('"', "'") and current[-1] == current[0]:
+    if len(current) > 1 and current[0] in ('"', "'") and current[0] in current[1:]:
         quote = current[0]
 
     return f'{key} {quote}{value}{quote}'
 
 
-def plan_citation(text: str, version: str, released: Optional[str] = None) -> str:
+def plan_citation(text: str, version: str, released: str | None = None) -> str:
     """Return ``text`` with its ``version`` and ``date-released`` fields moved on.
 
     Nothing is written. Every other line, and each line's terminator, is carried
@@ -187,10 +174,10 @@ def plan_citation(text: str, version: str, released: Optional[str] = None) -> st
 
     """
     if released is None:
-        released = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        released = datetime.datetime.now(datetime.UTC).date().isoformat()
 
     found = False
-    contents = []  # type: list[str]
+    contents: list[str] = []
 
     for line in text.splitlines(keepends=True):
         body = line.rstrip('\r\n')
@@ -214,7 +201,7 @@ def plan_citation(text: str, version: str, released: Optional[str] = None) -> st
     return ''.join(contents)
 
 
-def read_citation(path: pathlib.Path) -> Optional[str]:
+def read_citation(path: pathlib.Path) -> str | None:
     """Read the citation file, reporting on :data:`sys.stderr` what is not there.
 
     Returns:
@@ -237,7 +224,7 @@ def read_citation(path: pathlib.Path) -> Optional[str]:
     return text
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Command line entry point; failures raise rather than return a code."""
     parser = argparse.ArgumentParser(
         prog='bump_version.py',

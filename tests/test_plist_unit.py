@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``PLIST`` output, read back with ``plistlib``.
 
 The golden files pin the exact text. Every other case that reads the file
@@ -11,7 +10,11 @@ point is the written text, which assert it:
   spelt ``&#13;``, and, as in ``test_carriage_returns_are_kept``, no raw
   carriage return, which reads back as a line feed (#316);
 * ``test_dates`` and the cases calling ``dump_date``: the ``<date>`` text
-  (#122, #206).
+  (#122, #206);
+* ``test_frozendict_written_as_a_dict`` and
+  ``test_frozendict_keeps_the_format_writer``: the file a frozendict gives, on
+  ``PLIST`` and on a subclass replacing the dict entry, against the file
+  ``PLIST`` writes for the same dict (#584).
 
 """
 
@@ -31,14 +34,15 @@ import time
 import unittest
 import unittest.mock
 import warnings
-from typing import SupportsIndex
+from typing import Self, SupportsIndex
 
 import dictdumper
 import dictdumper.utilities.escape
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, MIXIN_MEMBERS, OWN_TEXT_KEYS, ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount,
-                            Clock, Odd, OddPair, Pair, Part, Place, Real, Span, Whole, check_golden, keyless_zone,
-                            load_plist, make_tempdir, read_text, rebuild)
+from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount, Clock, Odd, OddPair, Pair, Part, Place, Real, Span,
+                            Whole, check_golden, dict_entry_replaced, keyless_zone, load_plist, make_tempdir, read_text,
+                            rebuild, written_alike)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -180,10 +184,9 @@ class TestPLISTFile(unittest.TestCase):
                 dictdumper.PLIST(self.path)({key: 0}, name=key)
                 self.assertEqual(load_plist(self.path), {text: {text: 0}})
 
-    def dump_warnings(self, value: dict, name: str) -> 'list[warnings.WarningMessage]':
+    def dump_warnings(self, value: dict, name: str) -> list[warnings.WarningMessage]:
         """Dump ``value`` as block ``name`` to a fresh file and return the warnings issued."""
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             dictdumper.PLIST(self.path)(value, name=name)
         return caught
 
@@ -197,8 +200,8 @@ class TestPLISTFile(unittest.TestCase):
                 self.assertEqual(len(caught), 3)
                 for item, key in zip(caught, (f'block{char}', f'a{char}b', char)):
                     self.assertIs(item.category, UnicodeWarning)
-                    self.assertIn(repr(key), str(item.message))
-                    self.assertIn(repr(key.replace(char, escape)), str(item.message))
+                    self.assertEqual(str(item.message), f'PLIST key {key!r} holds a code point XML 1.0 forbids, '
+                                                        f'written as {key.replace(char, escape)!r}')
                     # attributed to the dump call, however deep the key
                     self.assertEqual(item.filename, __file__)
                     self.assertEqual(linecache.getline(item.filename, item.lineno).strip(),
@@ -222,8 +225,7 @@ class TestPLISTFile(unittest.TestCase):
         """Under an ``error`` filter the escape raises, and the file keeps its earlier blocks."""
         dumper = dictdumper.PLIST(self.path)
         dumper({'a': 1}, name='kept')
-        with warnings.catch_warnings():
-            warnings.simplefilter('error', UnicodeWarning)
+        with warnings.catch_warnings(action='error', category=UnicodeWarning):
             with self.assertRaises(UnicodeWarning):
                 dumper({'b\x00': 2}, name='dropped')
         self.assertEqual(load_plist(self.path), {'kept': {'a': 1}})
@@ -242,8 +244,7 @@ class TestEscapeKey(unittest.TestCase):
 
     def test_non_string_keys_are_their_str(self) -> None:
         """A key that is no ``str`` is escaped as its ``str()``, with no warning."""
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             self.assertEqual(dictdumper.utilities.escape.escape_key(1), '1')
             self.assertEqual(dictdumper.utilities.escape.escape_key(b'<&>'), "b'&lt;&amp;&gt;'")
         self.assertEqual(caught, [])
@@ -314,7 +315,7 @@ class TestPLISTValues(unittest.TestCase):
         block name are: one whose ``replace()`` escapes the text it inserts, as ``markupsafe.Markup``'s does, is
         escaped once, and one written as ``<data>`` holds its UTF-8 encoding (#474)."""
         class Escaping(str):
-            def replace(self, old: str, new: str, count: SupportsIndex = -1) -> 'Escaping':
+            def replace(self, old: str, new: str, count: SupportsIndex = -1) -> Self:
                 return type(self)(str.replace(self, old, new.replace('&', '&amp;'), count))
 
             def encode(self, encoding: str = 'utf-8', errors: str = 'strict') -> bytes:
@@ -715,6 +716,24 @@ class TestPLISTValues(unittest.TestCase):
         self.assertTrue(math.isnan(record.pop('real')))
         self.assertEqual(record, {'type': 'complex', 'value': '(nan-infj)', 'imag': float('-inf')})
         self.assertEqual(self.dump(keyless_zone()), {'type': 'ZoneInfo', 'value': NONE_RECORD})
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_written_as_a_dict(self) -> None:
+        """A frozendict is written byte for byte as the same dict, at any depth and as a block (#584)."""
+        for case, value in DICT_SHAPES.items():
+            with self.subTest(case=case):
+                self.assertEqual(*written_alike(dictdumper.PLIST, self.tmpdir, value))
+
+    @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
+    def test_frozendict_keeps_the_format_writer(self) -> None:
+        """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
+        byte as ``PLIST`` writes the same dict, which the subclass writes its own way (#584)."""
+        # NOTE: PLIST writes None as a record, which is a dict, so the subclass's entry takes it too.
+        for case, value in {**DICT_SHAPES, 'nested': {'a': {'b': {}}, 'c': [{'d': 'e'}, 1]}}.items():
+            with self.subTest(case=case):
+                frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.PLIST, self.tmpdir, value)
+                self.assertEqual(frozen_file, base_file)
+                self.assertNotEqual(plain_file, base_file)
 
     def test_unsupported_types(self) -> None:
         """A type no entry takes raises, naming it."""

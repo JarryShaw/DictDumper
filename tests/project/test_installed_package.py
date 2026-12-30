@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#395: Unit Tests imports the installed wheel and sdist from outside the tree.
 
 * :class:`TestTheScript`: :file:`util/installed_package.py`, run from beside a source
@@ -35,12 +34,13 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._util_floors import skip_unless_util_latest
 from tests.project.test_codeql_report import write_launcher
 from tests.project.test_python_versions import live_outputs, resolve, setups
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Optional
+    from typing import Any
 
 SCRIPT = _workflows.ROOT / 'util' / 'installed_package.py'
 WORKFLOW = 'unit-tests.yml'
@@ -60,7 +60,7 @@ TREE = {
 }
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/installed_package.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('installed_package', SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -69,10 +69,11 @@ def load_script() -> 'ModuleType':
     return module
 
 
+skip_unless_util_latest('util/installed_package.py')
 installed_package = load_script()
 
 
-def job() -> 'dict[str, Any]':
+def job() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.job(WORKFLOW, JOB)
@@ -82,15 +83,13 @@ class TestTheScript(unittest.TestCase):
     """The script, run from beside the source tree, on venvs holding copies of it."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-395-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name).resolve()
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-395-'))).resolve()
         self.source = self.root / 'src' / 'dictdumper'
         for name, text in TREE.items():
             (self.source / name).parent.mkdir(parents=True, exist_ok=True)
             (self.source / name).write_text(text, encoding='utf-8')
 
-    def venv(self, name: 'str', *, install: 'bool' = True) -> 'tuple[str, pathlib.Path]':
+    def venv(self, name: str, *, install: bool = True) -> tuple[str, pathlib.Path]:
         """A venv's interpreter, and its copy of the source tree, there only where ``install``."""
         home = self.root / name
         subprocess.run([sys.executable, '-m', 'venv', '--without-pip', str(home)],  # nosec: B603
@@ -103,15 +102,15 @@ class TestTheScript(unittest.TestCase):
             shutil.copytree(self.source, package)
         return python, package
 
-    def run_script(self, *pythons: 'str', source: 'Optional[pathlib.Path]' = None,
-                   **env: 'str') -> 'tuple[int, str]':
+    def run_script(self, *pythons: str, source: pathlib.Path | None = None,
+                   **env: str) -> tuple[int, str]:
         """The script's exit status and output, run from the source tree's parent with ``env`` added."""
-        command = [sys.executable, str(SCRIPT), '--source', str(source or self.source), *pythons]
+        command = [sys.executable, '-B', str(SCRIPT), '--source', str(source or self.source), *pythons]
         done = subprocess.run(command, cwd=self.source.parent, env={**os.environ, **env},  # nosec: B603
                               capture_output=True, text=True, check=False, timeout=300)
         return done.returncode, done.stdout + done.stderr
 
-    def assertFails(self, python: 'str', title: 'str', message: 'str') -> None:
+    def assertFails(self, python: str, title: str, message: str) -> None:
         status, output = self.run_script(python)
         self.assertEqual(status, 1, output)
         self.assertIn(f'::error title={title}::{python}: {message}', output)
@@ -123,6 +122,9 @@ class TestTheScript(unittest.TestCase):
             'dictdumper.formats.xml': pathlib.Path('formats', 'xml.py'),
             'dictdumper.orphan': pathlib.Path('orphan.py'),
         })
+
+    def test_the_default_source_is_this_repositorys_package(self) -> None:
+        self.assertEqual(installed_package.SOURCE, _workflows.ROOT / 'dictdumper')
 
     def test_a_complete_install_passes(self) -> None:
         python, package = self.venv('complete')
@@ -222,11 +224,9 @@ class TestTheProbe(unittest.TestCase):
     REPORT = "print('{\"modules\": {}, \"typed\": true}')\n"
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-395-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-395-')))
 
-    def assertRefused(self, source: 'str', reason: 'str', **options: 'Any') -> None:
+    def assertRefused(self, source: str, reason: str, **options: Any) -> None:
         """:func:`probe` raises :exc:`ProbeError`, naming ``reason``, on an interpreter running ``source``."""
         write_launcher(self.root, 'python', source)
         with self.assertRaises(installed_package.ProbeError) as caught:
@@ -242,8 +242,21 @@ class TestTheProbe(unittest.TestCase):
     def test_json_that_is_not_an_object_is_refused(self) -> None:
         self.assertRefused("print('[]')\n", 'the probe exited 0 with no report: []')
 
+    def test_an_interpreter_that_prints_nothing_is_refused(self) -> None:
+        self.assertRefused('pass\n', 'the probe exited 0 with no report')
+
     def test_a_report_from_a_run_that_failed_is_refused(self) -> None:
         self.assertRefused(self.REPORT + 'raise SystemExit(1)\n', 'the probe exited 1 with no report: ')
+
+    def test_a_module_the_report_leaves_out_did_not_import(self) -> None:
+        source, installed = self.root / 'source', (self.root / 'site' / 'dictdumper').resolve()
+        for tree in (source, installed):
+            tree.mkdir(parents=True)
+            (tree / '__init__.py').write_text('', encoding='utf-8')
+        (source / 'json.py').write_text('', encoding='utf-8')
+        report = {'modules': {'dictdumper': {'file': str(installed / '__init__.py')}}, 'typed': True}
+        self.assertEqual(installed_package.problems(source, report), (installed, [
+            ('An installed module did not import', 'dictdumper.json: the probe did not import it')]))
 
     def test_a_namespace_package_did_not_import(self) -> None:
         title, message = 'dictdumper did not import', 'it imported as a namespace package, with no __init__.py'

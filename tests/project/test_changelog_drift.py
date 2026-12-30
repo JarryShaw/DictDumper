@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#194: Unit Tests' ``changelog`` job fails when :file:`CHANGELOG.md` has drifted.
 
 ``Changelog drift`` runs ``util/changelog_md.py --check`` as a job of its own, so a
@@ -28,6 +27,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from tests._util_floors import skip_unless_util_latest
 from tests.project import test_changelog_md as changelog_tests
 from tests.project.test_python_versions import live_outputs, resolve, setups
 
@@ -42,7 +42,7 @@ STEP = 'Check CHANGELOG.md is in step with its source entry'
 ERROR = '::error title=CHANGELOG.md has drifted::'
 
 
-def job() -> 'dict[str, Any]':
+def job() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.job(WORKFLOW, JOB)
@@ -86,13 +86,12 @@ class TestTheStep(unittest.TestCase):
     """The check step, as ``bash -e`` runs it from a checkout, with ``python`` this interpreter."""
 
     def setUp(self) -> None:
+        skip_unless_util_latest('util/changelog_md.py')
         (self.step,) = [entry for entry in job()['steps'] if entry.get('name') == STEP]
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-194-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-194-')))
         (self.root / 'bin').mkdir()
         launcher = self.root / 'bin' / 'python'
-        launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+        launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n', encoding='utf-8')
         launcher.chmod(0o755)
 
         # The script, a changelog of one entry, and CHANGELOG.md as the script generates it.
@@ -103,12 +102,12 @@ class TestTheStep(unittest.TestCase):
         (source / 'changelog').mkdir(parents=True)
         (source / 'changelog.rst').write_text(changelog_tests.INDEX, encoding='utf-8')
         (source / 'changelog' / '9.9.9.rst').write_text(changelog_tests.ENTRY, encoding='utf-8')
-        subprocess.run([sys.executable, 'util/changelog_md.py'], cwd=self.checkout,  # nosec: B603
+        subprocess.run([sys.executable, '-B', 'util/changelog_md.py'], cwd=self.checkout,  # nosec: B603
                        capture_output=True, check=True, timeout=60)
         self.output = self.checkout / 'CHANGELOG.md'
         self.generated = self.output.read_text(encoding='utf-8')
 
-    def run_step(self) -> 'tuple[int, str]':
+    def run_step(self) -> tuple[int, str]:
         """The step's exit status and output."""
         script = self.root / 'step.sh'
         script.write_text(self.step['run'], encoding='utf-8')

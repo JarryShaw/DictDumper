@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#437: rendered text cites this repository's issues, pull requests and Discussions by role.
 
 Sphinx renders ``.rst`` pages, docstrings and ``#:`` attribute doc-comments, and
@@ -19,8 +18,9 @@ a link at all. Plain ``#`` comments, tests and other unrendered files keep
   issues, pull requests and Discussions from one sequence; a role above
   :data:`NEWEST` is skipped.
 * :class:`RefreshScriptTests` -- :file:`util/issue_pr_kinds.py` writes
-  :data:`KINDS_FILE` in its committed form from every page of the tracker, and
-  fails on an error or an empty tracker.
+  :data:`KINDS_FILE` in its committed form from every page of the tracker, whose
+  items its ``--jq`` filter, run with ``jq``, reads as issues and pull requests,
+  and fails on an error or an empty tracker.
 * :class:`RenderedTextTests` -- no ``.rst`` page under :file:`docs/source`, no
   :file:`dictdumper/` docstring and no ``#:`` doc-comment holds the URL of an
   issue, a pull request or a Discussion of this repository, in a link of any form
@@ -44,6 +44,7 @@ import io
 import json
 import pathlib
 import re
+import shutil
 import subprocess  # nosec: B404
 import tempfile
 import tokenize
@@ -55,7 +56,7 @@ from tests.project.test_docs_diagram_sources_unit import ROOT, SOURCE_DIR, docs
 from util import issue_pr_kinds
 
 if TYPE_CHECKING:
-    from typing import Iterator
+    from collections.abc import Iterator
 
 PACKAGE = ROOT / 'dictdumper'
 
@@ -132,11 +133,11 @@ FIELD = re.compile(r':(?![: ])(?:[^:\\]|\\.|:(?![ `]|$))*(?<! ):(?: +|$)')
 QUOTE = re.compile(r'[!-/:-@\[-`{-~]')
 
 
-def _indent(line: 'str') -> 'int':
+def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 
 
-def _opening(line: 'str') -> 'tuple[int, int | None]':
+def _opening(line: str) -> tuple[int, int | None]:
     """Where ``line``'s reST starts, past its indent, any :data:`ITEM` and a :data:`FIELD`,
     and where that field marker starts, or :data:`None` for a line opening no field."""
     start = _indent(line)
@@ -146,12 +147,12 @@ def _opening(line: 'str') -> 'tuple[int, int | None]':
     return (start, None) if field is None else (field.end(), start)
 
 
-def _body(lines: 'list[str]', index: 'int', field: 'int') -> 'int':
+def _body(lines: list[str], index: int, field: int) -> int:
     """The indent of the body of a field marked at column ``field`` of ``lines[index]``:
     the least of its lines after, those indented past ``field`` up to the first that is
     not, as docutils' ``get_first_known_indented`` takes it, or for none one past
     ``field``, where none opens."""
-    indents: 'list[int]' = []
+    indents: list[int] = []
     for line in lines[index + 1:]:
         if line.strip():
             if _indent(line) <= field:
@@ -160,7 +161,7 @@ def _body(lines: 'list[str]', index: 'int', field: 'int') -> 'int':
     return min(indents, default=field + 1)
 
 
-def _quoted(lines: 'list[str]', index: 'int', indent: 'int') -> 'int':
+def _quoted(lines: list[str], index: int, indent: int) -> int:
     """The index past the quoted literal block after ``lines[index]``, a paragraph
     ending ``::`` whose block is past ``indent``, or ``index + 1`` for none: as
     docutils' ``QuotedLiteralBlock`` reads one, its next line that is not blank opens
@@ -175,7 +176,7 @@ def _quoted(lines: 'list[str]', index: 'int', indent: 'int') -> 'int':
     return end
 
 
-def rendered_lines(text: 'str') -> 'list[str]':
+def rendered_lines(text: str) -> list[str]:
     """``text`` with comments and literal or code blocks blanked, line for line.
 
     reST comments do not render, and a literal block or a code directive renders
@@ -190,7 +191,7 @@ def rendered_lines(text: 'str') -> 'list[str]':
     """
     lines = text.splitlines()
     out = []
-    skip_deeper_than: 'int | None' = None
+    skip_deeper_than: int | None = None
     literal_next, doctest, base, quote = False, False, 0, 0
     for index, line in enumerate(lines):
         stripped = line.strip()
@@ -244,12 +245,12 @@ def rendered_lines(text: 'str') -> 'list[str]':
     return out
 
 
-def _blank(match: 're.Match[str]') -> 'str':
+def _blank(match: re.Match[str]) -> str:
     """The newlines of ``match``, so that removing it keeps the line numbers."""
     return '\n' * match.group().count('\n')
 
 
-def scan_text(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str]]':
+def scan_text(text: str, first_line: int = 1) -> Iterator[tuple[int, str]]:
     """The line and text of each hand-written link's URL and bare ``#NNN`` in ``text``.
 
     Inline literals render verbatim, so they are removed first; then the
@@ -266,7 +267,7 @@ def scan_text(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str]]'
         yield first_line + rest.count('\n', 0, match.start()), match.group()
 
 
-def docstrings(source: 'str') -> 'Iterator[tuple[int, str]]':
+def docstrings(source: str) -> Iterator[tuple[int, str]]:
     """The first line and text of each docstring, attribute docstrings included."""
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -281,14 +282,14 @@ def docstrings(source: 'str') -> 'Iterator[tuple[int, str]]':
                 yield child.lineno, child.value.value
 
 
-def comments_in(source: 'str') -> 'Iterator[tuple[int, str]]':
+def comments_in(source: str) -> Iterator[tuple[int, str]]:
     """The line and text of each ``#`` comment of ``source``, in order."""
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
         if token.type == tokenize.COMMENT:
             yield token.start[0], token.string
 
 
-def doc_comments(source: 'str') -> 'Iterator[tuple[int, str]]':
+def doc_comments(source: str) -> Iterator[tuple[int, str]]:
     """The first line and joined text of each run of consecutive ``#:`` comments."""
     start, block, last = 0, [], -1
     for line, comment in comments_in(source):
@@ -305,7 +306,7 @@ def doc_comments(source: 'str') -> 'Iterator[tuple[int, str]]':
         yield start, '\n'.join(block)
 
 
-def scan_python(source: 'str') -> 'Iterator[tuple[int, str]]':
+def scan_python(source: str) -> Iterator[tuple[int, str]]:
     """Every match in the docstrings and ``#:`` doc-comments of ``source``."""
     for line, text in docstrings(source):
         yield from scan_text(text, line)
@@ -313,14 +314,14 @@ def scan_python(source: 'str') -> 'Iterator[tuple[int, str]]':
         yield from scan_text(text, line)
 
 
-def scan_roles(text: 'str', first_line: 'int' = 1) -> 'Iterator[tuple[int, str, int]]':
+def scan_roles(text: str, first_line: int = 1) -> Iterator[tuple[int, str, int]]:
     """The line, role and number of each ``:issue:``, ``:pr:`` and ``:discussion:`` role in ``text``."""
     body = INLINE_LITERAL.sub(_blank, '\n'.join(rendered_lines(text)))
     for match in ROLE.finditer(body):
         yield first_line + body.count('\n', 0, match.start()), match.group(1), int(match.group(2))
 
 
-def rendered_texts() -> 'Iterator[tuple[str, int, str]]':
+def rendered_texts() -> Iterator[tuple[str, int, str]]:
     """The path, first line and text of each ``.rst`` page, docstring and ``#:`` doc-comment."""
     for path in sorted(SOURCE_DIR.rglob('*.rst')):
         yield path.relative_to(ROOT).as_posix(), 1, path.read_text(encoding='utf-8')
@@ -330,20 +331,20 @@ def rendered_texts() -> 'Iterator[tuple[str, int, str]]':
             yield name, line, text
 
 
-def repository_matches() -> 'list[tuple[str, int, str]]':
+def repository_matches() -> list[tuple[str, int, str]]:
     """Every match in the rendered text of the repository."""
     return [(name, line, text) for name, first, body in rendered_texts()
             for line, text in scan_text(body, first)]
 
 
-def repository_roles() -> 'list[tuple[str, int, str, int]]':
+def repository_roles() -> list[tuple[str, int, str, int]]:
     """Every ``:issue:``, ``:pr:`` and ``:discussion:`` role in the rendered text of the repository."""
     return [(name, line, role, number) for name, first, body in rendered_texts()
             for line, role, number in scan_roles(body, first)]
 
 
-def wrong_kinds(roles: 'list[tuple[str, int, str, int]]',
-                kinds: 'dict[int, str]') -> 'list[str]':
+def wrong_kinds(roles: list[tuple[str, int, str, int]],
+                kinds: dict[int, str]) -> list[str]:
     """Each role up to the highest number in ``kinds`` whose number is of another kind.
 
     GitHub numbers issues, pull requests and Discussions from one sequence, and
@@ -365,7 +366,7 @@ def wrong_kinds(roles: 'list[tuple[str, int, str, int]]',
 class ScannerTests(unittest.TestCase):
     """The scanners flag rendered text only."""
 
-    def matches(self, text: 'str') -> 'list[str]':
+    def matches(self, text: str) -> list[str]:
         return [match for _, match in scan_text(text)]
 
     def test_flags_a_hand_written_link(self) -> None:
@@ -505,6 +506,12 @@ class ScannerTests(unittest.TestCase):
                   'def f():\n    """Function, #4."""\n    # plain #5\n    return "#6"\n')
         self.assertEqual([match for _, match in scan_python(source)], ['#1', '#3', '#4', '#2'])
 
+    def test_numbers_a_doc_comment_run_from_its_own_first_line(self) -> None:
+        self.assertEqual(list(scan_python('#: First.\nX = 1\n#: Second, #7.\nY = 2\n')), [(3, '#7')])
+
+    def test_skips_an_empty_comments_indented_block(self) -> None:
+        self.assertEqual(self.matches('..\n   a comment on #78\n\nEnd #12.\n'), ['#12'])
+
     def test_reads_roles_outside_literals(self) -> None:
         text = (':issue:`12`, :pr:`34`, :issue:`a caption <56>`, :discussion:`78`,\n'
                 '``:issue:`90``` and::\n\n    :pr:`91`\n\nend :pr:`92`.\n')
@@ -542,6 +549,10 @@ class KindTests(unittest.TestCase):
         self.assertEqual(set(data['issue']) & set(data['pr']), set())
 
 
+#: What ``gh api`` writes for a page holding issue 2 and pull request 3.
+PAGE = '2\tissue\n3\tpr\n'
+
+
 class RefreshScriptTests(unittest.TestCase):
     """:file:`util/issue_pr_kinds.py` writes :data:`KINDS_FILE` from the tracker."""
 
@@ -549,8 +560,26 @@ class RefreshScriptTests(unittest.TestCase):
         self.assertEqual(issue_pr_kinds.render(KINDS), KINDS_FILE.read_text('utf-8'))
         self.assertEqual(issue_pr_kinds.OUTPUT, KINDS_FILE)
 
+    def test_render_sorts_each_roles_numbers(self) -> None:
+        self.assertEqual(issue_pr_kinds.render({5: 'pr', 3: 'issue', 2: 'pr', 1: 'issue'}),
+                         '{\n  "issue": [\n    1, 3\n  ],\n  "pr": [\n    2, 5\n  ]\n}\n')
+
+    @unittest.skipIf(shutil.which('jq') is None, 'needs jq')
+    def test_the_filter_reads_each_items_role(self) -> None:
+        """:data:`~util.issue_pr_kinds.JQ`, run with ``jq -r`` as gh runs a ``--jq``, over a page of the tracker.
+
+        The API lists a pull request among the issues, carrying a ``pull_request`` object an issue lacks.
+        """
+        page = [{'number': 2, 'title': 'An issue', 'state': 'open', 'labels': []},
+                {'number': 3, 'title': 'A pull request', 'state': 'closed',
+                 'pull_request': {'url': 'https://api.github.com/repos/o/r/pulls/3', 'merged_at': None}}]
+        jq = [str(shutil.which('jq')), '-r', issue_pr_kinds.JQ]
+        done = subprocess.run(jq, input=json.dumps(page), capture_output=True, text=True, check=True,  # nosec: B603
+                              timeout=30)
+        self.assertEqual(done.stdout, PAGE)
+
     def test_fetch_reads_every_page(self) -> None:
-        done = subprocess.CompletedProcess([], 0, stdout='2\tissue\n3\tpr\n', stderr='')
+        done = subprocess.CompletedProcess([], 0, stdout=PAGE, stderr='')
         with mock.patch.object(issue_pr_kinds.subprocess, 'run', return_value=done) as run:
             self.assertEqual(issue_pr_kinds.fetch('o/r'), {2: 'issue', 3: 'pr'})
         command = run.call_args.args[0]
@@ -561,16 +590,16 @@ class RefreshScriptTests(unittest.TestCase):
         for done, reason in ((subprocess.CompletedProcess([], 1, stdout='', stderr='HTTP 401'), 'failed (1): HTTP 401'),
                              (subprocess.CompletedProcess([], 0, stdout='', stderr=''),
                               'returned no issue or pull request of o/r')):
-            with self.subTest(returncode=done.returncode), \
-                    mock.patch.object(issue_pr_kinds.subprocess, 'run', return_value=done), \
-                    self.assertRaisesRegex(RuntimeError, re.escape(reason)):
+            with (self.subTest(returncode=done.returncode),
+                  mock.patch.object(issue_pr_kinds.subprocess, 'run', return_value=done),
+                  self.assertRaisesRegex(RuntimeError, re.escape(reason))):
                 issue_pr_kinds.fetch('o/r')
 
     def test_main_writes_the_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = pathlib.Path(tmp, 'kinds.json')
-            with mock.patch.object(issue_pr_kinds, 'fetch', return_value={3: 'pr', 2: 'issue'}), \
-                    mock.patch('sys.stdout', new_callable=io.StringIO):
+            with (mock.patch.object(issue_pr_kinds, 'fetch', return_value={3: 'pr', 2: 'issue'}),
+                  mock.patch('sys.stdout', new_callable=io.StringIO)):
                 self.assertEqual(issue_pr_kinds.main(['--output', str(output)]), 0)
             self.assertEqual(json.loads(output.read_text('utf-8')), {'issue': [2], 'pr': [3]})
 

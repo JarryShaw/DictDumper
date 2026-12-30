@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#146, #273: the code on the guide pages and in the README runs, and writes what they show.
 
 :func:`check` runs a page's Python code blocks in order, in one namespace, from
@@ -32,7 +31,6 @@ import collections
 import contextlib
 import decimal
 import io
-import os
 import pathlib
 import re
 import tempfile
@@ -47,7 +45,7 @@ from dictdumper.utilities.warnings import RegistryWarning
 from tests.project.test_docs_diagram_sources_unit import README, SOURCE_DIR, docs
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 #: The pages whose code runs.
 PAGES = ('usage.rst', 'ext.rst')
@@ -77,7 +75,7 @@ CATS = re.compile('^[ ]*' + CAT.pattern, re.MULTILINE)
 TREE = ("dictdumper.JSON('out.json')", "dictdumper.Tree('out.txt')")
 
 
-def blocks(text: 'str') -> 'list[tuple[str, str, str]]':
+def blocks(text: str) -> list[tuple[str, str, str]]:
     """Each code block in ``text`` (:data:`BLOCK`), as its language, its caption and its body.
 
     As docutils reads a directive, each line's trailing whitespace is dropped, the lines under it lose their least
@@ -85,7 +83,7 @@ def blocks(text: 'str') -> 'list[tuple[str, str, str]]':
     holds no body is left out.
 
     """
-    found = []  # type: list[tuple[str, str, str]]
+    found: list[tuple[str, str, str]] = []
     for match in BLOCK.finditer(''.join(f'{line.rstrip()}\n' for line in text.splitlines())):
         lines = textwrap.dedent(match['block']).split('\n')
         options = [OPTION.match(line) for line in lines[:lines.index('')]]
@@ -96,10 +94,10 @@ def blocks(text: 'str') -> 'list[tuple[str, str, str]]':
     return found
 
 
-def fences(text: 'str') -> 'list[tuple[str, str, str]]':
+def fences(text: str) -> list[tuple[str, str, str]]:
     """Each fence in ``text``, as :func:`blocks` gives a ``code-block``: one opening on
     ``$ cat <file>`` is captioned with the file, and its body is the rest."""
-    found = []  # type: list[tuple[str, str, str]]
+    found: list[tuple[str, str, str]] = []
     for match in FENCE.finditer(text):
         cat = CAT.match(match['body'])
         caption, body = (cat['file'], match['body'][cat.end():]) if cat else ('', match['body'])
@@ -107,19 +105,19 @@ def fences(text: 'str') -> 'list[tuple[str, str, str]]':
     return found
 
 
-def comments(code: 'str') -> 'list[str]':
+def comments(code: str) -> list[str]:
     """Each comment in ``code`` after code on its line, without its ``#``."""
     return [token.string[1:].strip() for token in tokenize.generate_tokens(io.StringIO(code).readline)
             if token.type == tokenize.COMMENT and token.line[:token.start[1]].strip()]
 
 
-def texts(root: 'pathlib.Path') -> 'dict[str, str]':
+def texts(root: pathlib.Path) -> dict[str, str]:
     """The text of each file in ``root``, by name."""
     return {path.name: path.read_text(encoding='utf-8') for path in root.iterdir() if path.is_file()}
 
 
-def check(found: 'list[tuple[str, str, str]]', root: 'pathlib.Path', *, tabsize: 'Optional[int]' = 4,
-          namespace: 'Optional[dict[str, Any]]' = None) -> 'list[tuple[str, str, str]]':
+def check(found: list[tuple[str, str, str]], root: pathlib.Path, *, tabsize: int | None = 4,
+          namespace: dict[str, Any] | None = None) -> list[tuple[str, str, str]]:
     """Each captioned block after a ``python`` one in ``found``, and each comment after code,
     as its caption, what it shows and what was written.
 
@@ -129,10 +127,9 @@ def check(found: 'list[tuple[str, str, str]]', root: 'pathlib.Path', *, tabsize:
 
     """
     namespace = {'__name__': '__guide__'} if namespace is None else namespace
-    printed, shown = '', []  # type: str, list[tuple[str, str, str]]
-    cwd = os.getcwd()
-    os.chdir(root)
-    try:
+    printed: str = ''
+    shown: list[tuple[str, str, str]] = []
+    with contextlib.chdir(root):
         for language, caption, body in found:
             if language == 'default' or language.lower() in PYTHON:
                 before = texts(root)
@@ -148,8 +145,6 @@ def check(found: 'list[tuple[str, str, str]]', root: 'pathlib.Path', *, tabsize:
             elif caption:
                 written = (root / caption).read_text(encoding='utf-8')
                 shown.append((caption, body, (written if tabsize is None else written.expandtabs(tabsize)).strip('\n')))
-    finally:
-        os.chdir(cwd)
     return shown
 
 
@@ -240,9 +235,7 @@ class ExampleTests(unittest.TestCase):
 
     def setUp(self) -> None:
         # NOTE: ext.rst's dumper registers its format name, which would outlast the test.
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_each_page_shows_what_its_code_writes(self) -> None:
         docs()
@@ -250,8 +243,7 @@ class ExampleTests(unittest.TestCase):
             with self.subTest(page=name), tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
                 page = SOURCE_DIR / name
                 self.assertTrue(page.is_file(), f'docs/source/{name} is missing')
-                with warnings.catch_warnings(record=True) as caught:
-                    warnings.simplefilter('always')
+                with warnings.catch_warnings(record=True, action='always') as caught:
                     shown = check(blocks(page.read_text(encoding='utf-8')), pathlib.Path(tmp))
                 self.assertEqual([str(warning.message) for warning in caught
                                   if issubclass(warning.category, RegistryWarning)], [])
@@ -273,17 +265,14 @@ class ReadmeTests(unittest.TestCase):
     """The README's code, run, writes what the README shows and says."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-273-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-273-')))
         self.text = README.read_text(encoding='utf-8')
         found = fences(self.text)
         first = next(body for language, _, body in found if language == 'python')
         self.assertIn(TREE[0], first, 'the first example makes no dumper for a Tree to replace')
         found.insert([caption for _, caption, _ in found].index('out.txt'), ('python', '', first.replace(*TREE)))
-        self.namespace = {'__name__': '__guide__'}  # type: dict[str, Any]
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        self.namespace: dict[str, Any] = {'__name__': '__guide__'}
+        with warnings.catch_warnings(record=True, action='always') as caught:
             self.shown = check(found, self.root, tabsize=None, namespace=self.namespace)
         self.warned = [str(warning.message) for warning in caught if issubclass(warning.category, RegistryWarning)]
 
@@ -307,7 +296,7 @@ class ReadmeTests(unittest.TestCase):
         """Once ``MyJSON`` registers ``dictdumper.toolkit.encode_items`` for it, the files differ in the type alone."""
         my_json = self.namespace['MyJSON']
         my_json.register(collections.UserList, self.namespace['dictdumper'].toolkit.encode_items)
-        written = {}  # type: dict[str, str]
+        written: dict[str, str] = {}
         for value in (collections.UserList([1, 2]), (1, 2)):
             path = self.root / f'{type(value).__name__}.json'
             my_json(str(path))({'items': value}, name='block')
@@ -322,7 +311,7 @@ class ReadmeTests(unittest.TestCase):
         self.addCleanup(shipped.__type__.pop, decimal.Decimal, None)
         with self.assertWarnsRegex(RegistryWarning, '^JSON ships with dictdumper: register on a subclass'):
             shipped.register(decimal.Decimal, self.namespace['encode_decimal'])
-        written = {}  # type: dict[str, str]
+        written: dict[str, str] = {}
         for dumper in (self.namespace['MyJSON'], shipped):
             path = self.root / f'{dumper.__name__}.json'
             dumper(str(path))({'price': decimal.Decimal('9.99')}, name='order')

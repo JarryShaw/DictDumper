@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#157: a published release dispatches Project Status's reconcile.
 
 A release can start the next line, but neither it nor its tag fires an ``issues``
@@ -42,7 +41,8 @@ from tests._bash import bash_argv
 from tests.project.test_project_status import FAKE_GH, evaluate_expression, scan, workflow, workflow_text
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable
+    from typing import Any
 
 ROOT = _workflows.ROOT
 WORKFLOW = 'project-status-on-release.yml'
@@ -58,7 +58,7 @@ POLICY_FILES = ('milestone.yml', 'project-status.yml')
 POLICY_EVENTS = frozenset({'issues', 'pull_request_target', 'schedule', 'workflow_dispatch'})
 
 
-def problems(spec: 'dict[str, Any]') -> 'list[str]':
+def problems(spec: dict[str, Any]) -> list[str]:
     """Every way ``spec`` breaks the rule; empty where it holds."""
     found = []
     if spec.get('on') != {'release': {'types': ['published']}}:
@@ -107,8 +107,8 @@ class TestTheWorkflow(unittest.TestCase):
         self.assertEqual(problems(workflow(WORKFLOW)), [])
 
     def test_each_mutation_is_caught(self) -> None:
-        def setting(*path: 'str', value: 'Any') -> 'Callable[[dict[str, Any]], None]':
-            def mutate(spec: 'dict[str, Any]') -> None:
+        def setting(*path: str, value: Any) -> Callable[[dict[str, Any]], None]:
+            def mutate(spec: dict[str, Any]) -> None:
                 *parents, key = path
                 for parent in parents:
                     spec = spec[parent]
@@ -118,8 +118,8 @@ class TestTheWorkflow(unittest.TestCase):
                     spec[key] = value
             return mutate
 
-        def in_step(*path: 'str', value: 'Any') -> 'Callable[[dict[str, Any]], None]':
-            def mutate(spec: 'dict[str, Any]') -> None:
+        def in_step(*path: str, value: Any) -> Callable[[dict[str, Any]], None]:
+            def mutate(spec: dict[str, Any]) -> None:
                 setting(*path, value=value)(spec['jobs']['dispatch']['steps'][0])
             return mutate
 
@@ -175,9 +175,7 @@ class _FakeGh(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt' or shutil.which('bash') is None:  # pragma: no cover
             self.skipTest('the step is a bash script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-157-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-')))
         self.bin = self.tmp / 'bin'
         self.bin.mkdir()
         self.log = self.tmp / 'calls.log'
@@ -195,18 +193,18 @@ class _FakeGh(unittest.TestCase):
         self.env = dict(env, PATH=f'{self.bin}{os.pathsep}{env.get("PATH", "")}', GH_TOKEN='x',
                         FAKE_LOG=str(self.log), GITHUB_REPOSITORY=REPO)
 
-    def run_script(self, script: 'str', **env: 'str') -> 'subprocess.CompletedProcess[str]':
+    def run_script(self, script: str, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(bash_argv('-e', '-c', script), cwd=self.tmp,  # nosec: B603 B607
                               env=dict(self.env, **env), capture_output=True, text=True, check=False, timeout=60)
 
-    def calls(self) -> 'list[str]':
+    def calls(self) -> list[str]:
         return self.log.read_text(encoding='utf-8').splitlines() if self.log.exists() else []
 
 
 class TestTheStep(_FakeGh):
     """The step makes the one dispatch call, and fails when it is refused."""
 
-    def script(self) -> 'str':
+    def script(self) -> str:
         return workflow(WORKFLOW)['jobs']['dispatch']['steps'][0]['run']
 
     def test_one_dispatch_of_project_status_on_main(self) -> None:
@@ -247,12 +245,12 @@ class TestTheDispatchedRun(_FakeGh):
         self.assertEqual(evaluate_expression(group, {'github.event_name': 'workflow_dispatch'}),
                          'project-status-reconcile')
 
-    def item(self, context: 'dict[str, object]') -> 'str':
+    def item(self, context: dict[str, object]) -> str:
         [value] = [value for path, value in self.pairs if path[-2:] == ('env', 'ITEM')]
         item = evaluate_expression(value, context)
         return '' if item is None else str(item)
 
-    def run_step(self, item: 'str') -> 'list[str]':
+    def run_step(self, item: str) -> list[str]:
         [script] = [value for path, value in self.pairs if path[-1] == 'run']
         result = self.run_script(script, ITEM=item, SCRIPT_REF='0123abc', FAKE_REF='0123abc', FAKE_ROOT=str(ROOT),
                                  RUNNER_TEMP=str(self.temp))

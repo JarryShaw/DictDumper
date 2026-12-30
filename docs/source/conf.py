@@ -133,7 +133,7 @@ templates_path = ['_templates']
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This pattern also affects html_static_path and html_extra_path.
-exclude_patterns = []  # type: list[str]
+exclude_patterns: list[str] = []
 
 
 # -- Options for HTML output -------------------------------------------------
@@ -222,6 +222,9 @@ html_theme_options = {
     },
 }
 html_title = 'DictDumper'
+# The logo: the SVG in the sidebar for both modes, its PNG export as the favicon (#579).
+html_logo = '../DictDumper.svg'
+html_favicon = '../DictDumper.png'
 # furo's own sidebar list, from its ``theme.conf``, with the switch between the
 # documentation's versions under the brand (#231).
 # Read the Docs' flyout, which it injects only into the pages it serves, is the switch
@@ -258,7 +261,7 @@ READ_THE_DOCS = 'https://dictdumper.jarryshaw.me/en/'
 # The release this build documents, by its slug: a tag's own, and on ``stable`` the
 # one ``main`` last released, where Read the Docs builds it.
 if DOCS_TAG:
-    DOCS_RELEASE = DOCS_VERSION  # type: str | None
+    DOCS_RELEASE: str | None = DOCS_VERSION
 elif DOCS_VERSION == 'stable' and AUTOMATED_RELEASE.fullmatch(f'v{release}'):
     DOCS_RELEASE = f'v{release}'
 else:
@@ -272,7 +275,7 @@ elif DOCS_VERSION == 'stable':
 elif DOCS_VERSION == 'latest':
     DOCS_VERSION_LABEL = 'latest (develop)'
 elif DOCS_TAG and DOCS_VERSION.startswith('v'):
-    DOCS_VERSION_LABEL = DOCS_VERSION[1:]
+    DOCS_VERSION_LABEL = DOCS_VERSION.removeprefix('v')
 else:
     DOCS_VERSION_LABEL = DOCS_VERSION
 

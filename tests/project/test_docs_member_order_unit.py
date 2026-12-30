@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#146: the API pages list each module's members in source order.
 
 PyPCAPKit's *Class Member Lists* rule, adopted for 1.0.0 (#126): an ``autoclass``
@@ -53,20 +52,20 @@ MODULE = re.compile(r'^\.\. (?:py:)?(?:current)?module:: (?P<name>\S+)[ \t]*$', 
 PRIVATE = re.compile(r'_[^_]\w*')
 
 
-def title(comment: 'str') -> 'str':
+def title(comment: str) -> str:
     """A section comment's rubric: Title Case, without its period."""
     words = comment.rstrip('.').split()
     return ' '.join(word if index and word in SMALL else word[:1].upper() + word[1:]
                     for index, word in enumerate(words))
 
 
-def source(module: 'str') -> 'pathlib.Path':
+def source(module: str) -> pathlib.Path:
     """The file defining the dotted ``module``."""
     path = ROOT.joinpath(*module.split('.'))
     return path / '__init__.py' if path.is_dir() else path.with_suffix('.py')
 
 
-def split(name: 'str') -> 'tuple[str, str]':
+def split(name: str) -> tuple[str, str]:
     """A dotted name as its module and the member's name, the module the longest prefix with a file."""
     parts = name.split('.')
     for cut in range(len(parts) - 1, 0, -1):
@@ -75,13 +74,13 @@ def split(name: 'str') -> 'tuple[str, str]':
     raise AssertionError(f'{name} names no module under dictdumper/')
 
 
-def public(name: 'str') -> 'bool':
+def public(name: str) -> bool:
     """Whether ``name`` is public: no leading underscore, or a dunder."""
     return not name.startswith('_') or (name.startswith('__') and name.endswith('__'))
 
 
-def docstrings(node: 'ast.Module | ast.ClassDef', module: 'str',
-               cls: 'str' = '') -> 'Iterator[tuple[str, str, str]]':
+def docstrings(node: ast.Module | ast.ClassDef, module: str,
+               cls: str = '') -> Iterator[tuple[str, str, str]]:
     """Each docstring of ``node`` and of its public classes and functions, as its module, its class and its text."""
     text = ast.get_docstring(node, clean=False)
     if text:
@@ -95,7 +94,7 @@ def docstrings(node: 'ast.Module | ast.ClassDef', module: 'str',
                 yield module, cls, text
 
 
-def targets(text: 'str', module: 'str', cls: 'str') -> 'Iterator[str]':
+def targets(text: str, module: str, cls: str) -> Iterator[str]:
     """The dotted names each ``:attr:`` role in ``text`` may link, as Sphinx tries a relative target."""
     for match in ATTR.finditer(text):
         target = re.sub(r'\s+', '', match['titled'] or match['bare'])
@@ -111,14 +110,14 @@ def targets(text: 'str', module: 'str', cls: 'str') -> 'Iterator[str]':
                 yield f'{module}.{cls}.{target}'
 
 
-def linked(package: 'pathlib.Path', pages: 'pathlib.Path') -> 'frozenset[str]':
+def linked(package: pathlib.Path, pages: pathlib.Path) -> frozenset[str]:
     """What an ``:attr:`` role links from a public docstring under ``package`` or a user page under ``pages``.
 
     A module is public when no part of its dotted name is private, and a user page is
     any page outside :file:`contributing/` (#352).
 
     """
-    found = set()  # type: set[str]
+    found: set[str] = set()
     for path in sorted(package.rglob('*.py')):
         parts = path.relative_to(package.parent).with_suffix('').parts
         parts = parts[:-1] if parts[-1] == '__init__' else parts
@@ -138,12 +137,12 @@ def linked(package: 'pathlib.Path', pages: 'pathlib.Path') -> 'frozenset[str]':
 
 
 @functools.cache
-def links() -> 'frozenset[str]':
+def links() -> frozenset[str]:
     """What :func:`linked` finds in :file:`dictdumper/` and :file:`docs/source/`."""
     return linked(ROOT / 'dictdumper', SOURCE_DIR)
 
 
-def defined(body: 'list[ast.stmt]') -> 'Iterator[tuple[int, str, str]]':
+def defined(body: list[ast.stmt]) -> Iterator[tuple[int, str, str]]:
     """Each member ``body`` binds, as its first line, the directive documenting it and its name."""
     last = ''
     for stmt in body:
@@ -162,7 +161,7 @@ def defined(body: 'list[ast.stmt]') -> 'Iterator[tuple[int, str, str]]':
                     last = target.id
 
 
-def expected(name: 'str') -> 'list[tuple[str, str]] | None':
+def expected(name: str) -> list[tuple[str, str]] | None:
     """The rubrics and member directives a block for the class ``name`` lists, or :obj:`None` without sections.
 
     A private class attribute nothing links is left out, and a rubric with it if no
@@ -176,7 +175,8 @@ def expected(name: 'str') -> 'list[tuple[str, str]] | None':
     sections = banners(node, path.read_text(encoding='utf-8').splitlines())
     if not sections:
         return None
-    found, current = [], None  # type: list[tuple[str, str]], str | None
+    found: list[tuple[str, str]] = []
+    current: str | None = None
     for line, kind, member in defined(node.body):
         if kind == 'autoattribute' and PRIVATE.fullmatch(member) and f'{name}.{member}' not in links():
             continue
@@ -188,7 +188,7 @@ def expected(name: 'str') -> 'list[tuple[str, str]] | None':
     return found
 
 
-def pages() -> 'list[pathlib.Path]':
+def pages() -> list[pathlib.Path]:
     docs()
     found = sorted(SOURCE_DIR.glob('dictdumper*.rst'))
     if not found:
@@ -196,14 +196,14 @@ def pages() -> 'list[pathlib.Path]':
     return found
 
 
-def class_blocks(text: 'str') -> 'Iterator[tuple[str, list[str], list[tuple[str, str]]]]':
+def class_blocks(text: str) -> Iterator[tuple[str, list[str], list[tuple[str, str]]]]:
     """Each class directive in ``text``, as its name, its options and its rubrics and member directives."""
     lines = text.splitlines()
     for index, line in enumerate(lines):
         match = TOP.match(line)
         if match is None or match['kind'] not in ('class', 'exception'):
             continue
-        body = []  # type: list[str]
+        body: list[str] = []
         for nested in lines[index + 1:]:
             if nested.strip() and not nested.startswith('   '):
                 break
@@ -217,7 +217,7 @@ class ClassBlockTests(unittest.TestCase):
     """A class with section comments lists its own members, in body order, under its rubrics."""
 
     def test_each_block_lists_its_body(self) -> None:
-        checked = []  # type: list[str]
+        checked: list[str] = []
         for page in pages():
             for name, options, listed in class_blocks(page.read_text(encoding='utf-8')):
                 want = expected(name)
@@ -271,7 +271,7 @@ class ModuleOrderTests(unittest.TestCase):
         for page in pages():
             for section in HEADING.split(page.read_text(encoding='utf-8')):
                 names = [match['name'] for match in map(TOP.match, section.splitlines()) if match]
-                lines = {}  # type: dict[str, int]
+                lines: dict[str, int] = {}
                 for name in names:
                     module, member = split(name)
                     tree = ast.parse(source(module).read_text(encoding='utf-8'))

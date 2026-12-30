@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Helpers shared by the unit tests.
 
 ``golden_blocks`` is what the golden-file tests dump, and ``check_golden``
@@ -10,6 +9,7 @@ current dumpers; review the diff before committing it. ``BASH_STARTUP`` and
 """
 
 import array
+import builtins
 import collections
 import datetime
 import decimal
@@ -28,7 +28,8 @@ import types
 import unittest
 import uuid
 import zoneinfo
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any, Self
 
 import dictdumper
 # NOTE: a project pin imports these from tests._bash, since importing this module
@@ -45,7 +46,7 @@ GOLDEN_FORMATS = {
     'tree': (dictdumper.Tree, 'txt'),
 }
 
-#: Values JSON and PLIST both write natively, so each loads back equal to itself.
+#: Values every format that keeps the data writes natively, for its tests to read each back equal to itself.
 ROUND_TRIP = {
     'ascii': 'Hello, world!',
     'escapes': 'quote" back\\slash amp& lt< gt> apos\' tab\t newline\n',
@@ -59,6 +60,7 @@ ROUND_TRIP = {
     'negative_float': -0.5,
     'negative_zero': -0.0,
     'tiny_float': 1e-07,
+    'fraction_exponent': 1.5e-07,
     'huge_float': 1e+100,
     'true': True,
     'false': False,
@@ -203,7 +205,7 @@ TYPE_MIXIN_MEMBERS = {
 class Box:
     """A type an enumeration can mix in, with no ``__str__`` of its own."""
 
-    def __new__(cls, *args: object) -> 'Box':
+    def __new__(cls, *args: object) -> Self:
         return object.__new__(cls)
 
 
@@ -221,10 +223,13 @@ class Odd(decimal.Decimal):
 
 
 class OddPair(complex):
-    """A ``complex`` whose own ``str()`` is not its number."""
+    """A ``complex`` whose own ``str()`` is not its number, and whose ``__format__`` gives other text."""
 
     def __str__(self) -> str:
         return 'other'
+
+    def __format__(self, spec: str) -> str:
+        return 'formatted'
 
 
 #: Keys every format writes by their own ``str()``: a member of an enum mixing
@@ -273,6 +278,28 @@ ATOMS = {
     'ipv6_interface': ipaddress.IPv6Interface('2001:db8::1/64'),
 }
 
+#: Python 3.15's built-ins frozendict (PEP 814) and sentinel (PEP 661), each None where the interpreter lacks it.
+FROZENDICT = vars(builtins).get('frozendict')
+SENTINEL = vars(builtins).get('sentinel')
+#: Why a case of either skips where the interpreter lacks it.
+NO_FROZENDICT = 'needs frozendict, a built-in from Python 3.15 (PEP 814)'
+NO_SENTINEL = 'needs sentinel, a built-in from Python 3.15 (PEP 661)'
+#: The sentinels ATOMS holds where the interpreter has the type, by their repr, which their record holds (#584).
+SENTINELS: dict[str, Any] = {}
+if SENTINEL is not None:
+    SENTINELS.update((repr(item), item) for item in (SENTINEL('MISSING'), SENTINEL('Unset', repr='<unset>')))
+    ATOMS.update(sentinel=SENTINELS['MISSING'], sentinel_of_its_own_repr=SENTINELS['<unset>'])
+
+#: Values holding a dict where each format lays one out, which :func:`frozen` gives with a frozendict for each (#584).
+DICT_SHAPES = {
+    'flat': {'a': 1, 'b': 'two'},
+    'empty': {},
+    'nested': {'a': {'b': {}}, 'c': [{'d': None}, 1]},
+    'in_a_list': [1, {'a': 1}, [{}]],
+    'list_of_dicts': [{'a': 1}, {'b': [2]}],
+    'keyed_by_other_types': {1: 'a', None: 'b'},
+}
+
 #: Values every format writes as a record of their items (#151).
 CONTAINERS = {
     'deque': collections.deque([1, 'two'], maxlen=3),
@@ -286,7 +313,7 @@ CONTAINERS = {
 }
 
 
-def _by_name(module: types.ModuleType) -> 'Callable[[dict], Any]':
+def _by_name(module: types.ModuleType) -> Callable[[dict], Any]:
     """Rebuild a record whose ``type`` names a class of ``module`` taking its ``value``."""
     return lambda record: getattr(module, record['type'])(record['value'])
 
@@ -299,7 +326,7 @@ def _timezone(record: dict) -> datetime.timezone:
 
 #: How a record rebuilds its value, by the type it names. The reader's side of
 #: the cycle, sharing no code with the writers.
-REBUILD: 'dict[str, Callable[[dict], Any]]' = {
+REBUILD: dict[str, Callable[[dict], Any]] = {
     'complex': lambda record: complex(record['real'], record['imag']),
     'range': lambda record: range(record['start'], record['stop'], record['step']),
     'slice': lambda record: slice(record['start'], record['stop'], record['step']),
@@ -324,10 +351,59 @@ REBUILD: 'dict[str, Callable[[dict], Any]]' = {
     'frozenset': lambda record: frozenset(record['value']),
     'array': lambda record: array.array(record['typecode'], record['value']),
     'SimpleNamespace': lambda record: types.SimpleNamespace(**record['value']),
+    # a reader finds a sentinel by the text its record holds
+    'sentinel': lambda record: SENTINELS[record['value']],
     # JSON's record of a non-finite float, and PLIST's of None
     'float': lambda record: float(record['number']),
     'NoneType': lambda record: None,
 }
+
+
+def frozen(value: object) -> object:
+    """``value`` with each dict in it, at any depth, a frozendict of the same items."""
+    if isinstance(value, dict):
+        return FROZENDICT({key: frozen(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return [frozen(item) for item in value]
+    return value
+
+
+def thawed(value: object) -> object:
+    """``value`` with each frozendict in it, at any depth, a dict of the same items, as a reader reads it back."""
+    if FROZENDICT is not None and isinstance(value, FROZENDICT):
+        return {key: thawed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [thawed(item) for item in value]
+    return value
+
+
+def _laid_out(dumper_cls: type, path: str, item: object, *, block: bool) -> bytes:
+    """The file ``dumper_cls`` writes for ``item`` in a block, in a list, and, where ``block``, as a block of its
+    own."""
+    dumper = dumper_cls(path)
+    dumper({'v': item, 'l': [item, item]}, name='x')
+    if block:
+        dumper(item, name='y')
+    return read_bytes(path)
+
+
+def written_alike(dumper_cls: type, tmpdir: str, value: object) -> tuple[bytes, bytes]:
+    """The files ``dumper_cls`` writes for ``value`` with each dict a frozendict and as it is: the value in a block,
+    in a list, and, where it is a dict, as a block of its own."""
+    block = isinstance(value, dict)
+    return (_laid_out(dumper_cls, os.path.join(tmpdir, 'frozen.out'), frozen(value), block=block),
+            _laid_out(dumper_cls, os.path.join(tmpdir, 'plain.out'), value, block=block))
+
+
+def dict_entry_replaced(dumper_cls: type, tmpdir: str, value: object) -> tuple[bytes, bytes, bytes]:
+    """The files a subclass of ``dumper_cls`` registering only :class:`dict`, as the text of its count of items,
+    writes for ``value`` with each dict a frozendict and as it is, then the file ``dumper_cls`` writes for ``value``,
+    each laid out as :func:`written_alike` lays out its files (#584)."""
+    counting = type('Counting', (dumper_cls,), {'__type__': {dict: lambda item: f'{len(item)} items'}})
+    block = isinstance(value, dict)
+    return (_laid_out(counting, os.path.join(tmpdir, 'frozen.out'), frozen(value), block=block),
+            _laid_out(counting, os.path.join(tmpdir, 'plain.out'), value, block=block),
+            _laid_out(dumper_cls, os.path.join(tmpdir, 'base.out'), value, block=block))
 
 
 def keyless_zone() -> zoneinfo.ZoneInfo:
@@ -346,7 +422,7 @@ def rebuild(loaded: object) -> object:
     return loaded
 
 
-def golden_blocks() -> 'list[tuple[str, dict]]':
+def golden_blocks() -> list[tuple[str, dict]]:
     """The ``(name, value)`` blocks the golden-file tests dump, in order."""
     test_1 = {
         'foo': -1,
@@ -390,9 +466,7 @@ def golden_path(fmt: str, step: int) -> str:
 
 def make_tempdir(test: unittest.TestCase) -> str:
     """Create a temporary directory, removed once ``test`` finishes."""
-    tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with
-    test.addCleanup(tmp.cleanup)
-    return tmp.name
+    return test.enterContext(tempfile.TemporaryDirectory())
 
 
 def read_text(path: str) -> str:

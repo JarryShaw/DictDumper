@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The ``Dumper`` base class, through a subclass defined here and the built-in dumpers.
 
 ``Dumper`` is abstract, so only its subclasses are constructed (#135).
@@ -23,7 +22,8 @@ import threading
 import types
 import unittest
 import warnings
-from typing import Callable, Iterator, TextIO
+from collections.abc import Callable, Iterator
+from typing import TextIO
 from unittest import mock
 
 import dictdumper
@@ -32,7 +32,7 @@ from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.io import Record
 from dictdumper.utilities.warnings import RegistryWarning
 from tests import _support
-from tests._support import ATOMS, CONTAINERS, load_json, load_plist, make_tempdir, read_text
+from tests._support import ATOMS, CONTAINERS, FROZENDICT, SENTINEL, load_json, load_plist, make_tempdir, read_text
 
 
 class Lines(Dumper):
@@ -173,7 +173,8 @@ class TestDumperIsAbstract(unittest.TestCase):
                 self.assertFalse(os.path.exists(self.path))
 
     def test_built_in_dumpers_are_concrete(self) -> None:
-        for dumper_cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree, Lines):
+        for dumper_cls in (dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
+                           dictdumper.YAML, Lines):
             with self.subTest(dumper=dumper_cls.__name__):
                 self.assertEqual(dumper_cls.__abstractmethods__, frozenset())
 
@@ -195,16 +196,19 @@ class TestDumperHelpers(unittest.TestCase):
         self.assertEqual(Dumper.make_object((), []), {'type': 'tuple', 'value': []})
 
     def test_every_dumper_is_a_dumper(self) -> None:
-        for dumper_cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree):
+        for dumper_cls in (dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
+                           dictdumper.YAML):
             with self.subTest(dumper=dumper_cls.__name__):
                 self.assertTrue(issubclass(dumper_cls, Dumper))
 
 
 #: Every concrete dumper here, with an extension for its output file.
-DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.PLIST, 'plist'), (dictdumper.Tree, 'txt'), (Lines, 'lines'))
+DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.JSONL, 'jsonl'), (dictdumper.PLIST, 'plist'),
+           (dictdumper.TOML, 'toml'), (dictdumper.Tree, 'txt'), (dictdumper.YAML, 'yaml'), (Lines, 'lines'))
 
 #: Every dumper dictdumper ships, abstract ones included.
-SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree)
+SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML,
+           dictdumper.Tree, dictdumper.YAML)
 
 
 class TestClosedKeywords(unittest.TestCase):
@@ -368,6 +372,7 @@ class TestFailedBlock(unittest.TestCase):
         self.assertEqual(record.seek(10), 10)
         record.write('abc')
         self.assertEqual(record.tell(), 13)
+        self.assertEqual(record.seek(0, os.SEEK_CUR), 13)
         self.assertEqual(record.seek(11), 11)
         self.assertEqual(record.seek(0, os.SEEK_END), 13)
         self.assertEqual(record.getvalue(), 'abc')
@@ -480,13 +485,14 @@ class TestFailedWrite(unittest.TestCase):
                 dumper({'n': 1}, name='first')
                 before = self.read(path)
                 opened: list[str] = []
-                with file_size_limit(self, len(before) + 1000), \
-                        mock.patch('dictdumper.dumper.open', full_after_first, create=True), \
-                        self.assertRaises(OSError) as context:
+                with (file_size_limit(self, len(before) + 1000),
+                      mock.patch('dictdumper.dumper.open', full_after_first, create=True),
+                      self.assertRaises(OSError) as context):
                     dumper(self.BIG, name='big')
                 self.assertEqual(context.exception.errno, errno.EFBIG)
-                self.assertEqual(len(context.exception.__notes__), 1)
-                self.assertIn(path, context.exception.__notes__[0])
+                failure = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), path)
+                self.assertEqual(context.exception.__notes__,
+                                 [f'{path} was not restored ({failure}); the next block that succeeds repairs it'])
                 self.assertGreater(len(self.read(path)), len(clean))
                 dumper({'n': 2}, name='second')
                 self.assertEqual(self.read(path), clean)
@@ -533,7 +539,8 @@ class TestLineEndings(unittest.TestCase):
     """A file's lines end in LF on every platform (#460)."""
 
     #: How each dumper spells the carriage return in ``'c\rd'``.
-    ESCAPED_CR = {dictdumper.JSON: b'c\\rd', dictdumper.PLIST: b'c&#13;d', dictdumper.Tree: b'c\\rd', Lines: b'c\\rd'}
+    ESCAPED_CR = {dictdumper.JSON: b'c\\rd', dictdumper.JSONL: b'c\\rd', dictdumper.PLIST: b'c&#13;d',
+                  dictdumper.TOML: b'c\\rd', dictdumper.Tree: b'c\\rd', dictdumper.YAML: b'c\\rd', Lines: b'c\\rd'}
 
     def dump(self, dumper_cls: type, path: str) -> bytes:
         """Dump a head, two blocks, a block holding a line feed and a carriage return, and a block that fails in the
@@ -604,6 +611,20 @@ class TestRegistry(unittest.TestCase):
         local = type('Local', (Lines,), {})
         self.assertIs(local.register(Amount, str), str)
 
+    def test_false_encoder_is_an_entry(self) -> None:
+        """Only ``None`` is no encoder: a callable that is false registers, and encodes the value."""
+        class Empty:
+            def __len__(self) -> int:
+                return 0
+
+            def __call__(self, o: object) -> str:
+                return 'empty'
+
+        local = type('Local', (Lines,), {})
+        encoder = Empty()
+        self.assertIs(local.register(Amount, encoder), encoder)
+        self.assertEqual(self.dump(local, Amount('1')), "BEGIN\na: v='empty'\nEND\n")
+
     def test_register_as_a_decorator(self) -> None:
         local = type('Local', (Lines,), {})
 
@@ -637,8 +658,7 @@ class TestRegistry(unittest.TestCase):
     def test_subclass_replaces_an_inherited_entry_silently(self) -> None:
         """Subclassing is how an entry is overridden: silent, and the shipped dumper keeps its own (#165)."""
         hexed = type('Hexed', (dictdumper.JSON,), {})
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             hexed.register(bytes, bytes.hex)
         path = os.path.join(self.tmpdir, 'hexed.json')
         hexed(path)({'b': b'hi'}, name='a')
@@ -651,8 +671,7 @@ class TestRegistry(unittest.TestCase):
             with self.subTest(base=base.__name__):
                 local = type('Local', (base,), {})
                 inherited = dict(base.__type__)
-                with warnings.catch_warnings():
-                    warnings.simplefilter('error')
+                with warnings.catch_warnings(action='error'):
                     for type_ in (tuple, int):
                         local.register(type_, repr)
                 self.assertEqual(local.__type__, {tuple: repr, int: repr})
@@ -692,7 +711,7 @@ class TestRegistry(unittest.TestCase):
         local.register(Amount, lambda o: o)
         path = os.path.join(self.tmpdir, 'same.lines')
         dumper = local(path)
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Amount -> Amount$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Amount -> Amount$'):
             dumper({'v': Amount('1')}, name='a')
         self.assertEqual(read_text(path), 'BEGIN\nEND\n')
 
@@ -709,7 +728,7 @@ class TestRegistry(unittest.TestCase):
         local.register(Pong, lambda o: Ping())
         path = os.path.join(self.tmpdir, 'cycle.lines')
         dumper = local(path)
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Ping -> Pong -> Ping$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Ping -> Pong -> Ping$'):
             dumper({'v': Ping()}, name='a')
         self.assertEqual(read_text(path), 'BEGIN\nEND\n')
 
@@ -807,8 +826,7 @@ class TestShippedDumpers(unittest.TestCase):
     def test_a_clash_on_a_shipped_dumper_warns_twice(self) -> None:
         """Registering a type a shipped dumper holds warns that it ships, and that it replaces the entry."""
         self.addCleanup(dictdumper.JSON.__type__.__setitem__, bytes, dictdumper.JSON.__type__[bytes])
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with warnings.catch_warnings(record=True, action='always') as caught:
             dictdumper.JSON.register(bytes, bytes.hex)
         self.assertCountEqual([str(item.message) for item in caught], [
             'JSON ships with dictdumper: register on a subclass, which leaves it untouched',
@@ -819,8 +837,7 @@ class TestShippedDumpers(unittest.TestCase):
 
     def test_registering_on_a_shipped_dumper_still_works(self) -> None:
         marker = self.marker(dictdumper.JSON)
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RegistryWarning)
+        with warnings.catch_warnings(action='ignore', category=RegistryWarning):
             dictdumper.JSON.register(marker, lambda o: 'marked')
         path = os.path.join(self.tmpdir, 'out.json')
         dictdumper.JSON(path)({'m': marker()}, name='a')
@@ -831,10 +848,15 @@ class TestShippedDumpers(unittest.TestCase):
         for cls in SHIPPED:
             with self.subTest(cls=cls.__name__):
                 marker = self.marker(cls)
-                with warnings.catch_warnings():
-                    warnings.simplefilter('error')
+                with warnings.catch_warnings(action='error'):
                     cls._register(marker, repr)  # pylint: disable=protected-access
                 self.assertIs(cls.__type__[marker], repr)
+
+    def test_a_lookalike_module_is_not_shipped(self) -> None:
+        """A subclass in a module whose name only starts with ``dictdumper`` registers silently."""
+        cls = type('Mine', (dictdumper.JSON,), {'__module__': 'dictdumper_ext'})
+        with warnings.catch_warnings(action='error'):
+            cls.register(self.marker(cls), repr)
 
 
 def tag_ints(self: Dumper, o: object) -> object:
@@ -924,8 +946,11 @@ class TestHooks(unittest.TestCase):
         written = [1, 'x', [1, {'b': True}], 1, {'b': True}, True, {'f': 2.5}, 2.5]
         flat = {'n': 1, 's': 'x', 'f': False}
         for dumper_cls, ext, value, values in ((dictdumper.JSON, 'json', nested, written),
+                                               (dictdumper.JSONL, 'jsonl', nested, written),
                                                (dictdumper.PLIST, 'plist', nested, written),
+                                               (dictdumper.TOML, 'toml', nested, written),
                                                (dictdumper.Tree, 'txt', nested, written),
+                                               (dictdumper.YAML, 'yaml', nested, written),
                                                (Lines, 'lines', flat, [1, 'x', False])):
             with self.subTest(dumper=dumper_cls.__name__):
                 seen: list = []
@@ -951,7 +976,7 @@ class TestHooks(unittest.TestCase):
 
     def test_default_returning_its_input_raises(self) -> None:
         local = type('Local', (Lines,), {'default': lambda self, o: o})
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Amount -> Amount$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Amount -> Amount$'):
             local(os.path.join(self.tmpdir, 'same.lines'))({'v': Amount('1')}, name='a')
 
     def test_steps_of_the_same_type_end(self) -> None:
@@ -964,7 +989,7 @@ class TestHooks(unittest.TestCase):
                 path = os.path.join(self.tmpdir, f'steps_{n}.lines')
                 local(path)({'v': Step(n)}, name='a')
                 self.assertEqual(read_text(path), "BEGIN\na: v='done'\nEND\n")
-        with self.assertRaisesRegex(DumperError, 'runs past 100 steps: Step -> Step$'):
+        with self.assertRaisesRegex(DumperError, '^encoding runs past 100 steps: Step -> Step$'):
             local(os.path.join(self.tmpdir, 'past.lines'))({'v': Step(limit)}, name='a')
 
     def test_steps_through_new_types_stop_at_the_cap(self) -> None:
@@ -1032,7 +1057,7 @@ class TestBooleans(unittest.TestCase):
         return path
 
     def test_each_format_registers_bool(self) -> None:
-        for cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.Tree):
+        for cls in (dictdumper.JSON, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree, dictdumper.YAML):
             with self.subTest(cls=cls.__name__):
                 self.assertIn(bool, vars(cls)['__type__'])
 
@@ -1069,6 +1094,17 @@ class TestRecords(unittest.TestCase):
         tree = vars(dictdumper.Tree)['__type__']
         self.assertEqual({type_ for type_ in vars(Dumper)['__type__'] if type_ not in tree},
                          {tuple, set, frozenset, collections.deque, array.array, types.SimpleNamespace})
+
+    def test_new_built_ins_only_where_the_interpreter_has_them(self) -> None:
+        """Each shipped dumper has an entry for frozendict and one for sentinel, Python 3.15's built-ins, where the
+        interpreter has the type, and none naming it where it does not (#584)."""
+        for cls in (dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML, dictdumper.Tree,
+                    dictdumper.YAML):
+            names = {type_.__name__ for klass in cls.__mro__ if issubclass(klass, Dumper)
+                     for type_ in vars(klass)['__type__']}
+            with self.subTest(cls=cls.__name__):
+                self.assertEqual('frozendict' in names, FROZENDICT is not None)
+                self.assertEqual('sentinel' in names, SENTINEL is not None)
 
 
 @contextlib.contextmanager

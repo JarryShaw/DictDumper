@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#431: :mod:`tests._workflows` parses each workflow text once, and hands out copies.
 
 * **Once.** Loading a workflow again, or one of its jobs or step lists, parses
@@ -11,7 +10,8 @@
 * **Same objects.** The loader in use, libyaml's where PyYAML has it, builds what
   :class:`yaml.SafeLoader` builds, with only that key told apart, from every
   workflow file.
-* **No PyYAML.** Each helper skips its caller.
+* **No PyYAML.** ``load``, ``loads``, ``job`` and ``steps`` skip their caller;
+  the other helpers need none.
 
 A test that reads the workflows skips in the sdist, which does not ship
 :file:`.github/`.
@@ -33,7 +33,7 @@ from tests._workflows import HAS_YAML
 BIG, OTHER = 'unit-tests.yml', 'lint.yml'
 
 
-def reference(text: 'str') -> 'object':
+def reference(text: str) -> object:
     """``text`` as the pure-Python safe loader reads it, the ``True`` key spelt ``'on'``."""
     import yaml  # pylint: disable=import-outside-toplevel
     document = yaml.load(text, Loader=yaml.SafeLoader)  # nosec: B506 - a safe loader
@@ -52,12 +52,10 @@ class LoaderTestCase(unittest.TestCase):
 
     def setUp(self) -> None:
         _workflows._parse.cache_clear()  # pylint: disable=protected-access
-        patcher = mock.patch.object(_workflows.yaml, 'load', wraps=_workflows.yaml.load)
-        self.parser = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.parser = self.enterContext(mock.patch.object(_workflows.yaml, 'load', wraps=_workflows.yaml.load))
         self.addCleanup(_workflows._parse.cache_clear)  # pylint: disable=protected-access
 
-    def write(self, directory: 'str', text: 'str') -> 'pathlib.Path':
+    def write(self, directory: str, text: str) -> pathlib.Path:
         path = pathlib.Path(directory) / 'doctored.yml'
         path.write_text(text, encoding='utf-8')
         return path
@@ -172,12 +170,28 @@ class TestSameObjectsAsSafeLoader(LoaderTestCase):
 
 class TestSkipsWithoutPyYAML(unittest.TestCase):
 
+    def test_has_yaml_is_whether_pyyaml_imports(self) -> None:
+        """Not gated on :data:`~tests._workflows.HAS_YAML`, so a wrong one cannot skip every test it gates."""
+        self.assertIs(_workflows.HAS_YAML, _workflows.yaml is not None)
+
     def test_skips(self) -> None:
         with mock.patch.object(_workflows, 'yaml', None):
             for call in (lambda: _workflows.load(BIG), lambda: _workflows.loads(''),
                          lambda: _workflows.job(BIG, 'test'), lambda: _workflows.steps(BIG, 'test')):
                 with self.assertRaises(unittest.SkipTest):
                     call()
+
+    def test_others_need_none(self) -> None:
+        """``pinned`` and ``versions`` read a parsed ``uses`` or the raw text, so they run without PyYAML."""
+        need_workflows()
+        expected = _workflows.versions(BIG, 'actions/checkout')
+        self.assertTrue(expected)
+        with mock.patch.object(_workflows, 'yaml', None):
+            try:
+                self.assertEqual(_workflows.versions(BIG, 'actions/checkout'), expected)
+                self.assertTrue(_workflows.pinned(f"actions/checkout@{'0' * 40}", 'actions/checkout'))
+            except unittest.SkipTest as error:
+                self.fail(f'skipped without PyYAML: {error}')
 
 
 if __name__ == '__main__':

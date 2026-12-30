@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#454: the ``test`` extra installs ``tzdata`` on Windows.
 
 The tests build time zones by key, ``zoneinfo.ZoneInfo('UTC')`` among them.
@@ -28,7 +27,7 @@ VERSION = re.compile(r'Programming Language :: Python :: (3\.\d+)\Z')
 IMPLEMENTATION = re.compile(r'Programming Language :: Python :: Implementation :: (\w+)\Z')
 
 
-def environments(classifiers: 'list[str]', platform: 'dict[str, str]') -> 'list[dict[str, str]]':
+def environments(classifiers: list[str], platform: dict[str, str]) -> list[dict[str, str]]:
     """The marker variables on ``platform``, one set per version and implementation ``classifiers`` name."""
     versions = [match[1] for match in map(VERSION.match, classifiers) if match]
     implementations = [match[1] for match in map(IMPLEMENTATION.match, classifiers) if match]
@@ -37,7 +36,7 @@ def environments(classifiers: 'list[str]', platform: 'dict[str, str]') -> 'list[
             for version in versions for implementation in implementations]
 
 
-def installs(requirements: 'list[str]', environment: 'dict[str, str]') -> 'set[str]':
+def installs(requirements: list[str], environment: dict[str, str]) -> set[str]:
     """The distributions ``requirements`` installs where the marker variables are ``environment``."""
     return {canonicalize_name(requirement.name) for requirement in map(Requirement, requirements)
             if requirement.marker is None or requirement.marker.evaluate(environment)}

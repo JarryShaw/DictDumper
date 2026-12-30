@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#160: the releasing page's release App setup and environments, against the workflows.
 
 :file:`docs/source/contributing/releasing.rst` lists what the owner sets up for the
@@ -47,10 +46,12 @@ import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._util_floors import skip_unless_util_latest
 from tests.project.test_workflows_at_a_glance import app_tokens, named
 
 if TYPE_CHECKING:
-    from typing import Any, Iterator, Optional
+    from collections.abc import Iterator
+    from typing import Any
 
 DOC = _workflows.ROOT / 'docs' / 'source' / 'contributing' / 'releasing.rst'
 #: The workflow whose jobs the environments table lists.
@@ -93,7 +94,7 @@ BUILT = ('v1.0.0', 'v1.0.0.post1')
 NOT_BUILT = ('v1.0.0a1', 'v1.0.0b1', 'v1.0.0rc1', 'v0.0.1.dev1')
 
 
-def section(page: 'str', title: 'str') -> 'str':
+def section(page: str, title: str) -> str:
     """The body of the section ``title`` of ``page``, up to the next heading."""
     found = re.search(rf'^{re.escape(title)}\n-+\n(?P<body>.*?)(?=^[^\n]+\n-{{3,}}\n|\Z)', page, re.M | re.S)
     if found is None:
@@ -101,7 +102,7 @@ def section(page: 'str', title: 'str') -> 'str':
     return found['body']
 
 
-def setup_text(page: 'str') -> 'str':
+def setup_text(page: str) -> str:
     """*The Release App*'s one-time setup, its lead-in and its list, on one line."""
     found = re.search(r'^One-time setup\b.*?(?=\n\n(?![ #\n])|\Z)', section(page, 'The Release App'), re.M | re.S)
     if found is None:
@@ -109,7 +110,7 @@ def setup_text(page: 'str') -> 'str':
     return ' '.join(found[0].split())
 
 
-def strings(node: 'Any') -> 'Iterator[str]':
+def strings(node: Any) -> Iterator[str]:
     """Every string in a parsed workflow node, its keys included."""
     if isinstance(node, str):
         yield node
@@ -122,33 +123,33 @@ def strings(node: 'Any') -> 'Iterator[str]':
             yield from strings(item)
 
 
-def environment(job: 'dict[str, Any]') -> 'Optional[str]':
+def environment(job: dict[str, Any]) -> str | None:
     """The environment ``job`` names, given bare or as a mapping with a ``name``."""
     given = job.get('environment')
     return given.get('name') if isinstance(given, dict) else given
 
 
-def possessive(name: 'str') -> 'str':
+def possessive(name: str) -> str:
     """``name``'s, or ``name``' for a name ending in *s*, as the pages write a workflow's job."""
     return f"{name}'" if name.endswith('s') else f"{name}'s"
 
 
-def label(scope: 'str') -> 'str':
+def label(scope: str) -> str:
     """A ``permission-*`` scope as GitHub's settings spell it: ``pull-requests`` is *Pull requests*."""
     return scope.replace('-', ' ').capitalize()
 
 
-def spelt(scopes: 'frozenset[tuple[str, str]]') -> 'str':
+def spelt(scopes: frozenset[tuple[str, str]]) -> str:
     """``scopes``, each a scope and its access, as the setup lists them: *contents and workflows write*."""
-    parts = []  # type: list[str]
+    parts: list[str] = []
     for level in sorted({level for _, level in scopes}):
         names = sorted(name for name, given in scopes if given == level)
         parts.append(' and '.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names) + f' {level}')
     return ' and '.join(parts) or 'no scopes'
 
 
-@functools.lru_cache(maxsize=None)
-def job_patterns(names: 'frozenset[str]') -> 'tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]':
+@functools.cache
+def job_patterns(names: frozenset[str]) -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     """:data:`NAMED_JOB`, :data:`SCOPED_JOB` and :data:`SCOPES`, a workflow in each named whole by one of
     ``names``, a longer one first."""
     workflow = r'(?<!\w)(?:' + '|'.join(map(re.escape, sorted(names, key=lambda name: (-len(name), name)))) + ')'
@@ -157,12 +158,12 @@ def job_patterns(names: 'frozenset[str]') -> 'tuple[re.Pattern[str], re.Pattern[
     return named_job, scoped_job, scopes
 
 
-def stated_scopes(text: 'str',
-                  names: 'frozenset[str]') -> 'dict[tuple[Optional[str], str], frozenset[tuple[str, str]]]':
+def stated_scopes(text: str,
+                  names: frozenset[str]) -> dict[tuple[str | None, str], frozenset[tuple[str, str]]]:
     """The scopes ``text`` gives each job a clause of :data:`SCOPES` names, keyed by its workflow, one of
     ``names``, or :data:`None` where it is named bare, and its id."""
     _, scoped_job, clauses = job_patterns(names)
-    found = {}  # type: dict[tuple[Optional[str], str], frozenset[tuple[str, str]]]
+    found: dict[tuple[str | None, str], frozenset[tuple[str, str]]] = {}
     for clause in clauses.finditer(text):
         scopes = frozenset((name, clause['level']) for name in re.split(r', | and ', clause['scopes']))
         for job in scoped_job.finditer(clause['jobs']):
@@ -170,12 +171,16 @@ def stated_scopes(text: 'str',
     return found
 
 
-def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
+def setup_problems(page: str, documents: dict[str, Any]) -> list[str]:
     """Every way the setup disagrees with ``documents``, the parsed workflow files by name."""
-    text, problems = setup_text(page), []  # type: str, list[str]
-    labels, variables, environments = set(), set(), set()  # type: set[str], set[str], set[str]
-    readers, every_environment = set(), set()  # type: set[tuple[str, str]], set[str]
-    minted = {}  # type: dict[tuple[str, str], frozenset[tuple[str, str]]]
+    text: str = setup_text(page)
+    problems: list[str] = []
+    labels: set[str] = set()
+    variables: set[str] = set()
+    environments: set[str] = set()
+    readers: set[tuple[str, str]] = set()
+    every_environment: set[str] = set()
+    minted: dict[tuple[str, str], frozenset[tuple[str, str]]] = {}
     for name, document in sorted(documents.items()):
         variables.update(found for value in strings(document) for found in VARIABLE.findall(value))
         for job_id, job in (document.get('jobs') or {}).items():
@@ -215,7 +220,7 @@ def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
     problems += [f"the setup names {workflow}, which has no job reading the App's key"
                  for workflow in sorted(workflows - {workflow for workflow, _ in readers})]
 
-    given = {}  # type: dict[tuple[str, str], frozenset[tuple[str, str]]]
+    given: dict[tuple[str, str], frozenset[tuple[str, str]]] = {}
     for (workflow, job_id), scopes in stated_scopes(text, workflow_names).items():
         # A job named bare is Create Release's, as elsewhere on the page, or the one reader of its id.
         if workflow is not None:
@@ -237,14 +242,14 @@ def setup_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
     return problems
 
 
-def environment_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]':
+def environment_problems(page: str, documents: dict[str, Any]) -> list[str]:
     """Every way *Environments and Credentials* disagrees with ``documents``."""
     prose, directive, table = section(page, 'Environments and Credentials').partition('.. list-table::')
     rows = {match['job']: match['environment'] for match in ROW.finditer(table)}
     if not directive or not rows:
         raise AssertionError(f'{DOC.name}: Environments and Credentials has no table this test can read')
     jobs = {job_id: environment(job) for job_id, job in documents[RELEASE]['jobs'].items() if environment(job)}
-    problems = [] if rows == jobs else [f'the table pairs {rows}, the jobs {jobs}']  # type: list[str]
+    problems: list[str] = [] if rows == jobs else [f'the table pairs {rows}, the jobs {jobs}']
 
     release = documents[RELEASE]['name']
     sharers = {(document['name'], job_id): environment(job) for name, document in sorted(documents.items())
@@ -259,13 +264,13 @@ def environment_problems(page: 'str', documents: 'dict[str, Any]') -> 'list[str]
     return problems
 
 
-def header(text: 'str') -> 'str':
+def header(text: str) -> str:
     """The comments of a workflow file before its ``on:``, on one line."""
     lines = text.split('\non:', 1)[0].splitlines()
     return ' '.join(' '.join(line.lstrip('#').split()) for line in lines if line.startswith('#'))
 
 
-def runs_on(document: 'dict[str, Any]', job: 'dict[str, Any]') -> 'frozenset[str]':
+def runs_on(document: dict[str, Any], job: dict[str, Any]) -> frozenset[str]:
     """Where ``job`` runs: ``main`` where its ``if:`` holds it there with no ``||`` to run it elsewhere, else each
     tag of a workflow only a tag push starts, or anywhere."""
     condition = str(job.get('if', ''))
@@ -278,7 +283,7 @@ def runs_on(document: 'dict[str, Any]', job: 'dict[str, Any]') -> 'frozenset[str
     return frozenset({'any ref'})
 
 
-def settings_problems(page: 'str', workflow: 'str', documents: 'dict[str, Any]') -> 'list[str]':
+def settings_problems(page: str, workflow: str, documents: dict[str, Any]) -> list[str]:
     """Every way *Environments and Credentials* and ``workflow``, Create Release's text, disagree with the settings
     the jobs of ``documents`` need."""
     body = section(page, 'Environments and Credentials')
@@ -286,7 +291,7 @@ def settings_problems(page: 'str', workflow: 'str', documents: 'dict[str, Any]')
         ('the page', ' '.join(body.split())), ("Create Release's header", header(workflow)))
         for term in TERMS if term not in text]
     rows = {match['environment'] for match in ROW.finditer(body)}
-    runs = {}  # type: dict[str, dict[tuple[str, str], frozenset[str]]]
+    runs: dict[str, dict[tuple[str, str], frozenset[str]]] = {}
     for document in documents.values():
         for job_id, job in (document.get('jobs') or {}).items():
             if environment(job):
@@ -304,9 +309,9 @@ def settings_problems(page: 'str', workflow: 'str', documents: 'dict[str, Any]')
     return problems
 
 
-def assigned(script: 'str') -> 'dict[str, Any]':
+def assigned(script: str) -> dict[str, Any]:
     """The names ``script``'s module body assigns, each with its value where it is a constant."""
-    found = {}  # type: dict[str, Any]
+    found: dict[str, Any] = {}
     for node in ast.parse(script).body:
         targets = node.targets if isinstance(node, ast.Assign) else [node.target] \
             if isinstance(node, ast.AnnAssign) else []
@@ -316,7 +321,7 @@ def assigned(script: 'str') -> 'dict[str, Any]':
     return found
 
 
-def compiled(script: 'str', name: 'str') -> 'Optional[re.Pattern[str]]':
+def compiled(script: str, name: str) -> re.Pattern[str] | None:
     """The pattern ``script``'s module body compiles as ``name = re.compile('...')``, if it does."""
     for node in ast.parse(script).body:
         if isinstance(node, ast.Assign) and [getattr(target, 'id', None) for target in node.targets] == [name] \
@@ -326,7 +331,7 @@ def compiled(script: 'str', name: 'str') -> 'Optional[re.Pattern[str]]':
     return None
 
 
-def documentation_problems(page: 'str', script: 'str', conf: 'str') -> 'list[str]':
+def documentation_problems(page: str, script: str, conf: str) -> list[str]:
     """Every way *The Release's Documentation* disagrees with ``script`` and ``conf``, the text of
     :file:`util/pages_versions.py` and of :file:`docs/source/conf.py`."""
     text, names = ' '.join(section(page, "The Release's Documentation").split()), assigned(script)
@@ -346,7 +351,7 @@ def documentation_problems(page: 'str', script: 'str', conf: 'str') -> 'list[str
 class _PageTests(unittest.TestCase):
     """Reads the page and every workflow file, skipping where either is not shipped."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         for path in (DOC, _workflows.WORKFLOWS):
             if not path.exists():
                 self.skipTest(f'{path.relative_to(_workflows.ROOT).as_posix()} is not shipped in the source '
@@ -355,12 +360,12 @@ class _PageTests(unittest.TestCase):
         files = sorted([*_workflows.WORKFLOWS.glob('*.yml'), *_workflows.WORKFLOWS.glob('*.yaml')])
         self.documents = {path.name: _workflows.load(path.name) for path in files}
 
-    def edited(self, old: 'str', new: 'str') -> 'str':
+    def edited(self, old: str, new: str) -> str:
         """The page with ``old``, which it holds once, replaced by ``new``."""
         self.assertEqual(self.page.count(old), 1, f'{old!r} is not on the page once')
         return self.page.replace(old, new)
 
-    def copied(self) -> 'dict[str, Any]':
+    def copied(self) -> dict[str, Any]:
         """The parsed workflow files, to break one fact in."""
         return copy.deepcopy(self.documents)
 
@@ -368,10 +373,10 @@ class _PageTests(unittest.TestCase):
 class TestTheAppSetup(_PageTests):
     """*The Release App*'s one-time setup, against the jobs spending the App's token."""
 
-    def test_it_names_what_the_workflows_need(self) -> 'None':
+    def test_it_names_what_the_workflows_need(self) -> None:
         self.assertEqual(setup_problems(self.page, self.documents), [])
 
-    def test_a_dropped_name_is_caught(self) -> 'None':
+    def test_a_dropped_name_is_caught(self) -> None:
         cases = {
             'a permission': ('**Contents**, **Pull requests** and **Workflows**', '**Contents** and **Workflows**',
                              'the setup names no **Pull requests** permission, which a token of the App asks for'),
@@ -386,7 +391,7 @@ class TestTheAppSetup(_PageTests):
             with self.subTest(case):
                 self.assertEqual(setup_problems(self.edited(old, new), self.documents), [want])
 
-    def test_a_name_no_job_needs_is_caught(self) -> 'None':
+    def test_a_name_no_job_needs_is_caught(self) -> None:
         cases = {
             'a permission': ('**Contents**, **Pull', '**Contents**, **Issues**, **Pull',
                              ['the setup names the **Issues** permission, which no token of the App asks for']),
@@ -403,7 +408,7 @@ class TestTheAppSetup(_PageTests):
             with self.subTest(case):
                 self.assertEqual(setup_problems(self.edited(old, new), self.documents), want)
 
-    def test_a_new_reader_is_caught(self) -> 'None':
+    def test_a_new_reader_is_caught(self) -> None:
         """A job reading the key in a workflow the setup does not name, with a scope and a variable it lacks."""
         documents = self.copied()
         documents['milestone.yml']['jobs']['app'] = {'environment': 'release-app', 'steps': [
@@ -420,7 +425,7 @@ class TestTheAppSetup(_PageTests):
         del documents['milestone.yml']['jobs']['app']['environment']
         self.assertIn("milestone.yml: app reads the App's key in no environment", setup_problems(self.page, documents))
 
-    def test_a_reader_outside_its_steps_or_not_by_name_is_caught(self) -> 'None':
+    def test_a_reader_outside_its_steps_or_not_by_name_is_caught(self) -> None:
         """The key read in the workflow's env, by index, in any case, or with every secret, makes a reader."""
         for where, value in (('workflow', '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'),
                              ('job', "${{ secrets['RELEASE_APP_PRIVATE_KEY'] }}"),
@@ -433,7 +438,7 @@ class TestTheAppSetup(_PageTests):
                 self.assertIn("milestone.yml: milestone reads the App's key in no environment",
                               setup_problems(self.page, documents))
 
-    def test_a_job_given_the_wrong_scopes_is_caught(self) -> 'None':
+    def test_a_job_given_the_wrong_scopes_is_caught(self) -> None:
         """Each job's scopes are held to its own token, so two jobs swapping theirs are caught."""
         versions, develop = "Python Versions' ``pr``", "Sync Develop's ``pr``"
         kinds = "Issue and PR Kinds' ``pr``"
@@ -459,7 +464,24 @@ class TestTheAppSetup(_PageTests):
             with self.subTest(case):
                 self.assertEqual(setup_problems(self.edited(old, new), self.documents), want)
 
-    def test_a_scope_one_token_gains_is_caught(self) -> 'None':
+    def test_a_bare_id_is_create_releases_though_another_workflow_has_it(self) -> None:
+        """Milestone's ``github`` also reads the key, so the setup's bare ``github`` names Create Release's."""
+        documents = self.copied()
+        documents['milestone.yml']['jobs']['github'] = {'environment': 'release-app', 'steps': [
+            {'uses': f'actions/create-github-app-token@{"0" * 40}',
+             'with': {'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}',
+                      'private-key': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}', 'permission-contents': 'write'}},
+        ]}
+        self.assertEqual(setup_problems(self.page, documents), [
+            "the setup does not name Milestone's ``github``, which reads the App's key",
+            "the setup gives Milestone's ``github`` no scopes, where its token asks for contents write"])
+
+    def test_a_jobs_scopes_add_up_across_clauses(self) -> None:
+        page = self.edited('write for ``github``\n   and ``mirror``,',
+                           'write for ``github``,\n   contents write for ``mirror``, workflows write for ``mirror``,')
+        self.assertEqual(setup_problems(page, self.documents), [])
+
+    def test_a_scope_one_token_gains_is_caught(self) -> None:
         """Caught job by job: another token asks for the scope too, so the setup's permissions already name it."""
         documents = self.copied()
         mint = next(step for step in documents['cron-python-versions.yml']['jobs']['pr']['steps']
@@ -475,7 +497,7 @@ class TestTheJobNames(unittest.TestCase):
 
     NAMES = frozenset({'Issue and PR Kinds', 'Python Versions', 'Sync Develop'})
 
-    def test_a_name_with_a_lower_case_word_is_one_workflow(self) -> 'None':
+    def test_a_name_with_a_lower_case_word_is_one_workflow(self) -> None:
         named_job, scoped_job, _ = job_patterns(self.NAMES)
         for pattern in (named_job, scoped_job):
             with self.subTest(pattern=pattern.pattern):
@@ -486,7 +508,7 @@ class TestTheJobNames(unittest.TestCase):
                                        "PR Kinds' ``pr``.", self.NAMES),
                          {('Python Versions', 'pr'): scopes, ('Issue and PR Kinds', 'pr'): scopes})
 
-    def test_the_words_before_a_name_are_not_its_own(self) -> 'None':
+    def test_the_words_before_a_name_are_not_its_own(self) -> None:
         named_job, _, _ = job_patterns(self.NAMES)
         for text, expected in (("Python Versions and Sync Develop's ``pr``", [('Sync Develop', 'pr')]),
                                ("Python Versions' and Sync Develop's ``pr``", [('Sync Develop', 'pr')]),
@@ -498,34 +520,34 @@ class TestTheJobNames(unittest.TestCase):
 class TestTheEnvironments(_PageTests):
     """*Environments and Credentials*, against the jobs naming each environment."""
 
-    def test_it_names_every_job_an_environment_reaches(self) -> 'None':
+    def test_it_names_every_job_an_environment_reaches(self) -> None:
         self.assertEqual(environment_problems(self.page, self.documents), [])
 
-    def test_a_dropped_sharer_is_caught(self) -> 'None':
+    def test_a_dropped_sharer_is_caught(self) -> None:
         page = self.edited("which Sync Develop's\n``merge`` names too", 'which another job names too')
         self.assertEqual(environment_problems(page, self.documents),
                          ["the prose does not name Sync Develop's ``merge``, which names ``conda-tag`` too"])
 
-    def test_a_sharer_the_files_do_not_give_is_caught(self) -> 'None':
+    def test_a_sharer_the_files_do_not_give_is_caught(self) -> None:
         documents = self.copied()
         del documents['sync-develop.yml']['jobs']['merge']['environment']
         self.assertEqual(environment_problems(self.page, documents),
                          ["the prose names Sync Develop's ``merge``, which names none of the table's environments"])
 
-    def test_a_new_sharer_is_caught(self) -> 'None':
+    def test_a_new_sharer_is_caught(self) -> None:
         documents = self.copied()
         documents['stable-branch.yml']['jobs']['mirror']['environment'] = {'name': 'anaconda'}
         self.assertEqual(environment_problems(self.page, documents),
                          ["the prose does not name Stable Branch's ``mirror``, which names ``anaconda`` too"])
 
-    def test_a_table_off_the_jobs_is_caught(self) -> 'None':
+    def test_a_table_off_the_jobs_is_caught(self) -> None:
         documents = self.copied()
         documents[RELEASE]['jobs']['pypi']['environment'] = 'testpypi'
         problems = environment_problems(self.page, documents)
         self.assertEqual(len(problems), 1, problems)
         self.assertTrue(problems[0].startswith('the table pairs '), problems)
 
-    def test_a_table_it_cannot_read_is_refused(self) -> 'None':
+    def test_a_table_it_cannot_read_is_refused(self) -> None:
         with self.assertRaisesRegex(AssertionError, 'no table this test can read'):
             environment_problems(self.edited('.. list-table::', '.. table::'), self.documents)
 
@@ -533,20 +555,20 @@ class TestTheEnvironments(_PageTests):
 class TestTheEnvironmentSettings(_PageTests):
     """The settings Create Release needs and no test can read, against where each environment's jobs run."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         super().setUp()
         self.workflow = (_workflows.WORKFLOWS / RELEASE).read_text(encoding='utf-8')
 
-    def test_the_page_and_the_header_say_them(self) -> 'None':
+    def test_the_page_and_the_header_say_them(self) -> None:
         self.assertEqual(settings_problems(self.page, self.workflow, self.documents), [])
 
-    def test_a_dropped_setting_is_caught(self) -> 'None':
+    def test_a_dropped_setting_is_caught(self) -> None:
         page = self.edited('creates\n   it with no protection rules', 'creates\n   it')
         workflow = self.workflow.replace('at "No restriction"', 'as they are')
         self.assertEqual(settings_problems(page, workflow, self.documents), [
             "the page does not say 'no protection rules'", 'Create Release\'s header does not say \'No restriction\''])
 
-    def test_a_main_only_policy_off_main_is_caught(self) -> 'None':
+    def test_a_main_only_policy_off_main_is_caught(self) -> None:
         for condition in ("${{ vars.RELEASE_APP_CLIENT_ID != '' }}",
                           "${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}"):
             with self.subTest(condition=condition):
@@ -559,7 +581,15 @@ class TestTheEnvironmentSettings(_PageTests):
         self.assertEqual(settings_problems(page, self.workflow, self.documents), [
             "the page limits ``conda-tag`` to ``main``, where Create Release's ``tag`` runs on the v* tag"])
 
-    def test_an_environment_off_the_table_is_caught(self) -> 'None':
+    def test_a_job_runs_on_a_tag_only_where_a_push_of_tags_alone_starts_it(self) -> None:
+        job = {'if': "${{ vars.RELEASE_APP_CLIENT_ID != '' }}"}
+        for triggers, expected in (({'push': {'tags': ['v*']}}, {'the v* tag'}),
+                                   ({'push': {'tags': ['v*']}, 'workflow_dispatch': None}, {'any ref'}),
+                                   ({'push': {'tags': ['v*'], 'branches': ['main']}}, {'any ref'})):
+            with self.subTest(triggers=triggers):
+                self.assertEqual(runs_on({'on': triggers}, job), frozenset(expected))
+
+    def test_an_environment_off_the_table_is_caught(self) -> None:
         documents = self.copied()
         documents['milestone.yml']['jobs']['milestone']['environment'] = 'testpypi'
         self.assertEqual(settings_problems(self.page, self.workflow, documents), [
@@ -569,20 +599,21 @@ class TestTheEnvironmentSettings(_PageTests):
 class TestTheReleaseDocumentation(_PageTests):
     """*The Release's Documentation*, against :file:`util/pages_versions.py` and :file:`docs/source/conf.py`."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         super().setUp()
+        skip_unless_util_latest('util/pages_versions.py')
         self.script = SCRIPT.read_text(encoding='utf-8')
         self.conf = CONF.read_text(encoding='utf-8')
 
-    def problems(self, page: 'Optional[str]' = None, script: 'Optional[str]' = None,
-                 conf: 'Optional[str]' = None) -> 'list[str]':
+    def problems(self, page: str | None = None, script: str | None = None,
+                 conf: str | None = None) -> list[str]:
         """:func:`documentation_problems`, over the files but where one is given."""
         return documentation_problems(page or self.page, script or self.script, conf or self.conf)
 
-    def test_it_names_what_keeps_an_unbuilt_tag_off_read_the_docs(self) -> 'None':
+    def test_it_names_what_keeps_an_unbuilt_tag_off_read_the_docs(self) -> None:
         self.assertEqual(self.problems(), [])
 
-    def test_a_dropped_or_renamed_name_is_caught(self) -> 'None':
+    def test_a_dropped_or_renamed_name_is_caught(self) -> None:
         page = self.edited(f'listed in {UNBUILT}', 'listed in the script')
         self.assertEqual(self.problems(page=page), [f'the section does not name {UNBUILT}'])
         page = self.edited('``AUTOMATED_RELEASE`` in', '``RELEASE`` in')
@@ -595,7 +626,7 @@ class TestTheReleaseDocumentation(_PageTests):
         conf = re.sub(r'(?m)^AUTOMATED_RELEASE =', 'RELEASE_TAG =', self.conf)
         self.assertEqual(self.problems(conf=conf), ['docs/source/conf.py compiles no AUTOMATED_RELEASE'])
 
-    def test_a_rule_building_other_tags_is_caught(self) -> 'None':
+    def test_a_rule_building_other_tags_is_caught(self) -> None:
         rule = r"re.compile(r'v\d+\.\d+\.\d+(?:\.post\d+)?')"
         self.assertEqual(self.conf.count(rule), 1)
         for pattern, found in ((r"re.compile(r'v\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.post\d+)?')",

@@ -1,11 +1,12 @@
-# -*- coding: utf-8 -*-
 """#129: :file:`util/bump_version.py` reads the tree, and moves :file:`CITATION.cff`.
 
 Every test but :class:`RepositoryCitationTests` works on scratch files:
 :func:`~bump_version.main` is given ``--init`` and ``--citation``, or a copy of
 the script runs in a scratch tree, so no test rewrites the checkout running it.
 :class:`RepositoryCitationTests` reads the real files and fails when the citation
-drifts from ``__version__``, as a hand-made bump leaves it.
+drifts from ``__version__`` or dates it otherwise than its changelog entry, or when
+:file:`SECURITY.md`'s ``current stable`` row names another line, as a hand-made
+bump leaves them.
 
 """
 
@@ -29,6 +30,7 @@ from unittest import mock
 
 from packaging.version import Version
 
+from tests._util_floors import skip_unless_util_latest
 from tests._workflows import HAS_YAML, NO_YAML
 
 if TYPE_CHECKING:
@@ -86,6 +88,7 @@ def load_source(path: pathlib.Path, name: str) -> ModuleType:
     return module
 
 
+skip_unless_util_latest('util/bump_version.py')
 #: Its bump runs under a ``__main__`` guard, so loading it writes nothing.
 bump_version = load_source(SCRIPT, 'bump_version')
 
@@ -98,9 +101,7 @@ class ScratchMixin:
     """Gives each test a scratch directory."""
 
     def setUp(self) -> None:
-        tmpdir = tempfile.TemporaryDirectory(prefix='dictdumper-bump-version-')
-        self.addCleanup(tmpdir.cleanup)  # type: ignore[attr-defined]
-        self.tmp_path = pathlib.Path(tmpdir.name)
+        self.tmp_path = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-bump-version-')))
 
     def write(self, text: str, name: str) -> pathlib.Path:
         path = self.tmp_path / name
@@ -199,6 +200,37 @@ class CitationFormattingTests(unittest.TestCase):
         # is no quoted one.
         bare = FIXTURE.replace('version: 0.8.5', 'version: 1.0.0a1')
         self.assertIn('\nversion: 1.0.0\n', bump_version.plan_citation(bare, '1.0.0', '2026-12-14'))
+
+    def test_a_trailing_comment_after_a_quoted_value_is_lost_and_the_quoting_kept(self) -> None:
+        commented = FIXTURE.replace('version: 0.8.5', 'version: "0.8.5"  # the release').replace(
+            "date-released: '2026-10-30'", "date-released: '2026-10-30'  # the day")
+
+        rewritten = bump_version.plan_citation(commented, '0.8.5.post1', '2026-12-14')
+
+        self.assertIn('\nversion: "0.8.5.post1"\ndate-released: \'2026-12-14\'\nreferences:\n', rewritten)
+
+    def test_a_quoted_value_holding_its_own_quote_keeps_its_quotes(self) -> None:
+        # YAML doubles a single quote inside a single-quoted scalar and escapes a
+        # double one, so the quote can recur before the closing one.
+        rows = (
+            ("version: '0.8''5'", "\nversion: '0.8.5.post1'\n"),
+            ("version: '0.8''5'  # it's quoted", "\nversion: '0.8.5.post1'\n"),
+            ('version: "0.8\\"5"  # say "quoted"', '\nversion: "0.8.5.post1"\n'),
+        )
+        for spelling, wanted in rows:
+            with self.subTest(spelling=spelling):
+                rewritten = bump_version.plan_citation(
+                    FIXTURE.replace('version: 0.8.5', spelling), '0.8.5.post1', '2026-12-14')
+
+                self.assertIn(wanted, rewritten)
+
+    def test_a_bare_value_with_a_quote_in_its_comment_stays_bare(self) -> None:
+        # Only a quote opening the value makes it quoted, not one in a comment.
+        commented = FIXTURE.replace('version: 0.8.5', 'version: 0.8.5  # "bare"')
+
+        rewritten = bump_version.plan_citation(commented, '0.8.5.post1', '2026-12-14')
+
+        self.assertIn('\nversion: 0.8.5.post1\n', rewritten)
 
     def test_a_trailing_comment_is_lost(self) -> None:
         # An acknowledged limit: telling it from a ``#`` in a quoted scalar needs
@@ -334,6 +366,11 @@ class VersionReadTests(ScratchMixin, unittest.TestCase):
 
     def test_a_plain_assignment_is_read(self) -> None:
         self.assertEqual(self.read(INIT_TAIL), '0.8.5')
+        # Beside assignments to an attribute, an item and several names, which assign no __version__.
+        self.assertEqual(self.read("import os\nos.sep = '/'\nos.environ['X'] = '1'\nfirst, second = 1, 2\n"
+                                   "__version__ = '0.8.5'\n"), '0.8.5')
+        # And one naming it among other names.
+        self.assertEqual(self.read("__version__ = VERSION = '0.8.5'\n"), '0.8.5')
 
     def test_the_last_assignment_counts(self) -> None:
         """As on import, so a later one is read, and refused if it is no string literal."""
@@ -370,6 +407,7 @@ class VersionReadTests(ScratchMixin, unittest.TestCase):
         with mock.patch.dict(sys.modules, {'dictdumper': installed}):
             self.assertEqual(bump_version.current_version(), declared.group(1))
         self.assertEqual(bump_version.INIT, init)
+        self.assertEqual(bump_version.CITATION, ROOT / 'CITATION.cff')
 
 
 class BumpRunTests(ScratchMixin, unittest.TestCase):
@@ -452,7 +490,7 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
     def test_the_script_runs_from_outside_the_checkout(self) -> None:
         env = dict(os.environ, GITHUB_OUTPUT=str(self.output))
         result = subprocess.run(  # nosec: B603
-            [sys.executable, str(SCRIPT), *self.args('--github-output')],
+            [sys.executable, '-B', str(SCRIPT), *self.args('--github-output')],
             cwd=self.tmp_path, env=env, capture_output=True, text=True, check=False, timeout=60)
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -469,7 +507,7 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
         (self.tmp_path / 'conda' / 'dictdumper').mkdir(parents=True)
 
         result = subprocess.run(  # nosec: B603
-            [sys.executable, str(self.tmp_path / 'util' / 'bump_version.py')],
+            [sys.executable, '-B', str(self.tmp_path / 'util' / 'bump_version.py')],
             cwd=self.tmp_path, capture_output=True, text=True, check=False, timeout=60)
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -478,7 +516,7 @@ class BumpRunTests(ScratchMixin, unittest.TestCase):
 
 
 class RepositoryCitationTests(unittest.TestCase):
-    """The committed :file:`CITATION.cff` names the packaged version."""
+    """The committed :file:`CITATION.cff` names and dates the packaged version, and :file:`SECURITY.md` its line."""
 
     def test_the_citation_file_names_the_packaged_version(self) -> None:
         citation = ROOT / 'CITATION.cff'
@@ -493,6 +531,36 @@ class RepositoryCitationTests(unittest.TestCase):
         self.assertEqual(cited.group(1), declared.group(1),
                          f'CITATION.cff cites {cited.group(1)} but dictdumper/__init__.py declares '
                          f'{declared.group(1)}; util/bump_version.py moves both, and a hand-made bump has to too')
+
+    def test_the_citation_dates_its_version_as_the_changelog_does(self) -> None:
+        """The commit naming a final release dates its changelog entry with the ``date-released`` it gives."""
+        text = (ROOT / 'CITATION.cff').read_text(encoding='utf-8')
+        cited = re.search(r'^version:[ \t]*[\'"]?([^\'"\s]+)', text, re.MULTILINE)
+        released = re.search(r'^date-released:[ \t]*[\'"]?([^\'"\s]+)', text, re.MULTILINE)
+        self.assertIsNotNone(cited, 'no top-level version field in CITATION.cff')
+        self.assertIsNotNone(released, 'no top-level date-released field in CITATION.cff')
+        assert cited is not None and released is not None
+        entry = ROOT / 'docs' / 'source' / 'changelog' / f'{cited.group(1)}.rst'
+        if not entry.is_file():
+            self.skipTest(f'{cited.group(1)} has no changelog page, so there is no entry to compare the date with')
+        title = entry.read_text(encoding='utf-8').partition('\n')[0]
+        self.assertEqual(title, f'{cited.group(1)} -- {released.group(1)}',
+                         f'CITATION.cff dates {cited.group(1)} {released.group(1)}, and its changelog entry otherwise')
+
+    def test_security_names_the_packaged_line_current_stable(self) -> None:
+        """SECURITY.md's ``current stable`` row names the ``X.Y.x`` line of ``__version__``."""
+        security = ROOT / 'SECURITY.md'
+        if not security.is_file():
+            self.skipTest('SECURITY.md is not shipped in the source distribution')
+        init = (ROOT / 'dictdumper' / '__init__.py').read_text(encoding='utf-8')
+        declared = re.search(r"^__version__ = '([^']+)'", init, re.MULTILINE)
+        assert declared is not None
+        version = Version(declared.group(1))
+        if version.is_prerelease:
+            self.skipTest(f'{version} is a pre-release, whose line is stable only from its final release')
+        rows = re.findall(r'^\|\s*(\S+)\s*\|[^|\n]*\|\s*current stable\s*\|$', security.read_text(encoding='utf-8'),
+                          re.MULTILINE)
+        self.assertEqual(rows, [f'{version.major}.{version.minor}.x'], 'SECURITY.md names another current stable line')
 
 
 if __name__ == '__main__':

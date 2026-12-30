@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: :file:`util/classify_changes.py` tells docs-only and test-only diffs from code.
 
 Its outputs decide which legs run, so every doubt is code. Pinned here: what each
@@ -22,13 +21,12 @@ from tests import _workflows
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Optional
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'classify_changes.py'
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     """:file:`util/classify_changes.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location('classify_changes', SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -81,9 +79,7 @@ class TestTheScript(unittest.TestCase):
     """The script, run by path in a throwaway repository, as the step runs it."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
         self.repo = self.root / 'repo'
         home = self.root / 'home'
         home.mkdir()
@@ -100,30 +96,30 @@ class TestTheScript(unittest.TestCase):
             self.write(path, 'x\n')
         self.commit('base')
 
-    def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'str':
+    def git(self, *args: str, cwd: pathlib.Path | None = None) -> str:
         result = subprocess.run(['git', '-c', 'commit.gpgsign=false', *args],  # nosec: B603 B607
                                 cwd=cwd or self.repo, env=self.env, capture_output=True, text=True, check=False,
                                 timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def write(self, path: 'str', text: 'str') -> None:
+    def write(self, path: str, text: str) -> None:
         file = self.repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding='utf-8')
 
-    def commit(self, message: 'str') -> None:
+    def commit(self, message: str) -> None:
         self.git('add', '-A')
         self.git('commit', '-qm', message)
 
-    def classify(self, own_pr: 'Optional[str]' = 'true') -> 'tuple[dict[str, str], str]':
+    def classify(self, own_pr: str | None = 'true') -> tuple[dict[str, str], str]:
         """The step's outputs, and what it printed."""
         output = self.root / 'github-output'
         output.write_text('', encoding='utf-8')
         env = dict(self.env, GITHUB_OUTPUT=str(output))
         if own_pr is not None:
             env['OWN_PR'] = own_pr
-        result = subprocess.run([sys.executable, str(SCRIPT)], cwd=self.repo, env=env,  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT)], cwd=self.repo, env=env,  # nosec: B603
                                 capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines()), result.stdout
@@ -172,6 +168,10 @@ class TestTheScript(unittest.TestCase):
         outputs, printed = self.classify()
         self.assertEqual(outputs, {'code': 'true', 'test-only': 'false'})
         self.assertIn('::warning title=Could not list the changed files::git diff exited 128', printed)
+        # Escaped, so the one command carries git's whole stderr and the closing sentence.
+        warning = next(line for line in printed.splitlines() if line.startswith('::warning'))
+        self.assertIn('%0A', warning)
+        self.assertTrue(warning.endswith('. Treating the diff as code.'))
 
     def test_an_empty_diff_is_code(self) -> None:
         """A ``HEAD`` that adds nothing to its parent lists no file, which is code too."""

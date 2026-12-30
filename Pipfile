@@ -15,7 +15,7 @@ pycodestyle = "*"
 pylint = "*"
 ipython = "*"
 coverage = "*"
-pytest = ">=8"
+pytest = ">=9.2.0"
 # The rest of the test extra in pyproject.toml, which
 # tests/project/test_pipfile_dev_packages.py holds this table to (#196).
 PyYAML = "*"

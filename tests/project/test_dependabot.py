@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#161: Dependabot opens the dependency updates.
 
 * :class:`TestTheEcosystems`: :file:`.github/dependabot.yml` watches ``pip`` over
@@ -51,18 +50,18 @@ CODEQL = 'github/codeql-action'
 EDITABLE = re.compile(r'(?m)^dictdumper\s*=\s*\{\s*editable\s*=\s*true\s*,\s*path\s*=\s*"\."\s*\}\s*$')
 
 
-def updates() -> 'dict[str, dict[str, Any]]':
+def updates() -> dict[str, dict[str, Any]]:
     """The entries of :file:`.github/dependabot.yml`, by ecosystem."""
     document = _workflows.loads(DEPENDABOT.read_text(encoding='utf-8'))
     return {entry['package-ecosystem']: entry for entry in document['updates']}
 
 
-def directories(entry: 'dict[str, Any]') -> 'list[str]':
+def directories(entry: dict[str, Any]) -> list[str]:
     """What an entry watches, whichever of ``directory`` and ``directories`` it uses."""
     return list(entry['directories']) if 'directories' in entry else [entry['directory']]
 
 
-def references() -> 'set[str]':
+def references() -> set[str]:
     """Every non-local action a workflow's ``uses:`` names, without its commit.
 
     These are the names a group's ``patterns`` are matched against, the step's
@@ -78,7 +77,7 @@ def references() -> 'set[str]':
     return found
 
 
-def grouped(name: 'str', patterns: 'list[str]') -> 'list[str]':
+def grouped(name: str, patterns: list[str]) -> list[str]:
     """Which of ``patterns`` claim the dependency ``name``.
 
     dependabot-core's ``WildcardMatcher`` folds case on both sides and reads
@@ -90,9 +89,9 @@ def grouped(name: 'str', patterns: 'list[str]') -> 'list[str]':
                             name.lower(), re.S)]
 
 
-def editable_build_faults(root: 'pathlib.Path') -> 'list[str]':
+def editable_build_faults(root: pathlib.Path) -> list[str]:
     """What in ``root`` keeps Dependabot from building the Pipfile's editable package."""
-    faults = []  # type: list[str]
+    faults: list[str] = []
     if EDITABLE.search((root / 'Pipfile').read_text(encoding='utf-8')) is None:
         faults.append('the Pipfile does not install the checkout editable, so the rest checks nothing')
     project = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))['project']

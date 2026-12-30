@@ -1,9 +1,10 @@
 [build-system]
 requires = [
-    # The first release on PyPI that reads an SPDX ``license`` string and
-    # ``license-files`` (PEP 639, in 77.0.0's NEWS.rst; 77.0.0 is not on PyPI).
-    # Measured: 76.1.0 rejects the string, 77.0.1 builds without a warning.
-    "setuptools>=77.0.1",
+    # The first release past every setuptools advisory in the GitHub Advisory
+    # Database: GHSA-xmj3-9gf7-h52w is fixed in 84.1.0, CVE-2026-59890 in 83.0.0
+    # and CVE-2025-47273 in 78.1.1 (#557). It also reads an SPDX ``license``
+    # string and ``license-files`` (PEP 639), as every release since 77.0.1 does.
+    "setuptools>=84.1.0",
 ]
 build-backend = "setuptools.build_meta"
 
@@ -60,8 +61,11 @@ changelog = "https://jarryshaw.github.io/DictDumper/changelog.html"
 # these names without reading the group.
 [project.entry-points."dictdumper.formats"]
 json = "dictdumper.formats.json:JSON"
+jsonl = "dictdumper.formats.jsonl:JSONL"
 plist = "dictdumper.formats.plist:PLIST"
+toml = "dictdumper.formats.toml:TOML"
 tree = "dictdumper.formats.tree:Tree"
+yaml = "dictdumper.formats.yaml:YAML"
 
 [project.optional-dependencies]
 docs = [
@@ -79,7 +83,8 @@ test = [
     "pytest-timeout",
     "coverage",
     "isort",
-    # The ``yaml.safe_load`` cross-checks under ``tests/project/`` skip without it.
+    # The tests that parse YAML skip without it: the workflows, the
+    # repository's other YAML files and the YAML format's output.
     "PyYAML",
     # ``util/bump_version.py`` parses versions with it, and its tests import it.
     "packaging",
@@ -109,8 +114,11 @@ python_files = [
     "test_*.py",
 ]
 # pytest-timeout. 300s per test is a hang backstop, not a speed limit: the
-# slowest test takes well under a minute, and half the 10-minute cap of the
-# smallest job that runs pytest is left for its setup and the rest of the suite.
+# slowest test, test_dependency_gates'
+# test_a_flag_gated_where_it_is_not_defined_resolves_through_the_import, reads
+# the gates of every test module and takes over a minute, and each cap over a
+# pytest run, a job's or a step's, is at least twice the timeout, leaving half
+# that cap or more for the rest of the run.
 # ``thread``, not the POSIX default ``signal``: a hang always ends with every
 # thread's stack dumped, which a signal cannot promise while a C call blocks,
 # and ``signal`` errors every test where there is no SIGALRM, as on Windows.

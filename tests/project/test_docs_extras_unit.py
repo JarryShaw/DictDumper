@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#353: the front page's *Extras* table gives each extra :file:`pyproject.toml` defines, and all it installs.
 
 The ``extras`` section of :file:`docs/source/index.rst` gives each extra a row of a
@@ -47,19 +46,19 @@ LITERAL = re.compile(r'``([^`]+)``')
 ROW, CELL, MORE = re.compile(r'^   \* - (.*)$'), re.compile(r'^     - (.*)$'), re.compile(r'^       (\S.*)$')
 
 
-def extras() -> 'dict[str, list[str]]':
+def extras() -> dict[str, list[str]]:
     """Each extra :file:`pyproject.toml` defines, and the requirements it lists."""
     with PYPROJECT.open('rb') as file:
-        found = tomllib.load(file)['project']['optional-dependencies']  # type: dict[str, list[str]]
+        found: dict[str, list[str]] = tomllib.load(file)['project']['optional-dependencies']
     return found
 
 
-def table(text: 'str') -> 'list[list[str]]':
+def table(text: str) -> list[list[str]]:
     """The rows of the first ``list-table`` after the ``extras`` label in ``text``, each a list of its cells."""
     lines = text.splitlines()
     start = next(index for index in range(lines.index('.. _extras:'), len(lines))
                  if lines[index].startswith('.. list-table::'))
-    rows = []  # type: list[list[str]]
+    rows: list[list[str]] = []
     for line in lines[start + 1:]:
         if (match := ROW.match(line)) is not None:
             rows.append([match[1]])
@@ -72,7 +71,7 @@ def table(text: 'str') -> 'list[list[str]]':
     return rows
 
 
-def floor(specifier: 'SpecifierSet') -> 'Version':
+def floor(specifier: SpecifierSet) -> Version:
     """The highest version at which a clause of ``specifier`` bounds it from below, or ``0`` if none does."""
     return max((Version(clause.version.removesuffix('.*')) for clause in specifier if clause.operator in LOWER),
                default=Version('0'))

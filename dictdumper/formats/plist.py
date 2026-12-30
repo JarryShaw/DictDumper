@@ -16,8 +16,10 @@ sample is described as below.
 import base64
 import datetime
 import os
+import types
 from typing import Any, Literal, TextIO
 
+from dictdumper.dumper import _FROZENDICT
 from dictdumper.formats.xml import XML
 from dictdumper.toolkit.plist import encode_buffer, encode_none
 from dictdumper.utilities.datetime import format_date
@@ -180,11 +182,11 @@ class PLIST(XML):
        :obj:`tuple`, :obj:`set` or :obj:`frozenset`, already a record
        (:issue:`151`).
 
-       Writes a string value holding U+FFFE, U+FFFF or a lone surrogate as
+       Writes a string value holding U+FFFE, U+FFFF or a surrogate as
        ``<data>``, and a key or a block name holding any code point XML 1.0
        forbids as its ``\\uXXXX`` escape, warning with :exc:`UnicodeWarning`.
        It wrote each raw, in a file :mod:`plistlib` could not read, but raised
-       :exc:`UnicodeEncodeError` on a lone surrogate (:issue:`172`).
+       :exc:`UnicodeEncodeError` on a surrogate (:issue:`172`).
 
        Converts an aware :class:`datetime.datetime` to UTC before writing it,
        and raises :exc:`OverflowError` on one whose UTC year falls outside
@@ -237,6 +239,13 @@ class PLIST(XML):
        as ``format(value, '')`` gives it, its ``str()`` unless its type's
        ``__format__`` gives other text (:issue:`523`).
 
+    .. versionchanged:: 1.1.0
+
+       Writes a :class:`frozendict` in a block as a :obj:`dict`, and a
+       :class:`sentinel` as a record of its text, on Python 3.15 and later,
+       where the types are built in; each raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError` (:issue:`584`).
+
     """
 
     ##########################################################################
@@ -273,10 +282,15 @@ class PLIST(XML):
     #:    this class registers, and a value takes the entry of the first type in
     #:    its MRO (:issue:`165`).
     #:
-    #:    A subclass's entry for ``type(None)``, :obj:`bytearray`,
+    #:    A subclass's entry for ``types.NoneType``, :obj:`bytearray`,
     #:    :obj:`memoryview`, :obj:`tuple`, :obj:`set` or :obj:`frozenset` takes
     #:    effect, where ``None`` was dropped, and a value of another of these
     #:    types made a record, before any entry was read (:issue:`495`).
+    #:
+    #: .. versionchanged:: 1.1.0
+    #:
+    #:    Holds :class:`frozendict`, written as a :obj:`dict`, on Python 3.15 and
+    #:    later, where the type is built in (:issue:`584`).
     __type__ = {
         # string
         str: '_append_string',
@@ -286,6 +300,7 @@ class PLIST(XML):
 
         # dict
         dict: '_append_dict',
+        **dict.fromkeys(_FROZENDICT, '_append_dict'),
 
         # date
         datetime.date: '_append_date',
@@ -303,7 +318,7 @@ class PLIST(XML):
         list: '_append_array',
 
         # records
-        type(None): encode_none,
+        types.NoneType: encode_none,
         bytearray: encode_buffer,
         memoryview: encode_buffer,
     }

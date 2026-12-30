@@ -55,6 +55,28 @@ which :func:`json.load` reads after any call:
        }
    }
 
+JSON Lines
+----------
+
+:class:`~dictdumper.formats.jsonl.JSONL` writes each block as a line of its own, a
+JSON object of its name and its value, which :func:`json.loads` reads line by line.
+A value is written as JSON writes it, and no block rewrites the lines before it, so
+the file can be followed as it grows:
+
+.. code-block:: python
+
+   from dictdumper import JSONL
+
+   dumper = JSONL('out.jsonl')
+   dumper({'id': 1, 'tags': ['staff', 'remote']}, name='alice')
+   dumper({'id': 2, 'key': b'\x00\xff'}, name='bob')
+
+.. code-block:: text
+   :caption: out.jsonl
+
+   {"name": "alice", "value": {"id": 1, "tags": ["staff", "remote"]}}
+   {"name": "bob", "value": {"id": 2, "key": {"type": "bytes", "value": "\u0000\ufffd", "hex": "00ff"}}}
+
 Property List
 -------------
 
@@ -105,6 +127,44 @@ reads:
    </dict>
    </plist>
 
+TOML
+----
+
+:class:`~dictdumper.formats.toml.TOML` writes each block as a table of its own,
+which :func:`tomllib.load` reads after any call, and no block rewrites the tables
+before it. A table's other keys come first, then each :class:`dict` as a sub-table
+and each :class:`list` of them as an array of tables:
+
+.. code-block:: python
+
+   from dictdumper import TOML
+
+   TOML('out.toml')(block, name='alice')
+
+.. code-block:: toml
+   :caption: out.toml
+
+   [alice]
+   name = "Alice"
+   id = 1
+   admin = false
+   tags = [ "staff", "remote" ]
+   joined = 2020-01-31T20:15:10
+   notes = "Moved to the Paris office after two years in the London one."
+
+   [alice.key]
+   type = "bytes"
+   value = "\u0000�"
+   hex = "00ff"
+
+TOML has no null, so ``manager`` is left out: a key whose value is :obj:`None`
+is not written, and neither is :obj:`None` in an array (:doc:`formats`). Nor does
+TOML define a table or a key twice, so the dumper refuses a block named as an
+earlier one, or holding two keys written alike, such as ``1`` and ``'1'``, with
+:exc:`ValueError`. An :class:`int` past 64 bits is written as it is: :mod:`tomllib`
+reads it, but TOML specifies 64-bit signed integers, so another reader may refuse
+it.
+
 Tree View
 ---------
 
@@ -136,6 +196,43 @@ characters, or the ``width`` the dumper is given, wraps (:doc:`formats`):
                 years in the London one.
 
 ``Tree('out.txt', width=72)`` would write ``notes`` on its key's row.
+
+YAML
+----
+
+:class:`~dictdumper.formats.yaml.YAML` writes each block as a document of a YAML
+stream, a mapping of its name and its value, which PyYAML's ``safe_load_all`` reads.
+Each string, key and name is quoted, so it reads back as a string, and no block
+rewrites the documents before it:
+
+.. code-block:: python
+
+   from dictdumper import YAML
+
+   YAML('out.yaml')(block, name='alice')
+
+.. code-block:: yaml
+   :caption: out.yaml
+
+   ---
+   name: "alice"
+   value:
+     "name": "Alice"
+     "id": 1
+     "admin": false
+     "manager": null
+     "tags":
+       - "staff"
+       - "remote"
+     "joined": 2020-01-31T20:15:10
+     "key": !!binary "AP8="
+     "notes": "Moved to the Paris office after two years in the London one."
+
+.. warning::
+
+   A document cut short, as by a writer stopped inside a block, can still load
+   without an error, as data the block did not hold, such as a mapping missing the
+   keys not yet written.
 
 Appending Blocks
 ----------------
@@ -209,8 +306,10 @@ Naming a Block
 
 ``name`` is keyword-only, and defaults to :obj:`None`, which is written as
 ``None``. A dumper does not check that names differ, or that keys written as text
-do, such as ``1`` and ``'1'`` (:doc:`formats`), and :mod:`json` and :mod:`plistlib`
-keep the last block of a repeated name and the last value of a repeated key:
+do, such as ``1`` and ``'1'`` (:doc:`formats`), save TOML, which refuses either
+(`TOML`_). :mod:`json` and :mod:`plistlib` keep the last block of a repeated name
+and the last value of a repeated key, where JSON Lines and YAML keep each block, on
+a line or in a document of its own:
 
 .. code-block:: python
 
@@ -252,11 +351,12 @@ Choosing a Format by Name
 -------------------------
 
 :func:`~dictdumper.formats.get_dumper` finds a dumper by the name its format is
-registered under, in any letter case: ``'json'``, ``'plist'`` or ``'tree'`` for a
-built-in one, the name a dumper's ``format`` class keyword or
-:func:`~dictdumper.formats.register_dumper` gives it (:doc:`ext`), and the name
-another distribution advertises for its own (:mod:`dictdumper.formats`). That name
-need not be the dumper's ``kind``, the file format it writes:
+registered under, in any letter case: ``'json'``, ``'jsonl'``, ``'plist'``,
+``'toml'``, ``'tree'`` or ``'yaml'`` for a built-in one, the name a dumper's
+``format`` class keyword or :func:`~dictdumper.formats.register_dumper` gives it
+(:doc:`ext`), and the name another distribution advertises for its own
+(:mod:`dictdumper.formats`). That name need not be the dumper's ``kind``, the file
+format it writes:
 
 .. code-block:: python
 

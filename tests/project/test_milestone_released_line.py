@@ -1,8 +1,9 @@
-# -*- coding: utf-8 -*-
 """#157: a pull request into ``main``, and the issues it closes, take the released line's milestone.
 
 A patch fix sits on the line it ships in, ``DictDumper v1.10`` for 1.10.x, not on
-the next minor's.
+the next minor's. That holds while a patch is planned, so each class here that
+reads :data:`milestone.PATCH_PLANNED` runs with it on;
+:mod:`tests.project.test_milestone_patch_planned` runs it off.
 
 * :class:`TestLine` -- the milestone ``__version__`` names, open or closed.
 * :class:`TestShipsInReleasedLine` -- a pull request into ``main`` ships there,
@@ -25,12 +26,13 @@ from __future__ import annotations
 
 import unittest
 from typing import TYPE_CHECKING
+from unittest import mock
 
 from tests.project.test_milestone import (REPO, V19_CLOSED, V110, V111, FakeRest, _Runs, branches, created, issue,
                                           milestone, pull)
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 #: v1.10 after 1.10.0's release, while ``__version__`` names 1.10.1; it closed as #3600 was created.
 V110_CLOSED = dict(V110, state='closed', closed_at=created(3600))
@@ -58,7 +60,14 @@ class TestLine(unittest.TestCase):
                 self.assertEqual(milestone.line_milestone(list(found), version), want)
 
 
-class TestShipsInReleasedLine(unittest.TestCase):
+class _Planned(unittest.TestCase):
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(mock.patch.object(milestone, 'PATCH_PLANNED', True))
+
+
+class TestShipsInReleasedLine(_Planned):
     """A pull request into ``main`` ships in its line, except ``develop``'s own or one from a copy of it."""
 
     def test_each_case(self) -> None:
@@ -94,7 +103,7 @@ class TestReadPull(unittest.TestCase):
             milestone.read_pull(lambda *_: {'errors': [{'message': 'Bad credentials'}]}, REPO, 3637)
 
 
-class _Line(_Runs):
+class _Line(_Planned, _Runs):
 
     def setUp(self) -> None:
         super().setUp()
@@ -196,7 +205,7 @@ class TestOneItem(_Line):
 
 class _Events(_Line):
 
-    def event(self, fake: 'FakeRest', number: 'int', **state: 'Any') -> 'tuple[list[tuple[int, Any]], str]':
+    def event(self, fake: FakeRest, number: int, **state: Any) -> tuple[list[tuple[int, Any]], str]:
         """Item ``number`` takes ``state`` and its event's run reads it; that run's updates and output."""
         fake.items[number] = dict(fake.items[number], **state)
         before = len(fake.patches)
@@ -204,7 +213,7 @@ class _Events(_Line):
         return fake.patches[before:], out
 
     @staticmethod
-    def held(fake: 'FakeRest', *numbers: 'int') -> 'list[Optional[int]]':
+    def held(fake: FakeRest, *numbers: int) -> list[int | None]:
         """The number of the milestone each of ``numbers`` holds."""
         return [None if fake.items[number]['milestone'] is None else fake.items[number]['milestone']['number']
                 for number in numbers]
@@ -244,6 +253,12 @@ class TestHandBack(_Events):
                 self.run_main(['--item', '3637'], fake)
                 self.assertEqual(fake.patches, want)
                 self.assertEqual(fake.queries, [('pullRequest', 3637)] + [('issue', 3630)] * (len(want) - 1))
+
+    def test_a_missing_line_hands_nothing_back(self) -> None:
+        fake = FakeRest([pull(3637, merged=False, current=V111), issue(3634, state='open', reason=None, current=V111)],
+                        found=(V19_CLOSED, V111), pulls={3637: branches('main', closes=(3634,))})
+        self.run_main(['--item', '3637'], fake)
+        self.assertEqual(fake.patches, [(3637, None)])
 
     def test_no_open_milestone_warns_and_keeps_it(self) -> None:
         fake = FakeRest([pull(3637, merged=False, current=V110_CLOSED),

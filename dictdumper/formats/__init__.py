@@ -9,15 +9,15 @@ adds, then among those an installed distribution advertises under the
 
 .. code:: python
 
-    class YAML(Dumper, format='yaml'):
+    class HTML(Dumper, format='html'):
         ...
 
-    register_dumper('yml', YAML)
+    register_dumper('htm', HTML)
 
 .. code:: toml
 
     [project.entry-points."dictdumper.formats"]
-    yaml = "dictdumper_yaml:YAML"
+    html = "dictdumper_html:HTML"
 
 Each name is lowercased where it is registered or looked up, an entry point's
 included, so ``get_dumper('JSON')`` finds JSON and a name in another case is the
@@ -28,12 +28,18 @@ holds, or a built-in name's own, is silent, so ``register_dumper('json', JSON)``
 restores JSON.
 
 """
+# NOTE: Python 3.15 imports these on first use (PEP 810); earlier Pythons ignore the name.
+__lazy_modules__ = ['importlib.metadata']
+
 import importlib.metadata
 
 from dictdumper.dumper import Dumper
 from dictdumper.formats.json import JSON
+from dictdumper.formats.jsonl import JSONL
 from dictdumper.formats.plist import PLIST
+from dictdumper.formats.toml import TOML
 from dictdumper.formats.tree import Tree
+from dictdumper.formats.yaml import YAML
 from dictdumper.utilities.exceptions import FormatError
 from dictdumper.utilities.registry import FORMATS, hold
 
@@ -45,10 +51,18 @@ GROUP = 'dictdumper.formats'
 #: Built-in formats, by name, which :data:`~dictdumper.utilities.registry.FORMATS`
 #: starts with and :func:`register_dumper` restores silently. A name registered
 #: resolves without reading any distribution's metadata.
+#:
+#: .. versionchanged:: 1.1.0
+#:
+#:    Holds ``'jsonl'``, ``'toml'`` and ``'yaml'`` (:issue:`219`, :issue:`220`,
+#:    :issue:`221`).
 BUILTIN: dict[str, type[Dumper]] = {
     'json': JSON,
+    'jsonl': JSONL,
     'plist': PLIST,
+    'toml': TOML,
     'tree': Tree,
+    'yaml': YAML,
 }
 FORMATS.update(BUILTIN)
 
@@ -70,6 +84,12 @@ def get_dumper(format: str) -> type[Dumper]:  # pylint: disable=redefined-builti
             more than one entry point advertises it
         TypeError: ``format`` is no :obj:`str`, or the entry point advertising
             it loads no subclass of :class:`~dictdumper.dumper.Dumper`
+
+    .. versionchanged:: 1.1.0
+
+       ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so a dumper an
+       entry point advertises under one is not found (:issue:`219`, :issue:`220`,
+       :issue:`221`).
 
     """
     if not isinstance(format, str):
@@ -113,6 +133,13 @@ def register_dumper(format: str, dumper: type[Dumper]) -> None:  # pylint: disab
     Warns:
         RegistryWarning: another dumper held the name, and ``dumper`` is not
             its built-in one
+
+    .. versionchanged:: 1.1.0
+
+       ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so registering
+       another dumper under one replaces the built-in one and warns with
+       :exc:`~dictdumper.utilities.warnings.RegistryWarning`, where it was silent
+       (:issue:`219`, :issue:`220`, :issue:`221`).
 
     """
     if not isinstance(format, str):

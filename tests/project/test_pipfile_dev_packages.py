@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
 """#196: :file:`Pipfile`'s ``[dev-packages]`` carries the ``test`` extra.
 
 CI installs :file:`pyproject.toml`'s ``test`` extra, and ``make``'s ``pipenv run``
 targets resolve against ``[dev-packages]``. A package in the extra alone leaves a
-``pipenv`` environment skipping tests CI runs: without PyYAML, the
-``yaml.safe_load`` cross-checks under :file:`tests/project/` skip. So every
-``test`` extra entry is in ``[dev-packages]``, under the extra's marker. The
-sdist ships no :file:`Pipfile`, so there the check skips.
+``pipenv`` environment skipping tests CI runs: without PyYAML, the tests that
+parse the workflows, the repository's other YAML files or the YAML format's
+output skip. So every ``test`` extra entry is in ``[dev-packages]``, under the
+extra's marker. The sdist ships no :file:`Pipfile`, so there the check skips.
 
 """
 

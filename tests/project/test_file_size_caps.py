@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#435: each step of Unit Tests and Python Compatibility that runs the tests caps the size of what they write.
 
 * :class:`TestTheSteps`: each line of a ``run:`` that runs the tests -- pytest,
@@ -50,7 +49,7 @@ UNCAPPED_JOB = ('unit-tests.yml', 'platforms')
 SMALL = 1 << 20
 
 
-def uncapped(documents: 'dict[str, Any]') -> 'list[str]':
+def uncapped(documents: dict[str, Any]) -> list[str]:
     """Each line of ``documents``' ``run:`` steps that runs the tests without the cap, as ``file job: line``."""
     found = []
     for name, document in sorted(documents.items()):
@@ -70,7 +69,7 @@ def uncapped(documents: 'dict[str, Any]') -> 'list[str]':
     return found
 
 
-def running_tests(documents: 'dict[str, Any]') -> 'set[tuple[str, str]]':
+def running_tests(documents: dict[str, Any]) -> set[tuple[str, str]]:
     """Each ``(file, job)`` of ``documents`` with a step that runs the tests."""
     return {(name, job_id) for name, document in documents.items()
             for job_id, spec in (document.get('jobs') or {}).items()
@@ -129,25 +128,23 @@ class TestTheScript(unittest.TestCase):
     """``python util/cap_file_size.py COMMAND ...``, as a step runs it."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-435-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = tmp.name
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-435-'))
 
     @staticmethod
-    def script() -> 'ModuleType':
+    def script() -> ModuleType:
         spec = importlib.util.spec_from_file_location('cap_file_size', SCRIPT)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
 
-    def run_capped(self, *command: 'str', hard: 'int' = 0) -> 'subprocess.CompletedProcess[str]':
+    def run_capped(self, *command: str, hard: int = 0) -> subprocess.CompletedProcess[str]:
         """``command`` under the script, its process given the hard limit ``hard`` first where it is set."""
-        def lower() -> 'None':  # pragma: no cover - runs in the child
+        def lower() -> None:  # pragma: no cover - runs in the child
             import resource  # pylint: disable=import-outside-toplevel
             resource.setrlimit(resource.RLIMIT_FSIZE, (hard, hard))
 
-        return subprocess.run([sys.executable, str(SCRIPT), *command], cwd=self.tmp,  # nosec: B603
+        return subprocess.run([sys.executable, '-B', str(SCRIPT), *command], cwd=self.tmp,  # nosec: B603
                               preexec_fn=lower if hard else None, capture_output=True, text=True, check=False,
                               timeout=60)
 

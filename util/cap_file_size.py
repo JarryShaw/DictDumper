@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Run a command with every file it writes capped at :data:`LIMIT` bytes (#435).
 
 A test that writes without bound fills the runner's disk, and the run then fails
@@ -34,7 +33,7 @@ import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import NoReturn, Optional
+    from typing import NoReturn
 
 __all__ = ['LIMIT', 'cap', 'main']
 
@@ -44,7 +43,7 @@ LIMIT = 2 * 1024 ** 3
 USAGE = 2
 
 
-def cap(limit: 'int' = LIMIT) -> 'int':
+def cap(limit: int = LIMIT) -> int:
     """Cap ``RLIMIT_FSIZE`` of this process at ``limit``, or its hard limit if lower; return the cap."""
     _, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
     if hard != resource.RLIM_INFINITY:
@@ -53,7 +52,7 @@ def cap(limit: 'int' = LIMIT) -> 'int':
     return limit
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'NoReturn':
+def main(argv: list[str] | None = None) -> NoReturn:
     """Cap the file size at :data:`LIMIT` and exec ``argv``, the command and its arguments."""
     command = sys.argv[1:] if argv is None else argv
     if not command:

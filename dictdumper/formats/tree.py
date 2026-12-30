@@ -30,7 +30,7 @@ import uuid
 import zoneinfo
 from typing import Any, Literal, Self, TextIO
 
-from dictdumper.dumper import Dumper, _Writer
+from dictdumper.dumper import _FROZENDICT, _SENTINEL, Dumper, _Writer
 from dictdumper.toolkit.tree import encode_buffer
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
@@ -68,7 +68,7 @@ def _escape(char: str) -> str:
 
     Returns:
         Its :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as
-        ``\\t``, else ``\\uXXXX`` in the BMP, a lone surrogate's included, or
+        ``\\t``, else ``\\uXXXX`` in the BMP, a surrogate's included, or
         ``\\UXXXXXXXX`` past it.
 
     """
@@ -108,7 +108,7 @@ def _text(value: object) -> str:
     Returns:
         The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``,
         each character :meth:`str.isprintable` rejects escaped, a line feed and
-        a lone surrogate among them; a backslash is left as it is (:issue:`251`,
+        a surrogate among them; a backslash is left as it is (:issue:`251`,
         :issue:`354`, :issue:`362`, :issue:`370`).
 
     """
@@ -386,14 +386,14 @@ def _write_rows(dumper: 'Tree', value: str, file: TextIO) -> None:
 class Tree(Dumper):
     """Dump a tree-view text (TXT) format file.
 
-    Tree writes for reading, where JSON and PLIST keep the data. Each character
-    :meth:`str.isprintable` rejects is escaped, in a key, a block name and a
-    value, but a line feed starts a row in a value the string or date writer
-    writes; the number writer escapes it as ``\\n``, as the bytes writer does,
-    and keeps the value on one row (:issue:`354`, :issue:`362`, :issue:`370`,
-    :issue:`538`). A string whose escaped text passes the dumper's ``width``
-    goes on rows of that width (:issue:`343`, :issue:`346`, :issue:`354`,
-    :issue:`355`, :issue:`370`):
+    Tree writes for reading, where the other formats write data to parse back.
+    Each character :meth:`str.isprintable` rejects is escaped, in a key, a block
+    name and a value, but a line feed starts a row in a value the string or date
+    writer writes; the number writer escapes it as ``\\n``, as the bytes writer
+    does, and keeps the value on one row (:issue:`354`, :issue:`362`,
+    :issue:`370`, :issue:`538`). A string whose escaped text passes the dumper's
+    ``width`` goes on rows of that width (:issue:`343`, :issue:`346`,
+    :issue:`354`, :issue:`355`, :issue:`370`):
 
     * A row's width counts the characters written, escapes included.
     * Each row drops the spaces it ends in, and keeps an escape it ends in,
@@ -462,6 +462,10 @@ class Tree(Dumper):
     * a key and a string key of its text, or a block name and a string name
       of its text, at any ``width``, since neither wraps, as the keys ``1``
       and ``'1'``;
+    * on Python 3.15 and later, a :class:`frozendict` and a :obj:`dict` of the
+      same items and truth, at any ``width``, since Tree writes the one as the
+      other, so every other case naming a :obj:`dict` holds for a
+      :class:`frozendict` too;
     * a value written as a record and a :obj:`dict` holding the record's
       fields, as ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;
     * a key and a value holding ``' -> '``, as ``{'a -> b': 'c'}`` and
@@ -752,8 +756,8 @@ class Tree(Dumper):
        (:issue:`139`, :issue:`140`). A :obj:`bool` value, key or block name is
        spelt ``True`` or ``False``.
 
-       Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``
-       escape in a value, a key at any depth and a block name; it raised
+       Writes a surrogate, which UTF-8 cannot encode, as its ``\\uXXXX`` escape
+       in a value, a key at any depth and a block name; it raised
        :exc:`UnicodeEncodeError` (:issue:`251`).
 
        Writes a key or a block name that is a member of an enum mixing in
@@ -881,7 +885,7 @@ class Tree(Dumper):
        its own and that a row holds. Each such character was written raw, so
        an escape sequence acted on the terminal showing the file, a tab, line
        feed, carriage return, vertical tab or form feed ended a group and was
-       dropped, and a lone surrogate raised :exc:`UnicodeEncodeError`
+       dropped, and a surrogate raised :exc:`UnicodeEncodeError`
        (:issue:`489`).
 
        Writes a value of a type a subclass registers to the bytes writer with
@@ -934,6 +938,13 @@ class Tree(Dumper):
        registers to the date writer has no ``isoformat()``; it raised
        :exc:`NotImplementedError` (:issue:`533`).
 
+    .. versionchanged:: 1.1.0
+
+       Writes a :class:`frozendict` in a block as a :obj:`dict`, and a
+       :class:`sentinel` by its :func:`repr`, as a string, on Python 3.15 and
+       later, where the types are built in; each raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError` (:issue:`584`).
+
     """
 
     ##########################################################################
@@ -973,6 +984,12 @@ class Tree(Dumper):
     #:    A subclass's entry for :obj:`bytearray`, :obj:`memoryview`,
     #:    :obj:`tuple`, :obj:`set` or :obj:`frozenset` takes effect, where such a
     #:    value was made a record before any entry was read (:issue:`495`).
+    #:
+    #: .. versionchanged:: 1.1.0
+    #:
+    #:    Holds :class:`frozendict`, written as a :obj:`dict`, and
+    #:    :class:`sentinel`, by its :func:`repr`, on Python 3.15 and later, where
+    #:    the types are built in (:issue:`584`).
     __type__ = {
         # string
         str: '_append_string',
@@ -982,9 +999,10 @@ class Tree(Dumper):
 
         # branch
         dict: '_append_branch',
+        **dict.fromkeys(_FROZENDICT, '_append_branch'),
 
         # none
-        type(None): '_append_none',
+        types.NoneType: '_append_none',
 
         # date
         datetime.date: '_append_date',
@@ -1014,6 +1032,7 @@ class Tree(Dumper):
         enum.Enum: repr,
         types.EllipsisType: repr,
         types.NotImplementedType: repr,
+        **dict.fromkeys(_SENTINEL, repr),
         decimal.Decimal: repr,
         fractions.Fraction: repr,
         uuid.UUID: repr,
@@ -1047,8 +1066,8 @@ class Tree(Dumper):
         Notes:
             Newline is needed if
 
-            1. ``value`` is a :obj:`dict` or :obj:`list` that is true, as a
-               non-empty one is
+            1. ``value`` is a :obj:`dict`, a :class:`frozendict` or a
+               :obj:`list` that is true, as a non-empty one is
             2. ``value`` is string (:obj:`str`) and its escaped text, as Tree
                writes it, is longer than ``width`` characters, or it holds a
                newline
@@ -1108,8 +1127,13 @@ class Tree(Dumper):
            subclass by its bytes, where it went through their own ``len()`` and
            ``hex()`` (:issue:`474`, :issue:`478`).
 
+        .. versionchanged:: 1.1.0
+
+           A :class:`frozendict` that is true needs one, as a :obj:`dict` does,
+           on Python 3.15 and later, where the type is built in (:issue:`584`).
+
         """
-        if isinstance(value, (dict, list)):
+        if isinstance(value, (dict, list, *_FROZENDICT)):
             return bool(value)
         if isinstance(value, str):
             # NOTE: a str subclass is measured by its characters, never by a method it overrides (#474); escaping only

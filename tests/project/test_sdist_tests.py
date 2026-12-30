@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#201: Unit Tests runs :file:`tests` from the extracted sdist.
 
 The sdist leaves out :file:`.github/`, the :file:`Makefile` and :file:`docs/` but
@@ -12,10 +11,12 @@ skips. ``sdist-tests`` holds every test to that:
   install it with the ``test`` extra and run ``tests`` from the extracted tree.
 * :class:`TestTheSkips`: pytest passes a test that skips inside a ``subTest`` and, at
   the job's verbosity, neither counts nor lists the skip, so the tests of
-  :data:`READERS` run with :data:`tests._workflows.WORKFLOWS`, and each path under it
-  that a module holds, moved to a missing directory, and none may skip inside one (#339).
-  :data:`READERS` lists each module :func:`subtest_readers` finds reading
-  :file:`.github/` inside one (#319).
+  :data:`READERS` that :func:`may_read` keeps run with :data:`tests._workflows.WORKFLOWS`,
+  and each path under it that a module holds, moved to a missing directory, and none may
+  skip inside one (#339). :func:`may_read` leaves out the tests :func:`scan` finds reading
+  none of it, as running them too takes minutes (#608), so a read in a form :func:`scan`
+  does not see goes unchecked there, as it does in :data:`READERS`, which lists each
+  module :func:`subtest_readers` finds reading :file:`.github/` inside one (#319).
 
 """
 
@@ -41,6 +42,7 @@ from tests.project.test_codeql_report import write_launcher
 from tests.project.test_python_versions import live_outputs, resolve, setups
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from typing import Any
 
 WORKFLOW = 'unit-tests.yml'
@@ -71,6 +73,7 @@ READERS = (
     'tests.project.test_artifact_attempts',
     'tests.project.test_check_suite_report',
     'tests.project.test_codeql_report',
+    'tests.project.test_compat_util_floor',
     'tests.project.test_conda_dry_run',
     'tests.project.test_coverage_report',
     'tests.project.test_create_release',
@@ -83,6 +86,7 @@ READERS = (
     'tests.project.test_pages_versions',
     'tests.project.test_project_status_on_release',
     'tests.project.test_python_versions',
+    'tests.project.test_requires_python_floor',
     'tests.project.test_secret_environments',
     'tests.project.test_sparse_checkout_retry',
     'tests.project.test_stable_branch',
@@ -91,6 +95,8 @@ READERS = (
     'tests.project.test_workflow_hardening',
     'tests.project.test_workflow_loader_unit',
 )
+#: What runs before a test's method, so a skip there comes before its first ``subTest``.
+FIXTURES = ('setUpClass', 'setUp', 'asyncSetUp')
 #: A module for :func:`subtest_readers` to scan, each field a line of statements: ``setup`` in
 #: ``setUp``, ``before`` above the ``subTest`` loop and ``inside`` in its body.
 PROBE = textwrap.dedent('''\
@@ -139,7 +145,7 @@ HELPER = textwrap.dedent('''\
 ''')
 
 
-def job() -> 'dict[str, Any]':
+def job() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.job(WORKFLOW, JOB)
@@ -172,16 +178,14 @@ class TestTheSteps(unittest.TestCase):
     """The job's steps, as ``bash -e`` runs them in turn from a checkout, with a stand-in ``python``."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-201-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
         # Resolved, as the working directory the stand-in logs is.
-        self.root = pathlib.Path(tmp.name).resolve()
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-201-'))).resolve()
         for name in ('bin', 'checkout', 'runner'):
             (self.root / name).mkdir()
         write_launcher(self.root / 'bin', 'python', FAKE_PYTHON)
         self.log = self.root / 'log.jsonl'
 
-    def run_steps(self, **env: 'str') -> 'tuple[str, str]':
+    def run_steps(self, **env: str) -> tuple[str, str]:
         """Each of :data:`STEPS` in turn until one fails: the one that failed, if any, and its output."""
         environ = {'PATH': f'{self.root / "bin"}{os.pathsep}{os.environ.get("PATH", "")}', 'LC_ALL': 'C',
                    'RUNNER_TEMP': str(self.root / 'runner'), 'FAKE_PYTHON_LOG': str(self.log), **env}
@@ -197,7 +201,7 @@ class TestTheSteps(unittest.TestCase):
                 return entry['name'], done.stdout + done.stderr
         return '', ''
 
-    def calls(self, *prefix: 'str') -> 'list[dict[str, Any]]':
+    def calls(self, *prefix: str) -> list[dict[str, Any]]:
         """Each run of the stand-in whose arguments start with ``prefix``."""
         found = [json.loads(line) for line in self.log.read_text(encoding='utf-8').splitlines()]
         return [call for call in found if call['args'][:len(prefix)] == list(prefix)]
@@ -210,6 +214,8 @@ class TestTheSteps(unittest.TestCase):
         self.assertEqual(build['cwd'], str(checkout))
         [test] = self.calls(*PYTEST)
         self.assertEqual(test['args'][len(PYTEST)], 'tests')
+        # Each skip is listed with its reason, so the log shows what the sdist left out.
+        self.assertIn('-rs', test['args'])
         tree = pathlib.Path(test['cwd'])
         # The archive's top-level directory, outside the checkout.
         self.assertTrue((tree / 'pyproject.toml').is_file(), tree)
@@ -229,28 +235,39 @@ class SubtestSkips(unittest.TestResult):
     def __init__(self) -> None:
         super().__init__()
         self.started = ''
-        self.inside = set()  # type: set[str]
+        self.inside: set[str] = set()
 
-    def startTest(self, test: 'unittest.TestCase') -> None:
+    def startTest(self, test: unittest.TestCase) -> None:
         super().startTest(test)
         self.started = test.id()
 
-    def addSkip(self, test: 'unittest.TestCase', reason: 'str') -> None:
+    def addSkip(self, test: unittest.TestCase, reason: str) -> None:
         super().addSkip(test, reason)
         # A subtest is a case of its own, never started; a class's or a module's skip has no case.
         if isinstance(test, unittest.TestCase) and test.id() != self.started:
             self.inside.add(self.started)
 
 
-def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
-    """The modules of ``trees``, parsed and keyed by dotted name, that read :file:`.github/` inside a ``subTest``.
+def parse_tests() -> dict[str, ast.Module]:
+    """Each module under :file:`tests`, parsed and keyed by dotted name."""
+    trees: dict[str, ast.Module] = {}
+    for path in sorted((_workflows.ROOT / 'tests').rglob('*.py')):
+        name = path.relative_to(_workflows.ROOT).with_suffix('')
+        trees['.'.join(name.parts)] = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+    return trees
+
+
+def scan(trees: dict[str, ast.Module]) -> tuple[set[str], dict[tuple[str, str], bool]]:
+    """The modules of ``trees``, parsed and keyed by dotted name, that read :file:`.github/` inside a ``subTest``, and
+    each function and method of theirs, by module and qualified name, with whether it reads it anywhere.
 
     A module does where a statement in the body of a ``with`` holding a ``subTest(...)``
     call uses :data:`tests._workflows.WORKFLOWS`, a module constant set to
     ``WORKFLOWS / ...``, as :data:`tests._dependency_gates.WORKFLOW` is, or a function of
     ``trees`` using either: :mod:`tests._workflows`'s ``load``, ``job``, ``steps`` and
     ``versions``, a module's own ``workflow()`` or ``job()``, and any other helper calling
-    one. A module uses a function by a name it defines or imports with ``from``, through
+    one; a function reads it where its body, a nested ``def`` included, uses either anywhere.
+    A module uses a function by a name it defines or imports with ``from``, through
     a module it so imports, or, for a method of one of its classes, through ``self`` or
     ``cls``; a bare name counts only where it is called, since a variable may share a
     helper's name. Not seen: a path to :file:`.github/` built without ``WORKFLOWS``, which
@@ -264,19 +281,19 @@ def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
 
     """
     home = (_workflows.__name__, 'WORKFLOWS')
-    modules = {}  # type: dict[str, dict[str, str]]
-    names = {}  # type: dict[str, dict[str, tuple[str, str]]]
-    methods = {}  # type: dict[str, dict[str, set[tuple[str, str]]]]
-    bodies = {}  # type: dict[tuple[str, str], ast.AST]
+    modules: dict[str, dict[str, str]] = {}
+    names: dict[str, dict[str, tuple[str, str]]] = {}
+    methods: dict[str, dict[str, set[tuple[str, str]]]] = {}
+    bodies: dict[tuple[str, str], ast.AST] = {}
 
-    def resolved(key: 'tuple[str, str]') -> 'tuple[str, str]':
+    def resolved(key: tuple[str, str]) -> tuple[str, str]:
         """``key``, a module and a name in it, or ``home`` where that name holds a path under it."""
         return home if names.get(key[0], {}).get(key[1]) == home else key
 
-    def uses(module: 'str', node: 'ast.AST') -> 'set[tuple[str, str]]':
+    def uses(module: str, node: ast.AST) -> set[tuple[str, str]]:
         """What ``node``, in ``module``, uses: ``home``, and each function by its module and qualified name."""
         called = {id(call.func) for call in ast.walk(node) if isinstance(call, ast.Call)}
-        found = set()  # type: set[tuple[str, str]]
+        found: set[tuple[str, str]] = set()
         for sub in ast.walk(node):
             if isinstance(sub, ast.Name) and sub.id in names[module]:
                 key = resolved(names[module][sub.id])
@@ -316,7 +333,7 @@ def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
                         names[module][target.id] = home
 
     reach = {key: uses(key[0], body) for key, body in bodies.items()}
-    read = set()  # type: set[tuple[str, str]]
+    read: set[tuple[str, str]] = set()
     more = {home}
     while more:
         read |= more
@@ -325,18 +342,50 @@ def subtest_readers(trees: 'dict[str, ast.Module]') -> 'set[str]':
                 if isinstance(node, (ast.With, ast.AsyncWith)) and any(
                     isinstance(item.context_expr, ast.Call) and isinstance(item.context_expr.func, ast.Attribute)
                     and item.context_expr.func.attr == 'subTest' for item in node.items)]
-    return {module for module, node in subtests
-            if any(not uses(module, statement).isdisjoint(read) for statement in node.body)}
+    return ({module for module, node in subtests
+             if any(not uses(module, statement).isdisjoint(read) for statement in node.body)},
+            {key: key in read for key in bodies})
+
+
+def subtest_readers(trees: dict[str, ast.Module]) -> set[str]:
+    """The modules of ``trees`` that read :file:`.github/` inside a ``subTest``, as :func:`scan` finds them."""
+    return scan(trees)[0]
+
+
+def cases(suite: unittest.TestSuite) -> Iterator[unittest.TestCase]:
+    """Each test of ``suite``, its nested suites flattened, in order."""
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from cases(test)
+        else:
+            yield test
+
+
+def may_read(test: unittest.TestCase, functions: dict[tuple[str, str], bool]) -> bool:
+    """Whether ``test`` may read :file:`.github/`, by :func:`scan`'s ``functions``: where its method or one of
+    :data:`FIXTURES` reads it, as its class or any class it derives from defines it, since ``super()`` reaches those
+    unseen, or where the scan read no such method, as in a nested class."""
+    mro = type(test).__mro__
+    name = test.id().rpartition('.')[2]
+    method = [(klass.__module__, f'{klass.__qualname__}.{name}') for klass in mro if name in vars(klass)]
+    fixtures = [(klass.__module__, f'{klass.__qualname__}.{fixture}') for fixture in FIXTURES for klass in mro
+                if fixture in vars(klass)]
+    return not method or method[0] not in functions or any(functions.get(key, False) for key in method + fixtures)
 
 
 class TestTheSkips(unittest.TestCase):
-    """Each test of :data:`READERS`, which holds every module reading :file:`.github/` inside a ``subTest``,
-    skips before its first one."""
+    """Each test of :data:`READERS` that reads :file:`.github/` skips before its first ``subTest``; :data:`READERS`
+    holds every module reading it inside one."""
 
     maxDiff = None
 
     def test_none_skips_inside_a_subtest(self) -> None:
-        suite = unittest.defaultTestLoader.loadTestsFromNames(READERS)
+        """Only the tests :func:`may_read` keeps run, as running the rest too takes minutes (#608). The rest are those
+        :func:`scan` finds reading none of :file:`.github/`, so a read in a form it does not see goes unchecked here, as
+        in :meth:`test_every_module_reading_inside_one_is_listed`."""
+        functions = scan(parse_tests())[1]
+        loaded = unittest.defaultTestLoader.loadTestsFromNames(READERS)
+        suite = unittest.TestSuite(test for test in cases(loaded) if may_read(test, functions))
         result = SubtestSkips()
         # Under the root: a reader names the file it missed relative to it. Each path under it
         # that a module holds moves too, as ``from tests._workflows import WORKFLOWS`` binds one.
@@ -378,6 +427,69 @@ class TestTheSkips(unittest.TestCase):
         self.assertEqual(len(result.skipped), 3)
         self.assertEqual(sorted(result.inside), [Probe('test_inside').id()])
 
+    def test_the_selection_keeps_each_test_that_may_read(self) -> None:
+        """:func:`may_read` keeps a test whose method, or a fixture of any class it derives from, reads, or whose
+        method the scan did not read, and leaves out the rest; an inherited method counts as the class defining it."""
+        class Base(unittest.TestCase):
+            @classmethod
+            def setUpClass(cls) -> None:
+                pass
+
+            def setUp(self) -> None:
+                pass
+
+            async def asyncSetUp(self) -> None:
+                pass
+
+            def test_inherited(self) -> None:
+                pass
+
+            def test_overridden(self) -> None:
+                pass
+
+            def test_overridden_unread(self) -> None:
+                pass
+
+        class Probe(Base):
+            def setUp(self) -> None:
+                super().setUp()
+
+            def test_overridden(self) -> None:
+                super().test_overridden()
+
+            def test_overridden_unread(self) -> None:
+                super().test_overridden_unread()
+
+            def test_reads(self) -> None:
+                pass
+
+            def test_reads_not(self) -> None:
+                pass
+
+            def test_unread(self) -> None:
+                pass
+
+        def key(klass: type, name: str) -> tuple[str, str]:
+            return klass.__module__, f'{klass.__qualname__}.{name}'
+
+        def kept() -> list[str]:
+            return [name for name in names if may_read(Probe(name), functions)]
+
+        functions = {key(Base, 'setUpClass'): False, key(Base, 'setUp'): False, key(Base, 'asyncSetUp'): False,
+                     key(Base, 'test_inherited'): False, key(Base, 'test_overridden'): True,
+                     key(Base, 'test_overridden_unread'): False, key(Probe, 'setUp'): False,
+                     key(Probe, 'test_overridden'): False, key(Probe, 'test_reads'): True,
+                     key(Probe, 'test_reads_not'): False}
+        names = ('test_inherited', 'test_overridden', 'test_overridden_unread', 'test_reads', 'test_reads_not',
+                 'test_unread')
+        self.assertEqual(kept(), ['test_overridden', 'test_overridden_unread', 'test_reads', 'test_unread'])
+        functions[key(Base, 'setUp')] = True
+        self.assertEqual(kept(), list(names))
+        functions[key(Base, 'setUp')], functions[key(Base, 'setUpClass')] = False, True
+        self.assertEqual(kept(), list(names))
+        functions[key(Base, 'setUpClass')], functions[key(Base, 'asyncSetUp')] = False, True
+        self.assertEqual(kept(), list(names))
+
     def test_every_module_reading_inside_one_is_listed(self) -> None:
         """Found in the files, so a module :data:`READERS` leaves out is not left unchecked.
 
@@ -386,11 +498,7 @@ class TestTheSkips(unittest.TestCase):
         skips the whole test there and need not be; one already listed stays allowed.
 
         """
-        trees = {}  # type: dict[str, ast.Module]
-        for path in sorted((_workflows.ROOT / 'tests').rglob('*.py')):
-            name = path.relative_to(_workflows.ROOT).with_suffix('')
-            trees['.'.join(name.parts)] = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
-        self.assertEqual(sorted(subtest_readers(trees) - set(READERS)), [], 'reads .github/ inside a subTest')
+        self.assertEqual(sorted(subtest_readers(parse_tests()) - set(READERS)), [], 'reads .github/ inside a subTest')
 
     def test_the_scan_sees_each_form(self) -> None:
         """Each read :func:`subtest_readers` counts inside a ``subTest``, and what it passes over."""

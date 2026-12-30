@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#158: Stable Branch keeps ``stable`` at ``main``'s head, for Read the Docs's ``stable``.
 
 Read the Docs builds ``stable`` from a branch of that name where one exists, rather
@@ -44,7 +43,8 @@ from tests.project.test_sync_develop import (BASH, CHECK_ENV, CHECK_STEP, MINT_S
                                              evaluate_condition, stable_branch, workflow)
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Optional
+    from collections.abc import Callable
+    from typing import Any
 
 WORKFLOW = 'stable-branch.yml'
 REPO = 'o/r'
@@ -67,11 +67,11 @@ WARNING = re.compile(r'^::warning title=(?P<title>[^:\n]*)::(?P<message>.*)$', r
 ON_MAIN = "${{ github.ref == 'refs/heads/main' }}"
 
 
-def step(job: 'dict[str, Any]', name: 'str') -> 'Optional[dict[str, Any]]':
+def step(job: dict[str, Any], name: str) -> dict[str, Any] | None:
     return next((entry for entry in job.get('steps') or [] if entry.get('name') == name), None)
 
 
-def problems(spec: 'dict[str, Any]') -> 'list[str]':
+def problems(spec: dict[str, Any]) -> list[str]:
     """Every way ``spec`` breaks the rule; empty where it holds."""
     found = []
     if spec.get('on') != {'push': {'branches': ['main']}, 'workflow_dispatch': None}:
@@ -126,12 +126,12 @@ def problems(spec: 'dict[str, Any]') -> 'list[str]':
     return found
 
 
-def step_name(entry: 'dict[str, Any]') -> 'str':
+def step_name(entry: dict[str, Any]) -> str:
     """A step's name, or the action it uses where it has none."""
     return entry.get('name') or str(entry.get('uses')).partition('@')[0]
 
 
-def shell(run: 'str', env: 'dict[str, str]') -> 'tuple[int, str, dict[str, str]]':
+def shell(run: str, env: dict[str, str]) -> tuple[int, str, dict[str, str]]:
     """``run`` as a step's :program:`bash` runs it, with ``env``: its exit status, what it prints and its outputs."""
     with tempfile.TemporaryDirectory() as tmp:
         output = pathlib.Path(tmp, 'output')
@@ -143,16 +143,17 @@ def shell(run: 'str', env: 'dict[str, str]') -> 'tuple[int, str, dict[str, str]]
     return result.returncode, result.stdout, dict(line.split('=', 1) for line in written.splitlines() if '=' in line)
 
 
-def push_to_main(spec: 'dict[str, Any]', client: 'str', key: 'str') -> 'tuple[list[str], str]':
+def push_to_main(spec: dict[str, Any], client: str, key: str) -> tuple[list[str], str]:
     """The steps a push to ``main`` runs, and what the guard's steps print, given the App's ``client`` id and ``key``.
 
     Either is unset where empty. The guard's steps, the key check and ``explain``'s, run under
     :program:`bash`; any other step is only listed.
     """
-    ran, printed = [], ''  # type: list[str], str
+    ran: list[str] = []
+    printed: str = ''
     for job in (spec.get('jobs') or {}).values():
-        context = {'github': {'ref': 'refs/heads/main'}, 'vars': {'RELEASE_APP_CLIENT_ID': client},
-                   'secrets': {'RELEASE_APP_PRIVATE_KEY': key}, 'steps': {}}  # type: dict[str, Any]
+        context: dict[str, Any] = {'github': {'ref': 'refs/heads/main'}, 'vars': {'RELEASE_APP_CLIENT_ID': client},
+                                   'secrets': {'RELEASE_APP_PRIVATE_KEY': key}, 'steps': {}}
         if not evaluate_condition(job.get('if', 'true'), context):
             continue
         for entry in job.get('steps') or []:
@@ -172,7 +173,7 @@ def push_to_main(spec: 'dict[str, Any]', client: 'str', key: 'str') -> 'tuple[li
     return ran, printed
 
 
-def guard_problems(spec: 'dict[str, Any]') -> 'list[str]':
+def guard_problems(spec: dict[str, Any]) -> list[str]:
     """Every way a push to ``main`` without the release App's client id or its key breaks the rule (#364).
 
     Without the client id, ``explain`` warns and ``mirror`` skips; with it but no key, the key check warns
@@ -209,8 +210,8 @@ class TestTheWorkflow(unittest.TestCase):
         self.assertEqual(problems(workflow(WORKFLOW)), [])
 
     def test_each_mutation_is_caught(self) -> None:
-        def setting(*path: 'str', value: 'Any') -> 'Callable[[dict[str, Any]], None]':
-            def mutate(spec: 'dict[str, Any]') -> None:
+        def setting(*path: str, value: Any) -> Callable[[dict[str, Any]], None]:
+            def mutate(spec: dict[str, Any]) -> None:
                 *parents, key = path
                 for parent in parents:
                     spec = spec[parent]
@@ -220,22 +221,22 @@ class TestTheWorkflow(unittest.TestCase):
                     spec[key] = value
             return mutate
 
-        def in_step(name: 'str', *path: 'str', value: 'Any') -> 'Callable[[dict[str, Any]], None]':
-            def mutate(spec: 'dict[str, Any]') -> None:
+        def in_step(name: str, *path: str, value: Any) -> Callable[[dict[str, Any]], None]:
+            def mutate(spec: dict[str, Any]) -> None:
                 found = step(spec['jobs']['mirror'], name)
                 assert found is not None, name  # nosec: B101
                 setting(*path, value=value)(found)
             return mutate
 
-        def checkout_holds(paths: 'str') -> 'Callable[[dict[str, Any]], None]':
-            def mutate(spec: 'dict[str, Any]') -> None:
+        def checkout_holds(paths: str) -> Callable[[dict[str, Any]], None]:
+            def mutate(spec: dict[str, Any]) -> None:
                 found = next(entry for entry in spec['jobs']['mirror']['steps']
                              if str(entry.get('uses', '')).startswith('actions/checkout@'))
                 found['with']['sparse-checkout'] = paths
             return mutate
 
-        def cone_mode(value: 'Optional[bool]') -> 'Callable[[dict[str, Any]], None]':
-            def mutate(spec: 'dict[str, Any]') -> None:
+        def cone_mode(value: bool | None) -> Callable[[dict[str, Any]], None]:
+            def mutate(spec: dict[str, Any]) -> None:
                 found = next(entry for entry in spec['jobs']['mirror']['steps']
                              if str(entry.get('uses', '')).startswith('actions/checkout@'))
                 if value is None:
@@ -295,9 +296,9 @@ class TestTheGuard(unittest.TestCase):
         self.assertEqual(guard_problems(workflow(WORKFLOW)), [])
 
     def test_each_fault_is_caught(self) -> None:
-        def edit(job_id: 'str', name: 'str', changes: 'dict[str, Any]') -> 'Callable[[dict[str, Any]], None]':
+        def edit(job_id: str, name: str, changes: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
             """Set ``changes`` on step ``name`` of ``job_id``, or on the job if ``name`` is empty; ``None`` drops."""
-            def mutate(spec: 'dict[str, Any]') -> None:
+            def mutate(spec: dict[str, Any]) -> None:
                 node = step(spec['jobs'][job_id], name) if name else spec['jobs'][job_id]
                 assert node is not None, name  # nosec: B101
                 for key, value in changes.items():
@@ -337,11 +338,11 @@ class FakeGh:
     ``refs`` maps a branch to its commit; ``stable`` is missing where it does not exist.
     """
 
-    def __init__(self, refs: 'dict[str, str]', fail: 'str' = '') -> None:
+    def __init__(self, refs: dict[str, str], fail: str = '') -> None:
         self.refs, self.fail = dict(refs), fail
-        self.calls = []  # type: list[tuple[str, ...]]
+        self.calls: list[tuple[str, ...]] = []
 
-    def __call__(self, *argv: 'str') -> 'subprocess.CompletedProcess[str]':
+    def __call__(self, *argv: str) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
         if argv[:2] != ('gh', 'api'):
             raise AssertionError(f'not a gh api call: {argv}')
@@ -354,22 +355,22 @@ class FakeGh:
             raise AssertionError(f'not --jq .object.sha: {argv}')
         read = f'repos/{REPO}/git/ref/heads/'
         if method == 'GET' and path.startswith(read):
-            sha = self.refs.get(path[len(read):])
+            sha = self.refs.get(path.removeprefix(read))
             return done(stdout=f'{sha}\n') if sha is not None else done(1, stderr='gh: Not Found (HTTP 404)')
         if method == 'POST' and path == CREATE:
             self.refs[self.field(argv, 'ref')[len('refs/heads/'):]] = self.field(argv, 'sha')
             return done(stdout=self.field(argv, 'sha') + '\n')
         if method == 'PATCH' and path.startswith(CREATE + '/heads/'):
-            self.refs[path[len(CREATE + '/heads/'):]] = self.field(argv, 'sha')
+            self.refs[path.removeprefix(CREATE + '/heads/')] = self.field(argv, 'sha')
             return done(stdout=self.field(argv, 'sha') + '\n')
         raise AssertionError(f'unexpected call {argv}')
 
-    def writes(self) -> 'list[tuple[str, ...]]':
+    def writes(self) -> list[tuple[str, ...]]:
         return [call for call in self.calls if '-X' in call]
 
     @staticmethod
-    def field(call: 'tuple[str, ...]', name: 'str') -> 'str':
-        values = [call[index + 1][len(name) + 1:] for index, arg in enumerate(call)
+    def field(call: tuple[str, ...], name: str) -> str:
+        values = [call[index + 1].removeprefix(f'{name}=') for index, arg in enumerate(call)
                   if arg in ('-f', '-F') and call[index + 1].startswith(f'{name}=')]
         assert len(values) == 1, (name, call)  # nosec: B101
         return values[0]
@@ -377,12 +378,12 @@ class FakeGh:
 
 class TestTheScript(unittest.TestCase):
 
-    def run_script(self, refs: 'dict[str, str]', fail: 'str' = '',
-                   env: 'Optional[dict[str, str]]' = None) -> 'tuple[int, str, FakeGh]':
+    def run_script(self, refs: dict[str, str], fail: str = '',
+                   env: dict[str, str] | None = None) -> tuple[int, str, FakeGh]:
         fake = FakeGh(refs, fail)
-        with mock.patch.object(stable_branch.sync_develop, 'run', fake), \
-                mock.patch.dict(os.environ, env or {}), \
-                mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+        with (mock.patch.object(stable_branch.sync_develop, 'run', fake),
+              mock.patch.dict(os.environ, env or {}),
+              mock.patch('sys.stdout', new_callable=io.StringIO) as stdout):
             code = stable_branch.main(['--repo', REPO])
         return code, stdout.getvalue(), fake
 
@@ -450,20 +451,21 @@ class TestTheScript(unittest.TestCase):
         """``$GITHUB_REPOSITORY`` where set, else this repository."""
         for env, expected in (({'GITHUB_REPOSITORY': REPO}, REPO), ({'GITHUB_REPOSITORY': ''}, 'JarryShaw/DictDumper')):
             with self.subTest(**env):
-                calls = []  # type: list[tuple[str, ...]]
+                calls: list[tuple[str, ...]] = []
 
-                def refuse(*argv: 'str') -> 'subprocess.CompletedProcess[str]':
+                def refuse(*argv: str) -> subprocess.CompletedProcess[str]:
                     calls.append(argv)
                     return done(1, stderr='gh: Server Error (HTTP 502)')
 
-                with mock.patch.object(stable_branch.sync_develop, 'run', refuse), \
-                        mock.patch.dict(os.environ, env), mock.patch('sys.stdout', new_callable=io.StringIO):
+                with (mock.patch.object(stable_branch.sync_develop, 'run', refuse),
+                      mock.patch.dict(os.environ, env), mock.patch('sys.stdout', new_callable=io.StringIO)):
                     self.assertEqual(stable_branch.main([]), 1)
                 self.assertEqual([call[2] for call in calls], [f'repos/{expected}/git/ref/heads/main'])
 
     def test_run_as_the_step_runs_it(self) -> None:
         """``python3 util/stable_branch.py`` from the root, with util/ first on the path, finds both imports."""
         env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'PYTHON'))}
+        env['PYTHONDONTWRITEBYTECODE'] = '1'  # argv stays the step's, and util/ gets no bytecode
         result = subprocess.run([sys.executable, 'util/stable_branch.py', '--help'],  # nosec: B603
                                 cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)

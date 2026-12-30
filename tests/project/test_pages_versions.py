@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#159: GitHub Pages serves ``main``'s build alone, and sends a version's path to Read the Docs.
 
 * :class:`TestTheVersions` checks :file:`util/pages_versions.py`'s map from each
@@ -13,6 +12,9 @@
   cleans the whole site. Its pins and token rules are
   :mod:`tests.project.test_actions_pinned`'s and
   :mod:`tests.project.test_workflow_hardening`'s.
+* :class:`TestTheNewerBuildCheck` runs ``Check gh-pages holds no newer build``
+  against a stand-in ``gh`` applying the step's ``--jq`` with ``jq``: only a build
+  behind the one gh-pages holds skips the publish.
 * :class:`TestTheConf` runs the statements of :file:`docs/source/conf.py` that
   follow the host, and checks the sidebar against furo's own where furo is
   installed (#244). :class:`TestTheSwitch` renders the sidebar template with each
@@ -46,10 +48,12 @@ import urllib.parse
 from typing import TYPE_CHECKING
 
 from tests import _workflows
+from tests._bash import FAKE_GH, bash_argv
+from tests._util_floors import skip_unless_util_latest
 from tests.project.test_sync_develop import evaluate_condition
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 SCRIPT = ROOT / 'util' / 'pages_versions.py'
@@ -70,8 +74,9 @@ READ_THE_DOCS = 'https://dictdumper.jarryshaw.me/'
 EVENTS = ('workflow_run', 'schedule', 'pull_request', 'workflow_dispatch')
 #: Release tags in PEP 440 order, each kind of pre- and post-release among them, its
 #: pre-releases on a line no real tag is on, so none is in :data:`UNBUILT`.
-RELEASES = ('v0.7.0', 'v0.8.4', 'v0.8.4.post2', 'v0.8.4.post10', 'v0.10.0', 'v1.10.0.dev1', 'v1.10.0a1',
-            'v1.10.0b1', 'v1.10.0rc1', 'v1.10.0', 'v1.10.0.post1.dev1', 'v1.10.0.post1', 'v1.10.1')
+RELEASES = ('v0.7.0', 'v0.8.4', 'v0.8.4.post2', 'v0.8.4.post10', 'v0.10.0', 'v1.10.0.dev1', 'v1.10.0.dev2',
+            'v1.10.0.dev10', 'v1.10.0a1', 'v1.10.0b1', 'v1.10b2', 'v1.10.0rc1', 'v1.10.0', 'v1.10.0.post1.dev1',
+            'v1.10.0.post1', 'v1.10.1')
 #: Tags that name no docs version.
 NOT_RELEASES = ('conda-0.8.5+0', 'conda-v1.0.0', 'v1.0.0+local', 'vfoo', 'v1.0.0-rc1', '1.0.0')
 #: The release tags Read the Docs never built, as measured for #424: a GET of each
@@ -107,13 +112,14 @@ GIT_CONFIG = {'commit.gpgsign': 'false', 'maintenance.auto': 'false', 'maintenan
               'gc.auto': '0', 'gc.autoDetach': 'false'}
 
 
-def shipped(path: 'pathlib.Path') -> 'None':
+def shipped(path: pathlib.Path) -> None:
     """Skip the caller where ``path`` is missing, as the source distribution leaves it out."""
     if not path.is_file():
         raise unittest.SkipTest(f'{path.relative_to(ROOT)} is not shipped in the source distribution')
 
 
-def load_script() -> 'types.ModuleType':
+def load_script() -> types.ModuleType:
+    skip_unless_util_latest('util/pages_versions.py')
     spec = importlib.util.spec_from_file_location('pages_versions', SCRIPT)
     assert spec is not None and spec.loader is not None  # nosec: B101
     module = importlib.util.module_from_spec(spec)
@@ -121,13 +127,13 @@ def load_script() -> 'types.ModuleType':
     return module
 
 
-def holds(condition: 'object', context: 'dict[str, Any]', cancelled: 'bool' = False) -> 'bool':
+def holds(condition: object, context: dict[str, Any], cancelled: bool = False) -> bool:
     """Whether ``condition`` holds in ``context``, on a run ``cancelled`` or not."""
     text = str(condition).replace('always()', 'true').replace('cancelled()', 'true' if cancelled else 'false')
     return evaluate_condition(text, context)
 
 
-def github(event: 'str', run: 'Optional[dict[str, str]]' = None) -> 'dict[str, Any]':
+def github(event: str, run: dict[str, str] | None = None) -> dict[str, Any]:
     """The ``github`` context of ``event``; a ``workflow_run``'s run is a green push to ``main`` at :data:`SHA`,
     bar the fields ``run`` gives."""
     completed = {'conclusion': 'success', 'event': 'push', 'head_branch': 'main', 'head_sha': SHA, **(run or {})}
@@ -135,12 +141,12 @@ def github(event: 'str', run: 'Optional[dict[str, str]]' = None) -> 'dict[str, A
             'event': {'workflow_run': completed} if event == 'workflow_run' else {}}
 
 
-def needs(gate: 'str' = 'skipped', build: 'str' = 'success') -> 'dict[str, Any]':
+def needs(gate: str = 'skipped', build: str = 'success') -> dict[str, Any]:
     return {'gate': {'result': gate}, 'deploy-pages': {'result': build}}
 
 
 @functools.lru_cache(maxsize=1)
-def conf_code() -> 'types.CodeType':
+def conf_code() -> types.CodeType:
     """The statements of conf.py that bind one of :data:`CONF_NAMES`, or branch on one."""
     body = []
     for node in ast.parse(CONF.read_text(encoding='utf-8')).body:
@@ -151,14 +157,14 @@ def conf_code() -> 'types.CodeType':
     return compile(ast.Module(body=body, type_ignores=[]), str(CONF), 'exec')
 
 
-def conf_settings(release: 'str' = '0.8.5', **environ: 'str') -> 'dict[str, Any]':
+def conf_settings(release: str = '0.8.5', **environ: str) -> dict[str, Any]:
     """What those statements set, for ``release`` as ``dictdumper.__version__`` and ``environ`` as the environment."""
-    namespace = {'os': types.SimpleNamespace(environ=environ), 're': re, 'release': release}  # type: dict[str, Any]
+    namespace: dict[str, Any] = {'os': types.SimpleNamespace(environ=environ), 're': re, 'release': release}
     exec(conf_code(), namespace)  # nosec: B102 - conf.py's own statements
     return namespace
 
 
-def read_the_docs(version: 'str', kind: 'str', identifier: 'str') -> 'dict[str, str]':
+def read_the_docs(version: str, kind: str, identifier: str) -> dict[str, str]:
     """The variables Read the Docs sets for building ``version`` from a ``kind`` checked out as ``identifier``."""
     return {'READTHEDOCS': 'True', 'READTHEDOCS_VERSION': version, 'READTHEDOCS_VERSION_TYPE': kind,
             'READTHEDOCS_GIT_IDENTIFIER': identifier, 'READTHEDOCS_CANONICAL_URL': f'{READ_THE_DOCS}en/{version}/'}
@@ -206,7 +212,7 @@ EDITED = {'Read the Docs latest': 'develop', 'Read the Docs rtd/<tag> branch': '
           'Read the Docs pull request': 'develop'}
 
 
-def stable(environ: 'dict[str, str]') -> 'str':
+def stable(environ: dict[str, str]) -> str:
     """Where the switch's ``stable`` opens a page from: the other host's ``main`` build."""
     return SITE if environ else f'{READ_THE_DOCS}en/stable/'
 
@@ -262,11 +268,10 @@ class TestTheScript(unittest.TestCase):
     """``python util/pages_versions.py BUILD --remote REPO``, against a scratch repository's tags."""
 
     def setUp(self) -> None:
+        skip_unless_util_latest('util/pages_versions.py')
         if shutil.which('git') is None:
             raise unittest.SkipTest('git not found on PATH')
-        tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.build = self.root / 'html'
         self.build.mkdir()
         (self.build / 'index.html').write_text('index', encoding='utf-8')
@@ -285,12 +290,12 @@ class TestTheScript(unittest.TestCase):
             self.git('config', name, value)
         self.git('commit', '-q', '--allow-empty', '-m', 'root')
 
-    def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'None':
+    def git(self, *args: str, cwd: pathlib.Path | None = None) -> None:
         subprocess.run(['git', *args], cwd=cwd or self.repo, env=self.env, check=True,  # nosec: B603 B607
                        capture_output=True, timeout=30)
 
-    def run_script(self) -> 'subprocess.CompletedProcess[str]':
-        return subprocess.run([sys.executable, str(SCRIPT), str(self.build), '--remote', str(self.repo)],  # nosec
+    def run_script(self) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, '-B', str(SCRIPT), str(self.build), '--remote', str(self.repo)],  # nosec
                               capture_output=True, text=True, check=False, env=self.env, timeout=60)
 
     def test_it_writes_both_files_from_the_tags(self) -> None:
@@ -306,6 +311,16 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(list(json.loads(text).items()), [
             (name, f'{READ_THE_DOCS}en/{name}/') for name in (*BRANCHES, 'v0.8.4', 'v1.0.0rc1', 'v1.0.0', 'v1.0.1')])
         self.assertEqual((self.build / '404.html').read_text(encoding='utf-8'), load_script().page())
+
+    def test_with_no_remote_it_reads_origin(self) -> None:
+        """``Write the version redirects`` names no ``--remote``, so the script reads the checkout's ``origin``."""
+        self.git('tag', 'v1.0.0')
+        clone = self.root / 'clone'
+        self.git('clone', '-q', str(self.repo), str(clone), cwd=self.root)
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), str(self.build)], cwd=clone,  # nosec: B603
+                                capture_output=True, text=True, check=False, env=self.env, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('v1.0.0', json.loads((self.build / 'versions.json').read_text(encoding='utf-8')))
 
     def test_it_refuses_to_overwrite_either_file(self) -> None:
         self.git('tag', 'v1.0.0')
@@ -343,8 +358,8 @@ class TestTheNotFoundPage(unittest.TestCase):
         cls.page = module.page()
         cls.VERSIONS = module.versions(['v0.8.5'])
 
-    def run_page(self, pathname: 'str', search: 'str' = '', fragment: 'str' = '',
-                 ok: 'bool' = True, offline: 'bool' = False) -> 'dict[str, Any]':
+    def run_page(self, pathname: str, search: str = '', fragment: str = '',
+                 ok: bool = True, offline: bool = False) -> dict[str, Any]:
         # Each caller skips without Node.js before its first subTest, as a skip inside one passes under pytest.
         scripts = re.findall(r'(?s)<script>(.*?)</script>', self.page)
         self.assertEqual(len(scripts), 1)
@@ -407,8 +422,8 @@ class TestTheWorkflow(unittest.TestCase):
         self.deploy = next(step for step in self.jobs['publish-pages']['steps']
                            if str(step.get('uses', '')).startswith('JamesIves/github-pages-deploy-action@'))
 
-    def runs(self, job: 'str', event: 'str', results: 'Optional[dict[str, Any]]' = None, cancelled: 'bool' = False,
-             run: 'Optional[dict[str, str]]' = None) -> 'bool':
+    def runs(self, job: str, event: str, results: dict[str, Any] | None = None, cancelled: bool = False,
+             run: dict[str, str] | None = None) -> bool:
         context = {'github': github(event, run), 'needs': needs() if results is None else results}
         return holds(self.jobs[job]['if'], context, cancelled)
 
@@ -504,6 +519,8 @@ class TestTheWorkflow(unittest.TestCase):
                                                   'cancel-in-progress': False})
         self.assertNotIn('env', publish)
         self.assertEqual(self.deploy['with']['commit-message'], 'Publish the documentation of ${{ github.sha }}')
+        self.assertEqual(self.deploy['if'], "steps.fresh.outputs.publish == 'true'")
+        self.assertEqual(self.build['Upload the built site']['if'], "${{ github.event_name != 'pull_request' }}")
         self.assertIn("'s/^Publish the documentation of \\([0-9a-f]\\{40\\}\\)$/\\1/p'",
                       next(step['run'] for step in publish['steps'] if step.get('id') == 'fresh'))
         (download,) = [step['run'] for step in publish['steps'] if 'gh run download' in step.get('run', '')]
@@ -533,6 +550,81 @@ class TestTheWorkflow(unittest.TestCase):
         tree = ast.parse(CONF.read_text(encoding='utf-8'))
         self.assertNotIn('html_extra_path', {target.id for node in tree.body for target in getattr(node, 'targets', [])
                                              if isinstance(target, ast.Name)})
+
+
+@unittest.skipIf(shutil.which('jq') is None or shutil.which('bash') is None or os.name == 'nt',
+                 'needs jq, bash and a POSIX shell')
+class TestTheNewerBuildCheck(unittest.TestCase):
+    """The step under ``bash -e``, as a step with no ``shell:`` runs, against :data:`tests._bash.FAKE_GH`."""
+
+    REPOSITORY = 'JarryShaw/DictDumper'
+    #: The call reading the build gh-pages holds, and the one comparing it with :data:`SHA`'s.
+    HEAD = f'api repos/{REPOSITORY}/commits/gh-pages --jq .commit.message'
+    COMPARE = f'api repos/{REPOSITORY}/compare/{OTHER}...{SHA} --jq .status'
+
+    def setUp(self) -> None:
+        shipped(_workflows.WORKFLOWS / PAGES)
+        (step,) = [step for step in _workflows.steps(PAGES, 'publish-pages') if step.get('id') == 'fresh']
+        self.assertEqual(step['name'], 'Check gh-pages holds no newer build')
+        self.assertNotIn('shell', step)
+        self.script = step['run']
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-159-')))
+        (self.tmp / 'bin').mkdir()
+        (self.tmp / 'bin' / 'gh').write_text(FAKE_GH, encoding='utf-8')
+        (self.tmp / 'bin' / 'gh').chmod(0o755)
+        (self.tmp / 'replies').mkdir()
+
+    def check(self, message: str | None, status: str | None) -> tuple[subprocess.CompletedProcess[str], list[str], str]:
+        """The step where gh-pages' head commit says ``message`` and the compare ``status``, ``None`` for a 404.
+
+        Returns:
+            The finished step, its ``gh`` calls, and what it wrote to ``$GITHUB_OUTPUT``.
+
+        """
+        replies = self.tmp / 'replies'
+        for reply in replies.iterdir():
+            reply.unlink()
+        prefix = f'GET-repos_{self.REPOSITORY.replace("/", "_")}'
+        if message is not None:
+            (replies / f'{prefix}_commits_gh-pages.json').write_text(
+                json.dumps({'sha': '3' * 40, 'commit': {'message': message}}), encoding='utf-8')
+        if status is not None:
+            (replies / f'{prefix}_compare_{OTHER}...{SHA}.json').write_text(
+                json.dumps({'status': status, 'ahead_by': 1, 'behind_by': 1}), encoding='utf-8')
+        calls, output = self.tmp / 'calls', self.tmp / 'output'
+        calls.write_text('', encoding='utf-8')
+        output.write_text('', encoding='utf-8')
+        jq = os.path.dirname(shutil.which('jq') or '')
+        env = {'PATH': f'{self.tmp / "bin"}:{jq}:/usr/bin:/bin', 'LC_ALL': 'C', 'GH_TOKEN': 'token',
+               'GITHUB_REPOSITORY': self.REPOSITORY, 'GITHUB_SHA': SHA, 'GITHUB_OUTPUT': str(output),
+               'CALLS': str(calls), 'REPLIES': str(replies)}
+        done = subprocess.run(bash_argv('-e', '-c', self.script, executable=str(shutil.which('bash'))),  # nosec: B603
+                              env=env, capture_output=True, text=True, check=False, timeout=60)
+        return done, calls.read_text(encoding='utf-8').splitlines(), output.read_text(encoding='utf-8')
+
+    def test_only_a_build_behind_the_published_one_is_held(self) -> None:
+        """gh-pages' head names the build it holds, and the compare of that commit with this one decides.
+
+        Anything else publishes: a build ahead of it or beside it, a head naming no build or this one, and a failed
+        call.
+        """
+        marker = f'Publish the documentation of {OTHER}'
+        for case, message, status, calls, publish in (
+                ('behind', marker, 'behind', [self.HEAD, self.COMPARE], 'false'),
+                ('ahead', marker, 'ahead', [self.HEAD, self.COMPARE], 'true'),
+                ('diverged', marker, 'diverged', [self.HEAD, self.COMPARE], 'true'),
+                ('compare fails', marker, None, [self.HEAD, self.COMPARE], 'true'),
+                ('no marker line', f'Update the docs\n\n{marker}.', 'behind', [self.HEAD], 'true'),
+                ('this build', f'Publish the documentation of {SHA}', 'behind', [self.HEAD], 'true'),
+                ('no gh-pages', None, 'behind', [self.HEAD], 'true'),
+        ):
+            with self.subTest(case=case):
+                done, made, output = self.check(message, status)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual((made, output), (calls, f'publish={publish}\n'))
+                held = (f'::notice title=Newer documentation already published::gh-pages holds the build of {OTHER}, '
+                        f'which {SHA} is behind on main, so this older build is not published\n')
+                self.assertEqual(done.stdout, held if publish == 'false' else '')
 
 
 class TestTheConf(unittest.TestCase):
@@ -622,25 +714,25 @@ class TestTheConf(unittest.TestCase):
 class Switch(html.parser.HTMLParser):
     """The rendered switch: its label, each entry's text, URL and whether it is current, and its note."""
 
-    def __init__(self, text: 'str') -> None:
+    def __init__(self, text: str) -> None:
         super().__init__()
-        self.nav = {}  # type: dict[str, Optional[str]]
+        self.nav: dict[str, str | None] = {}
         self.label = ''
-        self.entries = []  # type: list[tuple[str, Optional[str], bool]]
-        self.notes = []  # type: list[str]
-        self.stack = []  # type: list[tuple[str, dict[str, Optional[str]]]]
+        self.entries: list[tuple[str, str | None, bool]] = []
+        self.notes: list[str] = []
+        self.stack: list[tuple[str, dict[str, str | None]]] = []
         self.feed(text)
         self.close()
 
-    def handle_starttag(self, tag: 'str', attrs: 'list[tuple[str, Optional[str]]]') -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == 'nav':
             self.nav = dict(attrs)
         self.stack.append((tag, dict(attrs)))
 
-    def handle_endtag(self, tag: 'str') -> None:
+    def handle_endtag(self, tag: str) -> None:
         self.stack.pop()
 
-    def handle_data(self, data: 'str') -> None:
+    def handle_data(self, data: str) -> None:
         if not data.strip() or not self.stack:
             return
         tag, attrs = self.stack[-1]
@@ -661,7 +753,7 @@ class TestTheSwitch(unittest.TestCase):
     def setUp(self) -> None:
         shipped(CONF)
 
-    def render(self, context: 'dict[str, Any]', pagename: 'str') -> 'Switch':
+    def render(self, context: dict[str, Any], pagename: str) -> Switch:
         import jinja2  # pylint: disable=import-outside-toplevel
         template = jinja2.Environment(autoescape=True).from_string(TEMPLATE.read_text(encoding='utf-8'))
         return Switch(template.render(pagename=pagename, file_suffix='.html',

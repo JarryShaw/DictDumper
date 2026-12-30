@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: the ``coverage`` job's report, and the comment Coverage Comment renders from it.
 
 :file:`util/coverage_report.py` is run as the ``coverage`` job runs it, on data a
@@ -27,6 +26,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from tests._util_floors import skip_unless_util_latest
 
 if TYPE_CHECKING:
     from typing import Any
@@ -45,7 +45,7 @@ PACKAGE = {
 SHA = '0123456789abcdef' * 2 + '01234567'
 
 
-def renderer() -> 'str':
+def renderer() -> str:
     """The Python Coverage Comment's step feeds the artifact to, from its heredoc."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
@@ -59,9 +59,8 @@ class TestTheReport(unittest.TestCase):
     """The ``coverage`` job's ``Report coverage`` step, in a scratch checkout."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.work = pathlib.Path(tmp.name)
+        skip_unless_util_latest('util/coverage_report.py')
+        self.work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
         for path, text in PACKAGE.items():
             (self.work / path).parent.mkdir(parents=True, exist_ok=True)
             (self.work / path).write_text(text, encoding='utf-8')
@@ -71,7 +70,7 @@ class TestTheReport(unittest.TestCase):
         self.env = {'PATH': os.environ.get('PATH', ''), 'GITHUB_STEP_SUMMARY': str(self.page),
                     'PYTHON': '3.15', 'SHA': SHA, 'LC_ALL': 'C'}
 
-    def measure(self, outcome: 'str' = 'success') -> None:
+    def measure(self, outcome: str = 'success') -> None:
         """What the coverage leg uploads: its data files and its tests' outcome."""
         result = subprocess.run([sys.executable, '-m', 'coverage', 'run', '--parallel-mode', 'run.py'],  # nosec: B603
                                 cwd=self.work, env=self.env, capture_output=True, text=True, check=False, timeout=60)
@@ -80,12 +79,12 @@ class TestTheReport(unittest.TestCase):
             shutil.move(str(path), str(self.part / path.name))
         (self.part / 'coverage-tests-outcome').write_text(outcome + '\n', encoding='utf-8')
 
-    def report(self) -> 'tuple[int, str]':
-        result = subprocess.run([sys.executable, str(SCRIPT), 'coverage-data'],  # nosec: B603
+    def report(self) -> tuple[int, str]:
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), 'coverage-data'],  # nosec: B603
                                 cwd=self.work, env=self.env, capture_output=True, text=True, check=False, timeout=60)
         return result.returncode, result.stdout + result.stderr
 
-    def render(self, summary: 'Any') -> 'subprocess.CompletedProcess[str]':
+    def render(self, summary: Any) -> subprocess.CompletedProcess[str]:
         """Coverage Comment's renderer, run on ``summary`` as the artifact."""
         artifact = self.work / 'artifact.json'
         artifact.write_text(json.dumps(summary), encoding='utf-8')
@@ -119,9 +118,23 @@ class TestTheReport(unittest.TestCase):
 
         rendered = self.render(summary)
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
-        self.assertIn('| `dictdumper/mod.py` | 4 | 1 | 2 | 1 |', rendered.stdout)
-        self.assertIn('**tests failure**, so this is partial (Python 3.15', rendered.stdout)
-        self.assertTrue(rendered.stdout.rstrip().endswith('<!-- dictdumper-coverage-report -->'))
+        self.assertEqual(rendered.stdout, '\n'.join([
+            f"**Coverage: {summary['total']:.2f}%** -- **tests failure**, so this is partial (Python 3.15, "
+            f'`{SHA[:9]}`, Unit Tests run success)', '',
+            '| Module | Statements | Missed | Branches | Partial | Cover |', '|---|--:|--:|--:|--:|--:|',
+            '| `dictdumper/__init__.py` | 1 | 0 | 0 | 0 | 100.00% |',
+            '| `dictdumper/mod.py` | 4 | 1 | 2 | 1 | 66.67% |', '| `dictdumper/sub` | 2 | 0 | 0 | 0 | 100.00% |', '',
+            'Per-file detail: the `coverage-html` artifact of [this run](https://example.invalid/run).', '',
+            '<!-- dictdumper-coverage-report -->', '']))
+
+    def test_a_total_over_passing_tests_is_not_partial(self) -> None:
+        self.measure()
+        status, output = self.report()
+        self.assertEqual(status, 0, output)
+        summary = json.loads((self.work / 'coverage-comment' / 'coverage-summary.json').read_text(encoding='utf-8'))
+        head = f"**Coverage: {summary['total']:.2f}%** (Python 3.15, `{SHA[:9]}`"
+        self.assertEqual(self.page.read_text(encoding='utf-8').splitlines()[0], head + ')')
+        self.assertEqual(self.render(summary).stdout.splitlines()[0], head + ', Unit Tests run success)')
 
     def test_the_comment_refuses_an_artifact_off_the_shape(self) -> None:
         good = {'total': 90.0, 'tests': 'success', 'python': '3.15',
@@ -178,14 +191,12 @@ class TestTheLatestAttempt(unittest.TestCase):
     def setUp(self) -> None:
         if not _workflows.WORKFLOWS.is_dir():
             raise unittest.SkipTest('.github/ is not shipped in the source distribution')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-422-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-422-')))
         self.steps = _workflows.steps('unit-tests.yml', 'coverage')
         self.names = [step.get('name') for step in self.steps]
         (self.comment,) = _workflows.steps('coverage-comment.yml', 'comment')
 
-    def bash(self, script: 'str', cwd: 'pathlib.Path', **env: 'str') -> 'str':
+    def bash(self, script: str, cwd: pathlib.Path, **env: str) -> str:
         """``script``'s output, run under ``bash -eu -o pipefail`` in ``cwd``."""
         path = self.tmp / 'step.sh'
         path.write_text(script, encoding='utf-8')
@@ -197,7 +208,7 @@ class TestTheLatestAttempt(unittest.TestCase):
         return result.stdout
 
     @staticmethod
-    def lay_out(root: 'pathlib.Path', prefix: 'str', attempts: 'tuple[int, ...]', isolate: 'bool') -> None:
+    def lay_out(root: pathlib.Path, prefix: str, attempts: tuple[int, ...], isolate: bool) -> None:
         """Each attempt's artifact under ``root``, its file naming the attempt."""
         for attempt in attempts:
             part = root / f'{prefix}-{attempt}' if isolate else root
@@ -213,6 +224,17 @@ class TestTheLatestAttempt(unittest.TestCase):
         uploads = {step['name']: step['with']['name'] for step in self.steps
                    if str(step.get('uses', '')).startswith('actions/upload-artifact@')}
         self.assertEqual(uploads['Upload coverage summary'], 'coverage-summary-${{ github.run_attempt }}')
+
+    def test_a_failing_run_still_hands_on_what_it_measured(self) -> None:
+        """``!cancelled()``: the coverage leg uploads its data and its tests' outcome, and ``coverage`` its report,
+        after a failure."""
+        leg = {step.get('name'): step.get('if') for step in _workflows.steps('unit-tests.yml', 'test')}
+        for name in ("Record the tests' outcome", 'Upload coverage data'):
+            with self.subTest(step=name):
+                self.assertEqual(leg[name], '${{ !cancelled() && matrix.coverage }}')
+        for name in ('Upload coverage HTML report', 'Upload coverage summary'):
+            with self.subTest(step=name):
+                self.assertEqual(self.steps[self.names.index(name)]['if'], '${{ !cancelled() }}')
 
     def test_the_coverage_job_reports_the_latest_attempts_data(self) -> None:
         pick = self.steps[self.names.index("Pick the latest attempt's data")]

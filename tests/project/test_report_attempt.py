@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#451: Lint's and Python Versions' ``discussion`` jobs post the report of the attempt whose job wrote it.
 
 A re-run that skips a job keeps that job's outputs from the previous attempt, and a
@@ -72,7 +71,7 @@ HISTORIES = (
 )
 
 
-def evaluate(expression: 'str', context: 'dict[str, Any]') -> 'str | bool':
+def evaluate(expression: str, context: dict[str, Any]) -> str | bool:
     """``${{ ... }}``, as the runner evaluates it, for the forms the steps here use.
 
     Literals, property paths, ``==`` and ``!=`` between two, and ``case()``. A path
@@ -91,7 +90,7 @@ def evaluate(expression: 'str', context: 'dict[str, Any]') -> 'str | bool':
         tokens.append(match[1])
         index = match.end()
 
-    def operand(at: 'int') -> 'tuple[str | bool, int]':
+    def operand(at: int) -> tuple[str | bool, int]:
         token = tokens[at]
         if token == 'case' and tokens[at + 1:at + 2] == ['(']:
             args, at = [], at + 2
@@ -106,12 +105,12 @@ def evaluate(expression: 'str', context: 'dict[str, Any]') -> 'str | bool':
             return next((value for pred, value in zip(args[:-1:2], args[1::2]) if pred), args[-1]), at
         if token.startswith("'"):
             return token[1:-1].replace("''", "'"), at + 1
-        value = context  # type: Any
+        value: Any = context
         for key in token.split('.'):
             value = value.get(key, '') if isinstance(value, dict) else ''
         return value, at + 1
 
-    def comparison(at: 'int') -> 'tuple[str | bool, int]':
+    def comparison(at: int) -> tuple[str | bool, int]:
         left, at = operand(at)
         if tokens[at:at + 1] in (['=='], ['!=']):
             right, after = operand(at + 1)
@@ -125,14 +124,14 @@ def evaluate(expression: 'str', context: 'dict[str, Any]') -> 'str | bool':
     return result
 
 
-def documents() -> 'dict[str, Any]':
+def documents() -> dict[str, Any]:
     """Each posting workflow, parsed, or the caller skipped where :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return {name: _workflows.load(name) for name in WORKFLOWS}
 
 
-def named(document: 'dict[str, Any]', job_id: 'str', name: 'str') -> 'dict[str, Any]':
+def named(document: dict[str, Any], job_id: str, name: str) -> dict[str, Any]:
     """The one step of ``job_id`` named ``name``."""
     [step] = [entry for entry in document['jobs'][job_id]['steps'] if entry.get('name') == name]
     return step
@@ -186,15 +185,13 @@ class TestThePick(unittest.TestCase):
 
     def setUp(self) -> None:
         self.documents = documents()
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-451-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-451-')))
 
-    def needs(self, name: 'str', history: 'tuple[str, ...]') -> 'tuple[dict[str, Any], tuple[int, ...]]':
+    def needs(self, name: str, history: tuple[str, ...]) -> tuple[dict[str, Any], tuple[int, ...]]:
         """The ``needs`` context the producing job's last run leaves, and the attempts whose report the run holds."""
         producer, _, _ = WORKFLOWS[name]
         last = max(attempt for attempt, event in enumerate(history, 1) if event != SKIPPED)
-        steps = {}  # type: dict[str, Any]
+        steps: dict[str, Any] = {}
         if history[last - 1] in (UPLOADED, FAILED):
             steps['run-report'] = {'outputs': {'status': 'success'}}
             steps['upload-report'] = {'outputs': {'artifact-id': '4815'} if history[last - 1] == UPLOADED else {}}
@@ -205,8 +202,8 @@ class TestThePick(unittest.TestCase):
         held = tuple(attempt for attempt, event in enumerate(history, 1) if event == UPLOADED)
         return {producer: {'result': 'success', 'outputs': outputs}}, held
 
-    def post(self, name: 'str', needs: 'dict[str, Any]', held: 'tuple[int, ...]', run_attempt: 'int',
-             work: 'pathlib.Path') -> 'int | None':
+    def post(self, name: str, needs: dict[str, Any], held: tuple[int, ...], run_attempt: int,
+             work: pathlib.Path) -> int | None:
         """The attempt whose report the pick leaves where the post reads it, or ``None``."""
         _, stem, file = WORKFLOWS[name]
         steps = self.documents[name]['jobs']['discussion']['steps']

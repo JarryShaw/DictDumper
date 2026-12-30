@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
 """#431: :file:`util/_actions.py`, the GitHub Actions plumbing the :file:`util/` scripts share.
 
 * :class:`TestStandardLibraryOnly` holds the helper to the standard library, since a
   step may run a script on the image's ``python3`` before anything is installed, and
-  to the syntax of ``requires-python``'s floor.
+  to the syntax of :data:`~tests._util_floors.UTIL_FLOOR`, as one of
+  :data:`~tests._util_floors.UTIL_FLOOR_SCRIPTS`.
 * :class:`TestCommands`, :class:`TestFiles`, :class:`TestTheSummaryCopy` and
   :class:`TestRun` pin each function's exact output, GitHub's escaping included.
 * :class:`TestScriptsImportIt` imports each script that imports the helper as a
@@ -28,28 +28,25 @@ import shutil
 import subprocess  # nosec: B404
 import sys
 import tempfile
-import tomllib
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._util_floors import UTIL_FLOOR, UTIL_FLOOR_SCRIPTS, skip_unless_util_latest
 from tests._workflows import HAS_YAML, NO_YAML
 from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Iterator
+    from collections.abc import Iterator
+    from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELPER = ROOT / 'util' / '_actions.py'
-#: ``requires-python``'s floor, as ``feature_version`` takes it.
-FLOOR = tuple(int(part) for part in re.search(
-    r'>=\s*(\d+)\.(\d+)', tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']
-    ['requires-python']).groups())
 #: The top-level modules the helper may import, each in the standard library of
-#: every Python from :data:`FLOOR`: the running interpreter's
+#: every Python from :data:`~tests._util_floors.UTIL_FLOOR`: the running interpreter's
 #: :data:`sys.stdlib_module_names` would pass a newer one, such as ``annotationlib``.
-STDLIB = frozenset({'__future__', 'contextlib', 'os', 'subprocess', 'sys', 'typing', 'uuid'})
+STDLIB = frozenset({'__future__', 'collections', 'contextlib', 'os', 'subprocess', 'sys', 'typing', 'uuid'})
 #: Each script that imports the helper, sorted, with a trivial run of it that gets
 #: past its imports: ``(arguments, environment)``.
 RUNS = {
@@ -101,7 +98,7 @@ PROBE = ('\nimport atexit as _atexit, sys as _sys\n'
 
 
 @contextlib.contextmanager
-def captured() -> 'Iterator[io.BytesIO]':
+def captured() -> Iterator[io.BytesIO]:
     """Standard output, as the bytes written to it, :attr:`~io.TextIOWrapper.buffer` included."""
     raw = io.BytesIO()
     stream = io.TextIOWrapper(raw, encoding='utf-8', newline='\n', write_through=True)
@@ -112,7 +109,7 @@ def captured() -> 'Iterator[io.BytesIO]':
         stream.detach()  # so the wrapper, once collected, leaves ``raw`` open to read
 
 
-def imported(source: 'str') -> 'set[str]':
+def imported(source: str) -> set[str]:
     """The top-level module of each import in ``source``, a relative one as ``.``."""
     names = set()
     for node in ast.walk(ast.parse(source)):
@@ -123,7 +120,7 @@ def imported(source: 'str') -> 'set[str]':
     return names
 
 
-def imports_the_helper(source: 'str') -> 'bool':
+def imports_the_helper(source: str) -> bool:
     """Whether ``source`` imports the helper, as ``_actions`` or as ``util._actions``."""
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import) and {alias.name for alias in node.names} & {'_actions', 'util._actions'}:
@@ -135,7 +132,7 @@ def imports_the_helper(source: 'str') -> 'bool':
     return False
 
 
-def child_environ(**extra: 'str') -> 'dict[str, str]':
+def child_environ(**extra: str) -> dict[str, str]:
     """This process's environment for a child, less what a step's would not hold, with ``extra``."""
     env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'PYTHON'))}
     env.update(extra)
@@ -143,19 +140,20 @@ def child_environ(**extra: 'str') -> 'dict[str, str]':
 
 
 class TestStandardLibraryOnly(unittest.TestCase):
-    """The helper imports nothing but the floor's standard library, and is written in the floor's syntax."""
+    """The helper imports nothing but the standard library of every Python from
+    :data:`~tests._util_floors.UTIL_FLOOR`, and is written in that floor's syntax."""
 
     def setUp(self) -> None:
         self.source = HELPER.read_text(encoding='utf-8')
 
     def test_it_parses_at_the_floor(self) -> None:
         """Best-effort on a newer interpreter, as ``feature_version`` is."""
-        ast.parse(self.source, filename=str(HELPER), feature_version=FLOOR)
+        ast.parse(self.source, filename=str(HELPER), feature_version=UTIL_FLOOR)
 
     def test_it_imports_only_what_the_floor_has(self) -> None:
         extra = sorted(imported(self.source) - STDLIB)
         self.assertEqual(extra, [], f'util/_actions.py imports {extra}: check that each is in the standard '
-                                    'library of every Python from the floor, then add it to STDLIB in this test')
+                                    'library of every Python from UTIL_FLOOR, then add it to STDLIB in this test')
         self.assertIn('uuid', imported(self.source), 'the import inside a function is seen')
 
     def test_each_module_allowed_is_in_the_standard_library(self) -> None:
@@ -226,12 +224,10 @@ class TestFiles(unittest.TestCase):
     """``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY``, appended to in UTF-8."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-431-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.path = pathlib.Path(tmp.name) / 'file'
+        self.path = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-431-'))) / 'file'
         self.path.write_bytes(b'before\n')
 
-    def read(self) -> 'bytes':
+    def read(self) -> bytes:
         return self.path.read_bytes()
 
     def test_an_output(self) -> None:
@@ -282,10 +278,9 @@ class TestTheSummaryCopy(unittest.TestCase):
     """The helper writes the job's copy of its summary where ``JOB_SUMMARY_COPY`` names one."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-431-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.page = pathlib.Path(tmp.name) / 'summary'
-        self.copy = pathlib.Path(tmp.name) / 'job-summary.md'
+        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-431-'))
+        self.page = pathlib.Path(tmp) / 'summary'
+        self.copy = pathlib.Path(tmp) / 'job-summary.md'
         self.copy.write_text('earlier step\n', encoding='utf-8')
 
     def test_both_writers_copy(self) -> None:
@@ -309,8 +304,8 @@ class TestTheSummaryCopy(unittest.TestCase):
     def test_a_copy_whose_write_fails_is_dropped_and_the_summary_kept(self) -> None:
         """Closed and left behind after the write that failed, and the summary written all the same."""
         copy = mock.Mock(write=mock.Mock(side_effect=OSError('disk full')))
-        with self.page.open('a', encoding='utf-8') as file:
-            teed = _actions._Teed(file, copy)  # pylint: disable=protected-access
+        # Closing it afterwards closes the summary alone.
+        with _actions._Teed(self.page.open('a', encoding='utf-8'), copy) as teed:  # pylint: disable=protected-access
             teed.write('one\n')
             teed.write('two\n')
             teed.flush()
@@ -357,14 +352,17 @@ class TestRun(unittest.TestCase):
 class TestScriptsImportIt(unittest.TestCase):
     """Each script finds the helper as a package module, loaded by path, and run as a step runs it."""
 
-    def imports(self, mode: 'str') -> 'dict[str, list[str]]':
+    def setUp(self) -> None:
+        skip_unless_util_latest(*sorted(set(RUNS) - set(UTIL_FLOOR_SCRIPTS)))
+
+    def imports(self, mode: str) -> dict[str, list[str]]:
         """What :data:`IMPORTS` finds of each script in ``mode``, in a fresh interpreter at the root.
 
         Not this one, where a script loaded with :file:`util/` on :data:`sys.path` may have left
         ``_actions`` imported, for the first branch to find.
 
         """
-        result = subprocess.run([sys.executable, '-c', IMPORTS, mode, *RUNS], cwd=ROOT,  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', '-c', IMPORTS, mode, *RUNS], cwd=ROOT,  # nosec: B603
                                 env=child_environ(), capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         return json.loads(result.stdout)
@@ -417,7 +415,7 @@ class TestScriptsImportIt(unittest.TestCase):
                 with self.subTest(script=path):
                     output.unlink(missing_ok=True)
                     env = child_environ(GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(tree / 'summary'), **extra)
-                    result = subprocess.run([sys.executable, path, *args], cwd=tree, env=env,  # nosec: B603
+                    result = subprocess.run([sys.executable, '-B', path, *args], cwd=tree, env=env,  # nosec: B603
                                             capture_output=True, text=True, check=False, timeout=60)
                     self.assertEqual(result.returncode, 0, result.stderr[-2000:])
                     probed = [(name, pathlib.Path(file).resolve())
@@ -431,7 +429,7 @@ class TestScriptsImportIt(unittest.TestCase):
                         self.assertEqual(output.read_text(encoding='utf-8'), 'code=true\ntest-only=false\n')
 
 
-def sparse_checkouts_missing_the_helper(spec: 'Any') -> 'list[tuple[str, list[str]]]':
+def sparse_checkouts_missing_the_helper(spec: Any) -> list[tuple[str, list[str]]]:
     """Each job of the workflow ``spec`` whose sparse checkout lists a script of :data:`RUNS` but not the helper."""
     found = []
     for job_id, job in (spec.get('jobs') or {}).items():
@@ -460,7 +458,7 @@ class TestTheStepsCheckItOut(unittest.TestCase):
         self.assertGreater(checked, 0, 'no sparse checkout was found to check')
 
     def test_the_check_sees_a_missing_helper(self) -> None:
-        def spec(*listed: 'str') -> 'Any':
+        def spec(*listed: str) -> Any:
             return {'jobs': {'j': {'steps': [{'with': {'sparse-checkout': ''.join(f'{p}\n' for p in listed)}}]}}}
 
         self.assertEqual(sparse_checkouts_missing_the_helper(spec('.github/python-versions.toml',
@@ -471,11 +469,11 @@ class TestTheStepsCheckItOut(unittest.TestCase):
 
 
 @contextlib.contextmanager
-def without_environb(**environ: 'str') -> 'Iterator[None]':
+def without_environb(**environ: str) -> Iterator[None]:
     """``os`` as Windows has it, no :data:`os.environb`, with ``environ`` set and nothing else."""
     environb = os.environb
-    with mock.patch.dict(os.environ, environ, clear=True), \
-            mock.patch.object(os, 'supports_bytes_environ', False):
+    with (mock.patch.dict(os.environ, environ, clear=True),
+          mock.patch.object(os, 'supports_bytes_environ', False)):
         del os.environb
         try:
             yield

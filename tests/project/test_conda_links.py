@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#382: the conda recipe links to the pages :file:`pyproject.toml` gives.
 
 The recipe's ``about`` links are ``project.urls``' ``homepage``,

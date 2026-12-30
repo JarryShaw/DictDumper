@@ -33,9 +33,9 @@ python -m pytest tests -q
 Check that `dictdumper` imports from your checkout
 (`python -c 'import dictdumper; print(dictdumper.__file__)'`), since an editable install of another
 checkout otherwise wins. The suite holds the unit tests, `tests/test_*_unit.py`, and
-`tests/project/`, whose pins read the repository's own text and so run once. A module there that
-imports `dictdumper`, or compares `sys.version_info`, `sys.implementation` or the like, is no pin:
-its answer can vary by interpreter, so CI runs it with the unit tests on every Python.
+`tests/project/`, whose pins read the repository's own text and so run on `latest` alone. A module
+there that imports `dictdumper`, or compares `sys.version_info`, `sys.implementation` or the like,
+is no pin: its answer can vary by interpreter, so CI runs it with the unit tests on every Python.
 `tests/_pins.py` decides. CI fails a pull request that lowers the coverage total.
 
 ## Changelog Entries
@@ -104,9 +104,9 @@ body and footer abridged:
 ```
 fix(formats)!: drop the whitespace each row of a Tree string ends in (#346) (#351)
 
-Tree writes for reading, where JSON and PLIST keep the data, yet a string
-on rows of its own kept each line's trailing whitespace (#334), a CRLF
-line's CR included, though no reader sees it. [...]
+Tree writes for reading [...], yet a string on rows of its own kept each
+line's trailing whitespace (#334), a CRLF line's CR included, though no
+reader sees it. [...]
 
 Closes #346
 

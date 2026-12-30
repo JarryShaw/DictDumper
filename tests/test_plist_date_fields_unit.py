@@ -1,6 +1,6 @@
-# -*- coding: utf-8 -*-
 """``PLIST`` writing a date or a time whose ``isoformat()`` holds what a string's writer escapes, read back with
-``plistlib`` (#444)."""
+``plistlib`` (#444); ``test_dates_written_from_their_fields`` compares the ``<date>`` text, and
+``test_date_keys_and_names_escaped`` compares the file with the one the date's text gives as a string."""
 
 import datetime
 import os
@@ -47,8 +47,7 @@ class TestPLISTDateFields(unittest.TestCase):
 
     def dump(self, value: dict, name: object = 'block') -> str:
         """Dump ``value`` as block ``name`` and return the file, ignoring the warning of a key PLIST escapes."""
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', UnicodeWarning)
+        with warnings.catch_warnings(action='ignore', category=UnicodeWarning):
             dictdumper.PLIST(self.path)(value, name=name)
         return read_text(self.path)
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#389: Conda Dry Run runs Create Release's conda build and install test before the tag, and publishes nothing.
 
 Create Release builds and install-tests the conda package only on a ``v*`` tag, so
@@ -96,19 +95,19 @@ PASSED_OVER = ('MANIFEST.in', 'README.md', 'dictdumper/dumper.py', 'docs/source/
 ENTRY = re.compile(r'[\w.-]+(?:/[\w.-]+)*(?:/\*\*)?')
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     """The workflow ``name``, or the caller skipped where :file:`.github/` is not shipped."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(name)
 
 
-def needs(job: 'dict[str, Any]') -> 'list[str]':
+def needs(job: dict[str, Any]) -> list[str]:
     value = job.get('needs', [])
     return [value] if isinstance(value, str) else list(value)
 
 
-def shared(job: 'dict[str, Any]') -> 'dict[str, Any]':
+def shared(job: dict[str, Any]) -> dict[str, Any]:
     """Create Release's ``job`` as the dry run runs it: less its tag checks and its needs on :data:`RELEASE_ONLY`."""
     job = copy.deepcopy(job)
     job['steps'] = [step for step in job['steps'] if step.get('run') != TAG_CHECK]
@@ -117,7 +116,7 @@ def shared(job: 'dict[str, Any]') -> 'dict[str, Any]':
     return job
 
 
-def publishes(value: 'object') -> 'bool':
+def publishes(value: object) -> bool:
     """Whether a string of ``value``, a part of a parsed workflow, holds a :data:`PUBLISHING` match.
 
     Each string is searched as :func:`tests._workflows._strings` yields it, not through
@@ -127,7 +126,7 @@ def publishes(value: 'object') -> 'bool':
     return any(PUBLISHING.search(text) for text in _workflows._strings(value))
 
 
-def exposed(spec: 'dict[str, Any]') -> 'list[str]':
+def exposed(spec: dict[str, Any]) -> list[str]:
     """Each job of ``spec`` naming an environment, passing on secrets or holding more than ``contents: read``, and
     each publishing step.
 
@@ -144,9 +143,10 @@ def exposed(spec: 'dict[str, Any]') -> 'list[str]':
     return found
 
 
-def imported(path: 'str') -> 'set[str]':
+def imported(path: str) -> set[str]:
     """``path``, a script under :file:`util/`, and each module of :file:`util/` it imports, transitively."""
-    found, todo = set(), [path]  # type: set[str], list[str]
+    found: set[str] = set()
+    todo: list[str] = [path]
     while todo:
         path = todo.pop()
         if path in found:
@@ -160,14 +160,14 @@ def imported(path: 'str') -> 'set[str]':
     return found
 
 
-def versioned() -> 'str':
+def versioned() -> str:
     """The module :file:`pyproject.toml`'s dynamic version reads ``__version__`` from, as ``--print-version`` does."""
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
     module = project['tool']['setuptools']['dynamic']['version']['attr'].rpartition('.')[0].replace('.', '/')
     return f'{module}/__init__.py' if (ROOT / module).is_dir() else f'{module}.py'
 
 
-def read(spec: 'dict[str, Any]') -> 'set[str]':
+def read(spec: dict[str, Any]) -> set[str]:
     """Each file of the repository a job of ``spec``, the dry run, reads.
 
     Of the package's code, only :func:`versioned`'s module.
@@ -184,12 +184,12 @@ def read(spec: 'dict[str, Any]') -> 'set[str]':
     return found
 
 
-def matched(path: 'str', entries: 'list[str]') -> 'bool':
+def matched(path: str, entries: list[str]) -> bool:
     """Whether ``path`` is one of ``entries``, or under one ending in ``/**``."""
     return any(path == entry or (entry.endswith('/**') and path.startswith(entry[:-2])) for entry in entries)
 
 
-def unfiltered(spec: 'dict[str, Any]', entries: 'list[str]') -> 'list[str]':
+def unfiltered(spec: dict[str, Any], entries: list[str]) -> list[str]:
     """Each file :func:`read` finds that no entry of ``entries`` matches, sorted."""
     return [path for path in sorted(read(spec)) if not matched(path, entries)]
 
@@ -267,7 +267,7 @@ class TestItPublishesNothing(unittest.TestCase):
                 job = spec['jobs']['conda-build']
                 target = {'workflow': spec, 'job': job,
                           'step': next(found for found in job['steps'] if found.get('name') == step)}[where]
-                target.setdefault('env', {})['LEAKED'] = '${{\n' + value[len('${{ '):]
+                target.setdefault('env', {})['LEAKED'] = '${{\n' + value.removeprefix('${{ ')
                 self.assertEqual(exposed(spec), [flagged[where]])
 
     def test_a_read_outside_a_step_or_not_by_name_is_caught(self) -> None:

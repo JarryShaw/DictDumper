@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#147: :file:`util/changelog_md.py` generates ``CHANGELOG.md`` from the newest entry.
 
 Each conversion rule has a test asserting both that the Markdown form arrived and
@@ -25,9 +24,12 @@ import shutil
 import sys
 import tempfile
 import textwrap
+import tomllib
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
+
+from tests._util_floors import skip_unless_util_latest
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -60,6 +62,7 @@ def load_source(path: pathlib.Path, name: str) -> ModuleType:
     return module
 
 
+skip_unless_util_latest('util/changelog_md.py')
 #: It writes only under its ``__main__`` guard, so loading it writes nothing.
 changelog_md = load_source(SCRIPT, 'changelog_md')
 
@@ -199,6 +202,9 @@ class ConversionRuleTests(ChangelogTreeMixin):
         self.assertEqual(len(bullets), 2, f'expected two dash bullets, got {bullets!r}')
         self.assertNotRegex(markdown, r'(?m)^\*[ \t]')
 
+    def test_rule_4_converts_a_bullet_at_any_indent(self) -> None:
+        self.assertEqual(self.convert('* outer\n\n  * inner\n'), '- outer\n\n  - inner\n')
+
     def test_rule_5_footnotes_become_github_footnotes(self) -> None:
         markdown = self.convert()
 
@@ -218,11 +224,138 @@ class ConversionRuleTests(ChangelogTreeMixin):
             if line and not line.startswith(('## ', '- ', '[^')):
                 self.assertTrue(line[0].isupper(), f'{line[:50]!r} looks like a wrapped continuation line')
 
+    def test_rule_6_ends_a_block_at_a_heading_and_at_a_footnote(self) -> None:
+        self.assertEqual(self.convert('Intro\n\nSection\n-------\nText under it\nwraps.\n'),
+                         'Intro\n\n### Section\nText under it wraps.\n')
+        self.assertEqual(self.convert('9.9.9\n=====\nText under it\nwraps.\n'), '## 9.9.9\nText under it wraps.\n')
+        self.assertEqual(self.convert('Added\n~~~~~\nText under it\nwraps.\n'), '#### Added\nText under it wraps.\n')
+        self.assertEqual(self.convert('.. [1] One\n   wraps.\n.. [2] Two.\n'), '[^1]: One wraps.\n[^2]: Two.\n')
+
+    def test_rule_1_converts_a_title_only_where_it_starts_a_block(self) -> None:
+        # docutils reads a title under a line of prose as part of the paragraph, so the guard refuses it.
+        markdown = self.convert('Intro\nSection\n-------\nText under it.\n')
+
+        self.assertEqual(markdown, 'Intro Section ------- Text under it.\n')
+        self.assertEqual([problem.split(': ')[1] for problem in changelog_md.residual(markdown)],
+                         ['a setext underline joined into the prose above it'])
+
+    def test_rule_1_reads_an_underline_as_docutils_does(self) -> None:
+        # One punctuation character repeated, under a title that may end the entry; ``=-=-=`` is text.
+        self.assertEqual(self.convert('Title\n=-=-=\n\nProse.\n'), 'Title =-=-=\n\nProse.\n')
+        self.assertEqual(self.convert('Prose.\n\nFixed\n~~~~~\n'), 'Prose.\n\n#### Fixed\n')
+        self.assertEqual(self.convert('Prose.\n\nA\n-\n'), 'Prose.\n\n### A\n')
+
     def test_rule_6_collapses_blank_runs_and_drops_a_leading_one(self) -> None:
         markdown = self.convert('\n\n9.9.9 -- 2026-01-02\n===================\n\n\n\n'
                                 'One paragraph.\n\n\nAnother.\n')
 
         self.assertEqual(markdown, '## 9.9.9 -- 2026-01-02\n\nOne paragraph.\n\nAnother.\n')
+
+    def test_rule_7_escapes_a_hash_quote_or_tag_opening_a_paragraph_or_a_bullet(self) -> None:
+        # docutils reads each as prose; Markdown, unescaped, as a heading, a block quote or HTML.
+        # An autolink is a link to both, and GitHub breaks it once escaped.
+        cases = {
+            '## two hashes\nwraps.\n': '\\## two hashes wraps.\n',
+            '# one hash\n': '\\# one hash\n',
+            '> a quote\n': '\\> a quote\n',
+            '<div>\n': '\\<div>\n',
+            'Intro\n\n## after a blank line\n': 'Intro\n\n\\## after a blank line\n',
+            'Section\n-------\n# under its title\n': '### Section\n\\# under its title\n',
+            '* ## a bullet\n': '- \\## a bullet\n',
+            '* # a bullet\n': '- \\# a bullet\n',
+            '* > a bullet\n': '- \\> a bullet\n',
+            '* <div> a bullet\n': '- \\<div> a bullet\n',
+            '<https://example.com> opens it\n': '<https://example.com> opens it\n',
+            '* <mailto:a@example.com> opens it\n': '- <mailto:a@example.com> opens it\n',
+            # CommonMark's scheme is 2 to 32 characters, so one letter is no autolink.
+            '<a:b> x\n': '\\<a:b> x\n',
+            '<ab:c> x\n': '<ab:c> x\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+
+    def test_rule_7_leaves_a_line_joined_onto_another_as_written(self) -> None:
+        # Mid-line, Markdown reads each as text, and rule 6 joins a ``## `` line as docutils does.
+        cases = {
+            'A paragraph\n## two hashes\n': 'A paragraph ## two hashes\n',
+            'A paragraph\n# one hash\n': 'A paragraph # one hash\n',
+            'A paragraph\n> a quote\n': 'A paragraph > a quote\n',
+            '* a bullet\n  # one hash\n': '- a bullet # one hash\n',
+            '* a bullet\n  > a quote\n': '- a bullet > a quote\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+
+    def test_rule_4_opens_a_bullet_only_where_docutils_does(self) -> None:
+        # docutils reads a ``*`` or ``-`` line under a paragraph's line, or deeper under a bullet's
+        # or a footnote's with no blank line between, as part of it, and one shallower than its
+        # block's first line as a new list item.
+        cases = {
+            'A paragraph line\n* continues it\n': 'A paragraph line * continues it\n',
+            'A paragraph line\n- continues it\n': 'A paragraph line - continues it\n',
+            '* one\n* two\n- three\n': '- one\n- two\n- three\n',
+            '* one wraps\n  on\n* two\n': '- one wraps on\n- two\n',
+            '* A bullet line\n  * deeper continues it\n': '- A bullet line * deeper continues it\n',
+            '* A bullet line\n  - deeper continues it\n': '- A bullet line - deeper continues it\n',
+            '.. [1] A note.\n* a bullet\n': '[^1]: A note.\n- a bullet\n',
+            '.. [1] A note line\n   * deeper continues it\n': '[^1]: A note line * deeper continues it\n',
+            '.. [1] A note line\n   - deeper continues it\n': '[^1]: A note line - deeper continues it\n',
+            '* a\n\n  later para\n* b\n': '- a\n\n  later para\n- b\n',
+            '* a\n\n  * b\n\n    later\n  * c\n': '- a\n\n  - b\n\n    later\n  - c\n',
+            # docutils warns that explicit markup ends without a blank line here, so Sphinx's
+            # ``-W`` keeps this shape out of an entry.
+            '.. [1] A note.\n\n   More of it.\n* a bullet\n': '[^1]: A note.\n\n    More of it.\n- a bullet\n',
+            '* outer\n\n  * inner\n* next\n': '- outer\n\n  - inner\n- next\n',
+            '* outer\n\n  * inner\n* next\n  * deeper continues it\n':
+                '- outer\n\n  - inner\n- next * deeper continues it\n',
+            'Section\n-------\nText line\n* continues it\n': '### Section\nText line * continues it\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+        self.assertEqual([problem for entry in cases for problem in changelog_md.residual(self.convert(entry))], [])
+
+    def test_rule_6_nests_a_block_at_its_bullets_text(self) -> None:
+        # After a blank line, docutils nests a bullet or a paragraph at a bullet's text, and
+        # Markdown nests one at that indent.
+        cases = {
+            '* A bullet\n\n  * nested after a blank line\n': '- A bullet\n\n  - nested after a blank line\n',
+            '* One\n\n  * two in one\n\n    * three in two\n\n  * four beside two\n\n* five beside one\n':
+                '- One\n\n  - two in one\n\n    - three in two\n\n  - four beside two\n\n- five beside one\n',
+            '* A bullet\n\n  * nested\n  * and its sibling\n': '- A bullet\n\n  - nested\n  - and its sibling\n',
+            '* A bullet\n\n  Its later paragraph\n\n  * nested after it\n':
+                '- A bullet\n\n  Its later paragraph\n\n  - nested after it\n',
+            '* A bullet\n\n  * # nested, rule 7 escapes it\n': '- A bullet\n\n  - \\# nested, rule 7 escapes it\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+        self.assertEqual([problem for entry in cases for problem in changelog_md.residual(self.convert(entry))], [])
+
+    def test_rule_6_moves_a_footnotes_later_blocks_to_four_columns(self) -> None:
+        # docutils reads each indented block as part of footnote 1 and a flush one as body text,
+        # and GitHub continues a footnote only through lines indented four columns.
+        cases = {
+            '.. [1] A note.\n\n   More of it.\n': '[^1]: A note.\n\n    More of it.\n',
+            '.. [1] A note.\n\n   More of it.\n\nAfter.\n': '[^1]: A note.\n\n    More of it.\n\nAfter.\n',
+            '.. [1] A note.\n\n   More of it\n   wraps onto here.\n':
+                '[^1]: A note.\n\n    More of it wraps onto here.\n',
+            '.. [1] A note.\n\n     Indented five.\n': '[^1]: A note.\n\n    Indented five.\n',
+            '.. [1] A note.\n\n   * a bullet\n\n     its later paragraph\n':
+                '[^1]: A note.\n\n    - a bullet\n\n      its later paragraph\n',
+            '.. [1] A note.\n\n   * a bullet\n\n     its later paragraph\n\n   Back in the note.\n':
+                '[^1]: A note.\n\n    - a bullet\n\n      its later paragraph\n\n    Back in the note.\n',
+            '.. [1] A note\n       wraps.\n\n.. [2] B\n   wraps.\n\n   Later.\n':
+                '[^1]: A note wraps.\n\n[^2]: B wraps.\n\n    Later.\n',
+            '.. [1] A note.\n\n   More of it.\n\n* a bullet\n\n  its later paragraph\n':
+                '[^1]: A note.\n\n    More of it.\n\n- a bullet\n\n  its later paragraph\n',
+        }
+        wrong = {entry: self.convert(entry) for entry in cases}
+
+        self.assertEqual(wrong, cases)
+        self.assertEqual([problem for entry in cases for problem in changelog_md.residual(self.convert(entry))], [])
 
 
 class NewestEntryTests(ChangelogTreeMixin):
@@ -249,6 +382,12 @@ class NewestEntryTests(ChangelogTreeMixin):
 
     def test_toctree_options_and_blank_lines_are_not_entries(self) -> None:
         self.assertEqual(changelog_md.read_toctree(self.make_tree()), ['changelog/9.9.9'])
+
+    def test_an_entry_on_the_line_after_the_directive_is_read(self) -> None:
+        # docutils reads a body that follows the directive line with no option or blank line.
+        index = self.make_tree(index='.. toctree::\n   changelog/9.9.9\n   changelog/9.9.8\n')
+
+        self.assertEqual(changelog_md.read_toctree(index), ['changelog/9.9.9', 'changelog/9.9.8'])
 
     def test_a_dedented_line_ends_the_toctree(self) -> None:
         index = self.make_tree(index=INDEX + '\nchangelog/9.9.8 is prose here, not an entry.\n\n.. note::\n\n'
@@ -340,13 +479,21 @@ class ExtlinksRoleTests(ChangelogTreeMixin):
     def test_a_conf_py_without_a_table_reads_as_empty(self) -> None:
         conf = pathlib.Path(tempfile.mkdtemp()) / 'conf.py'
         self.addCleanup(shutil.rmtree, conf.parent, True)
-        conf.write_text("project = 'x'\n", encoding='utf-8')
+        conf.write_text("import os\nproject = 'x'\nos.environ['SPHINX'] = '1'\n", encoding='utf-8')
 
         self.assertEqual(changelog_md.read_extlinks(conf), {})
 
-    def test_the_constant_has_not_drifted_from_conf_py(self) -> None:
-        shipped(changelog_md.CONF)
+    def test_the_conf_py_reader_finds_a_table_assigned_with_other_names(self) -> None:
+        conf = pathlib.Path(tempfile.mkdtemp()) / 'conf.py'
+        self.addCleanup(shutil.rmtree, conf.parent, True)
+        conf.write_text("extlinks = links = {'bug': ('https://example.org/b/%s', 'bug %s')}\n", encoding='utf-8')
 
+        self.assertEqual(changelog_md.read_extlinks(conf), {'bug': ('https://example.org/b/%s', 'bug %s')})
+
+    def test_the_constant_has_not_drifted_from_conf_py(self) -> None:
+        shipped(DOCS / 'conf.py')
+
+        self.assertEqual(changelog_md.CONF, DOCS / 'conf.py')
         self.assertEqual(changelog_md.EXTLINKS, changelog_md.read_extlinks())
 
     def test_conversion_does_not_need_conf_py(self) -> None:
@@ -394,6 +541,7 @@ class PythonRoleTests(ChangelogTreeMixin):
 
         self.assertIn('`JSON` and `default()`.', markdown)
         self.assertNotIn('dictdumper.', markdown)
+        self.assertIn('`Dumper` alone.', self.body(':class:`~Dumper` alone.'))
 
     def test_a_leading_dot_is_dropped_from_the_name(self) -> None:
         markdown = self.body(':exc:`.DumperError`, :meth:`.Dumper.default` and :class:`~.JSON`.')
@@ -474,6 +622,14 @@ class ResidualMarkupTests(ChangelogTreeMixin):
         self._reject('\n========  ========\nColumn A  Column B\n========  ========\na         b\n'
                      '========  ========\n', 'simple table')
 
+    def test_an_unconverted_bullet_is_fatal(self) -> None:
+        self._reject('\n*\tA tabbed bullet.\n', 'unconverted bullet')
+
+    def test_a_setext_underline_left_on_its_own_line_is_fatal(self) -> None:
+        for line in ('=' * 8, '~' * 8):
+            with self.subTest(line=line[0]):
+                self._reject(f'\nSome prose.\n\n{line}\n\nMore prose.\n', 'leftover setext underline')
+
     def test_a_sub_heading_underline_joined_into_the_prose_is_fatal(self) -> None:
         # ``^`` is outside rule 1's levels, so rule 6 joins it onto its title.
         self._reject('\nA sub heading\n^^^^^^^^^^^^^\n\nSome prose.\n', 'setext underline joined')
@@ -492,6 +648,40 @@ class ResidualMarkupTests(ChangelogTreeMixin):
         for underline in ('=' * 18, '-' * 18, '~' * 18):
             with self.subTest(underline=underline[0]):
                 self._reject(f'\nA sub heading\n{underline}\n\nSome prose.\n', 'setext underline joined')
+
+    def test_a_definition_list_is_fatal(self) -> None:
+        # docutils reads a line indented under a paragraph's line as a definition, which no rule converts.
+        self._reject('\nA term\n  its definition.\n', 'definition list')
+        self._reject('\n.. [2] A note.\n\n   A term\n     its definition.\n', 'definition list')
+
+    def test_an_indented_block_is_fatal(self) -> None:
+        # docutils reads a block indented other than to a bullet's text or a footnote's body as a block
+        # quote or a definition list, which no rule converts.
+        cases = {
+            'an indented paragraph': '\nA paragraph.\n\n  An indented one.\n',
+            'an indented bullet under a paragraph': '\nA paragraph.\n\n  * An indented bullet.\n',
+            "a paragraph deeper than a bullet's text": '\n* A bullet.\n\n    A deeper paragraph.\n',
+            "a paragraph deeper than a footnote's body": '\n.. [2] A note\n   wraps.\n\n     A deeper paragraph.\n',
+            'four columns under [^a]:, since only a digit label is a footnote': '\n[^a]: A note.\n\n    later\n',
+            "a paragraph shallower than a footnote's first indented line":
+                '\n.. [2] A note.\n\n       Later.\n\n   Shallower.\n',
+            "a footnote's wrapped line deeper than its later paragraph":
+                '\n.. [2] A note\n       wraps.\n\n   Later.\n',
+        }
+        for name, tail in cases.items():
+            with self.subTest(name):
+                self._reject(tail, 'block quote')
+
+    def test_an_indented_continuation_of_a_bullet_or_a_footnote_is_not_a_leftover(self) -> None:
+        cases = {
+            'a wrapped bullet': '* A bullet\n  wraps onto here.\n',
+            'a wrapped footnote': '.. [1] A note\n   wraps onto here.\n',
+            "a footnote's later paragraph": '.. [1] A note.\n\n   More of it.\n',
+            'a flush paragraph': 'A paragraph\nwraps onto here.\n',
+        }
+        found = {name: changelog_md.residual(self.convert(entry)) for name, entry in cases.items()}
+
+        self.assertEqual(found, dict.fromkeys(cases, []))
 
     def test_the_generated_files_own_trailer_is_not_a_leftover(self) -> None:
         self.assertEqual(changelog_md.residual(changelog_md.render(self.make_tree())), [])
@@ -538,6 +728,13 @@ class ComplaintLocationTests(ChangelogTreeMixin):
             numbers.append(int(found.group(1)))
         return numbers
 
+    def test_a_block_quote_cites_its_own_line(self) -> None:
+        entry = ENTRY + '\nA paragraph.\n\n  Quoted.\n\nMore prose.\n'
+
+        number, = self.cited(self.complaints(entry))
+
+        self.assertEqual(entry.split('\n')[number - 1], '  Quoted.')
+
     def test_a_cited_line_holds_the_construct_and_lies_past_the_body(self) -> None:
         entry = padded_entry('and then :term:`sys.modules` at the very end.')
 
@@ -566,6 +763,20 @@ class ComplaintLocationTests(ChangelogTreeMixin):
 
         self.assertEqual(entry.split('\n')[number - 1], ':term:`sys.modules` opens a paragraph.')
 
+    def test_a_construct_in_a_title_cites_the_title_line(self) -> None:
+        entry = ENTRY + '\nThe |version| section\n---------------------\n\nProse.\n'
+
+        number, = self.cited(self.complaints(entry))
+
+        self.assertEqual(entry.split('\n')[number - 1], 'The |version| section')
+
+    def test_a_construct_closing_a_paragraph_cites_its_own_line(self) -> None:
+        entry = ENTRY + '\nA paragraph that ends on |x|.\n\nThe next one.\n'
+
+        number, = self.cited(self.complaints(entry))
+
+        self.assertEqual(entry.split('\n')[number - 1], 'A paragraph that ends on |x|.')
+
     def test_complaints_arrive_in_the_entrys_order(self) -> None:
         # The patterns list the hyperlink before the substitution; a reader walks the file.
         entry = ENTRY + '\nA |substitution| reference.\n\nA `link <https://example.invalid/>`_ reference.\n'
@@ -575,6 +786,11 @@ class ComplaintLocationTests(ChangelogTreeMixin):
         self.assertEqual(len(numbers), 2, 'expected one substitution and one link')
         self.assertEqual(numbers, sorted(numbers), 'complaints are out of order')
         self.assertIn('|substitution|', entry.split('\n')[numbers[0] - 1])
+
+    def test_complaints_follow_the_line_numbers_not_their_text(self) -> None:
+        complaints = changelog_md.residual('A |sub| here.\n' + '\n' * 8 + 'A `link <https://example.invalid/>`_.\n')
+        self.assertEqual([complaint.split(':')[0] for complaint in complaints],
+                         ['converted line 1', 'converted line 10'])
 
     def test_two_unreached_literals_are_two_located_complaints(self) -> None:
         # Rule 3's ``[^`]+`` cannot cross a backtick, so only the guard sees these.
@@ -630,7 +846,22 @@ class CheckModeTests(ChangelogTreeMixin):
 
         self.assertEqual(status, 1)
         self.assertIn('drifted', stderr)
-        self.assertIn('+- **Added** -- JSON escaping', stderr)  # a unified diff of what moved
+        line = next(line for line in changelog_md.render(index).split('\n') if 'JSON escaping' in line)
+        # A unified diff of what moved, one line of the file per line.
+        self.assertIn(f'\n-{line.replace("JSON escaping", "JSON escapinG", 1)}\n+{line}\n', stderr)
+
+    def test_check_fails_when_only_the_final_newline_differs(self) -> None:
+        index = self.make_tree()
+        output = index.parent / 'CHANGELOG.md'
+        want = changelog_md.render(index)
+        for why, have in (('lost', want[:-1]), ('doubled', want + '\n')):
+            with self.subTest(newline=why):
+                output.write_text(have, encoding='utf-8', newline='')
+
+                status, _, stderr = self.run_main('--check', '--index', str(index), '--output', str(output))
+
+                self.assertEqual(status, 1)
+                self.assertIn('drifted', stderr)
 
     def test_check_fails_when_the_file_is_missing(self) -> None:
         index = self.make_tree()
@@ -662,11 +893,11 @@ class RepositoryStateTests(unittest.TestCase):
 
     def test_docs_url_matches_the_pyproject_changelog_url(self) -> None:
         # The trailer is the generated file's one route to the rest of the history.
-        pyproject = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
-        declared = re.search(r'(?m)^changelog\s*=\s*"([^"]+)"', pyproject)
+        pyproject = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
+        declared = pyproject.get('project', {}).get('urls', {}).get('changelog')
 
         assert declared is not None, 'pyproject.toml declares no [project.urls].changelog'
-        self.assertEqual(changelog_md.DOCS_URL, declared.group(1))
+        self.assertEqual(changelog_md.DOCS_URL, declared)
 
     def test_docs_url_matches_the_readme_release_notes_link(self) -> None:
         # README.md is PyPI's project description, so its link is read away from the repository too.

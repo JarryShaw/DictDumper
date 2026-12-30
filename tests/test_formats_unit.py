@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """``get_dumper``: the built-in formats, those a class registers with the ``format`` keyword or ``register_dumper``
 (#348), and those a distribution advertises under ``dictdumper.formats`` (#165), each name lowercased by
 ``str.lower()`` (#348, #541).
@@ -10,6 +9,7 @@ restores the registry when it ends.
 
 """
 
+import decimal
 import importlib
 import importlib.metadata
 import linecache
@@ -84,7 +84,8 @@ class TestBuiltInFormats(unittest.TestCase):
     """The formats ``dictdumper`` ships."""
 
     def test_names(self) -> None:
-        for name, dumper_cls in (('json', dictdumper.JSON), ('plist', dictdumper.PLIST), ('tree', dictdumper.Tree)):
+        for name, dumper_cls in (('json', dictdumper.JSON), ('jsonl', dictdumper.JSONL), ('plist', dictdumper.PLIST),
+                                 ('toml', dictdumper.TOML), ('tree', dictdumper.Tree), ('yaml', dictdumper.YAML)):
             with self.subTest(name=name):
                 self.assertIs(dictdumper.get_dumper(name), dumper_cls)
 
@@ -115,7 +116,7 @@ class TestBuiltInFormats(unittest.TestCase):
                     self.assertIs(dictdumper.get_dumper(KeepsCase(name.upper())), dumper_cls)
 
     def test_format_not_a_str_raises(self) -> None:
-        for value in (1, b'json', None):
+        for value in (1, b'json', None, decimal.Decimal('1')):
             with self.subTest(format=value):
                 message = f'^get_dumper takes a format name as a str, not {re.escape(repr(value))}$'
                 with self.assertRaisesRegex(TypeError, message):
@@ -127,20 +128,18 @@ class TestAdvertisedFormats(unittest.TestCase):
 
     def setUp(self) -> None:
         self.root = make_tempdir(self)
-        patcher = mock.patch.object(sys, 'path', [self.root, *sys.path])
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.enterContext(mock.patch.object(sys, 'path', [self.root, *sys.path]))
         self.addCleanup(importlib.invalidate_caches)
 
-    def install(self, dist: str, **points: str) -> None:
-        """Write the metadata of ``dist``, advertising ``points``, and the module they load from."""
+    def install(self, dist: str, *, group: str = 'dictdumper.formats', **points: str) -> None:
+        """Write the metadata of ``dist``, advertising ``points`` under ``group``, and the module they load from."""
         # NOTE: the directory stem holds the name up to its first hyphen, so a wheel writes underscores.
         info = os.path.join(self.root, f"{dist.replace('-', '_')}-1.0.dist-info")
         os.mkdir(info)
         with open(os.path.join(info, 'METADATA'), 'w', encoding='utf-8') as file:
             file.write(f'Metadata-Version: 2.1\nName: {dist}\nVersion: 1.0\n')
         with open(os.path.join(info, 'entry_points.txt'), 'w', encoding='utf-8') as file:
-            file.write('[dictdumper.formats]\n' + ''.join(f'{name} = {value}\n' for name, value in points.items()))
+            file.write(f'[{group}]\n' + ''.join(f'{name} = {value}\n' for name, value in points.items()))
 
         module = os.path.join(self.root, 'dd_formats_plugin.py')
         if not os.path.exists(module):
@@ -179,6 +178,13 @@ class TestAdvertisedFormats(unittest.TestCase):
         with mock.patch('importlib.metadata.entry_points', return_value=[point]):
             self.assertIs(dictdumper.get_dumper('lines'), dictdumper.Tree)
 
+    def test_entry_point_of_another_group_is_no_format(self) -> None:
+        """Only the ``dictdumper.formats`` group advertises formats: an entry point of another group, such as a
+        console script, is none, whatever its name."""
+        self.install('dd-script', group='console_scripts', lines='dd_formats_plugin:Lines')
+        with self.assertRaisesRegex(FormatError, "^unknown format: 'lines'$"):
+            dictdumper.get_dumper('lines')
+
     def test_unknown_format_raises(self) -> None:
         with self.assertRaisesRegex(FormatError, "unknown format: 'nosuch'") as context:
             dictdumper.get_dumper('nosuch')
@@ -188,8 +194,8 @@ class TestAdvertisedFormats(unittest.TestCase):
         self.install('dd-first', lines='dd_formats_plugin:Lines')
         self.install('dd-second', lines='dd_formats_plugin:NotADumper')
         with self.assertRaisesRegex(FormatError,
-                                    "'lines' is advertised more than once: "
-                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper'):
+                                    "^format 'lines' is advertised more than once: "
+                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper$'):
             dictdumper.get_dumper('lines')
 
     def test_format_advertised_in_two_cases_raises(self) -> None:
@@ -197,8 +203,8 @@ class TestAdvertisedFormats(unittest.TestCase):
         self.install('dd-first', lines='dd_formats_plugin:Lines')
         self.install('dd-second', LINES='dd_formats_plugin:NotADumper')
         with self.assertRaisesRegex(FormatError,
-                                    "'Lines' is advertised more than once: "
-                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper'):
+                                    "^format 'Lines' is advertised more than once: "
+                                    'dd_formats_plugin:Lines, dd_formats_plugin:NotADumper$'):
             dictdumper.get_dumper('Lines')
 
     def test_entry_point_loading_no_dumper_raises(self) -> None:
@@ -215,9 +221,7 @@ class TestRegisteredFormats(unittest.TestCase):
     """Formats a class registers with the ``format`` keyword, as PyPCAPKit's dumpers take ``fmt`` (#348)."""
 
     def setUp(self) -> None:
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        self.formats = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.formats = self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_keyword_registers_the_name_in_lowercase(self) -> None:
         class Page(dictdumper.Dumper, format='HTML Page'):
@@ -260,6 +264,14 @@ class TestRegisteredFormats(unittest.TestCase):
         for dumper in (Plain, Unnamed, PriceJSON):
             with self.subTest(dumper=dumper.__name__):
                 self.assertNotIn(dumper, self.formats.values())
+
+    def test_empty_keyword_is_a_name(self) -> None:
+        """Only ``None`` registers nothing: an empty name is held, as ``register_dumper`` holds it."""
+        class Blank(dictdumper.Dumper, format=''):
+            pass
+
+        self.assertIs(self.formats[''], Blank)
+        self.assertIs(dictdumper.get_dumper(''), Blank)
 
     def test_subclass_registers_only_with_a_keyword_of_its_own(self) -> None:
         class HTML(dictdumper.Dumper, format='html'):
@@ -312,8 +324,7 @@ class TestRegisteredFormats(unittest.TestCase):
                     message = f'{qualified(Rival)} replaces {qualified(dumper)} as {format_!r}'
                     self.assertEqual(str(context.warning), message)
                     self.assertIs(dictdumper.get_dumper(format_), Rival)
-                    with warnings.catch_warnings():
-                        warnings.simplefilter('error')
+                    with warnings.catch_warnings(action='error'):
                         register_dumper(given, dumper)
                     self.assertIs(dictdumper.get_dumper(format_), dumper)
 
@@ -331,7 +342,7 @@ class TestRegisteredFormats(unittest.TestCase):
 
     def test_format_not_a_str_raises_and_registers_nothing(self) -> None:
         before = dict(self.formats)
-        for value in (1, b'html', ['html']):
+        for value in (1, b'html', ['html'], decimal.Decimal('1')):
             with self.subTest(format=value):
                 message = f'^Bad takes its format name as a str, not {re.escape(repr(value))}$'
                 with self.assertRaisesRegex(TypeError, message):
@@ -355,7 +366,9 @@ class TestRegisteredFormats(unittest.TestCase):
         for declared, message in (([int], 'Bad.__type__ maps types to entries, not a list'),
                                   ({'int': 'write_number'}, "Bad registers a type, not 'int'"),
                                   ({int: 'nosuch'}, "Bad has no method 'nosuch' to write int"),
-                                  ({int: 1}, 'Bad needs an encoder or a method name for int, not 1')):
+                                  ({int: 1}, 'Bad needs an encoder or a method name for int, not 1'),
+                                  ({int: decimal.Decimal('1')},
+                                   "Bad needs an encoder or a method name for int, not Decimal('1')")):
             with self.subTest(declared=declared):
                 with self.assertRaisesRegex(TypeError, f'^{re.escape(message)}$'):
                     class Bad(dictdumper.Dumper, format='bad'):
@@ -367,16 +380,13 @@ class TestRegisterDumper(unittest.TestCase):
     """``register_dumper`` registers a class without the keyword, under its rule, as PyPCAPKit's does (#348)."""
 
     def setUp(self) -> None:
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        self.formats = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.formats = self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_registers_a_class_without_the_keyword(self) -> None:
         class PriceJSON(dictdumper.JSON):
             pass
 
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             register_dumper('Price JSON', PriceJSON)
         self.assertIs(self.formats['price json'], PriceJSON)
         self.assertNotIn('Price JSON', self.formats)
@@ -389,18 +399,16 @@ class TestRegisterDumper(unittest.TestCase):
         class PriceJSON(dictdumper.JSON):
             pass
 
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
-            register_dumper(KeepsCase('YAML'), PriceJSON)
-        self.assertEqual(held_as(self.formats, PriceJSON), {'yaml': str})
-        self.assertIs(dictdumper.get_dumper('yaml'), PriceJSON)
+        with warnings.catch_warnings(action='error'):
+            register_dumper(KeepsCase('PRICE'), PriceJSON)
+        self.assertEqual(held_as(self.formats, PriceJSON), {'price': str})
+        self.assertIs(dictdumper.get_dumper('price'), PriceJSON)
 
         with self.assertWarns(RegistryWarning) as context:
             register_dumper(KeepsCase('JSON'), PriceJSON)
         message = f"{qualified(PriceJSON)} replaces {qualified(dictdumper.JSON)} as 'json'"
         self.assertEqual(str(context.warning), message)
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             register_dumper(KeepsCase('JSON'), dictdumper.JSON)
         self.assertEqual(held_as(self.formats, dictdumper.JSON), {'json': str})
 
@@ -408,8 +416,7 @@ class TestRegisterDumper(unittest.TestCase):
         class HTML(dictdumper.JSON, format='html'):
             pass
 
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             register_dumper('html', HTML)
             register_dumper('html', HTML)
         self.assertIs(dictdumper.get_dumper('html'), HTML)
@@ -452,14 +459,13 @@ class TestRegisterDumper(unittest.TestCase):
                     message = f'{qualified(other)} replaces {qualified(dumper)} as {format_!r}'
                     self.assertEqual(str(context.warning), message)
                     self.assertIs(dictdumper.get_dumper(format_), other)
-                    with warnings.catch_warnings():
-                        warnings.simplefilter('error')
+                    with warnings.catch_warnings(action='error'):
                         register_dumper(given, dumper)
                     self.assertIs(dictdumper.get_dumper(format_), dumper)
 
     def test_format_not_a_str_raises_and_registers_nothing(self) -> None:
         before = dict(self.formats)
-        for value in (1, b'json', None, ['json']):
+        for value in (1, b'json', None, ['json'], decimal.Decimal('1')):
             with self.subTest(format=value):
                 message = f'^register_dumper takes a format name as a str, not {re.escape(repr(value))}$'
                 with self.assertRaisesRegex(TypeError, message):
@@ -480,9 +486,7 @@ class TestHold(unittest.TestCase):
     """``hold``, which both routes register through, lowercases the name as they do (#348)."""
 
     def setUp(self) -> None:
-        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
-        self.formats = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.formats = self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
 
     def test_name_in_another_case_replaces_the_holder(self) -> None:
         class Rival(dictdumper.JSON):
@@ -498,8 +502,7 @@ class TestHold(unittest.TestCase):
     def test_holder_in_another_case_is_silent(self) -> None:
         """The dumper holding a name registered again under it, in another case, changes nothing."""
         before = dict(self.formats)
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
+        with warnings.catch_warnings(action='error'):
             hold('JsOn', dictdumper.JSON)
         self.assertEqual(self.formats, before)
         self.assertIs(dictdumper.get_dumper('json'), dictdumper.JSON)

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#158: Sync Develop merges ``main`` into ``develop`` while ``develop`` lags.
 
 :file:`.github/workflows/sync-develop.yml` runs :file:`util/sync_develop.py` on every
@@ -51,8 +50,9 @@ from tests import _workflows
 from tests._bash import bash_argv
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from types import ModuleType
-    from typing import Any, Callable, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 WORKFLOW = 'sync-develop.yml'
@@ -96,7 +96,7 @@ MINT_ACTION = 'actions/create-github-app-token'
 MINT_KEY = {'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}', 'private-key': '${{ secrets.RELEASE_APP_PRIVATE_KEY }}'}
 
 
-def load_script(name: 'str') -> 'ModuleType':
+def load_script(name: str) -> ModuleType:
     """:file:`util/<name>.py`, which is a script and not a package."""
     spec = importlib.util.spec_from_file_location(name, ROOT / 'util' / f'{name}.py')
     assert spec is not None and spec.loader is not None
@@ -113,7 +113,7 @@ TOKEN = re.compile(r"\s*(?:'(?P<string>(?:[^']|'')*)'|(?P<number>-?\d+(?:\.\d+)?
                    r"(?P<word>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(?P<op>==|!=|&&|\|\||!|\(|\)))")
 
 
-def evaluate_condition(condition: 'str', context: 'dict[str, Any]') -> 'bool':
+def evaluate_condition(condition: str, context: dict[str, Any]) -> bool:
     """Whether ``condition``, an ``if:`` value, holds in ``context``, as GitHub evaluates it.
 
     Only the forms these workflows use: literals, context paths, ``==``, ``!=``,
@@ -125,13 +125,14 @@ def evaluate_condition(condition: 'str', context: 'dict[str, Any]') -> 'bool':
     text = condition.strip()
     if text.startswith('${{') and text.endswith('}}'):
         text = text[3:-2]
-    tokens, pos = [], 0  # type: list[tuple[str, Any]], int
+    tokens: list[tuple[str, Any]] = []
+    pos: int = 0
     while text[pos:].strip():
         match = TOKEN.match(text, pos)
         if match is None:
             raise ValueError(f'cannot read {text[pos:]!r}')
         kind = match.lastgroup or ''
-        value = match[kind]  # type: Any
+        value: Any = match[kind]
         if kind == 'string':
             value = value.replace("''", "'")
         elif kind == 'number':
@@ -141,14 +142,14 @@ def evaluate_condition(condition: 'str', context: 'dict[str, Any]') -> 'bool':
         elif kind == 'word':
             if text[match.end():].lstrip().startswith('('):
                 raise ValueError(f'{value}() is not supported')
-            node = context  # type: Any
+            node: Any = context
             for part in value.split('.'):
                 node = node.get(part) if isinstance(node, dict) else None
             kind, value = 'literal', node
         tokens.append(('op' if kind == 'op' else 'literal', value))
         pos = match.end()
 
-    def number(value: 'Any') -> 'float':
+    def number(value: Any) -> float:
         if value is None or value == '':
             return 0.0
         if isinstance(value, (bool, int, float)):
@@ -158,15 +159,15 @@ def evaluate_condition(condition: 'str', context: 'dict[str, Any]') -> 'bool':
         except (TypeError, ValueError):
             return float('nan')
 
-    def equal(left: 'Any', right: 'Any') -> 'bool':
+    def equal(left: Any, right: Any) -> bool:
         if isinstance(left, str) and isinstance(right, str):
             return left.casefold() == right.casefold()
         return number(left) == number(right)
 
-    def truthy(value: 'Any') -> 'bool':
+    def truthy(value: Any) -> bool:
         return value not in (None, False, '') and not (isinstance(value, float) and (value == 0 or value != value))
 
-    def parse(index: 'int', level: 'int' = 0) -> 'tuple[Any, int]':
+    def parse(index: int, level: int = 0) -> tuple[Any, int]:
         """The value of the expression from ``tokens[index]``, binding ``||``, ``&&``, comparisons by ``level``."""
         if level == 3:
             if index >= len(tokens):
@@ -202,21 +203,21 @@ def evaluate_condition(condition: 'str', context: 'dict[str, Any]') -> 'bool':
     return truthy(value)
 
 
-def done(returncode: 'int' = 0, stdout: 'str' = '', stderr: 'str' = '') -> 'subprocess.CompletedProcess[str]':
+def done(returncode: int = 0, stdout: str = '', stderr: str = '') -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr=stderr)
 
 
-def step(job: 'dict[str, Any]', name: 'str') -> 'dict[str, Any]':
+def step(job: dict[str, Any], name: str) -> dict[str, Any]:
     return next(entry for entry in job['steps'] if entry.get('name') == name)
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(name)
 
 
-def pull_request_template() -> 'pathlib.Path':
+def pull_request_template() -> pathlib.Path:
     """The template ``pr`` fills in; the caller skips where it is missing, as in the source distribution."""
     if not sync_develop.TEMPLATE.is_file():
         raise unittest.SkipTest(f'{sync_develop.TEMPLATE.relative_to(ROOT).as_posix()} is not shipped in the '
@@ -421,12 +422,12 @@ class TestTheReleaseAppSteps(unittest.TestCase):
         workflow(WORKFLOW)  # skips the test, not each subtest, without .github/
 
     @staticmethod
-    def readers() -> 'list[tuple[str, str, dict[str, Any]]]':
+    def readers() -> list[tuple[str, str, dict[str, Any]]]:
         return [(name, job_id, workflow(name)['jobs'][job_id]) for name, job_id in sorted(APP_READERS)]
 
     def test_every_job_minting_in_release_app_is_listed(self) -> None:
         """Found in the files, so a job :data:`APP_READERS` leaves out is not left unchecked."""
-        found = set()  # type: set[tuple[str, str]]
+        found: set[tuple[str, str]] = set()
         for path in sorted(_workflows.WORKFLOWS.glob('*.y*ml')):
             for job_id, job in (_workflows.load(path.name).get('jobs') or {}).items():
                 given = job.get('environment')
@@ -489,6 +490,11 @@ class TestTheReleaseAppSteps(unittest.TestCase):
         spec = workflow(WORKFLOW)
         spec['jobs']['check']['secrets'] = 'inherit'
         self.assertEqual(_workflows.secret_readers(spec)[0], 'check')
+        # A step that has no name is placed by the action it uses, and a job that has no steps by its own keys.
+        spec = workflow(WORKFLOW)
+        spec['jobs']['pr']['steps'].append({'uses': 'actions/cache@v4', 'with': {'key': '${{ secrets.LEAK }}'}})
+        spec['jobs']['reuse'] = {'uses': './.github/workflows/other.yml', 'secrets': 'inherit'}
+        self.assertEqual(_workflows.secret_readers(spec)[-2:], ['pr: actions/cache@v4', 'reuse'])
 
     def test_a_literal_key_but_the_token_reads_nothing(self) -> None:
         """``github['sha']``, ``github.sha`` and ``GITHUB.SHA`` read nothing; ``github['token']`` and a key that is
@@ -532,9 +538,7 @@ class TestTheMerge(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-158-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-158-')))
         home = self.root / 'home'
         home.mkdir()
         (home / '.gitconfig').write_text(
@@ -557,18 +561,18 @@ class TestTheMerge(unittest.TestCase):
         self.configure(self.work, MAINTENANCE)
         self.pushes = 0
 
-    def git(self, *args: 'str', cwd: 'Optional[pathlib.Path]' = None) -> 'str':
+    def git(self, *args: str, cwd: pathlib.Path | None = None) -> str:
         result = subprocess.run(['git', *args], cwd=cwd or self.seed, env=self.env,  # nosec: B603 B607
                                 capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
-    def configure(self, repository: 'pathlib.Path', settings: 'dict[str, str]') -> None:
+    def configure(self, repository: pathlib.Path, settings: dict[str, str]) -> None:
         """``settings`` in ``repository``'s own config, before any command there that may start maintenance."""
         for key, value in settings.items():
             self.git('config', key, value, cwd=repository)
 
-    def commit(self, branch: 'str', path: 'str', text: 'str') -> 'str':
+    def commit(self, branch: str, path: str, text: str) -> str:
         """Commit ``text`` to ``path`` on ``origin``'s ``branch``, from the seed clone; the new head."""
         self.git('fetch', '-q', 'origin')
         self.git('checkout', '-q', '-B', branch, f'origin/{branch}')
@@ -578,18 +582,18 @@ class TestTheMerge(unittest.TestCase):
         self.git('push', '-q', 'origin', f'HEAD:refs/heads/{branch}')
         return self.git('rev-parse', 'HEAD')
 
-    def origin_git(self, *args: 'str') -> 'str':
+    def origin_git(self, *args: str) -> str:
         return self.git(f'--git-dir={self.origin}', *args, cwd=self.root)
 
-    def head(self, branch: 'str') -> 'str':
+    def head(self, branch: str) -> str:
         return self.origin_git('rev-parse', f'refs/heads/{branch}')
 
-    def parents(self, sha: 'str') -> 'list[str]':
+    def parents(self, sha: str) -> list[str]:
         return self.origin_git('rev-list', '--parents', '-n', '1', sha).split()[1:]
 
-    def run_merge(self, before_push: 'Optional[Callable[[int], Any]]' = None,
-                  failing: 'Optional[dict[str, subprocess.CompletedProcess[str]]]' = None
-                  ) -> 'tuple[int, str, str, str]':
+    def run_merge(self, before_push: Callable[[int], Any] | None = None,
+                  failing: dict[str, subprocess.CompletedProcess[str]] | None = None
+                  ) -> tuple[int, str, str, str]:
         """Exit status, ``$GITHUB_OUTPUT``, the step summary and standard output of ``--merge``.
 
         ``before_push`` runs ahead of each ``git push`` with its count; what it
@@ -598,7 +602,7 @@ class TestTheMerge(unittest.TestCase):
         """
         real = sync_develop.run
 
-        def run(*argv: 'str') -> 'subprocess.CompletedProcess[str]':
+        def run(*argv: str) -> subprocess.CompletedProcess[str]:
             if failing and argv[:2] == ('git', '-C') and argv[3] in failing:
                 return failing[argv[3]]
             if argv[:2] == ('git', '-C') and argv[3] == 'push':
@@ -612,8 +616,8 @@ class TestTheMerge(unittest.TestCase):
         for file in (output, summary):
             file.write_text('', encoding='utf-8')
         env = dict(self.env, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
-        with mock.patch.object(sync_develop, 'run', run), mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+        with (mock.patch.object(sync_develop, 'run', run), mock.patch.dict(os.environ, env, clear=True),
+              mock.patch('sys.stdout', new_callable=io.StringIO) as stdout):
             code = sync_develop.main(['--merge', '--work-tree', str(self.work), '--run-url', 'https://run'])
         return (code, output.read_text(encoding='utf-8'), summary.read_text(encoding='utf-8'),
                 stdout.getvalue())
@@ -632,7 +636,8 @@ class TestTheMerge(unittest.TestCase):
         self.assertEqual(self.origin_git('for-each-ref', '--format=%(refname)').split(),
                          ['refs/heads/develop', 'refs/heads/main'], f'{MIRROR} or another ref written')
         self.assertEqual(self.pushes, 1)
-        self.assertIn(f'pushed it at `{merged[:9]}`, with no pull request.', summary)
+        self.assertIn(f'Merged `main` at `{self.main[:9]}` into `develop` and pushed it at `{merged[:9]}`, '
+                      'with no pull request.', summary)
 
     def test_a_develop_behind_main_alone_still_gets_a_merge_commit(self) -> None:
         """No fast-forward: ``develop`` with no commit of its own records the merge too."""
@@ -665,9 +670,9 @@ class TestTheMerge(unittest.TestCase):
                       f'or updates the pull request from `{MIRROR}` into `develop`.', summary)
 
     def test_a_push_refused_while_develop_moved_is_merged_afresh_once(self) -> None:
-        moved = []  # type: list[str]
+        moved: list[str] = []
 
-        def move(count: 'int') -> 'None':
+        def move(count: int) -> None:
             if count == 1:
                 moved.append(self.commit('develop', 'later.txt', 'pushed meanwhile\n'))
 
@@ -679,9 +684,9 @@ class TestTheMerge(unittest.TestCase):
 
     def test_a_conflict_on_the_retry_is_left_to_the_pull_request(self) -> None:
         self.main = self.commit('main', 'shared.txt', "main's edit\n")
-        moved = []  # type: list[str]
+        moved: list[str] = []
 
-        def move(_: 'int') -> 'None':
+        def move(_: int) -> None:
             moved.append(self.commit('develop', 'shared.txt', "develop's edit, pushed meanwhile\n"))
 
         code, output, _, stdout = self.run_merge(move)
@@ -690,9 +695,9 @@ class TestTheMerge(unittest.TestCase):
 
     def test_a_push_refused_twice_fails_the_job(self) -> None:
         """The next push to ``main`` runs the merge again."""
-        moved = []  # type: list[str]
+        moved: list[str] = []
 
-        def move(count: 'int') -> 'None':
+        def move(count: int) -> None:
             moved.append(self.commit('develop', f'later{count}.txt', 'pushed meanwhile\n'))
 
         code, output, _, stdout = self.run_merge(move)
@@ -748,16 +753,16 @@ class FakeGh:
     ``legacy`` one from ``main``.
     """
 
-    def __init__(self, develop: 'bool' = True, ahead: 'int' = 3, main: 'str' = SHA,
-                 mirror: 'Optional[str]' = None, open_pr: 'Optional[int]' = None,
-                 legacy: 'Optional[int]' = None, fail: 'str' = '', status: 'str' = 'diverged',
-                 branch: 'str' = MIRROR) -> None:
+    def __init__(self, develop: bool = True, ahead: int = 3, main: str = SHA,
+                 mirror: str | None = None, open_pr: int | None = None,
+                 legacy: int | None = None, fail: str = '', status: str = 'diverged',
+                 branch: str = MIRROR) -> None:
         self.develop, self.ahead, self.main, self.mirror = develop, ahead, main, mirror
         self.open_pr, self.legacy, self.fail = open_pr, legacy, fail
         self.status, self.branch, self.ref = status, branch, f'repos/{REPO}/git/refs/heads/{branch}'
-        self.calls = []  # type: list[tuple[str, ...]]
+        self.calls: list[tuple[str, ...]] = []
 
-    def __call__(self, *argv: 'str') -> 'subprocess.CompletedProcess[str]':
+    def __call__(self, *argv: str) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
         if argv[:2] != ('gh', 'api'):
             raise AssertionError(f'not a gh api call: {argv}')
@@ -801,28 +806,28 @@ class FakeGh:
         raise AssertionError(f'unexpected call {argv}')
 
     @staticmethod
-    def expect(argv: 'tuple[str, ...]', jq: 'str') -> None:
+    def expect(argv: tuple[str, ...], jq: str) -> None:
         """Refuse ``argv`` unless its ``--jq`` is ``jq``, so the field each answer stands for is the one read."""
         given = argv[argv.index('--jq') + 1] if '--jq' in argv else None
         if given != jq:
             raise AssertionError(f'--jq {given!r}, not {jq!r}: {argv}')
 
-    def writes(self, method: 'str', path: 'str' = '') -> 'list[tuple[str, ...]]':
+    def writes(self, method: str, path: str = '') -> list[tuple[str, ...]]:
         """The calls with ``method``, naming ``path`` exactly where it is given."""
         return [call for call in self.calls if '-X' in call and call[call.index('-X') + 1] == method
                 and (not path or path in call)]
 
-    def ref_writes(self) -> 'list[tuple[str, ...]]':
+    def ref_writes(self) -> list[tuple[str, ...]]:
         return self.writes('POST', f'repos/{REPO}/git/refs') + self.writes('PATCH', self.ref)
 
-    def comparisons(self) -> 'list[tuple[str, ...]]':
+    def comparisons(self) -> list[tuple[str, ...]]:
         """The reads of the mirror's ancestry, rather than of ``develop``'s."""
         return [call for call in self.calls
                 if any(arg.startswith(f'repos/{REPO}/compare/') and 'develop' not in arg for arg in call)]
 
     @staticmethod
-    def field(call: 'tuple[str, ...]', name: 'str') -> 'str':
-        values = [call[index + 1][len(name) + 1:] for index, arg in enumerate(call)
+    def field(call: tuple[str, ...], name: str) -> str:
+        values = [call[index + 1].removeprefix(f'{name}=') for index, arg in enumerate(call)
                   if arg in ('-f', '-F') and call[index + 1].startswith(f'{name}=')]
         assert len(values) == 1, (name, call)  # nosec: B101
         return values[0]
@@ -830,16 +835,22 @@ class FakeGh:
 
 class TestTheScript(unittest.TestCase):
 
-    def run_script(self, *args: 'str', **state: 'Any') -> 'tuple[int, str, str, FakeGh]':
+    def run_script(self, *args: str, **state: Any) -> tuple[int, str, str, FakeGh]:
         fake = FakeGh(**state)
         with tempfile.TemporaryDirectory() as tmp:
             output = pathlib.Path(tmp, 'output')
             output.write_text('', encoding='utf-8')
-            with mock.patch.object(sync_develop, 'run', fake), \
-                    mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), \
-                    mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+            with (mock.patch.object(sync_develop, 'run', fake),
+                  mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}),
+                  mock.patch('sys.stdout', new_callable=io.StringIO) as stdout):
                 code = sync_develop.main([*args, '--repo', REPO])
             return code, output.read_text(encoding='utf-8'), stdout.getvalue(), fake
+
+    def test_a_mode_is_required(self) -> None:
+        """Neither ``--check``, ``--merge`` nor ``--propose`` is a usage error, before anything is read."""
+        with self.assertRaises(SystemExit) as caught, mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.run_script()
+        self.assertEqual(caught.exception.code, 2)
 
     def test_a_develop_that_does_not_exist_yet_is_a_notice(self) -> None:
         code, output, stdout, fake = self.run_script('--check', develop=False)
@@ -849,6 +860,21 @@ class TestTheScript(unittest.TestCase):
         code, _, _, fake = self.run_script('--propose', develop=False)
         self.assertEqual(code, 0)
         self.assertEqual((fake.writes('POST'), fake.writes('PATCH')), ([], []))
+
+    def test_the_repository_defaults_to_the_runs(self) -> None:
+        """``$GITHUB_REPOSITORY`` where set, else this repository."""
+        for env, expected in (({'GITHUB_REPOSITORY': REPO}, REPO), ({'GITHUB_REPOSITORY': ''}, sync_develop.REPO)):
+            with self.subTest(**env):
+                calls: list[tuple[str, ...]] = []
+
+                def refuse(*argv: str) -> subprocess.CompletedProcess[str]:
+                    calls.append(argv)
+                    return done(1, stderr='gh: Server Error (HTTP 502)')
+
+                with (mock.patch.object(sync_develop, 'run', refuse), mock.patch.dict(os.environ, env),
+                      mock.patch('sys.stdout', new_callable=io.StringIO)):
+                    self.assertEqual(sync_develop.main(['--propose']), 1)
+                self.assertEqual([call[2] for call in calls], [f'repos/{expected}/branches/develop'])
 
     def test_a_level_develop_needs_nothing(self) -> None:
         """Not even the mirror moves."""
@@ -886,10 +912,12 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(code, 0)
         [created] = fake.writes('POST', f'repos/{REPO}/git/refs')
         self.assertEqual((fake.field(created, 'ref'), fake.field(created, 'sha')), (f'refs/heads/{MIRROR}', main))
-        self.assertEqual(fake.writes('PATCH', MIRROR_REF), [])
+        self.assertEqual((fake.writes('PATCH', MIRROR_REF), fake.comparisons()), ([], []))
         [opened] = fake.writes('POST', f'repos/{REPO}/pulls')
         self.assertLess(fake.calls.index(created), fake.calls.index(opened))
         self.assertIn(f'`main` at `{main[:9]}`', fake.field(opened, 'body'))
+        # With no --run-url, it names no run.
+        self.assertIn('Opened by the Sync Develop workflow.', fake.field(opened, 'body'))
         self.assertIn(f'{MIRROR} set to {main[:9]}', stdout)
 
     def test_a_mirror_main_has_moved_past_or_diverged_from_is_force_updated(self) -> None:
@@ -929,8 +957,8 @@ class TestTheScript(unittest.TestCase):
         _, _, _, kept = self.run_script('--propose', mirror=RESOLVED, status='ahead')
         self.assertEqual((kept.ref_writes(), kept.mirror), ([], RESOLVED))
         fake = FakeGh(mirror=RESOLVED, status='ahead', branch='stable')
-        with mock.patch.object(stable_branch.sync_develop, 'run', fake), \
-                mock.patch('sys.stdout', new_callable=io.StringIO):
+        with (mock.patch.object(stable_branch.sync_develop, 'run', fake),
+              mock.patch('sys.stdout', new_callable=io.StringIO)):
             self.assertEqual(stable_branch.main(['--repo', REPO]), 0)
         [moved] = fake.ref_writes()
         self.assertIn(f'repos/{REPO}/git/refs/heads/stable', moved)
@@ -1051,6 +1079,9 @@ class TestTheScript(unittest.TestCase):
                     self.assertRegex(body, r"(?m)^- \[ \] `[^`]+` passes, and a test case covers the change -- not "
                                            r"run here; this pull request's checks run it$")
                     self.assertNotIn('&emsp; Explanation', body)
+                    # The description takes the placeholder's line, under its heading.
+                    self.assertIn('### Description of Your *Pull Request* and Other Information\n\nMerges `main` at',
+                                  body)
                     self.assertTrue(body.endswith('Opened by the Sync Develop workflow.\n'), body[-80:])
                     self.assertEqual(body.count('Merges `main` at'), 1)
 
@@ -1081,6 +1112,7 @@ class TestTheScript(unittest.TestCase):
     def test_run_as_the_step_runs_it(self) -> None:
         """``python3 util/sync_develop.py`` from the root, with util/ first on the path, finds its import."""
         env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'PYTHON'))}
+        env['PYTHONDONTWRITEBYTECODE'] = '1'  # argv stays the step's, and util/ gets no bytecode
         result = subprocess.run([sys.executable, 'util/sync_develop.py', '--help'],  # nosec: B603
                                 cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)

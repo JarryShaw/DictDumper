@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#167: every draw.io diagram is committed as its source beside its SVG export, and embedded.
 
 PyPCAPKit's *Diagrams* convention commits a draw.io diagram as
@@ -47,6 +46,7 @@ The checks read the tree's files, and import nothing of the package.
 
 from __future__ import annotations
 
+import itertools
 import pathlib
 import re
 import subprocess  # nosec: B404
@@ -62,7 +62,6 @@ from tests import _workflows
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
-    from typing import Optional
 
 ROOT = _workflows.ROOT
 README = ROOT / 'README.md'
@@ -212,7 +211,7 @@ COLOURS = frozenset(key for light, dark in ((NODE, DARK_NODE), (EDGE, DARK_EDGE)
                     for key, value in light.items() if value != dark[key])
 
 
-def docs() -> 'None':
+def docs() -> None:
     """Skip the caller where the Sphinx project is missing, as in the source distribution, whose
     :file:`docs/` holds only the changelog pages (#427)."""
     conf = SOURCE_DIR / 'conf.py'
@@ -220,7 +219,7 @@ def docs() -> 'None':
         raise unittest.SkipTest(f'{conf.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
 
 
-def _unpaired(directory: 'pathlib.Path') -> 'tuple[list[str], list[str]]':
+def _unpaired(directory: pathlib.Path) -> tuple[list[str], list[str]]:
     """The names in ``directory`` of each export without its source, a dark twin's included, and the reverse."""
     if not directory.is_dir():
         return [], []
@@ -229,10 +228,10 @@ def _unpaired(directory: 'pathlib.Path') -> 'tuple[list[str], list[str]]':
     return sorted(exports - sources), sorted(sources - exports)
 
 
-def _model(mxfile: 'str') -> 'Optional[list[tuple]]':
+def _model(mxfile: str) -> list[tuple] | None:
     """Each page's ``<root>`` in a draw.io file, attributes sorted; :data:`None` if compressed."""
 
-    def canon(element: 'ET.Element') -> 'tuple':
+    def canon(element: ET.Element) -> tuple:
         return element.tag, tuple(sorted(element.attrib.items())), tuple(canon(child) for child in element)
 
     pages = ET.fromstring(mxfile).findall('diagram')
@@ -242,7 +241,7 @@ def _model(mxfile: 'str') -> 'Optional[list[tuple]]':
     return [canon(root) for root in roots if root is not None]
 
 
-def _stale(directory: 'pathlib.Path') -> 'list[str]':
+def _stale(directory: pathlib.Path) -> list[str]:
     """Why each export in ``directory`` does not carry the diagram its ``.drawio`` holds.
 
     A ``<name>-dark.svg`` carries its own ``<name>-dark.drawio``. Only each page's cells
@@ -269,17 +268,17 @@ def _stale(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _untwinned(directory: 'pathlib.Path') -> 'tuple[list[str], list[str]]':
+def _untwinned(directory: pathlib.Path) -> tuple[list[str], list[str]]:
     """The names in ``directory`` of each export without its dark twin, and the reverse."""
     if not directory.is_dir():
         return [], []
     stems = {path.stem for path in directory.glob(f'*{EXPORT}') if path.is_file()}
     exports = {stem for stem in stems if not stem.endswith(TWIN)}
-    twins = {stem[:-len(TWIN)] for stem in stems if stem.endswith(TWIN)}
+    twins = {stem.removesuffix(TWIN) for stem in stems if stem.endswith(TWIN)}
     return sorted(exports - twins), sorted(twins - exports)
 
 
-def _embeds(text: 'str') -> 'list[tuple[str, str, tuple[str, ...]]]':
+def _embeds(text: str) -> list[tuple[str, str, tuple[str, ...]]]:
     """The target, the ``:alt:`` text, empty if none, and the classes of each directive in ``text``.
 
     A directive's options are its more-indented lines up to the first blank one, and an
@@ -288,13 +287,15 @@ def _embeds(text: 'str') -> 'list[tuple[str, str, tuple[str, ...]]]':
     image inside, and an image's ``:class:``.
 
     """
-    found = []  # type: list[tuple[str, str, tuple[str, ...]]]
+    found: list[tuple[str, str, tuple[str, ...]]] = []
     lines = text.splitlines()
     for index, line in enumerate(lines):
         match = DIRECTIVE.match(line)
         if match is None:
             continue
-        indent, options, name = len(match['indent']), {}, None  # type: int, dict[str, list[str]], Optional[str]
+        indent: int = len(match['indent'])
+        options: dict[str, list[str]] = {}
+        name: str | None = None
         for option in lines[index + 1:]:
             if not option.strip() or len(option) - len(option.lstrip()) <= indent:
                 break
@@ -310,31 +311,31 @@ def _embeds(text: 'str') -> 'list[tuple[str, str, tuple[str, ...]]]':
     return found
 
 
-def _page_embeds() -> 'list[tuple[pathlib.Path, pathlib.Path, str, tuple[str, ...]]]':
+def _page_embeds() -> list[tuple[pathlib.Path, pathlib.Path, str, tuple[str, ...]]]:
     """Each page's embeds, as (page, file named, alt text, classes)."""
     return [(page, _resolve(target, page), alt, classes)
             for page in sorted(SOURCE_DIR.rglob('*.rst'))
             for target, alt, classes in _embeds(page.read_text(encoding='utf-8'))]
 
 
-def _definitions(text: 'str') -> 'dict[str, list[str]]':
+def _definitions(text: str) -> dict[str, list[str]]:
     """The URLs of the link reference definitions in ``text``, in order, by their label as CommonMark matches
     one: case folded, its whitespace collapsed. CommonMark takes a label's first, but each is kept, so one read
     where none is (:func:`_readme_links`) cannot hide the one that counts."""
-    found: 'dict[str, list[str]]' = {}
+    found: dict[str, list[str]] = {}
     for match in DEFINITION.finditer(text):
         url = match['url'][1:-1] if match['url'].startswith('<') else match['url']
         found.setdefault(_label(match['label']), []).append(url)
     return found
 
 
-def _label(label: 'str') -> 'str':
+def _label(label: str) -> str:
     """The reference ``label``, as CommonMark matches one to its definition."""
     return ' '.join(label.split()).casefold()
 
 
-def _marked(pattern: 're.Pattern[str]', text: 'str', definitions: 'dict[str, list[str]]',
-            group: 'str') -> 'Iterator[tuple[re.Match[str], str]]':
+def _marked(pattern: re.Pattern[str], text: str, definitions: dict[str, list[str]],
+            group: str) -> Iterator[tuple[re.Match[str], str]]:
     """Each image or link the :data:`IMAGE` or :data:`LINK` ``pattern`` finds in ``text``, with its URL: its own,
     or each one ``definitions`` give the label of its reference, its ``group`` but in a full one. A reference to
     no definition is text, so the search goes on past its first brackets."""
@@ -346,17 +347,17 @@ def _marked(pattern: 're.Pattern[str]', text: 'str', definitions: 'dict[str, lis
         yield from ((match, url) for url in urls)
 
 
-def _attributes(text: 'str') -> 'dict[str, str]':
+def _attributes(text: str) -> dict[str, str]:
     """The attributes of a tag holding ``text``, by their names, lowercased as HTML reads them; the first of a
     name's counts."""
-    found: 'dict[str, str]' = {}
+    found: dict[str, str] = {}
     for match in ATTRIBUTE.finditer(text):
         value = next(value for value in (match['double'], match['single'], match['bare']) if value is not None)
         found.setdefault(match['name'].lower(), value)
     return found
 
 
-def _readme_images(text: 'str') -> 'list[tuple[str, str, list[tuple[str, str]]]]':
+def _readme_images(text: str) -> list[tuple[str, str, list[tuple[str, str]]]]:
     """Each image in ``text``: its alt text, its URL, and the media and URL of each ``<source>``.
 
     An image is a Markdown one, inline or a reference to its definition, or an
@@ -365,7 +366,7 @@ def _readme_images(text: 'str') -> 'list[tuple[str, str, list[tuple[str, str]]]]
     """
     definitions = _definitions(text)
     pictures = [(match.start(), match.end(), match['body']) for match in PICTURE.finditer(text)]
-    found: 'list[tuple[int, str, str, list[tuple[str, str]]]]' = [
+    found: list[tuple[int, str, str, list[tuple[str, str]]]] = [
         (match.start(), match['alt'].strip(), url, []) for match, url in _marked(IMAGE, text, definitions, 'alt')]
     for match in TAG.finditer(text):
         if match['tag'].lower() != 'img':
@@ -378,7 +379,7 @@ def _readme_images(text: 'str') -> 'list[tuple[str, str, list[tuple[str, str]]]]
     return [(alt, url, sources) for _, alt, url, sources in sorted(found, key=lambda image: image[0])]
 
 
-def _readme_faults(text: 'str', root: 'pathlib.Path', *, tree: 'bool' = True) -> 'list[str]':
+def _readme_faults(text: str, root: pathlib.Path, *, tree: bool = True) -> list[str]:
     """Each image in ``text`` without alt text, and each URL of one off :data:`RAW` or, with ``tree``, naming
     no file under ``root``."""
     faults = []
@@ -388,19 +389,19 @@ def _readme_faults(text: 'str', root: 'pathlib.Path', *, tree: 'bool' = True) ->
         for link in (url, *(srcset for _, srcset in sources)):
             if not link.startswith(RAW):
                 faults.append(f'{link}: not an absolute raw URL on main ({RAW})')
-            elif tree and not (root / link[len(RAW):]).is_file():
+            elif tree and not (root / link.removeprefix(RAW)).is_file():
                 faults.append(f'{link}: names no file in the tree')
     return faults
 
 
-def _readme_untwinned(text: 'str') -> 'list[str]':
+def _readme_untwinned(text: str) -> list[str]:
     """Each image in ``text`` of a diagram's export without its dark twin as the :data:`DARK` ``<source>``."""
     diagrams = f'{RAW}{DIAGRAMS.relative_to(ROOT).as_posix()}/'
     faults = []
     for _, url, sources in _readme_images(text):
         if not url.startswith(diagrams) or not url.endswith(EXPORT):
             continue
-        stem = url[:-len(EXPORT)]
+        stem = url.removesuffix(EXPORT)
         if stem.endswith(TWIN):
             faults.append(f'{url}: is a dark twin, so it belongs in a <source>')
         elif (DARK, f'{stem}{TWIN}{EXPORT}') not in sources:
@@ -408,7 +409,7 @@ def _readme_untwinned(text: 'str') -> 'list[str]':
     return faults
 
 
-def _readme_links(text: 'str') -> 'list[str]':
+def _readme_links(text: str) -> list[str]:
     """The URL of each link in ``text``, a Markdown one, inline or a reference to its definition, or an
     ``<a>``, in order.
 
@@ -436,7 +437,7 @@ def _readme_links(text: 'str') -> 'list[str]':
     return [url for _, url in sorted(found)]
 
 
-def _readme_link_faults(text: 'str', root: 'pathlib.Path', *, tree: 'bool' = True) -> 'list[str]':
+def _readme_link_faults(text: str, root: pathlib.Path, *, tree: bool = True) -> list[str]:
     """Each link in ``text`` that is relative, or to a file of this repository off ``main`` or, with
     ``tree``, naming no file under ``root``."""
     faults = []
@@ -451,14 +452,14 @@ def _readme_link_faults(text: 'str', root: 'pathlib.Path', *, tree: 'bool' = Tru
     return faults
 
 
-def _resolve(target: 'str', page: 'pathlib.Path') -> 'pathlib.Path':
+def _resolve(target: str, page: pathlib.Path) -> pathlib.Path:
     """The file a directive on ``page`` names, a leading ``/`` being the source directory."""
     if target.startswith('/'):
         return (SOURCE_DIR / target.lstrip('/')).resolve()
     return (page.parent / target).resolve()
 
 
-def _look(style: 'str') -> 'dict[str, Optional[str]]':
+def _look(style: str) -> dict[str, str | None]:
     """The themed keys of a draw.io ``style``, as it renders: a default is filled in.
 
     A dash pattern counts only on a dashed cell, and only fixed, since draw.io otherwise
@@ -478,8 +479,8 @@ def _look(style: 'str') -> 'dict[str, Optional[str]]':
             'dashPattern': dash, 'corner': corner}
 
 
-def _off_theme(directory: 'pathlib.Path',
-               overrides: 'dict[str, dict[str, dict[str, str]]]') -> 'list[str]':
+def _off_theme(directory: pathlib.Path,
+               overrides: dict[str, dict[str, dict[str, str]]]) -> list[str]:
     """Each cell of each ``.drawio`` styled off its theme or by a key off :data:`ALLOWED`, and each override
     naming no cell.
 
@@ -491,7 +492,7 @@ def _off_theme(directory: 'pathlib.Path',
     for path in sorted(directory.glob(f'*{SOURCE}')):
         dark = path.stem.endswith(TWIN)
         node, edge, font = (DARK_NODE, DARK_EDGE, DARK_FONT) if dark else (NODE, EDGE, FONT)
-        extra = dict(overrides.get(path.stem[:-len(TWIN)] if dark else path.stem, {}))
+        extra = dict(overrides.get(path.stem.removesuffix(TWIN), {}))
         for cell in ET.parse(path).getroot().iter('mxCell'):
             style = cell.get('style', '')
             look = _look(style)
@@ -510,7 +511,7 @@ def _off_theme(directory: 'pathlib.Path',
     return found
 
 
-def _drift(directory: 'pathlib.Path') -> 'list[str]':
+def _drift(directory: pathlib.Path) -> list[str]:
     """Each cell of a ``<name>-dark.drawio`` that differs from ``<name>.drawio`` beyond its colours.
 
     Ids, values, geometry and every style key but :data:`COLOURS` must match, so the light
@@ -518,14 +519,14 @@ def _drift(directory: 'pathlib.Path') -> 'list[str]':
 
     """
 
-    def canon(element: 'ET.Element') -> 'tuple':
+    def canon(element: ET.Element) -> tuple:
         attrib = dict(element.attrib)
         if 'style' in attrib:
             keys = dict(token.partition('=')[::2] for token in attrib['style'].split(';') if token)
             attrib['style'] = repr(sorted(item for item in keys.items() if item[0] not in COLOURS))
         return element.tag, tuple(sorted(attrib.items())), tuple(canon(child) for child in element)
 
-    def cells(path: 'pathlib.Path') -> 'dict[str, tuple]':
+    def cells(path: pathlib.Path) -> dict[str, tuple]:
         return {str(cell.get('id')): canon(cell) for cell in ET.parse(path).getroot().iter('mxCell')}
 
     found = []
@@ -539,7 +540,7 @@ def _drift(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _not_light(directory: 'pathlib.Path') -> 'list[str]':
+def _not_light(directory: pathlib.Path) -> list[str]:
     """Each ``.drawio`` whose model a draw.io re-export would not keep in its theme, or with none to read.
 
     A ``<name>-dark.drawio`` keeps :data:`CLEAR` instead. A model without a ``background``
@@ -558,7 +559,7 @@ def _not_light(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _colour(value: 'str') -> 'str':
+def _colour(value: str) -> str:
     """A paint as upper-case ``#RRGGBB``, as a draw.io export may lower-case or shorten it, or a browser
     write it as ``rgb()`` or ``white``."""
     value = {'white': '#FFFFFF'}.get(value.strip().lower(), value.strip())
@@ -570,7 +571,7 @@ def _colour(value: 'str') -> 'str':
     return value.upper() if value.startswith('#') else value
 
 
-def _own(element: 'ET.Element', keys: 'Iterable[str]') -> 'dict[str, str]':
+def _own(element: ET.Element, keys: Iterable[str]) -> dict[str, str]:
     """Which of ``keys`` ``element`` sets itself, by attribute or in its ``style``, which wins."""
     keys = set(keys)
     own = {key: value for key, value in element.attrib.items() if key in keys}
@@ -581,16 +582,16 @@ def _own(element: 'ET.Element', keys: 'Iterable[str]') -> 'dict[str, str]':
     return own
 
 
-def _paint(element: 'ET.Element') -> 'dict[str, str]':
+def _paint(element: ET.Element) -> dict[str, str]:
     """The colours and font ``element`` sets itself: an SVG shape's fill and stroke, and an HTML label's colour
     and background."""
     return _own(element, ('fill', 'stroke', 'color', 'background-color', 'font-family', 'font-size'))
 
 
-def _inherited(element: 'ET.Element', key: 'str', parents: 'dict[ET.Element, ET.Element]') -> 'Optional[str]':
+def _inherited(element: ET.Element, key: str, parents: dict[ET.Element, ET.Element]) -> str | None:
     """The ``key`` ``element`` renders with: its own, else the nearest ancestor's in ``parents``; :data:`None`
     where none sets it."""
-    here = element  # type: Optional[ET.Element]
+    here: ET.Element | None = element
     while here is not None:
         own = _own(here, (key,))
         if key in own:
@@ -599,8 +600,8 @@ def _inherited(element: 'ET.Element', key: 'str', parents: 'dict[ET.Element, ET.
     return None
 
 
-def _painted(element: 'ET.Element', inherited: 'Optional[dict[str, str]]' = None
-             ) -> 'Iterator[tuple[ET.Element, dict[str, str], dict[str, str]]]':
+def _painted(element: ET.Element, inherited: dict[str, str] | None = None
+             ) -> Iterator[tuple[ET.Element, dict[str, str], dict[str, str]]]:
     """Each element from ``element`` down, with what it sets and what it renders with."""
     own = _paint(element)
     here = {**(inherited or {'fill': '#000000'}), **own}
@@ -609,7 +610,7 @@ def _painted(element: 'ET.Element', inherited: 'Optional[dict[str, str]]' = None
         yield from _painted(child, here)
 
 
-def _lines(element: 'ET.Element') -> 'list[str]':
+def _lines(element: ET.Element) -> list[str]:
     """The lines of the HTML from ``element`` down: its text, broken at each ``<br>``."""
     lines = [element.text or '']
     for child in element:
@@ -623,7 +624,7 @@ def _lines(element: 'ET.Element') -> 'list[str]':
     return lines
 
 
-def _backdrop(root: 'ET.Element') -> 'list[ET.Element]':
+def _backdrop(root: ET.Element) -> list[ET.Element]:
     """Each element painting an export's backdrop :data:`BACKDROP`: the ``<svg>``, where its style sets the page as a
     draw.io export's does, and the full-size ``<rect>`` such an export draws first; else the first ``<rect>``."""
     first = next(root.iter(f'{SVG}rect'), None)
@@ -635,7 +636,7 @@ def _backdrop(root: 'ET.Element') -> 'list[ET.Element]':
     return filled
 
 
-def _roles(element: 'ET.Element', backgrounds: 'set[ET.Element]') -> 'dict[str, str]':
+def _roles(element: ET.Element, backgrounds: set[ET.Element]) -> dict[str, str]:
     """The :data:`PALETTE` role of each paint ``element`` may set, by key, as its cell's style colours it.
 
     A stroked ``<rect>`` is a box, filled as ``fillColor`` and stroked as ``strokeColor``,
@@ -657,7 +658,7 @@ def _roles(element: 'ET.Element', backgrounds: 'set[ET.Element]') -> 'dict[str, 
     return {**roles, 'color': 'ink'}
 
 
-def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
+def _off_theme_exports(directory: pathlib.Path) -> list[str]:
     """Each export off its theme: a paint, a label's font, ink or setting, an effect, or the light export's backdrop.
 
     A paint takes its role's colour by :func:`_roles`, and one with no role any of the
@@ -714,8 +715,8 @@ def _off_theme_exports(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _pairs(light: 'ET.Element', dark: 'ET.Element',
-           skip: 'list[ET.Element]') -> 'Optional[list[tuple[ET.Element, ET.Element]]]':
+def _pairs(light: ET.Element, dark: ET.Element,
+           skip: list[ET.Element]) -> list[tuple[ET.Element, ET.Element]] | None:
     """Each element of ``light`` but those in ``skip`` beside its place in ``dark``; :data:`None` where they draw
     apart.
 
@@ -724,7 +725,7 @@ def _pairs(light: 'ET.Element', dark: 'ET.Element',
 
     """
 
-    def place(element: 'ET.Element') -> 'tuple':
+    def place(element: ET.Element) -> tuple:
         declarations = (declaration.partition(':') for declaration in element.get('style', '').split(';'))
         style = {key.strip(): value.strip() for key, _, value in declarations if key.strip() not in PAINT | {''}}
         return (element.tag, {key: value for key, value in element.attrib.items()
@@ -741,14 +742,15 @@ def _pairs(light: 'ET.Element', dark: 'ET.Element',
     return found
 
 
-def _role(element: 'ET.Element', key: 'str') -> 'str':
+def _role(element: ET.Element, key: str) -> str:
     """``text`` where ``element``'s ``key`` paints only text, else ``shape``.
 
     It reaches each element below that sets no ``key`` of its own, so a label's ``<g>``
     holding the label's filled background ``<rect>`` paints text with its fill.
 
     """
-    tags, stack = set(), [element]  # type: set[str], list[ET.Element]
+    tags: set[str] = set()
+    stack: list[ET.Element] = [element]
     while stack:
         node = stack.pop()
         tags.add(node.tag.rpartition('}')[2])
@@ -756,11 +758,11 @@ def _role(element: 'ET.Element', key: 'str') -> 'str':
     return 'text' if 'text' in tags and not tags & SHAPES else 'shape'
 
 
-def _twin_faults(directory: 'pathlib.Path') -> 'list[str]':
+def _twin_faults(directory: pathlib.Path) -> list[str]:
     """Each dark twin drawing other shapes than its export, or repainting a colour off :data:`DARKER`."""
     found = []
     for path in sorted(directory.glob(f'*{TWIN}{EXPORT}')):
-        export = path.with_name(f'{path.stem[:-len(TWIN)]}{EXPORT}')
+        export = path.with_name(f'{path.stem.removesuffix(TWIN)}{EXPORT}')
         if not export.is_file():
             continue
         light = ET.parse(export).getroot()
@@ -780,7 +782,7 @@ def _twin_faults(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _size(element: 'ET.Element') -> 'Optional[tuple[float, float]]':
+def _size(element: ET.Element) -> tuple[float, float] | None:
     """An element's width and height, :data:`None` where either is not a number."""
     try:
         return float(element.get('width', '')), float(element.get('height', ''))
@@ -788,7 +790,7 @@ def _size(element: 'ET.Element') -> 'Optional[tuple[float, float]]':
         return None
 
 
-def _undrawn(directory: 'pathlib.Path') -> 'list[str]':
+def _undrawn(directory: pathlib.Path) -> list[str]:
     """Each export of a ``.drawio`` not drawing its cells: a label lacking or added, or a box of no cell's size.
 
     Both twins are read against ``<name>.drawio``, which :func:`_drift` holds
@@ -823,11 +825,11 @@ def _undrawn(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _shifted(root: 'ET.Element') -> 'list[tuple[ET.Element, Optional[tuple[float, float]]]]':
+def _shifted(root: ET.Element) -> list[tuple[ET.Element, tuple[float, float] | None]]:
     """Each element from ``root`` down, with the translation it is drawn under; :data:`None` under another transform."""
-    found = []  # type: list[tuple[ET.Element, Optional[tuple[float, float]]]]
+    found: list[tuple[ET.Element, tuple[float, float] | None]] = []
 
-    def walk(element: 'ET.Element', shift: 'Optional[tuple[float, float]]') -> 'None':
+    def walk(element: ET.Element, shift: tuple[float, float] | None) -> None:
         transform = element.get('transform', '')
         if shift is not None and transform.strip():
             if TRANSLATE.sub('', transform).strip():
@@ -843,9 +845,9 @@ def _shifted(root: 'ET.Element') -> 'list[tuple[ET.Element, Optional[tuple[float
     return found
 
 
-def _turns(points: 'list[tuple[float, float]]') -> 'list[tuple[float, float]]':
+def _turns(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """``points`` less each repeat and each point on the way between its neighbours: a polyline's ends and bends."""
-    kept = []  # type: list[tuple[float, float]]
+    kept: list[tuple[float, float]] = []
     for point in points:
         if kept and max(abs(point[0] - kept[-1][0]), abs(point[1] - kept[-1][1])) <= EPS:
             continue
@@ -860,7 +862,7 @@ def _turns(points: 'list[tuple[float, float]]') -> 'list[tuple[float, float]]':
     return kept
 
 
-def _route(d: 'str', shift: 'tuple[float, float]') -> 'Optional[list[tuple[float, float]]]':
+def _route(d: str, shift: tuple[float, float]) -> list[tuple[float, float]] | None:
     """The ends and bends of a path's ``d`` under ``shift``, a curve bending at its control points.
 
     Each command of :data:`ARITY` is read absolute, or relative to the current point in
@@ -868,7 +870,7 @@ def _route(d: 'str', shift: 'tuple[float, float]') -> 'Optional[list[tuple[float
     where ``d`` holds another command or a number out of place.
 
     """
-    commands = []  # type: list[tuple[str, list[float]]]
+    commands: list[tuple[str, list[float]]] = []
     for token in TOKEN.finditer(d):
         if token['other'] or token['number'] and not commands:
             return None
@@ -876,7 +878,9 @@ def _route(d: 'str', shift: 'tuple[float, float]') -> 'Optional[list[tuple[float
             commands.append((token['command'], []))
         elif token['number']:
             commands[-1][1].append(float(token['number']))
-    points, x, y = [], 0.0, 0.0  # type: list[tuple[float, float]], float, float
+    points: list[tuple[float, float]] = []
+    x: float = 0.0
+    y: float = 0.0
     for command, numbers in commands:
         arity = ARITY.get(command.upper())
         if arity is None or not numbers or len(numbers) % arity:
@@ -892,7 +896,7 @@ def _route(d: 'str', shift: 'tuple[float, float]') -> 'Optional[list[tuple[float
     return _turns([(px + shift[0], py + shift[1]) for px, py in points])
 
 
-def _reach(keys: 'dict[str, str]') -> 'float':
+def _reach(keys: dict[str, str]) -> float:
     """How far short of its end point draw.io stops a link's line, for its arrowhead.
 
     draw.io's ``createArrow`` (``mxMarker.js``, the ``classic`` and ``block`` heads) pulls
@@ -907,8 +911,8 @@ def _reach(keys: 'dict[str, str]') -> 'float':
     return (size + width) * (0.75 if head in ('classic', 'classicThin') else 1) + width * 1.118
 
 
-def _head(base: 'tuple[float, float]', unit: 'tuple[float, float]',
-          keys: 'dict[str, str]') -> 'list[tuple[float, float]]':
+def _head(base: tuple[float, float], unit: tuple[float, float],
+          keys: dict[str, str]) -> list[tuple[float, float]]:
     """The outline of the ``block`` arrowhead draw.io draws where a link's line stops, at ``base``, heading
     along ``unit``.
 
@@ -923,14 +927,14 @@ def _head(base: 'tuple[float, float]', unit: 'tuple[float, float]',
             (x + uy * length / 2, y - ux * length / 2)]
 
 
-def _middle(route: 'list[tuple[float, float]]') -> 'tuple[float, float]':
+def _middle(route: list[tuple[float, float]]) -> tuple[float, float]:
     """Where draw.io centres an edge's label on its ``route``, from end point to end point.
 
     ``getPoint`` (``mxGraphView.js``) goes half the route's length along it, rounded half
     up as JavaScript's ``Math.round`` rounds, as is each segment's end it passes.
 
     """
-    lengths = [((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 for (ax, ay), (bx, by) in zip(route, route[1:])]
+    lengths = [((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 for (ax, ay), (bx, by) in itertools.pairwise(route)]
     half, passed, index = int(sum(lengths) / 2 + 0.5), 0.0, 0
     while index < len(lengths) - 1 and half >= int(passed + lengths[index] + 0.5):
         passed, index = passed + lengths[index], index + 1
@@ -939,27 +943,27 @@ def _middle(route: 'list[tuple[float, float]]') -> 'tuple[float, float]':
     return ax + (bx - ax) * share, ay + (by - ay) * share
 
 
-def _vertices(cells: 'list[ET.Element]') -> 'list[tuple[ET.Element, ET.Element]]':
+def _vertices(cells: list[ET.Element]) -> list[tuple[ET.Element, ET.Element]]:
     """Each vertex among a ``.drawio``'s ``cells`` with its geometry, in order."""
     return [(cell, geometry) for cell in cells if cell.get('vertex') == '1'
             for geometry in [cell.find('mxGeometry')] if geometry is not None]
 
 
-def _boxes(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]'
-           ) -> 'list[tuple[ET.Element, Optional[tuple[float, float]]]]':
+def _boxes(drawn: list[tuple[ET.Element, tuple[float, float] | None]]
+           ) -> list[tuple[ET.Element, tuple[float, float] | None]]:
     """Each stroked ``<rect>`` of an export, as :func:`_shifted` reads it: the n-th draws the n-th vertex."""
     return [(element, shift) for element, shift in drawn if element.tag == f'{SVG}rect'
             if _paint(element).get('stroke', 'none') != 'none']
 
 
-def _links(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]'
-           ) -> 'list[tuple[ET.Element, Optional[tuple[float, float]]]]':
+def _links(drawn: list[tuple[ET.Element, tuple[float, float] | None]]
+           ) -> list[tuple[ET.Element, tuple[float, float] | None]]:
     """Each unfilled ``<path>`` of an export, as :func:`_shifted` reads it: the n-th draws the n-th edge."""
     return [(element, shift) for element, shift in drawn if element.tag == f'{SVG}path'
             if _paint(element).get('fill') == 'none']
 
 
-def _heads(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]') -> 'list[list[tuple[float, float]]]':
+def _heads(drawn: list[tuple[ET.Element, tuple[float, float] | None]]) -> list[list[tuple[float, float]]]:
     """The outline of each filled and closed ``<path>`` of an export, as draw.io draws an arrowhead, under its
     translation; one under another transform, or unread by :func:`_route`, is left out."""
     closed = [(element.get('d', '').strip(), shift) for element, shift in drawn if element.tag == f'{SVG}path'
@@ -968,12 +972,12 @@ def _heads(drawn: 'list[tuple[ET.Element, Optional[tuple[float, float]]]]') -> '
             for outline in [_route(d[:-1], shift)] if outline is not None]
 
 
-def _same(got: 'list[tuple[float, float]]', want: 'list[tuple[float, float]]') -> 'bool':
+def _same(got: list[tuple[float, float]], want: list[tuple[float, float]]) -> bool:
     """Whether two lists of points match, point by point, to :data:`EPS`."""
     return len(got) == len(want) and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= EPS for a, b in zip(got, want))
 
 
-def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
+def _misplaced(directory: pathlib.Path) -> list[str]:
     """Each cell of a ``.drawio`` its export draws elsewhere, at one offset for the whole export.
 
     The n-th vertex is the export's n-th stroked ``<rect>``, and the n-th link its n-th
@@ -999,22 +1003,22 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
         if source.stem.endswith(TWIN):
             continue
         cells = list(ET.parse(source).getroot().iter('mxCell'))
-        boxes = {}  # type: dict[str, tuple[float, float, float, float]]
+        boxes: dict[str, tuple[float, float, float, float]] = {}
         for cell, geometry in _vertices(cells):
             x, y, width, height = (float(geometry.get(key, '0')) for key in ('x', 'y', 'width', 'height'))
             corner = boxes.get(cell.get('parent', ''), (0.0, 0.0))
             boxes[cell.get('id', '')] = (corner[0] + x, corner[1] + y, width, height)
-        links = []  # type: list[tuple[str, Optional[list[tuple[float, float]]]]]
-        heads = {}  # type: dict[str, list[tuple[float, float]]]
-        labels = {}  # type: dict[str, list[tuple[str, tuple[float, float]]]]
-        sizes = {}  # type: dict[str, float]
-        backs = {}  # type: dict[str, str]
+        links: list[tuple[str, list[tuple[float, float]] | None]] = []
+        heads: dict[str, list[tuple[float, float]]] = {}
+        labels: dict[str, list[tuple[str, tuple[float, float]]]] = {}
+        sizes: dict[str, float] = {}
+        backs: dict[str, str] = {}
         for cell in cells:
             if cell.get('edge') != '1':
                 continue
             ident = cell.get('id', '')
             keys = dict(token.partition('=')[::2] for token in cell.get('style', '').split(';') if token)
-            ends = []  # type: list[tuple[float, float]]
+            ends: list[tuple[float, float]] = []
             for side, terminal in (('exit', 'source'), ('entry', 'target')):
                 box = boxes.get(cell.get(terminal, ''))
                 if box is None or f'{side}X' not in keys or f'{side}Y' not in keys:
@@ -1083,7 +1087,7 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
                 found.append(f'{export.name}: draws {len(paths)} links for the {len(links)} edges '
                              f'of {source.name}')
                 continue
-            texts = {}  # type: dict[tuple[str, ...], list[tuple[list[ET.Element], list[ET.Element]]]]
+            texts: dict[tuple[str, ...], list[tuple[list[ET.Element], list[ET.Element]]]] = {}
             for group in root.iter():
                 lines = [child for child in group if child.tag == f'{SVG}text']
                 if lines:
@@ -1125,7 +1129,7 @@ def _misplaced(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _measure(value: 'Optional[str | float]') -> 'Optional[str]':
+def _measure(value: str | float | None) -> str | None:
     """A length as ``%g`` to the precision an export keeps, so ``23``, ``23.0`` and ``23px`` read alike;
     :data:`None` stays, and a value that is no number reads as written."""
     if value is None:
@@ -1136,13 +1140,13 @@ def _measure(value: 'Optional[str | float]') -> 'Optional[str]':
         return str(value).strip()
 
 
-def _dashes(pattern: 'str') -> 'str':
+def _dashes(pattern: str) -> str:
     """A dash pattern as its lengths by :func:`_measure`, a space apart, as SVG or draw.io spells it."""
     return ' '.join(str(_measure(length)) for length in pattern.replace(',', ' ').split())
 
 
-def _stroke(keys: 'dict[str, str]', element: 'ET.Element',
-            parents: 'dict[ET.Element, ET.Element]') -> 'dict[str, tuple[Optional[str], Optional[str]]]':
+def _stroke(keys: dict[str, str], element: ET.Element,
+            parents: dict[ET.Element, ET.Element]) -> dict[str, tuple[str | None, str | None]]:
     """How ``element`` strokes a cell, against how the cell's style ``keys`` would, by SVG key.
 
     It takes the cell's ``strokeWidth``, and a ``stroke-dasharray`` of its ``dashPattern``
@@ -1158,8 +1162,8 @@ def _stroke(keys: 'dict[str, str]', element: 'ET.Element',
     }
 
 
-def _box_look(keys: 'dict[str, str]', geometry: 'ET.Element', rect: 'ET.Element',
-              parents: 'dict[ET.Element, ET.Element]') -> 'dict[str, tuple[Optional[str], Optional[str]]]':
+def _box_look(keys: dict[str, str], geometry: ET.Element, rect: ET.Element,
+              parents: dict[ET.Element, ET.Element]) -> dict[str, tuple[str | None, str | None]]:
     """How ``rect`` draws a cell, against how the cell's style ``keys`` and ``geometry`` would, by SVG key.
 
     It takes :func:`_stroke`'s keys, and an ``rx`` and ``ry`` only on a rounded cell,
@@ -1175,8 +1179,8 @@ def _box_look(keys: 'dict[str, str]', geometry: 'ET.Element', rect: 'ET.Element'
             'ry': (_measure(corners.get('ry')), corner)}
 
 
-def _label_look(keys: 'dict[str, str]', rect: 'ET.Element', frame: 'ET.Element',
-                parents: 'dict[ET.Element, ET.Element]') -> 'dict[str, tuple[Optional[str], Optional[str]]]':
+def _label_look(keys: dict[str, str], rect: ET.Element, frame: ET.Element,
+                parents: dict[ET.Element, ET.Element]) -> dict[str, tuple[str | None, str | None]]:
     """How the HTML label ``frame`` sits on its box ``rect`` and renders, against how its cell's would.
 
     It is italic only where the cell's ``fontStyle`` has the italic bit, 2, never bold,
@@ -1202,7 +1206,7 @@ def _label_look(keys: 'dict[str, str]', rect: 'ET.Element', frame: 'ET.Element',
     }
 
 
-def _misdrawn(directory: 'pathlib.Path') -> 'list[str]':
+def _misdrawn(directory: pathlib.Path) -> list[str]:
     """Each box, link or HTML label an export draws off its cell's look, both twins read against ``<name>.drawio``.
 
     Boxes and links pair with vertices and edges as in :func:`_misplaced`, which names a
@@ -1230,7 +1234,7 @@ def _misdrawn(directory: 'pathlib.Path') -> 'list[str]':
                               f'not {want}' for key, (got, want) in _stroke(keys, path, parents).items() if got != want]
             if len(rects) != len(vertices):
                 continue
-            frames = {}  # type: dict[tuple[str, ...], list[ET.Element]]
+            frames: dict[tuple[str, ...], list[ET.Element]] = {}
             for frame in root.iter(f'{SVG}foreignObject'):
                 frames.setdefault(tuple(line.strip() for line in _lines(frame) if line.strip()), []).append(frame)
             for (cell, geometry), rect in zip(vertices, rects):
@@ -1246,14 +1250,14 @@ def _misdrawn(directory: 'pathlib.Path') -> 'list[str]':
     return found
 
 
-def _point(point: 'tuple[float, float]') -> 'str':
+def _point(point: tuple[float, float]) -> str:
     """A point as ``(x, y)``, to the precision an export keeps."""
     return f'({round(point[0], 2):g}, {round(point[1], 2):g})'
 
 
-def _page_directives() -> 'list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]]':
+def _page_directives() -> list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]]:
     """Each page's embeds in page order, as (page, ``figure`` or ``image``, file named, alt text, classes)."""
-    found = []  # type: list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]]
+    found: list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]] = []
     for page in sorted(SOURCE_DIR.rglob('*.rst')):
         text = page.read_text(encoding='utf-8')
         kinds = [match['kind'] for match in map(DIRECTIVE.match, text.splitlines()) if match is not None]
@@ -1262,8 +1266,8 @@ def _page_directives() -> 'list[tuple[str, str, pathlib.Path, str, tuple[str, ..
     return found
 
 
-def _unswitched(embeds: 'list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]]',
-                directory: 'pathlib.Path') -> 'list[str]':
+def _unswitched(embeds: list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]],
+                directory: pathlib.Path) -> list[str]:
     """Each page's diagram not shown as a pair: its export under ``only-light``, then directly its twin under
     ``only-dark``, the same directive with the same ``:alt:``.
 
@@ -1277,7 +1281,7 @@ def _unswitched(embeds: 'list[tuple[str, str, pathlib.Path, str, tuple[str, ...]
     found = []
     for index, (page, kind, stem, alt, classes) in enumerate(shown):
         dark = stem.endswith(TWIN)
-        other, want = (stem[:-len(TWIN)], 'only-dark') if dark else (f'{stem}{TWIN}', 'only-light')
+        other, want = (stem.removesuffix(TWIN), 'only-dark') if dark else (f'{stem}{TWIN}', 'only-light')
         if (page, other) not in stems:
             found.append(f'{page}: shows {stem}{EXPORT} without {other}{EXPORT}')
         if want not in classes:
@@ -1298,25 +1302,25 @@ def _unswitched(embeds: 'list[tuple[str, str, pathlib.Path, str, tuple[str, ...]
 class DiagramSourceTests(unittest.TestCase):
     """Each diagram's ``.drawio`` and ``.svg`` sit side by side."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
 
-    def test_the_directory_holds_a_diagram(self) -> 'None':
+    def test_the_directory_holds_a_diagram(self) -> None:
         """A moved or emptied directory would leave every check of it passing vacuously."""
         self.assertTrue(DIAGRAMS.is_dir(), f'{DIAGRAMS} does not exist')
         self.assertTrue(any(DIAGRAMS.glob(f'*{SOURCE}')), f'{DIAGRAMS} holds no {SOURCE} diagram')
 
-    def test_every_export_has_its_source(self) -> 'None':
+    def test_every_export_has_its_source(self) -> None:
         """An SVG without its ``.drawio`` cannot be edited and re-exported."""
         self.assertEqual(_unpaired(DIAGRAMS)[0], [],
                          f'commit the {SOURCE} source beside each of these {EXPORT} exports')
 
-    def test_every_source_has_its_export(self) -> 'None':
+    def test_every_source_has_its_export(self) -> None:
         """A ``.drawio`` without its SVG is a diagram no page can embed."""
         self.assertEqual(_unpaired(DIAGRAMS)[1], [],
                          f'export each of these {SOURCE} sources to {EXPORT} beside it')
 
-    def test_the_pairing_reports_each_side(self) -> 'None':
+    def test_the_pairing_reports_each_side(self) -> None:
         """Absent and empty directories pass, and an unpaired file is named, a dark twin without its own source too."""
         with tempfile.TemporaryDirectory() as scratch:
             directory = pathlib.Path(scratch) / 'diagrams'
@@ -1332,11 +1336,11 @@ class DiagramSourceTests(unittest.TestCase):
 class DiagramExportTests(unittest.TestCase):
     """Each export was made from the ``.drawio`` committed beside it (#298)."""
 
-    def test_every_export_carries_its_source(self) -> 'None':
+    def test_every_export_carries_its_source(self) -> None:
         docs()
         self.assertEqual(_stale(DIAGRAMS), [])
 
-    def test_a_stale_export_is_named(self) -> 'None':
+    def test_a_stale_export_is_named(self) -> None:
         """A copy draw.io stamped passes; an edited source, a missing or compressed copy, a twin carrying
         its light diagram and a compressed source each fail."""
         page = ('<mxfile><diagram id="p"><mxGraphModel><root><mxCell id="0"/>'
@@ -1349,7 +1353,7 @@ class DiagramExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             directory = pathlib.Path(scratch)
 
-            def pair(name: 'str', source: 'str', content: 'Optional[str]') -> 'None':
+            def pair(name: str, source: str, content: str | None) -> None:
                 (directory / f'{name}{SOURCE}').write_text(source, encoding='utf-8')
                 svg = ET.Element('svg', {} if content is None else {'content': content})
                 ET.ElementTree(svg).write(directory / f'{name}{EXPORT}', encoding='unicode')
@@ -1374,18 +1378,18 @@ class DiagramExportTests(unittest.TestCase):
 class DiagramEmbedTests(unittest.TestCase):
     """Each export is shown somewhere, and a page shows it with an ``:alt:``."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
         #: Each page's diagram embeds, as (page, file named, alt text, classes).
         self.embeds = _page_embeds()
 
-    def test_every_page_embed_has_alt_text(self) -> 'None':
+    def test_every_page_embed_has_alt_text(self) -> None:
         """Without an ``:alt:``, a reader who cannot see the diagram gets nothing."""
         missing = [f'{page.relative_to(ROOT)}: {path.name}'
                    for page, path, alt, _ in self.embeds if path.parent == DIAGRAMS.resolve() and not alt]
         self.assertEqual(missing, [], 'give each of these figures an :alt: saying what it shows')
 
-    def test_every_export_is_embedded(self) -> 'None':
+    def test_every_export_is_embedded(self) -> None:
         """An export nothing embeds is a diagram nobody sees, left to go stale; a README ``<source>`` counts."""
         readme = {link for _, url, sources in _readme_images(README.read_text(encoding='utf-8'))
                   for link in (url, *(srcset for _, srcset in sources))}
@@ -1394,7 +1398,7 @@ class DiagramEmbedTests(unittest.TestCase):
                    if path.resolve() not in shown and f'{RAW}{path.relative_to(ROOT).as_posix()}' not in readme]
         self.assertEqual(unshown, [], 'embed each of these exports on a page or in the README')
 
-    def test_the_parser_reads_each_option_form(self) -> 'None':
+    def test_the_parser_reads_each_option_form(self) -> None:
         """An ``:alt:`` is found among other options and over its continuation lines, and the
         classes are a figure's ``:figclass:`` and an image's ``:class:``.
 
@@ -1421,16 +1425,16 @@ class DiagramEmbedTests(unittest.TestCase):
 class ReadmeImageTests(unittest.TestCase):
     """Each README image renders on GitHub and on PyPI alike."""
 
-    def test_every_readme_image_is_a_raw_url_on_main(self) -> 'None':
+    def test_every_readme_image_is_a_raw_url_on_main(self) -> None:
         """PyPI resolves no relative path, and should show released files."""
         text = README.read_text(encoding='utf-8')
         self.assertEqual(_readme_faults(text, ROOT, tree=_workflows.WORKFLOWS.is_dir()), [])
 
-    def test_every_readme_diagram_carries_its_dark_twin(self) -> 'None':
+    def test_every_readme_diagram_carries_its_dark_twin(self) -> None:
         """Without it, GitHub's dark mode shows the light export on a white card."""
         self.assertEqual(_readme_untwinned(README.read_text(encoding='utf-8')), [])
 
-    def test_the_check_reports_each_fault(self) -> 'None':
+    def test_the_check_reports_each_fault(self) -> None:
         """A missing alt, a ``develop`` URL, a relative path and a missing file are each named, and a relative path
         in each form an image takes: with a title, by a full, collapsed or shortcut reference to a definition, its
         label matched in any case and its URL in angle brackets or not, and in an ``<img>`` or a ``<picture>``'s
@@ -1462,7 +1466,7 @@ class ReadmeImageTests(unittest.TestCase):
                                'held-source', 'quoted', 'quoted-source')],
             ])
 
-    def test_the_check_reads_a_picture(self) -> 'None':
+    def test_the_check_reads_a_picture(self) -> None:
         """A picture's ``<img>`` and ``<source>`` are each checked, and a diagram needs its dark twin there."""
         with tempfile.TemporaryDirectory() as scratch:
             root = pathlib.Path(scratch)
@@ -1487,7 +1491,7 @@ class ReadmeImageTests(unittest.TestCase):
                 f'{dark}: is a dark twin, so it belongs in a <source>',
             ])
 
-    def test_the_check_without_the_tree_skips_only_the_file(self) -> 'None':
+    def test_the_check_without_the_tree_skips_only_the_file(self) -> None:
         """As in the source distribution: the alt and URL faults stand, a missing file does not."""
         with tempfile.TemporaryDirectory() as scratch:
             develop = RAW.replace('/main/', '/develop/')
@@ -1501,16 +1505,16 @@ class ReadmeImageTests(unittest.TestCase):
 class ReadmeLinkTests(unittest.TestCase):
     """Each README link resolves on GitHub and on PyPI alike (#272)."""
 
-    def test_the_readme_has_a_link(self) -> 'None':
+    def test_the_readme_has_a_link(self) -> None:
         """A README whose links the parser misses would pass the check below vacuously."""
         self.assertTrue(_readme_links(README.read_text(encoding='utf-8')), 'README.md has no link')
 
-    def test_every_readme_link_is_absolute(self) -> 'None':
+    def test_every_readme_link_is_absolute(self) -> None:
         """PyPI resolves no relative path, and should show released files."""
         text = README.read_text(encoding='utf-8')
         self.assertEqual(_readme_link_faults(text, ROOT, tree=_workflows.WORKFLOWS.is_dir()), [])
 
-    def test_the_check_reports_each_fault(self) -> 'None':
+    def test_the_check_reports_each_fault(self) -> None:
         """A relative path, a ``develop`` link and a missing file are each named, in Markdown and in an ``<a>``;
         a fragment, another site and an image pass, and without the tree only the file goes unchecked. A relative
         path is named in each form a link takes: by a full, collapsed or shortcut reference to a definition, its
@@ -1542,7 +1546,7 @@ class ReadmeLinkTests(unittest.TestCase):
             self.assertEqual(_readme_link_faults(text, root), faults)
             self.assertEqual(_readme_link_faults(text, root, tree=False), faults[:2] + faults[3:])
 
-    def test_a_link_read_where_none_renders_fails_safe(self) -> 'None':
+    def test_a_link_read_where_none_renders_fails_safe(self) -> None:
         """A code span, a fenced block, an HTML comment and a definition on a paragraph's continuation line are read
         as Markdown too, which only adds faults, since a reference checks every definition of its label: one read
         in a fenced block hides none after it."""
@@ -1554,7 +1558,7 @@ class ReadmeLinkTests(unittest.TestCase):
                 f'{name}/: not an absolute URL'
                 for name in ('code', 'fenced', 'shadow', 'code', 'continued', 'commented')])
 
-    def test_a_quote_opens_a_value_only_after_its_equals_sign(self) -> 'None':
+    def test_a_quote_opens_a_value_only_after_its_equals_sign(self) -> None:
         """As HTML reads a tag, a quote inside an unquoted value is text, though a later quote follows, and a quote
         never closed opens no value: that tag ends at its first ``>`` and names no ``href``, as CommonMark writes
         it as text."""
@@ -1567,7 +1571,7 @@ class ReadmeLinkTests(unittest.TestCase):
         self.assertEqual(ANCHOR.search(unclosed)['attributes'], ' href="rel/')
         self.assertEqual(_readme_links(unclosed), [])
 
-    def test_a_tag_with_no_end_fails_fast(self) -> 'None':
+    def test_a_tag_with_no_end_fails_fast(self) -> None:
         """A tag has one parse (:data:`HELD`), so a search for an ``<a>``, an ``<img>`` or a ``<picture>`` with no
         ``>``, or a ``<picture>`` with no ``</picture>``, fails in linear time, not trying every split of its
         quoted values; each runs in a subprocess, which a timeout stops."""
@@ -1586,51 +1590,51 @@ class ReadmeLinkTests(unittest.TestCase):
 class DiagramThemeTests(unittest.TestCase):
     """Each draw.io diagram takes the docs' Mermaid theme, so the two kinds look alike (#246)."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
 
-    def test_every_cell_is_in_the_theme(self) -> 'None':
+    def test_every_cell_is_in_the_theme(self) -> None:
         self.assertEqual(_off_theme(DIAGRAMS, OVERRIDES), [])
 
-    def test_every_dark_twin_only_recolours_its_light_diagram(self) -> 'None':
+    def test_every_dark_twin_only_recolours_its_light_diagram(self) -> None:
         """A ``-dark.drawio`` drawn apart from its light one is a second diagram to keep in step."""
         self.assertEqual(_drift(DIAGRAMS), [])
 
-    def test_every_model_stays_light(self) -> 'None':
+    def test_every_model_stays_light(self) -> None:
         """A draw.io re-export would otherwise invert the theme for a dark viewer, drop the light export's
         page, paint one behind its twin or shadow each shape."""
         self.assertEqual(_not_light(DIAGRAMS), [])
 
-    def test_every_export_is_in_the_theme(self) -> 'None':
+    def test_every_export_is_in_the_theme(self) -> None:
         """An export not redrawn from its restyled source still shows the old look."""
         self.assertEqual(_off_theme_exports(DIAGRAMS), [])
 
-    def test_every_export_has_its_dark_twin(self) -> 'None':
+    def test_every_export_has_its_dark_twin(self) -> None:
         """Without one, furo's dark mode shows the light export beside Mermaid's dark diagrams."""
         self.assertEqual(_untwinned(DIAGRAMS), ([], []))
 
-    def test_every_twin_repaints_its_export(self) -> 'None':
+    def test_every_twin_repaints_its_export(self) -> None:
         """A twin drawn from other geometry, or in a colour off the dark theme, is another diagram."""
         self.assertEqual(_twin_faults(DIAGRAMS), [])
 
-    def test_every_export_draws_its_sources_cells(self) -> 'None':
+    def test_every_export_draws_its_sources_cells(self) -> None:
         """An export not redrawn after an edit to its source shows the diagram as it was."""
         self.assertEqual(_undrawn(DIAGRAMS), [])
 
-    def test_every_export_places_its_sources_cells(self) -> 'None':
+    def test_every_export_places_its_sources_cells(self) -> None:
         """An export not redrawn after a box or a link moved shows each, with its arrowhead and label, where it
         was."""
         self.assertEqual(_misplaced(DIAGRAMS), [])
 
-    def test_every_export_draws_each_cell_in_its_look(self) -> 'None':
+    def test_every_export_draws_each_cell_in_its_look(self) -> None:
         """An export restyled by hand, or not redrawn after a cell was, shows a look its source does not have."""
         self.assertEqual(_misdrawn(DIAGRAMS), [])
 
-    def test_every_page_shows_both_twins(self) -> 'None':
+    def test_every_page_shows_both_twins(self) -> None:
         """Each mode shows one twin, so a page shows the pair, alike but for each one's furo class."""
         self.assertEqual(_unswitched(_page_directives(), DIAGRAMS.resolve()), [])
 
-    def test_an_off_theme_cell_is_named(self) -> 'None':
+    def test_an_off_theme_cell_is_named(self) -> None:
         """A wrong colour, font, weight, corner, link width or dash, and a stale override, each fail."""
         font = 'fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#333333;'
         node = f'rounded=0;fillColor=#ECECFF;strokeColor=#9370DB;{font}'
@@ -1667,7 +1671,7 @@ class DiagramThemeTests(unittest.TestCase):
             overrides['page']['gone'] = STADIUM
             self.assertEqual(_off_theme(directory, overrides)[-1], 'page.drawio: the override for gone names no cell')
 
-    def test_a_dark_cell_takes_the_dark_palette(self) -> 'None':
+    def test_a_dark_cell_takes_the_dark_palette(self) -> None:
         """A twin's source passes in the dark theme, taking the overrides listed under its light name, and a
         light colour in it fails."""
         font = 'fontFamily=Trebuchet MS,Verdana,Arial,sans-serif;fontSize=16;fontColor=#CCCCCC;'
@@ -1693,14 +1697,14 @@ class DiagramThemeTests(unittest.TestCase):
                 'page-dark.drawio: ink has strokeColor=#333333, not #D3D3D3',
             ])
 
-    def test_a_drifted_twin_is_named(self) -> 'None':
+    def test_a_drifted_twin_is_named(self) -> None:
         """A recoloured cell passes; a moved, relabelled, restyled, dropped or added one fails, and a twin's
         source without its light one is left to the pairing."""
 
-        def page(cells: 'str') -> 'str':
+        def page(cells: str) -> str:
             return f'<mxfile><diagram><mxGraphModel><root>{cells}</root></mxGraphModel></diagram></mxfile>'
 
-        def cell(name: 'str', style: 'str', value: 'str' = 'label', x: 'str' = '0') -> 'str':
+        def cell(name: str, style: str, value: str = 'label', x: str = '0') -> str:
             return (f'<mxCell id="{name}" value="{value}" style="{style}" vertex="1">'
                     f'<mxGeometry x="{x}" y="0" width="80" height="40" as="geometry"/></mxCell>')
 
@@ -1723,7 +1727,7 @@ class DiagramThemeTests(unittest.TestCase):
                 'page-dark.drawio: reshaped differs from page.drawio beyond its colours',
             ])
 
-    def test_a_model_not_kept_light_is_named(self) -> 'None':
+    def test_a_model_not_kept_light_is_named(self) -> None:
         """Adaptive colours left on, a clear page, a page behind a twin, a diagram-wide shadow and a compressed
         diagram each fail; a twin setting no background has none, and a model setting no shadow draws none."""
         model = '<mxfile><diagram><mxGraphModel {}><root/></mxGraphModel></diagram></mxfile>'
@@ -1747,7 +1751,7 @@ class DiagramThemeTests(unittest.TestCase):
                 'shaded.drawio: its model has shadow=1, not 0',
             ])
 
-    def test_an_off_theme_export_is_named(self) -> 'None':
+    def test_an_off_theme_export_is_named(self) -> None:
         """An inherited font and setting, a shortened colour, a backdrop on the ``<svg>`` in each spelling, the
         full-size ``<rect>`` a draw.io export draws on it and an HTML label in the theme pass; a lost backdrop, that
         ``<rect>`` in another colour or not full-size, a paint off its role or the theme, an old font or setting and
@@ -1755,7 +1759,7 @@ class DiagramThemeTests(unittest.TestCase):
 
         """
 
-        def label(text: 'str', ink: 'str', extra: 'str' = '') -> 'str':
+        def label(text: str, ink: str, extra: str = '') -> str:
             return (f'<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="align-items:unsafe center;'
                     f'justify-content:unsafe center;font-size:0;text-align:center;color:{ink}">'
                     f'<div style="font-size:16px;font-family:\'Trebuchet MS\',Verdana,Arial,sans-serif;color:{ink};'
@@ -1828,7 +1832,7 @@ class DiagramThemeTests(unittest.TestCase):
                 'tinted.svg: a <rect> has fill=#F5F5F5, not a light theme colour',
             ])
 
-    def test_the_twinning_reports_each_side(self) -> 'None':
+    def test_the_twinning_reports_each_side(self) -> None:
         """An absent directory passes, an export or a twin alone is named, and each needs its own source."""
         with tempfile.TemporaryDirectory() as scratch:
             directory = pathlib.Path(scratch) / 'diagrams'
@@ -1839,7 +1843,7 @@ class DiagramThemeTests(unittest.TestCase):
             self.assertEqual(_untwinned(directory), (['light'], ['dark']))
             self.assertEqual(_unpaired(directory), (['dark-dark', 'light', 'paired', 'paired-dark'], ['source']))
 
-    def test_a_twin_drawn_differently_is_named(self) -> 'None':
+    def test_a_twin_drawn_differently_is_named(self) -> None:
         """A repainted twin passes, carrying its own source's copy too or lacking the full-size ``<rect>`` a draw.io
         export draws, and a label's ``<g>`` takes the ink round the label's own background; another or an extra
         shape, the backdrop, a colour off its role and a lost paint fail."""
@@ -1881,7 +1885,7 @@ class DiagramThemeTests(unittest.TestCase):
                 'moved-dark.svg: draws other shapes than moved.svg',
             ])
 
-    def test_a_restyled_twin_is_named(self) -> 'None':
+    def test_a_restyled_twin_is_named(self) -> None:
         """write-cycle's twin as committed passes; one with a label moved, set in italics or aligned left fails."""
         light = (DIAGRAMS / f'write-cycle{EXPORT}').read_text(encoding='utf-8')
         dark = (DIAGRAMS / f'write-cycle{TWIN}{EXPORT}').read_text(encoding='utf-8')
@@ -1898,7 +1902,7 @@ class DiagramThemeTests(unittest.TestCase):
             self.assertEqual(_twin_faults(directory), [f'{name}-dark.svg: draws other shapes than {name}.svg'
                                                        for name in ('italic', 'left', 'moved')])
 
-    def test_an_export_off_its_source_is_named(self) -> 'None':
+    def test_an_export_off_its_source_is_named(self) -> None:
         """A label drawn in ``<text>`` or as draw.io's HTML, a line to each ``<br>``, passes; a lost label, an
         added one and a box of no cell's size each fail, in either twin, which is read against the light source
         alone."""
@@ -1924,7 +1928,7 @@ class DiagramThemeTests(unittest.TestCase):
                 'page-dark.svg: draws no box the size of box in page.drawio',
             ])
 
-    def test_a_misplaced_cell_is_named(self) -> 'None':
+    def test_a_misplaced_cell_is_named(self) -> None:
         """A box, a link or its arrowhead off its source, at the export's one offset, is named in either twin,
         which is read against the light source alone; a cell inside a vertex is placed from that vertex's
         corner."""
@@ -1933,7 +1937,7 @@ class DiagramThemeTests(unittest.TestCase):
                 '<mxGeometry relative="1">{}</mxGeometry></mxCell>')
         page = '<mxfile><diagram><mxGraphModel><root>{}</root></mxGraphModel></diagram></mxfile>'
 
-        def source(a: 'int' = 0, bend: 'int' = 250, start: 'str' = 'exitX=0.5;exitY=1;') -> 'str':
+        def source(a: int = 0, bend: int = 250, start: str = 'exitX=0.5;exitY=1;') -> str:
             return page.format(
                 cell.format('a', a, 0) + cell.format('b', 0, 100) + cell.format('c', 200, 100)
                 + link.format('ab', 'b', f'endArrow=block;endSize=7;{start}', '')
@@ -1985,7 +1989,7 @@ class DiagramThemeTests(unittest.TestCase):
                 'short.svg: draws 2 boxes for the 3 vertices of short.drawio',
             ])
 
-    def test_a_cell_drawn_off_its_look_is_named(self) -> 'None':
+    def test_a_cell_drawn_off_its_look_is_named(self) -> None:
         """write-cycle as committed passes; in either twin, a stadium without its round ends, a square box dashed,
         stroked wider or rounded, and a label moved, narrowed, bold or italic on an upright cell each fail."""
         edits = {
@@ -2023,7 +2027,7 @@ class DiagramThemeTests(unittest.TestCase):
                 f'write-cycle-dark.svg: labels seek {cell} font-style=italic, not normal',
             ])
 
-    def test_an_abstract_cell_drawn_plain_is_named(self) -> 'None':
+    def test_an_abstract_cell_drawn_plain_is_named(self) -> None:
         """A cell styled as :data:`ABSTRACT` passes drawn dashed with its label in italics, and fails drawn without
         either; a dash pattern is read in either spelling."""
         style = f'dashed=1;dashPattern={ABSTRACT["dashPattern"]};fixDash=1;fontStyle={ABSTRACT["fontStyle"]};'
@@ -2043,7 +2047,7 @@ class DiagramThemeTests(unittest.TestCase):
                 'page-dark.svg: labels base of page.drawio with font-style=normal, not italic',
             ])
 
-    def _write_cycle(self, edits: 'dict[str, tuple[tuple[str, str, str], ...]]') -> 'pathlib.Path':
+    def _write_cycle(self, edits: dict[str, tuple[tuple[str, str, str], ...]]) -> pathlib.Path:
         """A scratch copy of write-cycle's files, in each one named the first ``old`` from its one ``anchor`` on
         made ``new``."""
         directory = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -2056,7 +2060,7 @@ class DiagramThemeTests(unittest.TestCase):
             (directory / path.name).write_text(text, encoding='utf-8')
         return directory
 
-    def test_a_cell_keyed_off_the_theme_is_named(self) -> 'None':
+    def test_a_cell_keyed_off_the_theme_is_named(self) -> None:
         """In either twin's source, a key off :data:`ALLOWED` fails: a shadow, an opacity, an alignment and a label
         border each draw what the theme does not."""
         init = 'id="init" value="a dumper is created on its file" style="'
@@ -2071,7 +2075,7 @@ class DiagramThemeTests(unittest.TestCase):
             'write-cycle.drawio: init has opacity=20, off the theme',
         ])
 
-    def test_a_paint_off_its_role_is_named(self) -> 'None':
+    def test_a_paint_off_its_role_is_named(self) -> None:
         """In either twin, a box's fill, a link's stroke, an arrowhead's paints and a link label's background each
         fail in another role's colour, though one of the theme's."""
         directory = self._write_cycle({
@@ -2094,7 +2098,7 @@ class DiagramThemeTests(unittest.TestCase):
             "write-cycle.svg: a <rect> has fill=#ececff, not the light theme's label #E8E8E8",
         ])
 
-    def test_a_label_set_off_the_theme_is_named(self) -> 'None':
+    def test_a_label_set_off_the_theme_is_named(self) -> None:
         """In either twin, a ``<text>`` label in italics, bold or anchored at its start, and an HTML label aligned
         right, set at its box's start either way, at another line height or unwrapped, each fail."""
         directory = self._write_cycle({
@@ -2120,7 +2124,7 @@ class DiagramThemeTests(unittest.TestCase):
             'write-cycle.svg: "raises" has font-weight=bold, not normal',
         ])
 
-    def test_an_effect_off_the_theme_is_named(self) -> 'None':
+    def test_an_effect_off_the_theme_is_named(self) -> None:
         """In either twin, an opacity, a filter, a text decoration and a border each fail."""
         box, label = 'stroke:#9370db"', 'display:inline-block;'
         directory = self._write_cycle({
@@ -2143,7 +2147,7 @@ class DiagramThemeTests(unittest.TestCase):
             'write-cycle.svg: a <rect> has filter=drop-shadow(4px 4px 2px #000), off the theme',
         ])
 
-    def test_a_link_drawn_off_its_look_is_named(self) -> 'None':
+    def test_a_link_drawn_off_its_look_is_named(self) -> None:
         """In either twin, a link stroked wider or dashed fails; an export drawing another number of links is left
         to :func:`_misplaced`, which names the count."""
         wide = ('d="M198 56v24.88"', 'stroke:#333"', 'stroke:#333;stroke-width:4"')
@@ -2162,7 +2166,7 @@ class DiagramThemeTests(unittest.TestCase):
         self.assertEqual(_misdrawn(directory), [])
         self.assertIn('write-cycle.svg: draws 9 links for the 10 edges of write-cycle.drawio', _misplaced(directory))
 
-    def test_a_misplaced_head_or_label_is_named(self) -> 'None':
+    def test_a_misplaced_head_or_label_is_named(self) -> None:
         """In either twin, an arrowhead deleted, drawn larger or moved off its link's end, and a link's label moved
         off its midpoint, away from its background too, each fail."""
         head = ('<path d="m198 88.88-4-8h8z" fill="#333333" stroke="#333333" stroke-miterlimit="10" '
@@ -2183,7 +2187,7 @@ class DiagramThemeTests(unittest.TestCase):
             f'write-cycle-dark.svg: ends undo-done {ends} (349.62, 213.5) (357.62, 209.5) (357.62, 217.5)',
         ])
 
-    def test_a_label_background_off_its_text_is_named(self) -> 'None':
+    def test_a_label_background_off_its_text_is_named(self) -> None:
         """A link label's background moved or shrunk alike in both twins fails, though the twins still draw the same
         shapes."""
         anchors = {f'write-cycle{EXPORT}': '<rect fill="#E8E8E8"', f'write-cycle{TWIN}{EXPORT}': '<rect fill="#585858"'}
@@ -2197,7 +2201,7 @@ class DiagramThemeTests(unittest.TestCase):
                     f'write-cycle{side}{EXPORT}: backs encode-undo of write-cycle.drawio from {box}, '
                     'not round "raises" at (447, 380)' for side in ('', TWIN)])
 
-    def test_a_missing_label_background_is_named(self) -> 'None':
+    def test_a_missing_label_background_is_named(self) -> None:
         """A link label's background deleted from both twins fails, though the twins still draw the same shapes."""
         backgrounds = {
             f'write-cycle{EXPORT}': '<rect fill="#E8E8E8" stroke="none" x="423" y="364" width="49" height="20" '
@@ -2211,7 +2215,7 @@ class DiagramThemeTests(unittest.TestCase):
             f'write-cycle{side}{EXPORT}: backs encode-undo of write-cycle.drawio with no box round "raises", '
             'though it sets labelBackgroundColor=#E8E8E8' for side in ('', TWIN)])
 
-    def test_a_route_is_read_in_each_form(self) -> 'None':
+    def test_a_route_is_read_in_each_form(self) -> None:
         """Each link command is read absolute or relative and repeated, as draw.io writes it, a rounded corner
         bending at its control point; another command, or a number out of place, is unread."""
         corner = [(470.0, 110.0), (470.0, 160.0), (450.0, 160.0)]
@@ -2226,14 +2230,14 @@ class DiagramThemeTests(unittest.TestCase):
             with self.subTest(d=d):
                 self.assertIsNone(_route(d, (0.0, 0.0)))
 
-    def test_an_unswitched_embed_is_named(self) -> 'None':
+    def test_an_unswitched_embed_is_named(self) -> None:
         """A lone export, a twin without its class, out of order, in another directive or under another ``:alt:``
         are named; an image elsewhere passes, between a pair too."""
         directory, photo = pathlib.Path('/diagrams'), pathlib.Path('/elsewhere/a.svg')
         light, dark = directory / 'a.svg', directory / 'a-dark.svg'
 
-        def pair(page: 'str', kind: 'str' = 'figure', alt: 'str' = 'A'
-                 ) -> 'list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]]':
+        def pair(page: str, kind: str = 'figure', alt: str = 'A'
+                 ) -> list[tuple[str, str, pathlib.Path, str, tuple[str, ...]]]:
             return [(page, 'figure', light, 'A', ('only-light',)), (page, kind, dark, alt, ('only-dark',))]
 
         embeds = [

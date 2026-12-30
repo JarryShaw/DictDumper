@@ -3,8 +3,9 @@
 
 :mod:`dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper`, the
 abstract base class of every dumper: :class:`~dictdumper.formats.json.JSON`,
-:class:`~dictdumper.formats.plist.PLIST`, :class:`~dictdumper.formats.tree.Tree`
-and :class:`~dictdumper.formats.xml.XML`.
+:class:`~dictdumper.formats.jsonl.JSONL`, :class:`~dictdumper.formats.plist.PLIST`,
+:class:`~dictdumper.formats.toml.TOML`, :class:`~dictdumper.formats.tree.Tree`,
+:class:`~dictdumper.formats.xml.XML` and :class:`~dictdumper.formats.yaml.YAML`.
 
 """
 import abc
@@ -18,11 +19,13 @@ import fractions
 import ipaddress
 import os
 import pathlib
+import sys
 import types
 import uuid
 import warnings
 import zoneinfo
-from typing import Any, Callable, ClassVar, Self, TextIO, TypeAlias, cast, overload
+from collections.abc import Callable
+from typing import Any, ClassVar, Self, TextIO, TypeAlias, cast, overload
 
 from dictdumper.toolkit.dumper import (encode_array, encode_complex, encode_deque, encode_enum,
                                        encode_items, encode_namespace, encode_span, encode_text,
@@ -50,6 +53,13 @@ _Writer: TypeAlias = Callable[[Any, TextIO], None]
 #: is refused, so that a cycle among them ends.
 _MAX_STEPS = 100
 
+#: A tuple of :class:`frozendict` (:pep:`814`), built in from Python 3.15, and
+#: empty before it, so that a registry names the type only where it exists.
+_FROZENDICT: tuple[type, ...] = (frozendict,) if sys.version_info >= (3, 15) else ()
+#: A tuple of :class:`sentinel` (:pep:`661`), built in from Python 3.15, and
+#: empty before it, so that a registry names the type only where it exists.
+_SENTINEL: tuple[type, ...] = (sentinel,) if sys.version_info >= (3, 15) else ()
+
 
 class Dumper(abc.ABC):
     """Abstract base class of all dumpers.
@@ -67,11 +77,11 @@ class Dumper(abc.ABC):
     * :meth:`register`, per class, adds or replaces the entry for a type: an
       encoder returning a value the dumper writes, such as a :meth:`make_object`
       record. An entry reaches the subclasses of the dumper it is registered on,
-      so registering on a built-in dumper, as ``JSON.register`` or
+      so registering on a class dictdumper ships, as ``JSON.register`` or
       ``Dumper.register``, changes it for the whole process and warns with
       :exc:`~dictdumper.utilities.warnings.RegistryWarning`. Register on a
       subclass instead: its entry overrides its base's silently, and the
-      built-in dumper keeps its entries.
+      shipped class keeps its entries.
     * :meth:`object_hook`, per instance, converts each value inside a block, but
       not the block itself, before its entry is looked up.
     * :meth:`default`, per instance, converts a value no entry takes, so never
@@ -166,6 +176,11 @@ class Dumper(abc.ABC):
     #:    and common standard library types a format may have no native form for;
     #:    a format with one overrides the record, and neither :meth:`default` nor
     #:    an ``object`` entry sees them (:issue:`151`).
+    #:
+    #: .. versionchanged:: 1.1.0
+    #:
+    #:    Holds the record of a :class:`sentinel`, its text, on Python 3.15 and
+    #:    later, where the type is built in (:issue:`584`).
     __type__: ClassVar[dict[type, _Entry]] = {
         # records of items
         tuple: encode_items,
@@ -187,6 +202,7 @@ class Dumper(abc.ABC):
         # records of text
         types.EllipsisType: encode_text,
         types.NotImplementedType: encode_text,
+        **dict.fromkeys(_SENTINEL, encode_text),
         datetime.time: encode_text,
         decimal.Decimal: encode_text,
         fractions.Fraction: encode_text,
@@ -323,6 +339,12 @@ class Dumper(abc.ABC):
            :attr:`__type__` records on :class:`Dumper`, such as
            :class:`decimal.Decimal`: register one on a subclass, or convert it
            in :meth:`object_hook`, instead (:issue:`151`).
+
+        .. versionchanged:: 1.1.0
+
+           On Python 3.15 and later, it no longer sees a :class:`sentinel`, nor
+           a :class:`frozendict` on a built-in dumper or a subclass of one
+           (:issue:`584`).
 
         """
         raise DumperError(f'unsupported content type: {type(o).__name__}')
@@ -462,6 +484,13 @@ class Dumper(abc.ABC):
                 included, which the subclass replaces
 
         .. versionadded:: 1.0.0
+
+        .. versionchanged:: 1.1.0
+
+           ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so a
+           ``format`` of one replaces the built-in dumper and warns with
+           :exc:`~dictdumper.utilities.warnings.RegistryWarning`, where it was
+           silent (:issue:`219`, :issue:`220`, :issue:`221`).
 
         """
         if not isinstance(format, str | None):

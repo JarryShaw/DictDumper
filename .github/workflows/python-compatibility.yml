@@ -135,13 +135,17 @@ jobs:
 
       # One annotation saying why, so a failed leg -- an install that succeeds
       # with sources that do not compile -- is legible from the run summary.
+      # PYTHONWARNINGS fails the compile on a SyntaxWarning too (#585), as an
+      # invalid escape raises from 3.12 and a `return` in `finally` from 3.14;
+      # -f compiles a module whose .pyc is fresh, which would warn of nothing.
       - name: Verify package
         if: ${{ steps.install.outcome == 'success' }}
         env:
           LEG: Python ${{ matrix.python-version }}
+          PYTHONWARNINGS: error::SyntaxWarning
         run: |
           log="$RUNNER_TEMP/compileall.log"
-          if ! python -m compileall -q dictdumper > "$log" 2>&1; then
+          if ! python -m compileall -q -f dictdumper > "$log" 2>&1; then
             cat "$log"
             count=$(awk '/^\*\*\* Error compiling /{n++} END{print n+0}' "$log")
             first=$(awk '/^  File "/{sub(/^  /, ""); print; exit}' "$log")
@@ -153,17 +157,22 @@ jobs:
             exit 1
           fi
 
-      # #428: Create Release's `pypi` legs run util/ scripts on each of their
-      # interpreters, so each leg compiles util/ with its own parser, as Verify
-      # package compiles dictdumper/; tests/project/test_compat_util_floor.py
-      # pins it.
+      # #428, #595: every util/ script, compiled by each leg's own parser, as
+      # Verify package compiles dictdumper/, SyntaxWarnings included (#585). A
+      # script outside UTIL_FLOOR_SCRIPTS (tests/_util_floors.py) runs on latest
+      # alone but keeps to grammar 3.11 parses (#586), which no ast.parse on a
+      # newer Python checks exactly, so 3.11's leg does.
+      # tests/project/test_requires_python_floor.py holds the floor scripts to the
+      # standard library but for its FLOOR_THIRD_PARTY, and
+      # tests/project/test_compat_util_floor.py pins this step.
       - name: Compile the util scripts
         if: ${{ steps.install.outcome == 'success' }}
         env:
           LEG: Python ${{ matrix.python-version }}
+          PYTHONWARNINGS: error::SyntaxWarning
         run: |
           log="$RUNNER_TEMP/compileall-util.log"
-          if ! python -m compileall -q util > "$log" 2>&1; then
+          if ! python -m compileall -q -f util > "$log" 2>&1; then
             cat "$log"
             count=$(awk '/^\*\*\* Error compiling /{n++} END{print n+0}' "$log")
             first=$(awk '/^  File "/{sub(/^  /, ""); print; exit}' "$log")

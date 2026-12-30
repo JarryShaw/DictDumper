@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Write ``versions.json`` and ``404.html`` into the GitHub Pages build (#159).
 
 GitHub Pages serves ``main``'s build alone, and Read the Docs serves every version.
@@ -15,8 +14,6 @@ in the build. Standard library only.
 
 """
 
-from __future__ import annotations
-
 import argparse
 import html
 import json
@@ -27,10 +24,7 @@ import string
 import subprocess  # nosec: B404
 import sys
 import urllib.parse
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Iterable, Optional, Union
+from collections.abc import Iterable
 
 __all__ = ['SITE', 'READ_THE_DOCS', 'BRANCHES', 'RELEASE', 'UNBUILT', 'VERSIONS', 'NOT_FOUND',
            'key', 'versions', 'page', 'remote_tags', 'write', 'main']
@@ -93,7 +87,7 @@ PAGE = string.Template('''<!DOCTYPE html>
 ''')
 
 
-def key(tag: 'str') -> 'tuple[tuple[int, ...], tuple[int, int], int, Union[int, float], str]':
+def key(tag: str) -> tuple[tuple[int, ...], tuple[int, int], int, int | float, str]:
     """``tag``'s place in PEP 440's order, its name breaking a tie."""
     match = RELEASE.fullmatch(tag)
     if match is None:
@@ -112,25 +106,25 @@ def key(tag: 'str') -> 'tuple[tuple[int, ...], tuple[int, int], int, Union[int, 
     return release, pre, post, dev, tag
 
 
-def versions(tags: 'Iterable[str]') -> 'dict[str, str]':
+def versions(tags: Iterable[str]) -> dict[str, str]:
     """Each version's path segment, the branches' then the built release tags' by version, and its URL."""
     releases = sorted({tag for tag in tags if RELEASE.fullmatch(tag) and tag not in UNBUILT}, key=key)
     return {name: f'{READ_THE_DOCS}{name}/' for name in (*BRANCHES, *releases)}
 
 
-def page() -> 'str':
+def page() -> str:
     """The ``404.html`` GitHub Pages serves."""
     return PAGE.substitute(base_js=json.dumps(urllib.parse.urlsplit(SITE).path), site=html.escape(SITE))
 
 
-def remote_tags(remote: 'str') -> 'list[str]':
+def remote_tags(remote: str) -> list[str]:
     """The tags ``remote`` lists."""
     listing = subprocess.run(['git', 'ls-remote', '--tags', '--refs', remote],  # nosec: B603 B607
                              capture_output=True, text=True, check=True, timeout=120).stdout
     return [line.split('\trefs/tags/', 1)[1] for line in listing.splitlines() if '\trefs/tags/' in line]
 
 
-def write(build: 'pathlib.Path', mapping: 'dict[str, str]') -> 'None':
+def write(build: pathlib.Path, mapping: dict[str, str]) -> None:
     """Write :data:`VERSIONS` from ``mapping``, and :data:`NOT_FOUND`, into ``build``."""
     for name in (VERSIONS, NOT_FOUND):
         if (build / name).exists():
@@ -139,7 +133,7 @@ def write(build: 'pathlib.Path', mapping: 'dict[str, str]') -> 'None':
     (build / NOT_FOUND).write_text(page(), encoding='utf-8')
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('build', type=pathlib.Path, help='the built site, such as docs/build/html')
     parser.add_argument('--remote', default='origin', help='the git remote whose tags name the releases')

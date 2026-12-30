@@ -44,10 +44,26 @@ entry overrides. A mixin enumeration takes its mixin's entry first, since an
 its MRO (`Lookup`_). :meth:`~dictdumper.dumper.Dumper.default` sees only what no entry
 takes, so a type that gains a base record stops reaching it.
 
+**A type a later Python builds in has entries only where the interpreter has it**, so
+the floor stays where it is (:issue:`584`). :mod:`dictdumper.dumper` holds the type in
+a tuple behind a :data:`sys.version_info` gate, as PyPCAPKit gates a name a version
+adds rather than probing for it with :func:`getattr`, and the tuple is empty before
+that release, so a registry spreads it with :meth:`dict.fromkeys` and names no missing
+type. :class:`frozendict`, from Python 3.15, takes each format's :obj:`dict` writer, the
+owner's choice on :issue:`581` over sending any mapping there, so
+:class:`types.MappingProxyType` and :class:`collections.ChainMap` stay refused. A
+:class:`frozendict` is no :obj:`dict`, so an entry of its own names that writer. A
+subclass that replaces the :obj:`dict` entry leaves a :class:`frozendict` written by
+the format's own writer, and registers the :class:`frozendict` entry too where the two
+should be written alike. A :class:`sentinel`, from the same release, is written as a
+record of its :func:`repr`, and Tree writes the repr itself, as :data:`Ellipsis` and
+:data:`NotImplemented` are, ruled in review of :pr:`589` (:issue:`584`).
+
 **A mixin enumeration member that is a** :class:`str` **is spelt by its characters, one
 that is an** :class:`int`, :class:`float` **or** :class:`complex` **by that type's**
-:func:`repr`, **and any other by its mixed-in type's own** ``__str__`` **where it has one,
-else by its** ``str()``, as a key, a block name and a record's text.
+:func:`repr`, **and any other by its mixed-in type's** ``__str__`` **unless that is**
+:meth:`object.__str__`\ **, else by its** ``str()``, as a key, a block name and a
+record's text.
 :func:`~dictdumper.utilities.spelling.spell` checks in that order, taking
 ``_member_type_``'s ``__str__`` unless that is :class:`object`'s: ``3`` for a member
 ``A = 3`` of an enum mixing in :class:`int`, ``0:00:01`` for a :class:`datetime.timedelta`

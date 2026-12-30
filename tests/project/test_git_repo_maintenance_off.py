@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#192: the tests that build git repositories turn off git's automatic maintenance.
 
 A commit or fetch, and receive-pack after a push, starts ``git maintenance run
@@ -38,7 +37,7 @@ from tests.project import (test_classify_changes, test_pages_versions, test_rele
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Union
+    from typing import Any
 
 #: The test modules that build git repositories.
 MODULES = (test_classify_changes, test_pages_versions, test_release_scripts, test_sync_develop,
@@ -47,14 +46,14 @@ MODULES = (test_classify_changes, test_pages_versions, test_release_scripts, tes
 #: What every repository sets. ``maintenance.auto`` is what a commit or fetch
 #: consults before starting maintenance, ``gc.auto`` what its ``gc`` reads, and
 #: each ``autoDetach`` keeps whatever still runs in the foreground.
-SETTINGS: 'dict[str, Union[bool, int]]' = {
+SETTINGS: dict[str, bool | int] = {
     'maintenance.auto': False,
     'maintenance.autoDetach': False,
     'gc.auto': 0,
     'gc.autoDetach': False,
 }
 #: What a bare repository sets on top: receive-pack's own switch, for the pushes it takes.
-BARE_SETTINGS: 'dict[str, Union[bool, int]]' = {'receive.autogc': False}
+BARE_SETTINGS: dict[str, bool | int] = {'receive.autogc': False}
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: A word of a git command that makes a repository: a test module's text holds one
@@ -71,7 +70,7 @@ NOT_BUILDERS = {
 }
 
 
-def fixtures(module: 'ModuleType') -> 'list[type[unittest.TestCase]]':
+def fixtures(module: ModuleType) -> list[type[unittest.TestCase]]:
     """The test classes ``module`` defines that hold tests, by name."""
     loader = unittest.TestLoader()
     return [value for _, value in sorted(vars(module).items())
@@ -79,7 +78,7 @@ def fixtures(module: 'ModuleType') -> 'list[type[unittest.TestCase]]':
             and value.__module__ == module.__name__ and loader.getTestCaseNames(value)]
 
 
-def git_dirs(root: 'pathlib.Path') -> 'list[pathlib.Path]':
+def git_dirs(root: pathlib.Path) -> list[pathlib.Path]:
     """Every git directory under ``root``: a bare repository, or a working tree's :file:`.git`."""
     found = []
     for path, dirs, files in os.walk(root):
@@ -89,7 +88,7 @@ def git_dirs(root: 'pathlib.Path') -> 'list[pathlib.Path]':
     return sorted(found)
 
 
-def setting(git_dir: 'pathlib.Path', key: 'str', value: 'Union[bool, int]') -> 'str':
+def setting(git_dir: pathlib.Path, key: str, value: bool | int) -> str:
     """``key`` in ``git_dir``'s own config, read as the type of ``value``: git's error where it cannot be."""
     kind = 'bool' if isinstance(value, bool) else 'int'
     result = subprocess.run(['git', 'config', '--file', str(git_dir / 'config'), f'--type={kind}',  # nosec: B603 B607
@@ -97,9 +96,9 @@ def setting(git_dir: 'pathlib.Path', key: 'str', value: 'Union[bool, int]') -> '
     return result.stdout.strip() or result.stderr.strip()
 
 
-def _spread(nodes: 'list[ast.expr]') -> 'list[ast.expr]':
+def _spread(nodes: list[ast.expr]) -> list[ast.expr]:
     """``nodes``, each starred list or tuple literal spread in its place."""
-    spread: 'list[ast.expr]' = []
+    spread: list[ast.expr] = []
     for node in nodes:
         if isinstance(node, ast.Starred) and isinstance(node.value, (ast.List, ast.Tuple)):
             spread.extend(_spread(node.value.elts))
@@ -108,15 +107,15 @@ def _spread(nodes: 'list[ast.expr]') -> 'list[ast.expr]':
     return spread
 
 
-def _words(nodes: 'list[ast.expr]') -> 'list[str]':
+def _words(nodes: list[ast.expr]) -> list[str]:
     return [node.value for node in _spread(nodes) if isinstance(node, ast.Constant) and isinstance(node.value, str)]
 
 
-def _makes_a_repository(words: 'list[str]') -> 'bool':
+def _makes_a_repository(words: list[str]) -> bool:
     return 'init' in words or 'clone' in words or ('worktree' in words and 'add' in words)
 
 
-def _text(node: 'ast.AST') -> 'str':
+def _text(node: ast.AST) -> str:
     """The text of a string literal, an f-string's fields as ``{}``; ``''`` for any other node."""
     if isinstance(node, ast.Constant):
         return node.value if isinstance(node.value, str) else ''
@@ -125,7 +124,7 @@ def _text(node: 'ast.AST') -> 'str':
     return ''
 
 
-def builds_repositories(tree: 'ast.Module') -> 'bool':
+def builds_repositories(tree: ast.Module) -> bool:
     """Whether ``tree`` runs a git command that makes a repository or a worktree.
 
     A call of a function with a ``git`` part to its name, or an argument list led
@@ -159,17 +158,16 @@ class TestTheFixtures(unittest.TestCase):
         if shutil.which('git') is None:
             self.skipTest('git is not on PATH')
 
-    def build(self, fixture: 'type[unittest.TestCase]') -> 'tuple[pathlib.Path, list[dict[str, Any]]]':
+    def build(self, fixture: type[unittest.TestCase]) -> tuple[pathlib.Path, list[dict[str, Any]]]:
         """Run ``fixture``'s ``setUp``: the directory its temporary directories are under, and the trace's events."""
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-192-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        scratch, trace = pathlib.Path(tmp.name, 'tmp'), pathlib.Path(tmp.name, 'trace2.json')
+        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-192-'))
+        scratch, trace = pathlib.Path(tmp, 'tmp'), pathlib.Path(tmp, 'trace2.json')
         scratch.mkdir()
         case = fixture(unittest.TestLoader().getTestCaseNames(fixture)[0])
         self.addCleanup(case.doCleanups)
         run = subprocess.run
 
-        def traced(*args: 'Any', **kwargs: 'Any') -> 'subprocess.CompletedProcess[Any]':
+        def traced(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
             env = kwargs.get('env')
             kwargs['env'] = dict(os.environ if env is None else env, GIT_TRACE2_EVENT=str(trace))
             return run(*args, **kwargs)
@@ -179,12 +177,12 @@ class TestTheFixtures(unittest.TestCase):
         lines = trace.read_text(encoding='utf-8').splitlines() if trace.exists() else []
         return scratch, [json.loads(line) for line in lines]
 
-    def check(self, module: 'ModuleType') -> 'tuple[dict[str, bool], list[list[str]]]':
+    def check(self, module: ModuleType) -> tuple[dict[str, bool], list[list[str]]]:
         """Check what ``module``'s fixtures build: whether each repository, by path, is bare, and each git
         process the trace saw start, by its ``argv``."""
-        built: 'dict[str, bool]' = {}
-        starts: 'list[list[str]]' = []
-        skipped: 'list[str]' = []
+        built: dict[str, bool] = {}
+        starts: list[list[str]] = []
+        skipped: list[str] = []
         for fixture in fixtures(module):
             try:
                 scratch, events = self.build(fixture)

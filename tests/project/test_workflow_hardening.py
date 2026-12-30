@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149, #430: every workflow holds the least token it needs, runs nothing it is handed, and runs where it must.
 
 Each test reads every file under :file:`.github/workflows`, as :func:`paths` lists
@@ -16,7 +15,10 @@ them, so a workflow added there is held to them all.
   ``pull_request_target``, whose own pins are :mod:`tests.project.test_milestone`
   and :mod:`tests.project.test_project_status`. Coverage Comment checks out nothing,
   stops on a head sha or run attempt of another shape before its first ``gh`` call,
-  and renders its comment from the artifact's numbers alone.
+  and renders its comment from the artifact's numbers alone. Run against a
+  stand-in ``gh`` applying its ``--jq`` with ``jq``, it comments on the open pull
+  request whose head is the run's, by number, and on no other, editing the
+  comment it posted for an earlier run.
 * :class:`TestConcurrencyAndCaps`: Unit Tests', Python Compatibility's and
   Coverage Comment's runs supersede each other only on a pull request, and
   every job has a ``timeout-minutes`` but a call of a reusable workflow, which
@@ -40,19 +42,24 @@ workflow through a function their fault rows break.
 
 from __future__ import annotations
 
+import json
 import os
+import pathlib
 import re
+import shlex
 import shutil
 import subprocess  # nosec: B404
+import sys
+import tempfile
 import unittest
 from typing import TYPE_CHECKING
 
 from tests import _workflows
-from tests._bash import bash_argv
+from tests._bash import FAKE_GH, bash_argv
 
 if TYPE_CHECKING:
-    import pathlib
-    from typing import Any, Callable, Iterator
+    from collections.abc import Callable, Iterator
+    from typing import Any
 
 #: Each workflow's top-level ``permissions``.
 TOP_LEVEL = {
@@ -110,31 +117,31 @@ EXEMPT = {
 }
 
 
-def paths() -> 'list[pathlib.Path]':
+def paths() -> list[pathlib.Path]:
     """Every workflow file, of either suffix GitHub reads, or the caller skipped where :file:`.github/` is missing."""
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return sorted([*_workflows.WORKFLOWS.glob('*.yml'), *_workflows.WORKFLOWS.glob('*.yaml')])
 
 
-def names() -> 'list[str]':
+def names() -> list[str]:
     """The file name of each of :func:`paths`."""
     return [path.name for path in paths()]
 
 
-def workflow(name: 'str') -> 'dict[str, Any]':
+def workflow(name: str) -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load(name)
 
 
-def uncapped(jobs: 'dict[str, Any]') -> 'list[str]':
+def uncapped(jobs: dict[str, Any]) -> list[str]:
     """The jobs with no ``timeout-minutes``, bar a call of a reusable workflow (a job-level ``uses:``)."""
     return [job_id for job_id, job in jobs.items()
             if 'uses' not in job and not isinstance(job.get('timeout-minutes'), int)]
 
 
-def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
+def all_steps() -> Iterator[tuple[str, str, dict[str, Any]]]:
     """``(workflow, job, step)`` for every step of every workflow, each once."""
     for name in names():
         for job_id, job in workflow(name)['jobs'].items():
@@ -142,12 +149,12 @@ def all_steps() -> 'Iterator[tuple[str, str, dict[str, Any]]]':
                 yield name, job_id, step
 
 
-def specs() -> 'dict[str, dict[str, Any]]':
+def specs() -> dict[str, dict[str, Any]]:
     """Every workflow, parsed, by file name: fresh copies a test may edit."""
     return {name: workflow(name) for name in names()}
 
 
-def triggers(spec: 'dict[str, Any]') -> 'dict[str, dict[str, Any]]':
+def triggers(spec: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The events ``spec`` runs on, each with its filters, empty where it takes none."""
     on = spec.get('on') or {}
     if not isinstance(on, dict):
@@ -155,12 +162,12 @@ def triggers(spec: 'dict[str, Any]') -> 'dict[str, dict[str, Any]]':
     return {event: body if isinstance(body, dict) else {} for event, body in on.items()}
 
 
-def keyed(found: 'dict[str, dict[str, Any]]') -> 'dict[tuple[str, str], int]':
+def keyed(found: dict[str, dict[str, Any]]) -> dict[tuple[str, str], int]:
     """Each ``(workflow, job)`` of ``found`` loading the deploy key, with the index of its first step that does.
 
     A step loads it through :data:`DEPLOY_KEY_ACTION`, or by reading the key or every secret.
     """
-    loads = {}  # type: dict[tuple[str, str], int]
+    loads: dict[tuple[str, str], int] = {}
     for name, spec in sorted(found.items()):
         for job_id, job in (spec.get('jobs') or {}).items():
             for index, step in enumerate(job.get('steps') or []):
@@ -171,7 +178,7 @@ def keyed(found: 'dict[str, dict[str, Any]]') -> 'dict[tuple[str, str], int]':
     return loads
 
 
-def key_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def key_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each action from outside :data:`FIRST_PARTY` that ``found`` runs after its job loads the deploy key."""
     bad = []
     for (name, job_id), first in sorted(keyed(found).items()):
@@ -182,7 +189,7 @@ def key_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def filter_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def filter_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each path filter of ``found`` in a workflow of :data:`REQUIRED`, or on an event but ``pull_request``."""
     bad = []
     for name, spec in sorted(found.items()):
@@ -195,7 +202,7 @@ def filter_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def branch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def branch_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each way the branch filters of :data:`REQUIRED` in ``found`` differ from :data:`BRANCHES`."""
     bad = []
     for name in sorted(REQUIRED):
@@ -211,7 +218,7 @@ def branch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def dispatch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
+def dispatch_problems(found: dict[str, dict[str, Any]]) -> list[str]:
     """Each scheduled workflow of ``found`` with no manual run but :data:`EXEMPT`, and each lapsed exemption."""
     bad = [f'{name} is exempt from a manual run, but is no workflow' for name in sorted(set(EXEMPT) - set(found))]
     for name, spec in sorted(found.items()):
@@ -224,9 +231,9 @@ def dispatch_problems(found: 'dict[str, dict[str, Any]]') -> 'list[str]':
     return bad
 
 
-def setting(name: 'str', *path: 'str', value: 'Any') -> 'Callable[[dict[str, dict[str, Any]]], None]':
+def setting(name: str, *path: str, value: Any) -> Callable[[dict[str, dict[str, Any]]], None]:
     """A fault: set ``path`` of workflow ``name`` to ``value``, or delete it where ``value`` is :data:`None`."""
-    def mutate(found: 'dict[str, dict[str, Any]]') -> None:
+    def mutate(found: dict[str, dict[str, Any]]) -> None:
         node = found[name]
         for key in path[:-1]:
             node = node[key]
@@ -237,8 +244,8 @@ def setting(name: 'str', *path: 'str', value: 'Any') -> 'Callable[[dict[str, dic
     return mutate
 
 
-def caught(case: 'unittest.TestCase', check: 'Callable[[dict[str, dict[str, Any]]], list[str]]',
-           mutations: 'dict[str, Callable[[dict[str, dict[str, Any]]], None]]') -> None:
+def caught(case: unittest.TestCase, check: Callable[[dict[str, dict[str, Any]]], list[str]],
+           mutations: dict[str, Callable[[dict[str, dict[str, Any]]], None]]) -> None:
     """Assert ``check`` finds something in every workflow, parsed afresh, that each of ``mutations`` breaks."""
     for label, mutate in sorted(mutations.items()):
         with case.subTest(mutation=label):
@@ -340,6 +347,81 @@ class TestUntrustedInput(unittest.TestCase):
                                       capture_output=True, text=True, check=False, timeout=30)
                 self.assertEqual((done.returncode, done.stdout), (status, output), done.stderr)
 
+    @unittest.skipIf(shutil.which('jq') is None or shutil.which('bash') is None or os.name == 'nt',
+                     'needs jq, bash and a POSIX shell')
+    def test_coverage_comment_comments_on_the_open_pr_whose_head_is_the_runs(self) -> None:
+        """The step under ``bash -e``, as a step with no ``shell:`` runs, against :data:`tests._bash.FAKE_GH`.
+
+        The API lists the open pull requests from the run's head branch, and the step takes the number of the one at
+        the run's head sha. It edits the comment it posted for an earlier run rather than posting another.
+        """
+        (step,) = workflow('coverage-comment.yml')['jobs']['comment']['steps']
+        self.assertNotIn('shell', step)
+        repo, head, older = 'JarryShaw/DictDumper', '0123456789abcdef' * 2 + '01234567', 'fedcba98' * 5
+        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-')))
+        (tmp / 'bin').mkdir()
+        for name, source in (('gh', FAKE_GH), ('python3', f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n')):
+            (tmp / 'bin' / name).write_text(source, encoding='utf-8')
+            (tmp / 'bin' / name).chmod(0o755)
+        summary = tmp / 'artifacts' / 'coverage-summary-1' / 'coverage-summary.json'
+        summary.parent.mkdir(parents=True)
+        summary.write_text(json.dumps({'tests': 'success', 'total': 100.0, 'python': '3.15',
+                                       'modules': [['dictdumper/dumper.py', 10, 0, 4, 0, 100.0]]}), encoding='utf-8')
+        replies, runner, calls = tmp / 'replies', tmp / 'runner', tmp / 'calls'
+        replies.mkdir()
+        runner.mkdir()
+        prefix = f'repos_{repo.replace("/", "_")}'
+        (replies / f'POST-{prefix}_issues_7_comments.json').write_text('{}', encoding='utf-8')
+        (replies / f'PATCH-{prefix}_issues_comments_2718281828.json').write_text('{}', encoding='utf-8')
+        jq = os.path.dirname(shutil.which('jq') or '')
+        env = {**{name: 'x' for name in step['env']}, 'PATH': f'{tmp / "bin"}:{jq}:/usr/bin:/bin', 'LC_ALL': 'C',
+               'REPO': repo, 'RUN_ID': '51336728506', 'RUN_ATTEMPT': '1', 'RUN_CONCLUSION': 'success',
+               'HEAD_SHA': head, 'HEAD_OWNER': 'octo', 'HEAD_BRANCH': 'feature', 'RUNNER_TEMP': str(runner),
+               'CALLS': str(calls), 'REPLIES': str(replies), 'ARTIFACTS': str(tmp / 'artifacts')}
+        pull = {'number': 7, 'id': 3141592653, 'state': 'open', 'head': {'label': 'octo:feature', 'sha': head}}
+        lookup = f'api -X GET repos/{repo}/pulls -f state=open -f head=octo:feature'
+        commented = [lookup,
+                     f'run download 51336728506 --repo {repo} --pattern coverage-summary-* --dir {runner}/coverage',
+                     f'api --paginate repos/{repo}/issues/7/comments',
+                     f'api -X POST repos/{repo}/issues/7/comments -F body=@{runner}/body.md']
+        edited = [*commented[:3], f'api -X PATCH repos/{repo}/issues/comments/2718281828 -F body=@{runner}/body.md']
+        # For `None`, the comments are built from the body the case before posted: a reader's quote of it, another
+        # bot report and the bot's own.
+        for case, pulls, comments, made in (
+                ('at the head', [pull], [], commented),
+                ('commented before', [pull], None, edited),
+                ('at an older sha', [{**pull, 'head': {**pull['head'], 'sha': older}}], [], [lookup]),
+                ('none open', [], [], [lookup])):
+            with self.subTest(case=case):
+                if comments is None:
+                    body = (runner / 'body.md').read_text(encoding='utf-8')
+                    comments = [{'id': 1, 'user': {'login': 'octo'}, 'body': f'> {body}'},
+                                {'id': 2, 'user': {'login': 'github-actions[bot]'}, 'body': 'Another report'},
+                                {'id': 2718281828, 'user': {'login': 'github-actions[bot]'}, 'body': body}]
+                (replies / f'GET-{prefix}_issues_7_comments.json').write_text(json.dumps(comments), encoding='utf-8')
+                (replies / f'GET-{prefix}_pulls.json').write_text(json.dumps(pulls), encoding='utf-8')
+                calls.write_text('', encoding='utf-8')
+                argv = bash_argv('-e', '-c', step['run'], executable=str(shutil.which('bash')))
+                done = subprocess.run(argv, env=env, capture_output=True, text=True, check=False,  # nosec: B603
+                                      timeout=60)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                # Each call's --jq is the step's own, which the stand-in applies.
+                lines = calls.read_text(encoding='utf-8').splitlines()
+                self.assertEqual([call.partition(' --jq ')[0] for call in lines], made)
+                notice = f'::notice::No open PR has {head} as its head; nothing to comment on.\n'
+                self.assertEqual(done.stdout, '' if len(made) > 1 else notice)
+        # A run whose coverage job uploaded nothing: the download fails, and the step posts nothing.
+        del env['ARTIFACTS']
+        calls.write_text('', encoding='utf-8')
+        (replies / f'GET-{prefix}_pulls.json').write_text(json.dumps([pull]), encoding='utf-8')
+        argv = bash_argv('-e', '-c', step['run'], executable=str(shutil.which('bash')))
+        done = subprocess.run(argv, env=env, capture_output=True, text=True, check=False, timeout=60)  # nosec: B603
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([call.partition(' --jq ')[0] for call in calls.read_text(encoding='utf-8').splitlines()],
+                         commented[:2])
+        self.assertEqual(done.stdout, '::notice::Run 51336728506 uploaded no coverage-summary artifact '
+                                      '(the coverage job did not get that far).\n')
+
     def test_the_artifacts_reach_coverage_comment_by_name(self) -> None:
         steps = workflow('unit-tests.yml')['jobs']['coverage']['steps']
         uploads = {step['with']['name']: step['with']['path'] for step in steps
@@ -378,7 +460,7 @@ class TestConcurrencyAndCaps(unittest.TestCase):
                     calls += 1
                     with self.subTest(workflow=name, job=job_id):
                         self.assertTrue(job['uses'].startswith(LOCAL), job['uses'])
-                        self.assertIn(job['uses'][len(LOCAL):], found, 'the called workflow file does not exist')
+                        self.assertIn(job['uses'].removeprefix(LOCAL), found, 'the called workflow file does not exist')
         self.assertTrue(calls)
 
     def test_the_cap_check_exempts_a_call_alone(self) -> None:
@@ -412,12 +494,12 @@ class TestNoThirdPartyCodeAfterTheDeployKey(unittest.TestCase):
         self.assertEqual(key_problems(found), [])
 
     def test_each_fault_is_caught(self) -> None:
-        def after(name: 'str', job_id: 'str', uses: 'str') -> 'Callable[[dict[str, dict[str, Any]]], None]':
-            def mutate(found: 'dict[str, dict[str, Any]]') -> None:
+        def after(name: str, job_id: str, uses: str) -> Callable[[dict[str, dict[str, Any]]], None]:
+            def mutate(found: dict[str, dict[str, Any]]) -> None:
                 found[name]['jobs'][job_id]['steps'].append({'uses': uses})
             return mutate
 
-        def loaded(load: 'dict[str, Any]') -> 'Callable[[dict[str, dict[str, Any]]], None]':
+        def loaded(load: dict[str, Any]) -> Callable[[dict[str, dict[str, Any]]], None]:
             """A job of Lint loading the key in ``load``, then running a third-party action."""
             return setting('lint.yml', 'jobs', 'probe', value={'runs-on': 'ubuntu-latest', 'steps': [
                 {'uses': f'actions/checkout@{"0" * 40}'}, load, {'uses': f'some/action@{"0" * 40}'}]})

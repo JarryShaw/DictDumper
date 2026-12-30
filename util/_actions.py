@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The GitHub Actions plumbing the :file:`util/` scripts share.
 
 Workflow commands, ``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY`` writes, the
@@ -34,8 +33,9 @@ import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
     from os import PathLike
-    from typing import IO, Iterator, Mapping, Optional, Sequence, Tuple, Union
+    from typing import IO
 
 __all__ = ['LEVELS', 'SUMMARY_COPY', 'escape_data', 'escape_property', 'annotation', 'annotate', 'group',
            'set_output', 'summary', 'open_summary', 'emit', 'say', 'exit_status', 'run', 'getenvb']
@@ -46,18 +46,18 @@ LEVELS = ('error', 'warning', 'notice')
 SUMMARY_COPY = 'JOB_SUMMARY_COPY'
 
 
-def escape_data(text: 'str') -> 'str':
+def escape_data(text: str) -> str:
     """``text`` as a workflow command's message must hold it."""
     return text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
 
 
-def escape_property(text: 'str') -> 'str':
+def escape_property(text: str) -> str:
     """``text`` as the value of a workflow command's property must hold it."""
     return escape_data(text).replace(':', '%3A').replace(',', '%2C')
 
 
-def annotation(level: 'str', message: 'str', *, title: 'Optional[str]' = None, file: 'Optional[str]' = None,
-               line: 'Optional[int]' = None, escape: 'bool' = True) -> 'str':
+def annotation(level: str, message: str, *, title: str | None = None, file: str | None = None,
+               line: int | None = None, escape: bool = True) -> str:
     """The ``::<level>`` command, without its newline, of ``message`` and the properties given.
 
     The properties are ``title``, ``file`` and ``line``, in that order, each left
@@ -74,15 +74,15 @@ def annotation(level: 'str', message: 'str', *, title: 'Optional[str]' = None, f
     return '::' + level + (' ' + properties if properties else '') + '::' + data(message)
 
 
-def annotate(level: 'str', message: 'str', *, title: 'Optional[str]' = None, file: 'Optional[str]' = None,
-             line: 'Optional[int]' = None, escape: 'bool' = True, stream: 'Optional[IO[str]]' = None) -> 'None':
+def annotate(level: str, message: str, *, title: str | None = None, file: str | None = None,
+             line: int | None = None, escape: bool = True, stream: IO[str] | None = None) -> None:
     """Print :func:`annotation` to ``stream``, standard output by default, at once."""
     print(annotation(level, message, title=title, file=file, line=line, escape=escape),
           file=sys.stdout if stream is None else stream, flush=True)
 
 
 @contextlib.contextmanager
-def group(title: 'str', *, escape: 'bool' = True) -> 'Iterator[None]':
+def group(title: str, *, escape: bool = True) -> Iterator[None]:
     """Fold what the block prints into one ``::group::`` of the log, titled ``title``."""
     print('::group::' + (escape_data(title) if escape else title), flush=True)
     try:
@@ -91,7 +91,7 @@ def group(title: 'str', *, escape: 'bool' = True) -> 'Iterator[None]':
         print('::endgroup::', flush=True)
 
 
-def _path(variable: 'str', required: 'bool', environ: 'Optional[Mapping[str, str]]') -> 'Optional[str]':
+def _path(variable: str, required: bool, environ: Mapping[str, str] | None) -> str | None:
     """The file ``$variable`` names: :exc:`KeyError` where it is unset and ``required``, else :data:`None`."""
     environ = os.environ if environ is None else environ
     if required:
@@ -99,8 +99,8 @@ def _path(variable: 'str', required: 'bool', environ: 'Optional[Mapping[str, str
     return environ.get(variable) or None
 
 
-def set_output(name: 'str', value: 'str', *, required: 'bool' = True,
-               environ: 'Optional[Mapping[str, str]]' = None) -> 'bool':
+def set_output(name: str, value: str, *, required: bool = True,
+               environ: Mapping[str, str] | None = None) -> bool:
     """Append the step output ``name`` to ``$GITHUB_OUTPUT``; whether it was written.
 
     A ``value`` holding a line break, ``\\n`` or ``\\r``, is written under a fresh
@@ -131,17 +131,17 @@ class _Teed:
 
     """
 
-    def __init__(self, page: 'IO[str]', copy: 'IO[str]') -> 'None':
+    def __init__(self, page: IO[str], copy: IO[str]) -> None:
         self._page = page
-        self._copy = copy  # type: Optional[IO[str]]
+        self._copy: IO[str] | None = copy
 
-    def _drop(self) -> 'None':
+    def _drop(self) -> None:
         copy, self._copy = self._copy, None
         if copy is not None:
             with contextlib.suppress(OSError):
                 copy.close()
 
-    def write(self, text: 'str') -> 'int':
+    def write(self, text: str) -> int:
         """Write ``text`` to the summary and to the copy; the characters written to the summary."""
         written = self._page.write(text)
         if self._copy is not None:
@@ -151,7 +151,7 @@ class _Teed:
                 self._drop()
         return written
 
-    def flush(self) -> 'None':
+    def flush(self) -> None:
         """Flush the summary and the copy."""
         self._page.flush()
         if self._copy is not None:
@@ -160,21 +160,21 @@ class _Teed:
             except OSError:
                 self._drop()
 
-    def close(self) -> 'None':
+    def close(self) -> None:
         """Close the summary and the copy."""
         try:
             self._page.close()
         finally:
             self._drop()
 
-    def __enter__(self) -> '_Teed':
+    def __enter__(self) -> _Teed:
         return self
 
-    def __exit__(self, *_: 'object') -> 'None':
+    def __exit__(self, *_: object) -> None:
         self.close()
 
 
-def open_summary(*, environ: 'Optional[Mapping[str, str]]' = None) -> 'IO[str]':
+def open_summary(*, environ: Mapping[str, str] | None = None) -> IO[str]:
     """``$GITHUB_STEP_SUMMARY``, open to append to, in UTF-8; :exc:`KeyError` where it is unset.
 
     Where ``$JOB_SUMMARY_COPY`` names a file that opens, what is written goes
@@ -194,7 +194,7 @@ def open_summary(*, environ: 'Optional[Mapping[str, str]]' = None) -> 'IO[str]':
     return _Teed(page, copy)  # type: ignore[return-value]
 
 
-def summary(*lines: 'str', required: 'bool' = True, environ: 'Optional[Mapping[str, str]]' = None) -> 'bool':
+def summary(*lines: str, required: bool = True, environ: Mapping[str, str] | None = None) -> bool:
     """Append each of ``lines``, and a newline, to ``$GITHUB_STEP_SUMMARY``; whether it was written.
 
     Where ``$GITHUB_STEP_SUMMARY`` is unset, a ``required`` write raises
@@ -210,23 +210,23 @@ def summary(*lines: 'str', required: 'bool' = True, environ: 'Optional[Mapping[s
     return True
 
 
-def emit(data: 'bytes') -> 'None':
+def emit(data: bytes) -> None:
     """Write ``data`` to standard output as it is, at once, ahead of any command's."""
     sys.stdout.buffer.write(data)
     sys.stdout.buffer.flush()
 
 
-def say(text: 'str') -> 'None':
+def say(text: str) -> None:
     """Write ``text`` and a newline to standard output at once, a lone surrogate as the byte it stands for."""
     emit(text.encode('utf-8', 'surrogateescape') + b'\n')
 
 
-def exit_status(code: 'int') -> 'int':
+def exit_status(code: int) -> int:
     """``code`` as the shell reports it: a signal ``N`` as ``128 + N``."""
     return code if code >= 0 else 128 - code
 
 
-def run(command: 'Sequence[str]', log_path: 'Union[str, PathLike[str]]') -> 'Tuple[int, bytes]':
+def run(command: Sequence[str], log_path: str | PathLike[str]) -> tuple[int, bytes]:
     """Run ``command``, its standard error with its output, copying each line to standard output and the log.
 
     Each line goes out as it arrives, through :func:`emit`, and is flushed to
@@ -249,7 +249,7 @@ def run(command: 'Sequence[str]', log_path: 'Union[str, PathLike[str]]') -> 'Tup
     return status, bytes(output)
 
 
-def getenvb(name: 'str') -> 'bytes':
+def getenvb(name: str) -> bytes:
     """``$name``, as bytes; :exc:`KeyError` where it is unset.
 
     That is :data:`os.environb`'s value where :data:`os.supports_bytes_environ`

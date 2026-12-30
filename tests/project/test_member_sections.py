@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#148, #323, #336: every class under :file:`dictdumper/` keeps the section comments' meanings and order.
 
 :file:`docs/source/contributing/conventions/member-sections.rst` gives section
@@ -61,12 +60,12 @@ PLACE = re.compile(r'``# (?P<title>[A-Z][^`]*\.)``(?:(?!``# )[^;])*?'
                    r'(?P<place>between ``# [A-Z][^`]*\.`` and ``# [A-Z][^`]*\.``|\blast\b)')
 
 
-def classes(path: 'pathlib.Path') -> 'Iterator[tuple[str, ast.ClassDef]]':
+def classes(path: pathlib.Path) -> Iterator[tuple[str, ast.ClassDef]]:
     """Every class defined in ``path``, by qualified name, nested ones included."""
     module = '.'.join(path.relative_to(ROOT).with_suffix('').parts) if path.is_relative_to(ROOT) else path.stem
     tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
 
-    def visit(node: 'ast.AST', prefix: 'str') -> 'Iterator[tuple[str, ast.ClassDef]]':
+    def visit(node: ast.AST, prefix: str) -> Iterator[tuple[str, ast.ClassDef]]:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.ClassDef):
                 yield f'{prefix}.{child.name}', child
@@ -77,7 +76,7 @@ def classes(path: 'pathlib.Path') -> 'Iterator[tuple[str, ast.ClassDef]]':
     yield from visit(tree, module)
 
 
-def banners(node: 'ast.ClassDef', lines: 'list[str]') -> 'list[tuple[int, str]]':
+def banners(node: ast.ClassDef, lines: list[str]) -> list[tuple[int, str]]:
     """The section comments in ``node``'s own body, as ``(line number, title)``, none inside a statement of it, such
     as a method or a nested class, from its ``def`` or ``class`` line on."""
     inner = {number for stmt in node.body for number in range(stmt.lineno, (stmt.end_lineno or stmt.lineno) + 1)}
@@ -89,7 +88,7 @@ def banners(node: 'ast.ClassDef', lines: 'list[str]') -> 'list[tuple[int, str]]'
     return found
 
 
-def kind(node: 'ast.FunctionDef | ast.AsyncFunctionDef') -> 'str':
+def kind(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     """The comment a member's kind names."""
     for decorator in node.decorator_list:
         name = decorator.attr if isinstance(decorator, ast.Attribute) else getattr(decorator, 'id', '')
@@ -100,7 +99,7 @@ def kind(node: 'ast.FunctionDef | ast.AsyncFunctionDef') -> 'str':
     return 'Utilities.' if node.name.startswith('_') else 'Methods.'
 
 
-def bound(target: 'ast.expr') -> 'Iterator[str]':
+def bound(target: ast.expr) -> Iterator[str]:
     """Each name an assignment to ``target`` binds, through a tuple, a list or a starred target."""
     if isinstance(target, ast.Name):
         yield target.id
@@ -111,9 +110,9 @@ def bound(target: 'ast.expr') -> 'Iterator[str]':
         yield from bound(target.value)
 
 
-def members(node: 'ast.ClassDef') -> 'list[tuple[str, int, str]]':
+def members(node: ast.ClassDef) -> list[tuple[str, int, str]]:
     """The members of ``node`` in body order, as ``(name, first line, the comment it belongs under)``."""
-    found = []  # type: list[tuple[str, int, str]]
+    found: list[tuple[str, int, str]] = []
     for stmt in node.body:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if found and found[-1][0] == stmt.name:
@@ -127,10 +126,10 @@ def members(node: 'ast.ClassDef') -> 'list[tuple[str, int, str]]':
     return found
 
 
-def audit(node: 'ast.ClassDef', lines: 'list[str]') -> 'dict[str, list[str]]':
+def audit(node: ast.ClassDef, lines: list[str]) -> dict[str, list[str]]:
     """What ``node`` breaks: ``misfiled`` members, ``unfiled`` ones and ``order``, each a list of findings."""
     sections = banners(node, lines)
-    found = {'misfiled': [], 'unfiled': [], 'order': []}  # type: dict[str, list[str]]
+    found: dict[str, list[str]] = {'misfiled': [], 'unfiled': [], 'order': []}
     if not sections:
         return found
     for name, first, belongs in members(node):
@@ -148,7 +147,7 @@ def audit(node: 'ast.ClassDef', lines: 'list[str]') -> 'dict[str, list[str]]':
     return found
 
 
-def audit_tree() -> 'dict[str, dict[str, list[str]]]':
+def audit_tree() -> dict[str, dict[str, list[str]]]:
     """Every class under :file:`dictdumper/` with section comments, mapped to its :func:`audit`."""
     found = {}
     for path in sorted((ROOT / 'dictdumper').rglob('*.py')):
@@ -159,7 +158,7 @@ def audit_tree() -> 'dict[str, dict[str, list[str]]]':
     return found
 
 
-def place(title: 'str') -> 'str':
+def place(title: str) -> str:
     """Where :data:`ORDER` puts the topic section ``title``, in the page's words."""
     index = ORDER.index(title)
     if index == len(ORDER) - 1:
@@ -167,7 +166,7 @@ def place(title: 'str') -> 'str':
     return f'between ``# {ORDER[index - 1]}`` and ``# {ORDER[index + 1]}``'
 
 
-def banner(title: 'str') -> 'str':
+def banner(title: str) -> str:
     return f'    ##########\n    # {title}\n    ##########\n'
 
 
@@ -430,7 +429,7 @@ class TestMemberSections(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.found = audit_tree()
 
-    def findings(self, key: 'str') -> 'list[str]':
+    def findings(self, key: str) -> list[str]:
         return [f'{name}: {finding}' for name, found in sorted(self.found.items()) for finding in found[key]]
 
     def test_every_member_is_under_its_kind(self) -> None:
@@ -463,7 +462,7 @@ class TestMemberSections(unittest.TestCase):
         """The page places each topic section where :data:`ORDER` puts it, in that order, and no other title."""
         if not PAGE.parent.is_dir():
             self.skipTest(f'{PAGE.parent.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
-        found = []  # type: list[tuple[str, str]]
+        found: list[tuple[str, str]] = []
         for paragraph in re.split(r'\n\s*\n', PAGE.read_text(encoding='utf-8')):
             found.extend((match['title'], match['place']) for match in PLACE.finditer(' '.join(paragraph.split())))
         self.assertEqual(found, [(title, place(title)) for title in ORDER if title not in MEANINGS])

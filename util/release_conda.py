@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The conda jobs' steps in Create Release and Conda Dry Run (#160, #384, #389).
 
 :file:`.github/workflows/create-release.yml`'s ``conda-build`` builds
@@ -60,7 +59,7 @@ except ImportError:  # imported as util.release_conda, or loaded by path
     from util import _actions
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 __all__ = ['PLATFORMS', 'BUILD', 'ANACONDA_URL', 'RECIPE', 'PATTERNS', 'WAITS', 'RETRIED', 'DEADLINE', 'request',
            'read', 'fetch', 'published', 'packages', 'leg', 'build', 'downloaded', 'main']
@@ -86,7 +85,7 @@ RETRIED = frozenset({408, 429, 500, 502, 503, 504})
 DEADLINE = 180
 
 
-def request(url: 'str') -> 'tuple[int, Any]':
+def request(url: str) -> tuple[int, Any]:
     """``url``'s HTTP status and its body parsed as JSON, read once; ``(0, None)`` where it could not be read."""
     try:
         with urllib.request.urlopen(url, timeout=60) as reply:  # nosec: B310 - a fixed https URL
@@ -97,21 +96,21 @@ def request(url: 'str') -> 'tuple[int, Any]':
         return 0, None
 
 
-def read(url: 'str', seconds: 'float') -> 'tuple[int, Any]':
+def read(url: str, seconds: float) -> tuple[int, Any]:
     """:func:`request`'s answer for ``url``; ``(0, None)`` where it has none within ``seconds``.
 
     The read runs in a daemon thread, so one still stalled then, in the lookup
     or on each address in turn, is left to end with the script.
 
     """
-    answer = []  # type: list[tuple[int, Any]]
+    answer: list[tuple[int, Any]] = []
     thread = threading.Thread(target=lambda: answer.append(request(url)), daemon=True)
     thread.start()
     thread.join(seconds)
     return answer[0] if answer else (0, None)
 
 
-def fetch(url: 'str') -> 'tuple[int, Any]':
+def fetch(url: str) -> tuple[int, Any]:
     """``url``'s HTTP status and its body parsed as JSON; ``(0, None)`` where it could not be read.
 
     A read that gets no reply, or a status in :data:`RETRIED`, is retried after
@@ -136,7 +135,7 @@ def fetch(url: 'str') -> 'tuple[int, Any]':
     return status, reply
 
 
-def published(reply: 'Any', platform: 'str', tag: 'str') -> 'bool':
+def published(reply: Any, platform: str, tag: str) -> bool:
     """Whether ``reply``, Anaconda's release record, holds ``platform``'s build tagged ``tag``."""
     distributions = reply.get('distributions') if isinstance(reply, dict) else None
     found = [item.get('attrs') for item in distributions if isinstance(item, dict)] \
@@ -145,13 +144,13 @@ def published(reply: 'Any', platform: 'str', tag: 'str') -> 'bool':
                and str(attrs.get('build', '')).startswith(tag + '_') for attrs in found)
 
 
-def packages(out_dir: 'str') -> 'list[str]':
+def packages(out_dir: str) -> list[str]:
     """Each file under ``out_dir`` that :data:`PATTERNS` names, sorted."""
     return sorted(os.path.join(root, name) for root, _, files in os.walk(out_dir) for name in files
                   if any(fnmatch.fnmatchcase(name, pattern) for pattern in PATTERNS))
 
 
-def leg() -> 'int':
+def leg() -> int:
     """Output ``DICTDUMPER_LEG_EXISTS``, whether Anaconda has this leg's package; the exit status."""
     version = os.environ['DICTDUMPER_VERSION']
     platform = PLATFORMS.get(os.environ['DICTDUMPER_CONDA_OS'], '')
@@ -166,7 +165,7 @@ def leg() -> 'int':
     return 0
 
 
-def build() -> 'int':
+def build() -> int:
     """``conda build`` the package, and output where it is; the exit status."""
     label = os.environ['DICTDUMPER_CONDA_OS']
     target = PLATFORMS.get(label, '')
@@ -197,7 +196,7 @@ def build() -> 'int':
     return 0
 
 
-def downloaded() -> 'int':
+def downloaded() -> int:
     """Output the packages downloaded to ``DICTDUMPER_PACKAGE_DIR`` to publish; the exit status."""
     directory = os.environ['DICTDUMPER_PACKAGE_DIR']
     found = packages(directory)
@@ -210,7 +209,7 @@ def downloaded() -> 'int':
     return 0
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Run the subcommand ``argv`` names; the exit status."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('command', choices=('leg', 'build', 'downloaded'),

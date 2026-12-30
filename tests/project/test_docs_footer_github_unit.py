@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#232: the docs footer links the GitHub repository, with furo's GitHub mark.
 
 :file:`docs/source/conf.py` sets furo's ``footer_icons``, read here from its own
@@ -23,7 +22,7 @@ from typing import TYPE_CHECKING
 from tests.project.test_pages_versions import CONF, HOSTS, conf_settings, shipped
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 #: The repository the footer links.
 REPOSITORY = 'https://github.com/JarryShaw/DictDumper'
@@ -32,11 +31,11 @@ HAS_FURO = all(importlib.util.find_spec(name) is not None for name in ('sphinx',
 PATH = re.compile(r'<path\b[^>]*\bd="(?P<d>[^"]+)"')
 
 
-def icons(release: 'str' = '0.8.5', **environ: 'str') -> 'list[dict[str, Any]]':
+def icons(release: str = '0.8.5', **environ: str) -> list[dict[str, Any]]:
     return conf_settings(release, **environ)['html_theme_options']['footer_icons']
 
 
-def furo_github_mark() -> 'str':
+def furo_github_mark() -> str:
     """The outline of the GitHub mark furo's own footer draws on Read the Docs."""
     import furo  # pylint: disable=import-outside-toplevel
     page = (pathlib.Path(furo.__file__).parent / 'theme' / 'furo' / 'page.html').read_text(encoding='utf-8')
@@ -71,15 +70,15 @@ class TestTheConf(unittest.TestCase):
 class Footer(html.parser.HTMLParser):
     """Each footer icon's link: its ``aria-label``, URL and the tags inside it."""
 
-    def __init__(self, text: 'str') -> None:
+    def __init__(self, text: str) -> None:
         super().__init__()
-        self.links = []  # type: list[tuple[Optional[str], Optional[str], list[str]]]
+        self.links: list[tuple[str | None, str | None, list[str]]] = []
         self.depth = 0
         self.inside = False
         self.feed(text)
         self.close()
 
-    def handle_starttag(self, tag: 'str', attrs: 'list[tuple[str, Optional[str]]]') -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         found = dict(attrs)
         if tag == 'div' and 'icons' in (found.get('class') or '').split():
             self.inside, self.depth = True, 0
@@ -92,7 +91,7 @@ class Footer(html.parser.HTMLParser):
         elif self.links:
             self.links[-1][2].append(tag)
 
-    def handle_endtag(self, tag: 'str') -> None:
+    def handle_endtag(self, tag: str) -> None:
         if self.inside and tag == 'div':
             self.depth -= 1
             self.inside = self.depth > 0

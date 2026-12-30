@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#157: :file:`util/milestone.py` and :file:`.github/workflows/milestone.yml`.
 
 * :class:`TestTitle` and :class:`TestReadVersion` -- the milestone a version maps
@@ -48,7 +47,7 @@ from tests.project.test_project_status import (evaluate_expression, expression_s
                                                payload_outside_env, scan, strip_comments, workflow, yaml_pairs)
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 ROOT = _workflows.ROOT
 WORKFLOW = 'milestone.yml'
@@ -61,7 +60,7 @@ PIN_COMMENT = re.compile(r'(?m)^(\s*(?:- )?uses: \S+@[0-9a-f]{40}) # v\S+$')
 RETRY = 'Retry the checkout'
 
 
-def steps(spec: 'dict[str, Any]') -> 'list[dict[str, Any]]':
+def steps(spec: dict[str, Any]) -> list[dict[str, Any]]:
     """The job's steps in ``spec``, a parsed :file:`milestone.yml`, bar its checkout's second attempt."""
     return [entry for entry in spec['jobs'][JOB]['steps'] if entry.get('name') != RETRY]
 
@@ -87,7 +86,7 @@ class TestTitle(unittest.TestCase):
     def test_titles_read_back(self) -> None:
         self.assertEqual(milestone.title_release('DictDumper v1.4'), (1, 4))
         self.assertEqual(milestone.title_release('DictDumper v0.16'), (0, 16))
-        for title in ('DictDumper v1', 'DictDumper v1.5.1', 'dictdumper v1.5', 'Backlog', 'DictDumper v1.5b'):
+        for title in ('DictDumper v1', 'DictDumper v1.5.1', 'dictdumper v1.5', 'Backlog', 'DictDumper v1.5b', '1.5'):
             with self.subTest(title=title):
                 self.assertIsNone(milestone.title_release(title))
 
@@ -95,10 +94,8 @@ class TestTitle(unittest.TestCase):
 class TestReadVersion(unittest.TestCase):
     """``__version__`` is read as text, so the checkout's code never runs."""
 
-    def write(self, text: 'str') -> 'str':
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-157-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        path = os.path.join(tmp.name, '__init__.py')
+    def write(self, text: str) -> str:
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-')), '__init__.py')
         with open(path, 'w', encoding='utf-8') as file:
             file.write(text)
         return path
@@ -114,33 +111,40 @@ class TestReadVersion(unittest.TestCase):
         path = self.write("raise SystemExit('ran')\nimport nonexistent\n__version__ = '3.1.4'\n")
         self.assertEqual(milestone.read_version(path), '3.1.4')
 
+    def test_any_target_of_an_assignment(self) -> None:
+        # Beside assignments to an attribute, an item and several names, and one naming it among other names.
+        path = self.write("import os\nos.sep = '/'\nos.environ['X'] = '1'\nfirst, second = 1, 2\n"
+                          "__version__ = VERSION = '3.1.4'\n")
+        self.assertEqual(milestone.read_version(path), '3.1.4')
+
     def test_only_a_top_level_string(self) -> None:
-        for text in ("def f():\n    __version__ = '1.0'\n", "__version__ = VERSION\n", "version = '1.0'\n"):
+        for text in ("def f():\n    __version__ = '1.0'\n", "__version__ = VERSION\n", "version = '1.0'\n",
+                     '__version__ = 3\n'):
             with self.subTest(text=text):
                 self.assertRaises(ValueError, milestone.read_version, self.write(text))
 
 
-def created(number: 'int') -> 'str':
+def created(number: int) -> str:
     """When item ``number`` was created, as the REST API writes it: a minute after the one before."""
     return (datetime.datetime(2026, 1, 1) + datetime.timedelta(minutes=number)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def issue(number: 'int', state: 'str' = 'closed', reason: 'Optional[str]' = 'completed',
-          current: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]':
+def issue(number: int, state: str = 'closed', reason: str | None = 'completed',
+          current: dict[str, Any] | None = None) -> dict[str, Any]:
     """An issue as the REST API returns it."""
     return {'number': number, 'created_at': created(number), 'state': state, 'state_reason': reason,
             'milestone': current}
 
 
-def pull(number: 'int', merged: 'bool', state: 'str' = 'closed',
-         current: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]':
+def pull(number: int, merged: bool, state: str = 'closed',
+         current: dict[str, Any] | None = None) -> dict[str, Any]:
     """A pull request as the REST issues API returns it."""
     return {'number': number, 'created_at': created(number), 'state': state, 'state_reason': None,
             'milestone': current, 'pull_request': {'merged_at': '2026-10-25T00:00:00Z' if merged else None}}
 
 
-def branches(base: 'str' = 'develop', head: 'str' = 'feature', repo: 'Optional[str]' = REPO,
-             closes: 'tuple[int, ...]' = ()) -> 'dict[str, Any]':
+def branches(base: str = 'develop', head: str = 'feature', repo: str | None = REPO,
+             closes: tuple[int, ...] = ()) -> dict[str, Any]:
     """A pull request's branches and the issues it closes, as :data:`milestone.PULL_QUERY` reads them."""
     return {'baseRefName': base, 'headRefName': head,
             'headRepository': None if repo is None else {'nameWithOwner': repo},
@@ -177,7 +181,9 @@ OTHER = {'number': 11, 'title': 'Backlog', 'state': 'open', 'closed_at': None}
 #: v1.5 after its final tag, while ``__version__`` still names it.
 V15_CLOSED = dict(V15, state='closed', closed_at=created(2500))
 V17 = {'number': 13, 'title': 'DictDumper v1.7', 'state': 'open', 'closed_at': None}
+V18_CLOSED = {'number': 19, 'title': 'DictDumper v1.8', 'state': 'closed', 'closed_at': created(2900)}
 V19_CLOSED = {'number': 20, 'title': 'DictDumper v1.9', 'state': 'closed', 'closed_at': created(3000)}
+V19 = dict(V19_CLOSED, state='open', closed_at=None)
 V110 = {'number': 21, 'title': 'DictDumper v1.10', 'state': 'open', 'closed_at': None}
 V111 = {'number': 22, 'title': 'DictDumper v1.11', 'state': 'open', 'closed_at': None}
 V20 = {'number': 23, 'title': 'DictDumper v2.0', 'state': 'open', 'closed_at': None}
@@ -197,6 +203,7 @@ class TestTarget(unittest.TestCase):
             ('own closed, none later', '1.5.1', (V14, V15_CLOSED, OTHER), None),
             ('own absent, a later one open', '1.5.1', (V14, V16, OTHER), None),
             ('v1.10 follows v1.9', '1.9.2', (V20, V111, V19_CLOSED, V110), V110),
+            ('own closed, v1.9 and v1.10 open', '1.8.2', (V18_CLOSED, V110, V19), V19),
         ]
         for case, version, found, want in cases:
             with self.subTest(case=case):
@@ -215,10 +222,10 @@ class FakeRest:
         #: Each pull request's :func:`branches`, by number; one not given is a branch
         #: of this repository into ``develop`` that closes nothing.
         self.pulls = {} if pulls is None else dict(pulls)
-        self.patches = []  # type: list[tuple[int, Any]]
-        self.gets = []  # type: list[str]
+        self.patches: list[tuple[int, Any]] = []
+        self.gets: list[str] = []
         #: What GraphQL was asked about, in order: ``('pullRequest', N)`` or ``('issue', N)``.
-        self.queries = []  # type: list[tuple[str, int]]
+        self.queries: list[tuple[str, int]] = []
 
     def __call__(self, method, path, body):
         if method == 'PATCH':
@@ -237,6 +244,8 @@ class FakeRest:
                 nodes = {'nodes': self.closed_by(number)}
                 return {'data': {'repository': {'issue': {'closedByPullRequestsReferences': nodes}}}}
             self.queries.append(('pullRequest', number))
+            # GitHub resolves no pullRequest for an issue's number, and the query fails.
+            assert self.items[number].get('pull_request') is not None, f'#{number} is an issue'
             return {'data': {'repository': {'pullRequest': dict(self.pulls.get(number, branches()), number=number)}}}
         assert method == 'GET', method
         self.gets.append(path)
@@ -280,18 +289,17 @@ class FakeRest:
 class _Runs(unittest.TestCase):
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-157-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.version = os.path.join(tmp.name, '__init__.py')
+        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-'))
+        self.version = os.path.join(tmp, '__init__.py')
         self.write_version('1.5.0b14')
 
-    def write_version(self, version: 'str') -> None:
+    def write_version(self, version: str) -> None:
         with open(self.version, 'w', encoding='utf-8') as file:
             file.write(f"__version__ = {version!r}\n")
 
-    def run_main(self, argv: 'list[str]', fake: 'FakeRest') -> 'tuple[int, str]':
+    def run_main(self, argv: list[str], fake: FakeRest) -> tuple[int, str]:
         #: The waits the run asked for, in order; nothing here really sleeps.
-        self.slept = []  # type: list[float]
+        self.slept: list[float] = []
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = milestone.main(argv + ['--repo', REPO, '--version-file', self.version], rest=fake,
@@ -302,12 +310,31 @@ class _Runs(unittest.TestCase):
 class TestOneItem(_Runs):
     """``--item N``: one issue or pull request, re-read from the API."""
 
+    def test_a_mode_is_required(self) -> None:
+        """Neither ``--item`` nor ``--backfill`` is a usage error, before anything is read or written."""
+        fake = FakeRest([pull(2205, merged=True)])
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
+            self.run_main([], fake)
+        self.assertEqual((caught.exception.code, fake.patches), (2, []))
+
     def test_a_merged_pull_request_gets_the_milestone(self) -> None:
         fake = FakeRest([pull(2205, merged=True)])
         code, out = self.run_main(['--item', '2205'], fake)
         self.assertEqual(code, 0)
         self.assertEqual(fake.patches, [(2205, 10)])
         self.assertEqual(out, "#2205: set milestone to 'DictDumper v1.5'\n1 of 1 item(s) changed\n")
+
+    def test_the_repo_is_github_repository_else_this_one(self) -> None:
+        paths: list[str] = []
+
+        def rest(method: str, path: str, body: Any) -> Any:
+            paths.append(path)
+            raise LookupError(path)
+
+        for env, expected in (({'GITHUB_REPOSITORY': 'o/r'}, 'o/r'), ({}, REPO), ({'GITHUB_REPOSITORY': ''}, REPO)):
+            with self.subTest(env=env), mock.patch.dict(os.environ, env, clear=True), self.assertRaises(LookupError):
+                milestone.main(['--item', '2205', '--version-file', self.version], rest=rest)
+            self.assertEqual(paths.pop(), f'repos/{expected}/issues/2205')
 
     def test_a_completed_issue_gets_it(self) -> None:
         fake = FakeRest([issue(2218)])
@@ -468,6 +495,21 @@ class TestBackfill(_Runs):
                 self.assertEqual(out.splitlines()[0],
                                  f'backfilling items above #{newest.get(9, 0)} without a milestone')
 
+    def test_the_previous_release_is_found_numerically(self) -> None:
+        # v1.9 is the release before v1.10, and it closed as #3000 was created.
+        self.write_version('1.10.0')
+        fake = FakeRest([issue(2999), issue(3001)], found=(V013, V18_CLOSED, V19_CLOSED, V110))
+        _, out = self.run_main(['--backfill'], fake)
+        self.assertEqual(fake.patches, [(3001, 21)])
+        self.assertEqual(out.splitlines()[0], f'backfilling items created after {created(3000)} without a milestone')
+        # v1.10 is the release before v1.11, listed before v1.9 and numbered below it, and closed as #3000 was created.
+        self.write_version('1.11.0')
+        v110 = dict(V110, number=18, state='closed', closed_at=created(3000))
+        fake = FakeRest([issue(2999), issue(3001)], found=(V013, v110, dict(V19_CLOSED, closed_at=created(2900)), V111))
+        _, out = self.run_main(['--backfill'], fake)
+        self.assertEqual(fake.patches, [(3001, 22)])
+        self.assertEqual(out.splitlines()[0], f'backfilling items created after {created(3000)} without a milestone')
+
     def test_a_close_time_is_read_as_a_time(self) -> None:
         # An item created the second the milestone closed is at the bound.
         fake = FakeRest([issue(336), issue(337)], found=(dict(V14, closed_at='2026-01-01T05:37:00Z'), V15))
@@ -554,7 +596,7 @@ class TestThrottle(_Runs):
                 self.assertEqual(self.slept, [])
 
 
-def response(status: 'int', reason: 'str', headers: 'dict[str, str]', body: 'str') -> 'str':
+def response(status: int, reason: str, headers: dict[str, str], body: str) -> str:
     """A response as ``gh api --include`` prints it: the status line, headers, a blank line and the body."""
     return f'HTTP/2.0 {status} {reason}\n' + ''.join(f'{name}: {value}\r\n' for name, value in headers.items()) \
         + '\r\n' + body
@@ -569,7 +611,7 @@ FORBIDDEN = response(403, 'Forbidden', {}, '{"message":"Resource not accessible 
 UPDATED = response(200, 'OK', {'Content-Type': 'application/json'}, '{"number": 400, "milestone": {"number": 10}}')
 
 
-def completed(stdout: 'str', returncode: 'int' = 0) -> 'subprocess.CompletedProcess':
+def completed(stdout: str, returncode: int = 0) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(['gh'], returncode, stdout=stdout,
                                        stderr='' if returncode == 0 else 'gh: refused (HTTP 403)')
 
@@ -578,9 +620,9 @@ class TestRateLimit(unittest.TestCase):
     """A rate-limited request is retried, after GitHub's wait, a bounded number of times."""
 
     def setUp(self) -> None:
-        self.slept = []  # type: list[float]
+        self.slept: list[float] = []
 
-    def call(self, *outputs: 'subprocess.CompletedProcess') -> 'mock.MagicMock':
+    def call(self, *outputs: subprocess.CompletedProcess) -> mock.MagicMock:
         run = mock.MagicMock(side_effect=list(outputs))
         rest = milestone.retrying(milestone.gh_rest, self.slept.append)
         with mock.patch.object(milestone.subprocess, 'run', run), contextlib.redirect_stdout(io.StringIO()):
@@ -594,6 +636,16 @@ class TestRateLimit(unittest.TestCase):
                                                  f'repos/{REPO}/issues/400', '--input', '-'])
         self.assertEqual(run.call_args.kwargs['input'], '{"milestone": 10}')
         self.assertEqual(self.slept, [])
+
+    def test_a_request_without_a_body_sends_none(self) -> None:
+        """A request without a body passes no ``--input`` and no stdin, and reads ``gh``'s stdout as text."""
+        run = mock.MagicMock(return_value=completed(UPDATED))
+        with mock.patch.object(milestone.subprocess, 'run', run):
+            self.assertEqual(milestone.gh_rest('GET', f'repos/{REPO}/issues/400'),
+                             {'number': 400, 'milestone': {'number': 10}})
+        self.assertEqual(run.call_args.args[0], ['gh', 'api', '--include', '-X', 'GET', f'repos/{REPO}/issues/400'])
+        self.assertEqual({key: run.call_args.kwargs[key] for key in ('input', 'capture_output', 'text', 'check')},
+                         {'input': None, 'capture_output': True, 'text': True, 'check': False})
 
     def test_a_secondary_limit_backs_off_and_retries(self) -> None:
         run = self.call(completed(SECONDARY, 1), completed(SECONDARY, 1), completed(UPDATED))
@@ -634,14 +686,23 @@ class TestRateLimit(unittest.TestCase):
                 self.assertNotIsInstance(caught.exception, milestone.RateLimited)
                 self.assertEqual(self.slept, [])
 
+    def test_each_sign_alone_is_a_limit(self) -> None:
+        for headers in ({'Retry-After': '7'}, {'X-RateLimit-Remaining': '0'}):
+            with self.subTest(headers=headers):
+                text = response(403, 'Forbidden', headers, '{"message":"Forbidden"}')
+                self.assertIs(milestone.rate_limited(*milestone.split_response(text)), True)
+
     def test_the_split(self) -> None:
         self.assertEqual(milestone.split_response(RETRY_AFTER),
                          (429, {'retry-after': '7'}, '{"message":"Too Many Requests"}'))
         self.assertEqual(milestone.split_response('{"a": 1}'), (0, {}, '{"a": 1}'))
         self.assertEqual(milestone.split_response(''), (0, {}, ''))
+        # Half a response, with a status line and no blank line, or a blank line and no status line.
+        self.assertEqual(milestone.split_response('HTTP/2.0 200 OK\r\nA: b'), (0, {}, 'HTTP/2.0 200 OK\r\nA: b'))
+        self.assertEqual(milestone.split_response('{"a": 1}\n\n{}'), (0, {}, '{"a": 1}\n\n{}'))
 
 
-def read(spec: 'dict[str, Any]') -> 'dict[str, set[str]]':
+def read(spec: dict[str, Any]) -> dict[str, set[str]]:
     """What each job of ``spec``, a parsed workflow, reads by :func:`tests._workflows.job_reads`."""
     return {job_id: _workflows.job_reads(spec, job_id) for job_id in spec['jobs']}
 
@@ -661,7 +722,7 @@ class TestWorkflow(unittest.TestCase):
         # The checkout and its second attempt (#466).
         self.assertEqual(PIN_COMMENT.subn('', self.raw)[1], 2)
 
-        def norm(pairs: 'Any') -> 'list[tuple[tuple[str, ...], str]]':
+        def norm(pairs: Any) -> list[tuple[tuple[str, ...], str]]:
             return sorted((path, ' '.join(str(value).split()).lower()) for path, value in pairs)
         self.assertEqual(norm(self.pairs), norm(yaml_pairs(self.doc)))
 
@@ -749,14 +810,12 @@ class TestTheStep(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt' or shutil.which('bash') is None:  # pragma: no cover
             self.skipTest('the step is a bash script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-157-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-')))
         (self.tmp / 'python3').write_text('#!/bin/sh\necho "$@"\n', encoding='utf-8')
         (self.tmp / 'python3').chmod(0o755)
         self.script = steps(workflow(WORKFLOW))[1]['run']
 
-    def run_step(self, item: 'str', dry_run: 'str') -> 'str':
+    def run_step(self, item: str, dry_run: str) -> str:
         env = {'PATH': f'{self.tmp}{os.pathsep}{os.environ.get("PATH", "")}', 'ITEM': item, 'DRY_RUN': dry_run}
         result = subprocess.run(bash_argv('-e', '-c', self.script), cwd=self.tmp, env=env,  # nosec: B603 B607
                                 capture_output=True, text=True, check=True, timeout=60)

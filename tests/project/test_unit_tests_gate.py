@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#149: ``Required checks passed`` passes exactly when every gating job did.
 
 The ruleset requires the aggregate rather than each matrix leg, so its step is the
@@ -59,7 +58,7 @@ GREEN = {'CHANGES': 'success', 'CODE': 'true', 'TEST_ONLY': 'false', **{name: 's
 DOCS_READ = re.compile(r'''\.md\b|['"]docs/|['"]docs['"]|README''')
 
 
-def unit_tests() -> 'dict[str, Any]':
+def unit_tests() -> dict[str, Any]:
     if not _workflows.WORKFLOWS.is_dir():
         raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return _workflows.load('unit-tests.yml')
@@ -73,24 +72,22 @@ class TestTheRequiredChecksStep(unittest.TestCase):
             self.skipTest('bash is not on PATH')
         job = unit_tests()['jobs']['required-checks']
         (self.step,) = job['steps']
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-149-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.script = pathlib.Path(tmp.name) / 'step.sh'
+        self.script = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-149-'))) / 'step.sh'
         self.script.write_text(self.step['run'], encoding='utf-8')
 
-    def run_step(self, **results: 'str') -> 'tuple[int, str]':
+    def run_step(self, **results: str) -> tuple[int, str]:
         """The step's exit status and output, with :data:`GREEN` overridden by ``results``."""
         env = {'PATH': os.environ.get('PATH', ''), 'LC_ALL': 'C', **GREEN, **results}
         result = subprocess.run(bash_argv('-e', str(self.script)),  # nosec: B603 B607
                                 env=env, capture_output=True, text=True, check=False, timeout=30)
         return result.returncode, result.stdout + result.stderr
 
-    def assertPasses(self, **results: 'str') -> None:
+    def assertPasses(self, **results: str) -> None:
         status, output = self.run_step(**results)
         self.assertEqual(status, 0, output)
         self.assertNotIn('::error', output)
 
-    def assertFails(self, job: 'str', **results: 'str') -> None:
+    def assertFails(self, job: str, **results: str) -> None:
         status, output = self.run_step(**results)
         self.assertEqual(status, 1, output)
         self.assertIn(f'::error title={job}', output)
@@ -162,7 +159,7 @@ class TestTheWorkflowShape(unittest.TestCase):
         ``gate`` to a ``gate-only`` caller; ``python-versions`` would hand on an empty version, which setup-python
         takes as the one on ``PATH``. :data:`CONTINUING` gates nothing, or is backed by a step that fails its job."""
         self.assertLessEqual({'required-checks', 'gate', 'python-versions'}, set(self.jobs))
-        found = {}  # type: dict[tuple[str, str], object]
+        found: dict[tuple[str, str], object] = {}
         for job_id, job in self.jobs.items():
             if 'continue-on-error' in job:
                 found[job_id, ''] = job['continue-on-error']
@@ -182,7 +179,8 @@ class TestTheWorkflowShape(unittest.TestCase):
         for job_id, job in self.jobs.items():
             if job_id not in UNGATED:
                 with self.subTest(job=job_id):
-                    self.assertIn('inputs.gate-only != true', job['if'])
+                    state = {'inputs': {'gate-only': True}, 'needs': {}, _workflows.STATUS: {'cancelled': False}}
+                    self.assertIs(_workflows.evaluate_condition(job['if'], state), False)
 
     def test_the_test_legs_skip_on_a_docs_only_diff_alone(self) -> None:
         self.assertEqual(self.jobs['test']['if'],

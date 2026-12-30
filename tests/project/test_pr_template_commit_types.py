@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#148: every commit type :file:`CONTRIBUTING.md` allows has a box in the pull request template.
 
 :file:`CONTRIBUTING.md` lists the ``type`` prefixes a commit subject may carry, and
@@ -27,28 +26,29 @@ LINK = re.compile(r'https://github\.com/JarryShaw/DictDumper/(?:blob|tree)/(?P<r
                   r'(?:#(?P<anchor>[^\s)]*))?')
 
 
-def shipped(*paths: 'pathlib.Path') -> None:
+def shipped(*paths: pathlib.Path) -> None:
     """Skip the caller where one of ``paths`` is missing, as in the source distribution."""
     for path in paths:
         if not path.exists():
             raise unittest.SkipTest(f'{path.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
 
 
-def contributing_types() -> 'list[str]':
+def contributing_types() -> list[str]:
     """The types :file:`CONTRIBUTING.md`'s "``type`` is one of ..." sentence lists, or ``[]``."""
     text = ' '.join(CONTRIBUTING.read_text(encoding='utf-8').split())
     match = re.search(r'`type` is one of (.*?) —', text)
     return re.findall(r'`([a-z]+)`', match.group(1)) if match else []
 
 
-def template_types() -> 'list[str]':
+def template_types() -> list[str]:
     """The commit types the template's boxes offer, in order."""
     return re.findall(r'^- \[ \] `([a-z]+)` — ', TEMPLATE.read_text(encoding='utf-8'), re.MULTILINE)
 
 
-def anchors(text: 'str') -> 'set[str]':
+def anchors(text: str) -> set[str]:
     """The anchors GitHub gives the Markdown headings of ``text``, outside fenced blocks."""
-    found, fenced = set(), False  # type: set[str], bool
+    found: set[str] = set()
+    fenced: bool = False
     for line in text.splitlines():
         if line.startswith('```'):
             fenced = not fenced

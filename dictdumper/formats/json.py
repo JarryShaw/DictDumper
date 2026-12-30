@@ -16,9 +16,10 @@ Usage sample is described as below.
 import collections
 import datetime
 import math
+import types
 from typing import Any, Literal, TextIO
 
-from dictdumper.dumper import Dumper
+from dictdumper.dumper import _FROZENDICT, Dumper
 from dictdumper.toolkit.json import encode_bytes
 from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.spelling import spell
@@ -240,6 +241,13 @@ class JSON(Dumper):
        registers to the date writer has no ``isoformat()``; it raised
        :exc:`NotImplementedError` (:issue:`533`).
 
+    .. versionchanged:: 1.1.0
+
+       Writes a :class:`frozendict` in a block as a :obj:`dict`, and a
+       :class:`sentinel` as a record of its text, on Python 3.15 and later,
+       where the types are built in; each raised
+       :exc:`~dictdumper.utilities.exceptions.DumperError` (:issue:`584`).
+
     """
 
     ##########################################################################
@@ -280,6 +288,11 @@ class JSON(Dumper):
     #:    :obj:`memoryview`, :obj:`tuple`, :obj:`set` or :obj:`frozenset` takes
     #:    effect, where such a value was made a record before any entry was read
     #:    (:issue:`495`).
+    #:
+    #: .. versionchanged:: 1.1.0
+    #:
+    #:    Holds :class:`frozendict`, written as a :obj:`dict`, on Python 3.15 and
+    #:    later, where the type is built in (:issue:`584`).
     __type__ = {
         # string
         str: '_append_string',
@@ -297,12 +310,13 @@ class JSON(Dumper):
 
         # object
         dict: '_append_object',
+        **dict.fromkeys(_FROZENDICT, '_append_object'),
 
         # array
         list: '_append_array',
 
         # null
-        type(None): '_append_null',
+        types.NoneType: '_append_null',
 
         # records
         bytes: encode_bytes,
@@ -407,7 +421,7 @@ class JSON(Dumper):
 
         """
         encoded = [self.encode(item) for item in value]
-        mul_line = any(isinstance(item, dict) for item, _ in encoded)
+        mul_line = any(isinstance(item, (dict, *_FROZENDICT)) for item, _ in encoded)
 
         labs = '[\n' if mul_line else '[ '
         file.write(labs)

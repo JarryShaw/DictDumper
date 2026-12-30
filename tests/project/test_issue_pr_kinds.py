@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#437: Issue and PR Kinds proposes a refresh of the roles test's snapshot.
 
 :file:`.github/workflows/cron-issue-pr-kinds.yml` runs :file:`util/issue_pr_kinds.py`
@@ -41,41 +40,41 @@ from tests.project.test_sync_develop import evaluate_condition
 from util import issue_pr_kinds
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from collections.abc import Callable
+    from typing import Any
 
 WORKFLOW = 'cron-issue-pr-kinds.yml'
 #: The kinds file a stand-in run proposes.
 TEXT = issue_pr_kinds.render({2: 'issue', 3: 'pr'})
 
 
-def done(returncode: 'int' = 0, stdout: 'str' = '', stderr: 'str' = '') -> 'subprocess.CompletedProcess[str]':
+def done(returncode: int = 0, stdout: str = '', stderr: str = '') -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr=stderr)
 
 
-def template() -> 'str':
+def template() -> str:
     """The template the body fills in; the caller skips where it is missing, as in the source distribution."""
-    if not issue_pr_kinds.TEMPLATE.is_file():
-        raise unittest.SkipTest(f'{issue_pr_kinds.TEMPLATE.relative_to(issue_pr_kinds.ROOT).as_posix()} is not '
-                                'shipped in the source distribution')
+    if not (issue_pr_kinds.ROOT / '.github').is_dir():
+        raise unittest.SkipTest('.github/ is not shipped in the source distribution')
     return issue_pr_kinds.TEMPLATE.read_text(encoding='utf-8')
 
 
 class FakeRun:
     """A stand-in for :func:`util.issue_pr_kinds.run`: each call recorded, each answered by ``reply``."""
 
-    def __init__(self, reply: 'Callable[[tuple[str, ...]], subprocess.CompletedProcess[str]]') -> None:
-        self.calls = []  # type: list[tuple[str, ...]]
+    def __init__(self, reply: Callable[[tuple[str, ...]], subprocess.CompletedProcess[str]]) -> None:
+        self.calls: list[tuple[str, ...]] = []
         self.reply = reply
         self.printed = ''
 
-    def __call__(self, *argv: 'str', check: 'bool' = True) -> 'subprocess.CompletedProcess[str]':
+    def __call__(self, *argv: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
         result = self.reply(argv)
         if check and result.returncode:
             raise RuntimeError(f'{argv} failed')
         return result
 
-    def made(self, *prefix: 'str') -> 'list[tuple[str, ...]]':
+    def made(self, *prefix: str) -> list[tuple[str, ...]]:
         return [call for call in self.calls if call[:len(prefix)] == prefix]
 
 
@@ -89,10 +88,10 @@ class TestTheWorkflow(unittest.TestCase):
         cls.spec = _workflows.load(WORKFLOW)
         cls.jobs = cls.spec['jobs']
 
-    def step(self, job: 'str', label: 'str') -> 'dict[str, Any]':
+    def step(self, job: str, label: str) -> dict[str, Any]:
         return next(step for step in self.jobs[job]['steps'] if step.get('name') == label)
 
-    def checkout(self, job: 'str') -> 'dict[str, Any]':
+    def checkout(self, job: str) -> dict[str, Any]:
         (found,) = (step for step in self.jobs[job]['steps']
                     if str(step.get('uses', '')).startswith('actions/checkout@'))
         return found['with']
@@ -119,6 +118,9 @@ class TestTheWorkflow(unittest.TestCase):
                                           'sha': '${{ steps.base.outputs.sha }}'})
         upload = self.step('detect', 'Upload the kinds')
         self.assertEqual(upload['with']['path'], issue_pr_kinds.PATH)
+        self.assertEqual(upload['if'], "${{ steps.regenerate.outputs.publish == 'true' }}")
+        self.assertEqual(self.step('detect', 'Say why no pull request opens')['if'],
+                         "${{ steps.regenerate.outputs.publish == 'true' && vars.RELEASE_APP_CLIENT_ID == '' }}")
 
     def test_pr_runs_only_with_something_to_propose_the_app_and_main(self) -> None:
         condition = self.jobs['pr']['if']
@@ -157,8 +159,8 @@ class TestTheWorkflow(unittest.TestCase):
 class TestDeciding(unittest.TestCase):
     """``publish`` is true for a change the open pull request does not already hold."""
 
-    def decide(self, changed: 'bool', open_pr: 'bool', held: 'str') -> 'tuple[bool, FakeRun]':
-        def reply(argv: 'tuple[str, ...]') -> 'subprocess.CompletedProcess[str]':
+    def decide(self, changed: bool, open_pr: bool, held: str) -> tuple[bool, FakeRun]:
+        def reply(argv: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
             if argv[:2] == ('git', 'diff'):
                 return done(1 if changed else 0)
             if argv[:3] == ('gh', 'pr', 'list'):
@@ -177,11 +179,18 @@ class TestDeciding(unittest.TestCase):
             with self.subTest(changed=changed, open_pr=open_pr, held=held[:5]):
                 decided, fake = self.decide(changed, open_pr, held)
                 self.assertIs(decided, expected)
+                self.assertEqual(fake.calls[0], ('git', 'diff', '--quiet', '--', issue_pr_kinds.PATH))
                 if open_pr and changed:
-                    self.assertEqual(fake.calls[-1][-1], f'repos/o/r/contents/{issue_pr_kinds.PATH}'
-                                                         f'?ref={issue_pr_kinds.BRANCH}')
+                    self.assertEqual(fake.calls[-1], ('gh', 'api', '-H', 'Accept: application/vnd.github.raw',
+                                                      f'repos/o/r/contents/{issue_pr_kinds.PATH}'
+                                                      f'?ref={issue_pr_kinds.BRANCH}'))
                 elif changed:
                     self.assertEqual(fake.made('gh', 'api'), [])
+
+    def test_a_branch_copy_it_cannot_read_is_proposed_again(self) -> None:
+        fake = FakeRun(lambda argv: done(stdout='41\n') if argv[:3] == ('gh', 'pr', 'list') else done(1))
+        with mock.patch.object(issue_pr_kinds, 'run', fake):
+            self.assertIs(issue_pr_kinds.should_publish('o/r', TEXT), True)
 
     def test_the_open_pull_request_is_this_repositorys_into_base(self) -> None:
         """Listed by the repository, the bot's branch, the base and the state, a fork's branch of that name left
@@ -197,23 +206,32 @@ class TestDeciding(unittest.TestCase):
     def test_main_writes_the_decision(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output, kinds = pathlib.Path(tmp, 'out'), pathlib.Path(tmp, 'kinds.json')
-            with mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), \
-                    mock.patch.object(issue_pr_kinds, 'fetch', return_value={2: 'issue', 3: 'pr'}), \
-                    mock.patch.object(issue_pr_kinds, 'should_publish', return_value=True) as decide, \
-                    mock.patch('sys.stdout', new_callable=io.StringIO):
+            with (mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}),
+                  mock.patch.object(issue_pr_kinds, 'fetch', return_value={2: 'issue', 3: 'pr'}),
+                  mock.patch.object(issue_pr_kinds, 'should_publish', return_value=True) as decide,
+                  mock.patch('sys.stdout', new_callable=io.StringIO)):
                 self.assertEqual(issue_pr_kinds.main(['--github-output', '--output', str(kinds)]), 0)
             self.assertEqual(output.read_text('utf-8'), 'publish=true\n')
             self.assertEqual(decide.call_args.args[1], TEXT)
+
+    def test_the_repo_is_github_repository_else_this_one(self) -> None:
+        for env, expected in (({'GITHUB_REPOSITORY': 'o/r'}, 'o/r'), ({'GITHUB_REPOSITORY': ''}, issue_pr_kinds.REPO)):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
+                with (mock.patch.dict(os.environ, env),
+                      mock.patch.object(issue_pr_kinds, 'fetch', return_value={2: 'issue'}) as fetch,
+                      mock.patch('sys.stdout', new_callable=io.StringIO)):
+                    self.assertEqual(issue_pr_kinds.main(['--output', str(pathlib.Path(tmp, 'kinds.json'))]), 0)
+                fetch.assert_called_once_with(expected)
 
 
 class TestPublishing(unittest.TestCase):
     """``--publish`` moves only :data:`util.issue_pr_kinds.BRANCH` and opens its pull request once."""
 
-    def publish(self, staged: 'bool' = True, remote: 'str' = '', pushes: 'tuple[str, ...]' = ('',),
-                open_pr: 'bool' = False, bot_id: 'str' = '7') -> 'FakeRun':
+    def publish(self, staged: bool = True, remote: str = '', pushes: tuple[str, ...] = ('',),
+                open_pr: bool = False, bot_id: str = '7') -> FakeRun:
         results = list(pushes)
 
-        def reply(argv: 'tuple[str, ...]') -> 'subprocess.CompletedProcess[str]':
+        def reply(argv: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
             if argv[:3] == ('git', 'diff', '--cached'):
                 return done(1 if staged else 0)
             if argv[:2] == ('git', 'ls-remote'):
@@ -231,11 +249,11 @@ class TestPublishing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source = pathlib.Path(tmp, 'kinds.json')
             source.write_text(TEXT, encoding='utf-8')
-            with mock.patch.object(issue_pr_kinds, 'run', fake), \
-                    mock.patch.object(issue_pr_kinds, 'OUTPUT', pathlib.Path(tmp, 'out.json')), \
-                    mock.patch.object(issue_pr_kinds, 'body', return_value='body'), \
-                    mock.patch.dict(os.environ, {'APP_SLUG': 'dictdumper-release', 'APP_BOT_ID': bot_id}), \
-                    mock.patch('sys.stdout', new_callable=io.StringIO) as out:
+            with (mock.patch.object(issue_pr_kinds, 'run', fake),
+                  mock.patch.object(issue_pr_kinds, 'OUTPUT', pathlib.Path(tmp, 'out.json')),
+                  mock.patch.object(issue_pr_kinds, 'body', side_effect=lambda text, url: f'{url}\n{text}'),
+                  mock.patch.dict(os.environ, {'APP_SLUG': 'dictdumper-release', 'APP_BOT_ID': bot_id}),
+                  mock.patch('sys.stdout', new_callable=io.StringIO) as out):
                 self.assertEqual(issue_pr_kinds.publish('o/r', source, 'https://run'), 0)
                 self.assertEqual(pathlib.Path(tmp, 'out.json').read_text('utf-8'), TEXT)
             fake.printed = out.getvalue()
@@ -250,17 +268,18 @@ class TestPublishing(unittest.TestCase):
         fake = self.publish()
         staged = fake.calls.index(('git', 'add', '--', issue_pr_kinds.PATH))
         self.assertLess(staged, fake.calls.index(('git', 'diff', '--cached', '--quiet')))
-        commit = fake.made('git', '-c')
-        self.assertEqual(commit[0][:4], ('git', '-c', 'user.name=dictdumper-release[bot]', '-c'))
-        self.assertIn('user.email=7+dictdumper-release[bot]@users.noreply.github.com', commit[0])
-        self.assertEqual(commit[0][-1], issue_pr_kinds.TITLE)
+        self.assertEqual(fake.made('git', '-c'), [
+            ('git', '-c', 'user.name=dictdumper-release[bot]', '-c',
+             'user.email=7+dictdumper-release[bot]@users.noreply.github.com', 'commit', '--quiet', '-m',
+             issue_pr_kinds.TITLE)])
+        self.assertEqual(fake.made('git', 'ls-remote'),
+                         [('git', 'ls-remote', '--heads', 'origin', f'refs/heads/{issue_pr_kinds.BRANCH}')])
         self.assertEqual(fake.made('git', 'push'), [
             ('git', 'push', f'--force-with-lease=refs/heads/{issue_pr_kinds.BRANCH}:', 'origin',
              f'HEAD:refs/heads/{issue_pr_kinds.BRANCH}')])
-        created = fake.made('gh', 'pr', 'create')
-        self.assertEqual(len(created), 1)
-        self.assertEqual(created[0][created[0].index('--head') + 1], issue_pr_kinds.BRANCH)
-        self.assertEqual(created[0][created[0].index('--base') + 1], 'develop')
+        self.assertEqual(fake.made('gh', 'pr', 'create'), [
+            ('gh', 'pr', 'create', '--repo', 'o/r', '--base', 'develop', '--head', issue_pr_kinds.BRANCH,
+             '--title', issue_pr_kinds.TITLE, '--body', f'https://run\n{TEXT}')])
 
     def test_an_open_pull_request_is_updated_by_the_push_alone(self) -> None:
         fake = self.publish(remote='a' * 40, open_pr=True)
@@ -294,23 +313,38 @@ class TestPublishing(unittest.TestCase):
             with self.subTest(bot_id=bot_id):
                 commit, = self.publish(bot_id=bot_id).made('git', '-c')
                 self.assertIn(f'user.email={email}@users.noreply.github.com', commit)
-        for slug in ('', 'not a slug'):
+        for slug in ('', 'not a slug', None):
             fake = FakeRun(lambda argv: done())
-            with self.subTest(slug=slug), mock.patch.object(issue_pr_kinds, 'run', fake), \
-                    mock.patch.dict(os.environ, {'APP_SLUG': slug}), self.assertRaises(ValueError):
+            with (self.subTest(slug=slug), mock.patch.object(issue_pr_kinds, 'run', fake),
+                  mock.patch.dict(os.environ, {'APP_SLUG': slug or ''}), self.assertRaises(ValueError)):
+                if slug is None:
+                    del os.environ['APP_SLUG']
                 issue_pr_kinds.publish('o/r', pathlib.Path('unread.json'), 'https://run')
             self.assertEqual(fake.calls, [])
 
     def test_main_publishes_and_fetches_nothing(self) -> None:
         argv = ['--repo', 'o/r', '--publish', 'kinds.json', '--run-url', 'https://run']
-        with mock.patch.object(issue_pr_kinds, 'fetch', side_effect=AssertionError('fetched')), \
-                mock.patch.object(issue_pr_kinds, 'publish', return_value=0) as publish:
+        with (mock.patch.object(issue_pr_kinds, 'fetch', side_effect=AssertionError('fetched')),
+              mock.patch.object(issue_pr_kinds, 'publish', return_value=0) as publish):
             self.assertEqual(issue_pr_kinds.main(argv), 0)
         publish.assert_called_once_with('o/r', pathlib.Path('kinds.json'), 'https://run')
+        # With no --run-url, it names no run.
+        with (mock.patch.object(issue_pr_kinds, 'fetch', side_effect=AssertionError('fetched')),
+              mock.patch.object(issue_pr_kinds, 'publish', return_value=0) as publish):
+            self.assertEqual(issue_pr_kinds.main(argv[:-2]), 0)
+        publish.assert_called_once_with('o/r', pathlib.Path('kinds.json'), '')
 
     def test_another_push_failure_raises(self) -> None:
         with self.assertRaises(RuntimeError):
             self.publish(remote='a' * 40, pushes=('rejected: stale info',))
+
+    def test_a_template_with_no_placeholder_ends_with_the_description(self) -> None:
+        path = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory())) / 'template.md'
+        path.write_text('- [ ] `test`\n\n', encoding='utf-8')
+        with mock.patch.object(issue_pr_kinds, 'TEMPLATE', path):
+            text = issue_pr_kinds.body(TEXT, 'https://run')
+        self.assertTrue(text.startswith('- [x] `test`\n\nRegenerated `'), text)
+        self.assertTrue(text.endswith(' rather than this branch.\n'), text)
 
     def test_the_body_fills_in_the_template(self) -> None:
         boxes = [line for line in template().splitlines() if line.startswith('- [ ] ')]
@@ -321,7 +355,12 @@ class TestPublishing(unittest.TestCase):
         self.assertIn("passes, and a test case covers the change -- not run here; this pull request's checks run it",
                       text)
         self.assertIn('up to #3', text)
-        self.assertIn('https://run', text)
+        self.assertIn('Opened by the Issue and PR Kinds workflow (https://run); a later run', text)
+        # With no run, it names none.
+        self.assertIn('Opened by the Issue and PR Kinds workflow; a later run', issue_pr_kinds.body(TEXT, ''))
+        # The description takes the placeholder's line, under its heading.
+        self.assertIn('### Description of Your *Pull Request* and Other Information\n\nRegenerated `', text)
+        self.assertTrue(text.endswith(' rather than this branch.\n'), text[-40:])
         self.assertNotIn('Explanation of your *pull request*', text)
         self.assertIn('[Searched]', text)
 

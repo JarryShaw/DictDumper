@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#162, #436: :file:`util/check_suite_report.py`, and :file:`.github/workflows/ci-reports.yml` that runs it.
 
 * :class:`TestTheAssessment` covers :func:`assess`, :func:`tested`,
@@ -38,7 +37,7 @@ from tests.project.test_file_size_caps import TESTS
 
 if TYPE_CHECKING:
     from types import ModuleType
-    from typing import Any, Optional
+    from typing import Any
 
 SCRIPT = ROOT / 'util' / 'check_suite_report.py'
 RELAY = 'ci-reports.yml'
@@ -47,7 +46,7 @@ RUN_URL = 'https://github.com/JarryShaw/DictDumper/actions/runs/99'
 WARNING = '::warning title=CI report not written::'
 
 
-def load_script() -> 'ModuleType':
+def load_script() -> ModuleType:
     spec = importlib.util.spec_from_file_location('check_suite_report', SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -58,7 +57,7 @@ def load_script() -> 'ModuleType':
 csr = load_script()
 
 
-def job(name: 'str', conclusion: 'str' = 'SUCCESS', *notes: 'tuple[str, str]') -> 'dict[str, Any]':
+def job(name: str, conclusion: str = 'SUCCESS', *notes: tuple[str, str]) -> dict[str, Any]:
     """A check run as :data:`SUITE_QUERY` answers it, with ``(level, title)`` annotations."""
     return {'name': name, 'conclusion': conclusion,
             'annotations': {'nodes': [{'annotationLevel': level, 'title': title, 'message': ''}
@@ -86,6 +85,10 @@ class TestTheAssessment(unittest.TestCase):
         self.assertEqual(found.status, 'warning')
         self.assertEqual(found.failed, ['`Docs build` (failure)', '`X` (unknown)'])
 
+    def test_a_neutral_job_passes(self) -> None:
+        found = csr.assess([job('Python 3.11'), job('Docs build', 'NEUTRAL')], 'success', 'push')
+        self.assertEqual((found.status, found.failed), ('success', []))
+
     def test_on_a_push_a_passing_jobs_annotations_count_for_nothing(self) -> None:
         nodes = [job('Python 3.11', 'SUCCESS', ('WARNING', 'deprecated'))]
         found = csr.assess(nodes, 'success', 'push')
@@ -100,6 +103,15 @@ class TestTheAssessment(unittest.TestCase):
         found = csr.assess(nodes, 'success', 'scheduled')
         self.assertEqual((found.status, found.warned, found.dropped),
                          ('warning', ['`Compat Python 3.15`: `a`; `c`'], False))
+
+    def test_an_earlier_jobs_annotation_counts_and_is_dropped_too(self) -> None:
+        """Each passing job's annotations count or are dropped, not only the last one's."""
+        found = csr.assess([job('Compat Python 3.15', 'SUCCESS', ('WARNING', 'a')), job('Compat Python 3.11')],
+                           'success', 'scheduled')
+        self.assertEqual((found.status, found.warned), ('warning', ['`Compat Python 3.15`: `a`']))
+        found = csr.assess([job('Python 3.12', 'SUCCESS', ('WARNING', RETRY)), job('Python 3.11')], 'success',
+                           'scheduled')
+        self.assertEqual((found.status, found.dropped), ('success', True))
 
     def test_pips_retries_are_noise(self) -> None:
         nodes = [job('Python 3.12', 'SUCCESS', ('WARNING', RETRY))]
@@ -122,6 +134,9 @@ class TestTheAssessment(unittest.TestCase):
     def test_code_is_one_inert_line(self) -> None:
         self.assertEqual(csr.code('a `b`\n  c @someone'), "`a 'b' c @someone`")
         self.assertEqual(csr.code('x' * 300), f'`{"x" * 197}...`')
+        # At most 200 characters: 200 stay whole, and 201 are cut.
+        self.assertEqual(csr.code('x' * 200), f'`{"x" * 200}`')
+        self.assertEqual(csr.code('x' * 201), f'`{"x" * 197}...`')
 
     def test_a_run_whose_legs_all_skipped_tested_nothing(self) -> None:
         legs = csr.WORKFLOWS['Unit Tests'].legs
@@ -153,8 +168,9 @@ class TestTheAssessment(unittest.TestCase):
         cases = (
             (('not a url', 'not a sha', clean, [], False), 'The Unit Tests run concluded `success`.\n\n'
                                                            'Every job passed, with no warning.'),
-            ((RUN_URL, SHA, clean, None, False), "The run's jobs could not be read, so none is named here."),
-            ((RUN_URL, SHA, clean, [], True), 'Only the first 100 jobs were read.'),
+            ((RUN_URL, SHA, clean, None, False), "concluded `success`.\n\n"
+                                                 "The run's jobs could not be read, so none is named here."),
+            ((RUN_URL, SHA, clean, [], True), 'concluded `success`.\n\nOnly the first 100 jobs were read.'),
             ((RUN_URL, SHA, clean._replace(dropped=True), [], False), 'with no warning that counts.'),
         )
         for (url, sha, assessment, nodes, more), tail in cases:
@@ -175,6 +191,13 @@ class TestTheSummaries(unittest.TestCase):
         # The long one gets what the short one leaves.
         self.assertGreater(len(big), 2000)
 
+    def test_a_summary_that_just_fits_is_whole_and_one_over_is_cut(self) -> None:
+        opening, closing = '<details><summary><code>Job</code></summary>\n\n', '\n\n</details>'
+        room = len(opening) + 3000 + len(closing) + len(csr.JOIN)
+        self.assertEqual(csr.fit([('Job', 'x' * 3000)], room, RUN_URL), [opening + 'x' * 3000 + closing])
+        [block] = csr.fit([('Job', 'x' * 3000)], room - 1, RUN_URL)
+        self.assertLessEqual(len(block) + len(csr.JOIN), room - 1)
+
     def test_a_share_too_small_for_the_note_leaves_the_block_out(self) -> None:
         self.assertEqual(csr.fit([('Job', 'x' * 500)], 100, RUN_URL), [])
 
@@ -184,11 +207,18 @@ class TestTheSummaries(unittest.TestCase):
         self.assertEqual(text.count('```'), 2)
         self.assertTrue(text.endswith('line\n```'), text)
         self.assertEqual(csr.cut('short', 60), 'short')
+        self.assertEqual(csr.cut('line\nline', 9), 'line\nline')
         # A fence closed before the cut is not closed again, and one closed at the cut stays within the room.
         closed = csr.cut('```\ncode\n```\n' + 'line\n' * 100, 60)
         self.assertEqual(closed.count('```'), 2, closed)
         unbroken = csr.cut('```' + 'x' * 100, 60)
         self.assertEqual((len(unbroken), unbroken.count('```')), (60, 2), unbroken)
+
+    def test_a_cut_ends_at_a_line_only_where_one_is_near(self) -> None:
+        # The only line break is far from the room's end, so the cut keeps the text past it.
+        self.assertEqual(csr.cut('a\n' + 'x' * 100, 60), 'a\n' + 'x' * 54)
+        # Nor where it is exactly half-way.
+        self.assertEqual(csr.cut('aaaa\n' + 'b' * 11, 12), 'aaaa\nbbb')
 
     def test_a_name_is_escaped_and_no_summary_mentions(self) -> None:
         [block] = csr.fit([('<b>Coverage</b>', 'cc @owner')], 1000, 'not a run page')
@@ -205,6 +235,10 @@ class TestTheSummaries(unittest.TestCase):
         self.assertLess(tail.index('<code>Python 3.15'), tail.index('<code>Coverage'))
         missing = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, found, nodes, False, [], 'HTTP 404')
         self.assertTrue(missing.endswith('\n\nThe job summaries could not be read: `HTTP 404`.'), missing)
+        # Jobs that could not be read leave the summaries in the report it can write.
+        unread = csr.render('Unit Tests', 'push', 'success', SHA, RUN_URL, csr.assess(None, 'success', 'push'), None,
+                            False, [('Coverage', 'total')], '')
+        self.assertIn('could not be read, so none is named here.\n\n**Job summaries:**\n\n<details>', unread)
 
     def test_summaries_that_do_not_fit_are_counted(self) -> None:
         nodes = [job('Coverage')]
@@ -223,19 +257,24 @@ class TestTheSummaries(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(csr.LIMIT, module.LIMIT)
+        # FOOTER holds what the post adds: the provenance line of a run of this repository, and the marker.
+        env = {'GITHUB_SERVER_URL': 'https://github.com', 'GITHUB_REPOSITORY': 'JarryShaw/DictDumper',
+               'GITHUB_RUN_ID': '9' * 20, 'GITHUB_WORKFLOW': 'CI Reports', 'GITHUB_SHA': '0' * 40}
+        self.assertLessEqual(len(module.compose('', module.provenance(env, 'failure'), 'failure')), csr.FOOTER)
 
 
 class TestTheDownload(unittest.TestCase):
     """:func:`download` reads each job's copy to a bound, and nothing a link points at (#436)."""
 
-    def download(self, artifacts: 'dict[str, dict[str, str]]', links: 'dict[str, str]') -> 'list[Any]':
+    def download(self, artifacts: dict[str, dict[str, str | bytes]], links: dict[str, str]) -> list[Any]:
         """What :func:`download` reads where gh wrote ``artifacts`` and each of ``links``, to its target."""
-        def run(argv: 'list[str]', **_: 'Any') -> 'subprocess.CompletedProcess[str]':
+        def run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
             directory = pathlib.Path(argv[argv.index('--dir') + 1])
             for name, files in artifacts.items():
                 (directory / name).mkdir()
                 for file_name, content in files.items():
-                    (directory / name / file_name).write_text(content, encoding='utf-8')
+                    (directory / name / file_name).write_bytes(
+                        content if isinstance(content, bytes) else content.encode('utf-8'))
             for link, target in links.items():
                 (directory / link).symlink_to(directory / target)
             return subprocess.CompletedProcess(argv, 0, '', '')
@@ -257,9 +296,14 @@ class TestTheDownload(unittest.TestCase):
                                                             'job-summary.name': 'Coverage\nnot the name'}}, {})
         self.assertEqual(found, [('Coverage', 'x' * csr.MAX_SUMMARY)])
 
+    def test_a_summary_and_a_name_not_in_utf_8_are_still_read(self) -> None:
+        found = self.download({'job-summary-coverage-0-1': {'job-summary.md': b'caf\xe9',
+                                                            'job-summary.name': b'Cov\xe9'}}, {})
+        self.assertEqual(found, [('Cov' + chr(0xFFFD), 'caf' + chr(0xFFFD))])
+
     def test_gh_that_cannot_run_is_the_reason(self) -> None:
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(csr.subprocess, 'run', side_effect=OSError('no gh on PATH')):
+        with (tempfile.TemporaryDirectory() as directory,
+              mock.patch.object(csr.subprocess, 'run', side_effect=OSError('no gh on PATH'))):
             self.assertEqual(csr.download('JarryShaw/DictDumper', '99', '1', pathlib.Path(directory)),
                              ([], 'gh could not run: no gh on PATH'))
 
@@ -314,9 +358,7 @@ class TestTheScript(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt':  # pragma: no cover
             self.skipTest('the stand-in gh is a POSIX script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
         (bin_dir / 'gh.py').write_text(FAKE_GH, encoding='utf-8')
@@ -332,15 +374,15 @@ class TestTheScript(unittest.TestCase):
                          RUN_ID='99', RUN_ATTEMPT='2', RUN_URL=RUN_URL, RUN_EVENT='push', RUN_CONCLUSION='success',
                          HEAD_SHA=SHA, HEAD_BRANCH='main', PYTHONIOENCODING='utf-8')
 
-    def run_script(self, nodes: 'Optional[list[dict[str, Any]]]' = None, fail: 'str' = '',
-                   artifacts: 'Optional[dict[str, dict[str, str]]]' = None, download_fail: 'str' = '',
-                   **env: 'str') -> 'tuple[subprocess.CompletedProcess[str], dict[str, str], Optional[str]]':
+    def run_script(self, nodes: list[dict[str, Any]] | None = None, fail: str = '',
+                   artifacts: dict[str, dict[str, str]] | None = None, download_fail: str = '',
+                   **env: str) -> tuple[subprocess.CompletedProcess[str], dict[str, str], str | None]:
         """The run, its step outputs, and the report it wrote, if any."""
         self.state.write_text(json.dumps({'nodes': nodes or [], 'fail': fail, 'artifacts': artifacts or {},
                                           'download_fail': download_fail}), encoding='utf-8')
         for path in (self.output, self.report, self.log):
             path.unlink(missing_ok=True)
-        result = subprocess.run([sys.executable, str(SCRIPT), '--report', str(self.report)],  # nosec: B603
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), '--report', str(self.report)],  # nosec: B603
                                 cwd=self.tmp, env=dict(self.base, **env), capture_output=True, text=True,
                                 check=False, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -348,6 +390,13 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(sorted(outputs), ['mode', 'post', 'status', 'title'])
         report = self.report.read_text(encoding='utf-8') if self.report.exists() else None
         return result, outputs, report
+
+    def test_a_command_line_without_the_report_exits_2(self) -> None:
+        """Only a malformed command line exits 2, before anything is read or written."""
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT)], cwd=self.tmp, env=self.base,  # nosec: B603
+                                capture_output=True, text=True, check=False, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertFalse(self.output.exists())
 
     def test_a_push_run_names_its_thread_and_status(self) -> None:
         nodes = [job('Python 3.11'), job('Coverage'), job('Docs build', 'FAILURE')]
@@ -365,12 +414,19 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(outputs, {'post': 'true', 'title': 'python-compatibility: main scheduled runs',
                                    'mode': 'scheduled', 'status': 'warning'})
         self.assertTrue(report.startswith('### Python Compatibility scheduled run\n'), report)
+        # A dispatched run posts to the scheduled thread.
+        _, outputs, _ = self.run_script([job('Compat Python 3.15')], WORKFLOW='Python Compatibility',
+                                        RUN_EVENT='workflow_dispatch')
+        self.assertEqual((outputs['post'], outputs['title']), ('true', 'python-compatibility: main scheduled runs'))
 
     def test_a_run_that_tested_nothing_posts_nothing(self) -> None:
         nodes = [job('Classify changed files'), job('Python 3.11', 'SKIPPED'), job('Coverage', 'SKIPPED')]
         result, outputs, report = self.run_script(nodes)
         self.assertEqual((outputs['post'], report), ('false', None))
         self.assertIn('nothing is posted', result.stdout)
+        # Nor does a run every job of which was skipped.
+        _, outputs, report = self.run_script([job('Python 3.11', 'SKIPPED')], RUN_CONCLUSION='skipped')
+        self.assertEqual((outputs['post'], report), ('false', None))
         # Unless it failed.
         _, outputs, report = self.run_script(nodes + [job('Docs build', 'FAILURE')], RUN_CONCLUSION='failure')
         self.assertEqual(outputs['post'], 'true')
@@ -557,7 +613,7 @@ WRITERS = frozenset(path.stem for path in (ROOT / 'util').glob('*.py')
                     if re.search(r'\b_actions\.(?:summary|open_summary)\(', path.read_text(encoding='utf-8')))
 
 
-def copy_problems(documents: 'dict[str, Any]') -> 'list[str]':
+def copy_problems(documents: dict[str, Any]) -> list[str]:
     """Each step of ``documents`` that writes a summary through a script and copies none, or runs the tests
     and copies theirs, which a test writing a summary would write into."""
     wrong = []
@@ -576,7 +632,7 @@ def copy_problems(documents: 'dict[str, Any]') -> 'list[str]':
     return wrong
 
 
-def copying(documents: 'dict[str, Any]') -> 'set[tuple[str, str]]':
+def copying(documents: dict[str, Any]) -> set[tuple[str, str]]:
     """Each ``(workflow stem, job)`` of ``documents`` with a step setting ``JOB_SUMMARY_COPY``."""
     return {(stem, job_id) for stem, document in documents.items() for job_id, spec in document['jobs'].items()
             if any('JOB_SUMMARY_COPY' in (step.get('env') or {}) for step in spec.get('steps', []))}

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#162: :file:`util/discussion_report.py`, and the jobs that post a run's report with it.
 
 * :class:`TestDiscussionReport` runs the script as the ``Post the report to
@@ -8,7 +7,8 @@
 * :class:`TestTheModes` covers ``--mode``: ``scheduled`` posts every run;
   ``push`` posts a run that warned or failed, then one green run after it.
 * :class:`TestTheFailuresWarn` covers every path that posts nothing for a fault:
-  one ``::warning`` and exit 0, so reporting never fails a run.
+  one ``::warning`` and exit 0, so reporting never fails a run. A bad command
+  line alone exits 2.
 * :class:`TestTheWorkflowCommands` pins what the script prints and appends to
   the summary, byte for byte.
 * :class:`TestTheWorkflowsPost` pins the ``discussion`` job of each workflow in
@@ -39,7 +39,7 @@ from tests._bash import bash_argv
 from tests._workflows import ROOT, WORKFLOWS, load, pinned
 
 if TYPE_CHECKING:
-    from typing import Any, Optional
+    from typing import Any
 
 SCRIPT = ROOT / 'util' / 'discussion_report.py'
 BASH = shutil.which('bash')
@@ -52,15 +52,21 @@ MARKER = re.compile(r'<!-- report-status: (\w+) -->')
 
 #: The stand-in ``gh``: ``gh api graphql --input -`` only, answered from
 #: ``$FAKE_GH_STATE`` and logged, one JSON line a call, to ``$FAKE_GH_LOG``. A
-#: ``partial`` fail answers the data beside its errors, as GraphQL may.
+#: ``partial`` fail answers the data beside its errors, as GraphQL may; a ``data``
+#: fail answers its own ``data`` in place of the call's. Variables the operation does
+#: not declare, or a required one left out, fail the call, as GitHub fails it.
 FAKE_GH = textwrap.dedent('''\
-    import json, os, sys
+    import json, os, re, sys
 
     state_path, log_path = os.environ['FAKE_GH_STATE'], os.environ['FAKE_GH_LOG']
     if sys.argv[1:] != ['api', 'graphql', '--input', '-']:
         sys.exit('unexpected arguments: %r' % (sys.argv[1:],))
     request = json.load(sys.stdin)
     query, variables = request['query'], request['variables']
+    header = re.search(r'^(?:query|mutation)\\((.*)\\) \\{$', query, re.MULTILINE)
+    declared = dict(re.findall(r'\\$(\\w+): (\\w+!?)(?=,|$)', header[1] if header else ''))
+    if not {name for name, kind in declared.items() if kind.endswith('!')} <= variables.keys() <= declared.keys():
+        sys.exit('variables %r do not match %r' % (sorted(variables), declared))
     for op in ('createDiscussion', 'addDiscussionComment', 'discussionCategories', 'discussions(', 'node(id'):
         if op in query:
             break
@@ -79,6 +85,9 @@ FAKE_GH = textwrap.dedent('''\
             sys.exit(0)
         if fail.get('kind') == 'errors':
             print(json.dumps({'data': None, 'errors': [{'type': 'FORBIDDEN', 'message': fail['message']}]}))
+            sys.exit(0)
+        if fail.get('kind') == 'data':
+            print(json.dumps({'data': fail['data']}))
             sys.exit(0)
         print(json.dumps({'errors': [{'type': 'FORBIDDEN', 'message': fail['message']}]}))
         print('gh: ' + fail['message'], file=sys.stderr)
@@ -138,9 +147,7 @@ class _FakeGitHub(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt':  # pragma: no cover
             self.skipTest('the stand-in gh is a POSIX script')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
         self.bin = self.tmp / 'bin'
         self.bin.mkdir()
         # A launcher, so the stand-in runs on this interpreter whatever is on PATH.
@@ -160,24 +167,24 @@ class _FakeGitHub(unittest.TestCase):
             'discussions': [],
         })
 
-    def write_state(self, state: 'dict[str, Any]') -> None:
+    def write_state(self, state: dict[str, Any]) -> None:
         self.state_path.write_text(json.dumps(state), encoding='utf-8')
 
     @property
-    def state(self) -> 'dict[str, Any]':
+    def state(self) -> dict[str, Any]:
         return json.loads(self.state_path.read_text(encoding='utf-8'))
 
-    def update(self, **changes: 'Any') -> None:
+    def update(self, **changes: Any) -> None:
         state = self.state
         state.update(changes)
         self.write_state(state)
 
-    def calls(self) -> 'list[str]':
+    def calls(self) -> list[str]:
         if not self.log_path.exists():
             return []
         return [json.loads(line)['op'] for line in self.log_path.read_text(encoding='utf-8').splitlines()]
 
-    def env(self, **extra: 'str') -> 'dict[str, str]':
+    def env(self, **extra: str) -> dict[str, str]:
         env = {key: value for key, value in os.environ.items() if not key.startswith(('GITHUB_', 'GH_'))}
         env.update(PATH=f'{self.bin}{os.pathsep}{env.get("PATH", "")}', FAKE_GH_STATE=str(self.state_path),
                    FAKE_GH_LOG=str(self.log_path), GITHUB_REPOSITORY=REPO, GH_TOKEN='token',
@@ -186,32 +193,32 @@ class _FakeGitHub(unittest.TestCase):
         env.update(extra)
         return env
 
-    def script(self, *args: 'str', mode: 'str' = 'scheduled', status: 'str' = 'success', title: 'str' = TITLE,
-               report: 'Optional[pathlib.Path]' = None,
-               env: 'Optional[dict[str, str]]' = None) -> 'subprocess.CompletedProcess[str]':
+    def script(self, *args: str, mode: str = 'scheduled', status: str = 'success', title: str = TITLE,
+               report: pathlib.Path | None = None,
+               env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         """``python3 util/discussion_report.py``, as the step runs it; :meth:`calls` then holds its calls alone."""
         if self.log_path.exists():
             self.log_path.unlink()
-        argv = [sys.executable, str(SCRIPT), '--category', CATEGORY, '--title', title,
+        argv = [sys.executable, '-B', str(SCRIPT), '--category', CATEGORY, '--title', title,
                 '--report', str(report or self.report), '--mode', mode, '--status', status, *args]
         return subprocess.run(argv, cwd=self.tmp, env=self.env() if env is None else env,  # nosec: B603
                               capture_output=True, text=True, check=False, timeout=120)
 
-    def thread(self, title: 'str' = TITLE) -> 'dict[str, Any]':
+    def thread(self, title: str = TITLE) -> dict[str, Any]:
         found = [entry for entry in self.state['discussions'] if entry['title'] == title]
         self.assertEqual(len(found), 1, self.state['discussions'])
         return found[0]
 
-    def statuses(self) -> 'list[list[str]]':
+    def statuses(self) -> list[list[str]]:
         """The status markers of each comment in the report's thread."""
         return [MARKER.findall(body) for body in self.thread()['comments']]
 
-    def assert_posted_nothing(self, result: 'subprocess.CompletedProcess[str]') -> None:
+    def assert_posted_nothing(self, result: subprocess.CompletedProcess[str]) -> None:
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn('createDiscussion', self.calls())
         self.assertNotIn('addDiscussionComment', self.calls())
 
-    def assert_one_warning(self, result: 'subprocess.CompletedProcess[str]', *needles: 'str') -> None:
+    def assert_one_warning(self, result: subprocess.CompletedProcess[str], *needles: str) -> None:
         self.assert_posted_nothing(result)
         warnings = [line for line in result.stdout.splitlines() if line.startswith('::warning')]
         self.assertEqual(len(warnings), 1, result.stdout)
@@ -258,7 +265,7 @@ class TestDiscussionReport(_FakeGitHub):
 
     def test_the_thread_is_found_by_its_exact_title_in_the_category(self) -> None:
         """A thread of the same title elsewhere, or a near title here, is not the report's thread."""
-        def thread(number: 'int', title: 'str', category: 'str') -> 'dict[str, Any]':
+        def thread(number: int, title: str, category: str) -> dict[str, Any]:
             return {'id': f'D_{number}', 'number': number, 'title': title, 'category': category,
                     'url': f'https://github.com/{REPO}/discussions/{number}', 'comments': []}
         self.update(discussions=[
@@ -291,6 +298,22 @@ class TestDiscussionReport(_FakeGitHub):
         self.assertIn('cut short', comment)
         self.assertTrue(comment.endswith('\n<!-- report-status: failure -->'), comment[-200:])
 
+    def test_a_report_that_just_fits_is_posted_whole(self) -> None:
+        self.report.write_text('x', encoding='utf-8')
+        self.script(status='failure')
+        footer = len(self.thread()['comments'][-1]) - 1
+        self.report.write_text('x' * (65536 - footer), encoding='utf-8')
+        self.script(status='failure')
+        comment = self.thread()['comments'][-1]
+        self.assertEqual(len(comment), 65536)
+        self.assertNotIn('cut short', comment)
+
+    def test_a_report_not_in_utf_8_is_still_posted(self) -> None:
+        self.report.write_bytes(b'caf\xe9\n')
+        self.assertEqual(self.script().returncode, 0)
+        [comment] = self.thread()['comments']
+        self.assertTrue(comment.startswith('caf' + chr(0xFFFD) + '\n'), comment[:20])
+
 
 class TestTheModes(_FakeGitHub):
     """``scheduled`` posts every run; ``push`` posts what warned or failed, and one green run after."""
@@ -318,6 +341,19 @@ class TestTheModes(_FakeGitHub):
                 self.assertIn('addDiscussionComment', self.calls())
                 self.assertNotIn('node(id', self.calls())
         self.assertEqual(self.statuses(), [['warning'], ['failure'], ['cancelled'], ['skipped'], ['failure']])
+
+    def test_a_status_outside_the_known_ones_posts_as_failure(self) -> None:
+        """A job's undocumented result, as the ``abandoned`` of a job no runner acquired, or one GitHub adds."""
+        for status in ('abandoned', 'a-result-github-adds-later'):
+            with self.subTest(status=status):
+                result = self.script(mode='push', status=status)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn('::warning', result.stdout)
+                self.assertIn('addDiscussionComment', self.calls())
+                self.assertIn('which ended `failure`.', self.thread()['comments'][-1])
+        # Its marker reads back, so the next green push run posts once.
+        self.assertEqual(self.script(mode='push').returncode, 0)
+        self.assertEqual(self.statuses(), [['failure'], ['failure'], ['success']])
 
     def test_one_back_to_green_post_then_silence(self) -> None:
         sequence = (('success', False), ('failure', True), ('success', True), ('success', False),
@@ -360,7 +396,7 @@ class TestTheModes(_FakeGitHub):
 
 
 class TestTheFailuresWarn(_FakeGitHub):
-    """Whatever goes wrong, one ``::warning`` and exit 0."""
+    """Whatever goes wrong, one ``::warning`` and exit 0; a bad command line, exit 2."""
 
     def test_a_missing_category_warns_and_exits_0(self) -> None:
         self.update(categories=[{'id': 'DIC_general', 'name': 'General'}])
@@ -403,6 +439,17 @@ class TestTheFailuresWarn(_FakeGitHub):
         self.update(fail={'op': '*', 'kind': 'garbage', 'message': ''})
         self.assert_one_warning(self.script(), 'no JSON')
 
+    def test_a_repository_that_cannot_be_read_warns(self) -> None:
+        self.update(fail={'op': 'discussionCategories', 'kind': 'data', 'data': {'repository': None}})
+        self.assert_one_warning(self.script(), f'{WARNING}{REPO} could not be read, so the report was not posted.')
+        self.assertEqual(self.calls(), ['discussionCategories'])
+
+    def test_a_fault_in_the_script_warns(self) -> None:
+        """An answer of the wrong shape breaks the script itself, which must not fail the run either."""
+        self.update(fail={'op': 'discussionCategories', 'kind': 'data', 'data': {}})
+        self.assert_one_warning(self.script(), f"{WARNING}KeyError: 'repository'. The report was not posted.")
+        self.assertEqual(self.calls(), ['discussionCategories'])
+
     def test_no_gh_warns(self) -> None:
         empty = self.tmp / 'empty'
         empty.mkdir()
@@ -426,10 +473,11 @@ class TestTheFailuresWarn(_FakeGitHub):
                 self.assertEqual(self.calls(), [])
 
     def test_a_bad_command_line_exits_2(self) -> None:
-        """A missing or unknown mode or status."""
-        base = [sys.executable, str(SCRIPT), '--category', CATEGORY, '--title', TITLE, '--report', str(self.report)]
-        for args in ((), ('--mode', 'scheduled'), ('--status', 'success'), ('--mode', 'nightly', '--status', 'success'),
-                     ('--mode', 'push', '--status', 'passed')):
+        """A missing mode, status, category, title or report, or an unknown mode."""
+        base = [sys.executable, '-B', str(SCRIPT), '--category', CATEGORY, '--title', TITLE,
+                '--report', str(self.report)]
+        for args in ((), ('--mode', 'scheduled'), ('--status', 'success'),
+                     ('--mode', 'nightly', '--status', 'success')):
             with self.subTest(args=args):
                 if self.log_path.exists():
                     self.log_path.unlink()
@@ -437,6 +485,16 @@ class TestTheFailuresWarn(_FakeGitHub):
                                         capture_output=True, text=True, check=False, timeout=60)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn('usage: discussion_report.py', result.stderr)
+                self.assertEqual(self.calls(), [])
+        full = [*base, '--mode', 'scheduled', '--status', 'success']
+        for flag in ('--category', '--title', '--report'):
+            with self.subTest(missing=flag):
+                if self.log_path.exists():
+                    self.log_path.unlink()
+                at = full.index(flag)
+                result = subprocess.run(full[:at] + full[at + 2:], cwd=self.tmp, env=self.env(),  # nosec: B603
+                                        capture_output=True, text=True, check=False, timeout=60)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertEqual(self.calls(), [])
 
     def test_errors_beside_the_data_warn(self) -> None:
@@ -518,18 +576,18 @@ POSTERS = {
 FIRST_PARTY = ('actions/checkout', 'actions/download-artifact')
 
 
-def post_step(name: 'str') -> 'dict[str, Any]':
+def post_step(name: str) -> dict[str, Any]:
     [post] = [entry for entry in load(name)['jobs']['discussion']['steps'] if RUN in entry.get('run', '')]
     return post
 
 
-def command(step: 'dict[str, Any]') -> 'str':
+def command(step: dict[str, Any]) -> str:
     """The step's call of the script, on one line."""
     run = step['run']
     return ' '.join(run[run.index(RUN):].replace('\\\n', ' ').split())
 
 
-def grants(permissions: 'object') -> 'bool':
+def grants(permissions: object) -> bool:
     """Whether a ``permissions:`` block lets the token write discussions."""
     if isinstance(permissions, dict):
         return permissions.get('discussions') == 'write'
@@ -643,9 +701,7 @@ class TestThePostStep(unittest.TestCase):
     def setUp(self) -> None:
         if not WORKFLOWS.is_dir():
             self.skipTest('.github/ is not shipped in the source distribution')
-        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-162-post-')  # pylint: disable=consider-using-with
-        self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name)
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-post-')))
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         (self.bin / 'fake_python.py').write_text(FAKE_PYTHON, encoding='utf-8')

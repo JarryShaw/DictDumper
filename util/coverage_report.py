@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The coverage leg's report: gather its data, combine it, summarise it, and gate on it (#149, #150).
 
 The coverage leg of :file:`.github/workflows/unit-tests.yml`'s ``test`` job, on
@@ -27,13 +26,11 @@ On the job's own pull request, ``python util/coverage_report.py --base <checkout
 is the no-drop gate: :func:`base` measures the base's checkout, less the project
 pins its own :file:`tests/_pins.py` prints (:func:`selection`), and fails when
 ``TOTAL``, the step output above, is below it. A base whose :file:`pyproject.toml`
-holds no ``[tool.coverage.run]`` table predates the coverage leg (#149), as the 0.8
-line on ``main`` does at the merge of ``develop`` into it for 1.0.0, so it has no
-total to drop from: the gate passes with a notice (:func:`measures_coverage`).
+holds no ``[tool.coverage.run]`` table predates the coverage leg (#149), as v0.8.5's
+does, so it has no total to drop from: the gate passes with a notice
+(:func:`measures_coverage`).
 
 """
-
-from __future__ import annotations
 
 import argparse
 import collections
@@ -45,15 +42,12 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import tomllib
-from typing import TYPE_CHECKING
+from typing import TextIO
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
     from util import _actions
-
-if TYPE_CHECKING:
-    from typing import Optional, TextIO
 
 __all__ = ['BASE_COMMANDS', 'COMMANDS', 'DIGITS', 'FAIL_UNDER', 'OUTCOME', 'PINS', 'SUMMARY', 'TESTS',
            'base', 'gather', 'main', 'module', 'selection', 'summary']
@@ -92,20 +86,20 @@ KEYS = ('num_statements', 'missing_lines', 'num_branches', 'num_partial_branches
         'covered_lines', 'covered_branches')
 
 
-def _coverage(*command: 'str', cwd: 'Optional[str]' = None) -> 'int':
+def _coverage(*command: str, cwd: str | None = None) -> int:
     """``python -m coverage`` with ``command``, in ``cwd``; its exit status."""
     sys.stdout.flush()
     return subprocess.run([sys.executable, '-m', 'coverage', *command], cwd=cwd, check=False).returncode  # nosec B603
 
 
-def _not_reported(why: 'str') -> 'int':
+def _not_reported(why: str) -> int:
     """Say no total is reported, and why, in the job summary and an error annotation; 1."""
     _actions.summary(f'**Coverage not reported:** {why}.')
     _actions.annotate('error', f'Coverage data is incomplete: {why}.')
     return 1
 
 
-def gather(part: 'str') -> 'tuple[int, str]':
+def gather(part: str) -> tuple[int, str]:
     """Move the data files the coverage leg uploaded to ``part`` into the checkout; the exit status and the outcome.
 
     ``part`` holds :data:`OUTCOME` and the ``.coverage.*`` files. Either missing
@@ -124,18 +118,18 @@ def gather(part: 'str') -> 'tuple[int, str]':
     return 0, tests
 
 
-def module(path: 'str') -> 'str':
+def module(path: str) -> str:
     """The row ``path``, a measured file, counts under: a top-level module, or a subpackage whole."""
     parts = path.replace(os.sep, '/').split('/')
     return '/'.join(parts[:2])
 
 
-def _percent(counts: 'collections.Counter[str]') -> 'float':
+def _percent(counts: collections.Counter[str]) -> float:
     total = counts['num_statements'] + counts['num_branches']
     return 100.0 * (counts['covered_lines'] + counts['covered_branches']) / total if total else 100.0
 
 
-def summary(page: 'TextIO', tests: 'str') -> 'float':
+def summary(page: TextIO, tests: str) -> float:
     """Write :data:`SUMMARY` from ``coverage.json``, the table to ``page`` and the output ``total``; the total.
 
     ``tests`` is the tests' outcome, which marks a total measured over failing
@@ -144,7 +138,7 @@ def summary(page: 'TextIO', tests: 'str') -> 'float':
     """
     with open('coverage.json', encoding='utf-8') as file:
         data = json.load(file)
-    modules = collections.defaultdict(collections.Counter)  # type: dict[str, collections.Counter[str]]
+    modules: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
     for path, info in data['files'].items():
         modules[module(path)].update({name: info['summary'][name] for name in KEYS})
     rows = [[name, counts['num_statements'], counts['missing_lines'], counts['num_branches'],
@@ -168,14 +162,14 @@ def summary(page: 'TextIO', tests: 'str') -> 'float':
     return total
 
 
-def _not_compared(why: 'str') -> 'int':
+def _not_compared(why: str) -> int:
     """Say the total was not compared with the base's, and why; 1, so the gate fails closed."""
     _actions.summary(f'**Coverage not compared with the base:** {why}.')
     _actions.annotate('error', f'Coverage not compared with the base: {why}.')
     return 1
 
 
-def selection(checkout: 'str') -> 'tuple[str, ...]':
+def selection(checkout: str) -> tuple[str, ...]:
     """:data:`TESTS`, less each project pin :data:`PINS` prints in ``checkout``.
 
     A checkout without :file:`tests/_pins.py` leaves out all of :file:`tests/project`,
@@ -192,7 +186,7 @@ def selection(checkout: 'str') -> 'tuple[str, ...]':
     return (*TESTS, *(f'--ignore={pin}' for pin in pins))
 
 
-def measures_coverage(checkout: 'str') -> 'bool':
+def measures_coverage(checkout: str) -> bool:
     """Whether ``checkout`` configures the coverage leg; :data:`False` only for a :file:`pyproject.toml` without it.
 
     A checkout whose :file:`pyproject.toml` is missing or does not parse counts as
@@ -207,7 +201,7 @@ def measures_coverage(checkout: 'str') -> 'bool':
     return 'run' in config.get('tool', {}).get('coverage', {})
 
 
-def base(checkout: 'str', total: 'float') -> 'int':
+def base(checkout: str, total: float) -> int:
     """Measure ``checkout``, the base's, by :data:`BASE_COMMANDS` and compare ``total`` with it; 1 if it dropped.
 
     Both totals are compared as :func:`summary` reports them, to :data:`DIGITS`
@@ -254,7 +248,7 @@ def base(checkout: 'str', total: 'float') -> 'int':
     return 0
 
 
-def main(argv: 'Optional[list[str]]' = None) -> 'int':
+def main(argv: list[str] | None = None) -> int:
     """Report ``part``, or with ``--base`` compare ``TOTAL`` with the base; the exit status."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('part', nargs='?', help='the directory the coverage leg uploaded')

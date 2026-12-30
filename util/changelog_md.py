@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Generate the root ``CHANGELOG.md`` from the newest per-version changelog entry.
 
 ``docs/source/changelog/<version>.rst`` is the single source of every entry, and
@@ -21,18 +20,30 @@ The conversion
 The entries are written in a small reStructuredText subset, so the conversion is
 these mechanical rules rather than a document converter:
 
-1. a setext heading becomes an ATX heading, one level per underline character:
-   ``=`` (the version heading) is ``##``, ``-`` (a section) is ``###`` and ``~``
-   (an ``Added``/``Changed``/``Fixed`` subsection) is ``####``;
+1. a setext heading that starts a block becomes an ATX heading, one level per
+   underline character: ``=`` (the version heading) is ``##``, ``-`` (a section)
+   is ``###`` and ``~`` (an ``Added``/``Changed``/``Fixed`` subsection) is
+   ``####``;
 2. ``:rfc:`NNNN``` and ``:rfc:`NNNN#section-3``` become links to the IETF
    datatracker, every role in :data:`EXTLINKS` (``:issue:``, ``:pr:`` ...) a link
    to that role's URL, and the Python-domain roles in :data:`PY_ROLES`
    (``:class:``, ``:meth:`` ...) code spans of the name Sphinx displays;
 3. ``double backtick`` literals become single-backtick code spans;
-4. ``*`` bullets become ``-`` bullets;
+4. ``*`` bullets become ``-`` bullets, where docutils opens one: at a block's first
+   line, under a bullet's or a footnote's line at no deeper indent, or under any
+   line at a shallower indent than its block's first; a ``*`` or ``-`` line under a
+   paragraph's line at its indent, or deeper under a bullet's or a footnote's,
+   continues it;
 5. ``[n]_`` / ``.. [n]`` footnotes become GitHub's ``[^n]`` / ``[^n]:``;
 6. each paragraph and each bullet is unwrapped onto one line, because a release
-   body renders a single newline as a hard line break.
+   body renders a single newline as a hard line break, a nested bullet or a
+   bullet's later paragraph keeps its indent to its bullet's text, so Markdown nests
+   it, and a footnote's later paragraph is indented four columns, where GitHub
+   continues a footnote;
+7. a ``#``, ``>`` or ``<`` opening a paragraph or a bullet, which docutils reads
+   as prose and Markdown as a heading, a block quote or HTML, is escaped with a
+   backslash, but for a ``<`` opening an autolink, ``<scheme:...>``, which both
+   read as a link and GitHub breaks once escaped.
 
 Everything else (``**strong**``, ``*emphasis*``) is already Markdown and is
 copied verbatim.
@@ -43,12 +54,17 @@ in a release body, so :func:`residual` re-reads the converted entry and
 literal, an interpreted-text role, a directive or comment (which also catches the
 ``.. _name: url`` target a bare ``name_`` reference needs), a ``*`` bullet, a
 ``[n]_`` footnote reference, a hyperlink reference ```text <url>`_``, a
-substitution reference, a field list, a line block, a grid or simple table, and a
-setext underline left on its own line or joined into the prose above it.
+substitution reference, a field list, a line block, a grid or simple table, a block
+quote or a definition list (a line indented, but not to a bullet's text or a
+footnote's), and a setext underline left on its own line or joined into the prose
+above it.
 
 It does **not** catch a bare ``name_`` reference, since a pattern loose enough to
-spot one fires on ordinary identifiers, nor a construct rule 6 joins into the
-middle of a line, where the line-anchored patterns have nothing to anchor to.
+spot one fires on ordinary identifiers, nor an enumerated list, a ``+`` bullet, a
+doctest block or an option list, since the patterns that would spot them fire on
+prose docutils reads as a paragraph (``Mix. It works.``), nor a construct rule 6
+joins into the middle of a line, where the line-anchored patterns have nothing to
+anchor to.
 
 A complaint cites a line of the **entry file**, the frame a reader can act on.
 Rule 6 makes the converted body far shorter than the file, so
@@ -72,18 +88,13 @@ The script is standard library only.
 
 """
 
-from __future__ import annotations
-
 import argparse
 import ast
 import difflib
 import pathlib
 import re
 import sys
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from typing import Optional, Sequence
+from collections.abc import Collection, Sequence
 
 __all__ = ['ResidualMarkupError', 'read_toctree', 'newest', 'rfc_link', 'read_extlinks', 'extlink',
            'py_role', 'convert', 'convert_traced', 'unwrap', 'residual', 'render', 'main']
@@ -112,11 +123,14 @@ _RFC_ROLE = re.compile(r':rfc:`(\d+)(?:#([\w.-]+))?`')
 #: ``sphinx.roles._format_rfc_target``; any other anchor is shown as written.
 _RFC_ANCHORS = frozenset({'appendix', 'page', 'section'})
 
-#: The ``sphinx.ext.extlinks`` roles of ``docs/source/conf.py``, role name to
-#: ``(URL template, caption template)``. A constant rather than a read of that file,
-#: so the script works where ``conf.py`` is absent, as in a source distribution;
-#: ``tests/project/test_changelog_md.py`` fails if the two drift apart.
-EXTLINKS: dict[str, tuple[str, Optional[str]]] = {
+#: An ``extlinks`` table: role name to ``(URL template, caption template)``.
+ExtLinks = dict[str, tuple[str, str | None]]
+
+#: The ``sphinx.ext.extlinks`` roles of ``docs/source/conf.py``. A constant rather
+#: than a read of that file, so the script works where ``conf.py`` is absent, as in a
+#: source distribution; ``tests/project/test_changelog_md.py`` fails if the two drift
+#: apart.
+EXTLINKS: ExtLinks = {
     'issue': ('https://github.com/JarryShaw/DictDumper/issues/%s', '#%s'),
     'pr': ('https://github.com/JarryShaw/DictDumper/pull/%s', '#%s'),
     'discussion': ('https://github.com/JarryShaw/DictDumper/discussions/%s', '#%s'),
@@ -207,6 +221,12 @@ _RESIDUAL = (
      'a setext underline joined into the prose above it'),
 )
 
+#: What rule 7 escapes at a block's start, after a bullet's ``- ``: a ``#``, ``>`` or
+#: ``<``, but not a ``<`` opening a CommonMark autolink, which docutils reads as a link
+#: too and GitHub renders ``\<https://example.com>`` as a link to
+#: ``https://example.com%3E``.
+_LEAD = re.compile(r'^((?:- )?)(#|>|<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>))')
+
 
 class ResidualMarkupError(RuntimeError):
     """Conversion finished with reStructuredText still in the output.
@@ -289,7 +309,7 @@ def rfc_link(number: str, anchor: str = '') -> str:
     return f'[{title}]({RFC_URL}{number}#{anchor})'
 
 
-def read_extlinks(conf: pathlib.Path = CONF) -> dict[str, tuple[str, Optional[str]]]:
+def read_extlinks(conf: pathlib.Path = CONF) -> ExtLinks:
     """Read the ``extlinks`` table of the Sphinx configuration, for the drift check.
 
     Parsed with :mod:`ast` rather than imported, since ``conf.py`` imports
@@ -304,8 +324,7 @@ def read_extlinks(conf: pathlib.Path = CONF) -> dict[str, tuple[str, Optional[st
     return {}
 
 
-def extlink(name: str, text: str,
-            table: Optional[dict[str, tuple[str, Optional[str]]]] = None) -> str:
+def extlink(name: str, text: str, table: ExtLinks | None = None) -> str:
     """Render one ``extlinks`` role as a Markdown link, as ``sphinx.ext.extlinks`` does.
 
     An explicit ``title <target>`` supplies both; otherwise the whole content is the
@@ -340,7 +359,7 @@ def py_role(name: str, text: str) -> str:
     if match:
         title = match.group(1)
     else:
-        title = text[1:] if text.startswith('!') else text
+        title = text.removeprefix('!')
         if PY_ROLES[name] and not title.endswith('()'):
             title += '()'
         if not text.startswith('!'):
@@ -367,22 +386,30 @@ def convert_traced(rst: str) -> tuple[str, list[tuple[int, int]]]:
     lines = rst.rstrip('\n').split('\n')
     out: list[str] = []
     origin: list[int] = []
+    headings: set[int] = set()
+    # Whether a line opens a block, whether the open block is a paragraph, as rule 6 splits
+    # them, and the indent of its first line.
+    lead, prose, margin = True, False, 0
 
     index = 0
     while index < len(lines):
         line = lines[index]
 
-        # 1. setext heading -> ATX, on an underline exactly as long as its title;
-        #    a longer one is joined by rule 6 and caught by the residual guard.
-        if index + 1 < len(lines) and line and len(lines[index + 1]) == len(line):
+        # 1. setext heading -> ATX, on an underline exactly as long as a title that
+        #    starts a block, as docutils reads one; a longer underline, or a title
+        #    under prose, is joined by rule 6 and caught by the residual guard.
+        if (index + 1 < len(lines) and line and len(lines[index + 1]) == len(line)
+                and (index == 0 or not lines[index - 1].strip())):
             underline = lines[index + 1]
             level = {'=': '##', '-': '###', '~': '####'}.get(underline[0] if underline else '')
             if level and set(underline) == {underline[0]}:
                 # A title's Python role renders as it does in prose.
                 title = _PY_ROLE.sub(lambda match: py_role(match[1], match[2]), line)
+                headings.add(len(out))
                 out.append(f'{level} {title}')
                 origin.append(index + 1)
                 index += 2
+                lead = True
                 continue
 
         # 2. roles.
@@ -391,30 +418,49 @@ def convert_traced(rst: str) -> tuple[str, list[tuple[int, int]]]:
         line = _PY_ROLE.sub(lambda match: py_role(match[1], match[2]), line)
         # 3. literals.
         line = re.sub(r'``([^`]+)``', r'`\1`', line)
-        # 4. bullets, at any indent.
-        line = re.sub(r'^(\s*)\* ', r'\1- ', line)
+        # 4. bullets, at any indent, but not under a paragraph's line, nor deeper under a
+        #    bullet's or a footnote's, which docutils joins one to. One shallower than its
+        #    block's first line ends that block, as docutils ends a list item at an unindent.
+        depth = len(line) - len(line.lstrip())
+        bullet = re.match(r'^\s*[*-] ', line) is not None and (
+            lead or depth < margin or not prose and depth <= margin)
+        if bullet:
+            line = re.sub(r'^(\s*)\* ', r'\1- ', line)
         # 5. footnotes.
+        footnote = re.match(r'^\.\. \[\d+\] ', line) is not None
+        if lead or bullet or footnote:
+            prose, margin = not (bullet or footnote), depth
         line = re.sub(r'^\.\. \[(\d+)\] ', r'[^\1]: ', line)
         line = re.sub(r'\[(\d+)\]_', r'[^\1]', line)
 
         out.append(line)
         origin.append(index + 1)
         index += 1
+        lead = not line.strip()
 
-    markdown, sources = unwrap(out, origin)
+    markdown, sources = unwrap(out, origin, headings=headings)
     return markdown.rstrip('\n') + '\n', sources
 
 
-def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple[int, int]]]:
-    """Rule 6: join each paragraph and each bullet onto one line.
+def unwrap(lines: Sequence[str], origin: Sequence[int], *,
+           headings: Collection[int]) -> tuple[str, list[tuple[int, int]]]:
+    """Rules 6 and 7: join each paragraph and each bullet onto one line, then escape its lead.
 
-    A block ends at a blank line, a bullet, a heading or a footnote definition.
-    Nothing in the subset is indentation-sensitive, so joining with one space is
-    lossless.
+    A block ends at a blank line, a bullet, a footnote definition, or a line
+    indented under a paragraph's line, and before and after a heading rule 1 wrote.
+    A block keeps its first line's indent, so Markdown nests one at a bullet's text
+    and :func:`residual` reports any other, a block quote or a definition list no
+    rule converts; in a footnote, the column of its first indented line in the entry
+    moves to four, where GitHub continues a footnote, and a later block shallower
+    than that column keeps an indent :func:`residual` reports. The subset is
+    indentation-sensitive only at a block's first line, so joining its lines with
+    one space is lossless.
 
     Args:
         lines: The entry's lines, rules 1 to 5 applied.
         origin: The 1-based source line of each of ``lines``.
+        headings: The indices in ``lines`` of the headings rule 1 wrote. No other
+            line is a heading, since docutils reads a ``#`` line as prose.
 
     Returns:
         The joined text and its source map, as :func:`convert_traced` describes.
@@ -422,22 +468,60 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
     """
     rows: list[list[tuple[str, int]]] = []
     current: list[tuple[str, int]] = []
+    titles: set[int] = set()
+    # The indent each row keeps, by index; whether a footnote is open; and the column its
+    # body sits at in the entry, zero until a line shows it.
+    pads: dict[int, int] = {}
+    note, body = False, 0
 
     def flush() -> None:
         if current:
             rows.append(current.copy())
             current.clear()
 
-    for line, source in zip(lines, origin):
+    def indent(text: str) -> int:
+        return len(text) - len(text.lstrip())
+
+    for position, (line, source) in enumerate(zip(lines, origin)):
         if not line.strip():
             flush()
             # One blank row per run of blank lines, and none before the first block.
             if rows and rows[-1]:
                 rows.append([])
             continue
-        if re.match(r'^\s*- ', line) or line.startswith('## ') or re.match(r'^\[\^\d+\]: ', line):
+        # A heading is a block of its own, as docutils reads a title the next line follows.
+        heading = position in headings
+        paragraph = bool(current) and re.match(r'\s*- |\[\^\d+\]: ', current[0][0]) is None
+        # A bullet rule 4 opened: one under a paragraph's line, or deeper under a bullet's
+        # or a footnote's, continues it, and one shallower than the open block's first line
+        # opens a bullet, as docutils ends a list item there.
+        bullet = re.match(r'^\s*- ', line) is not None and (
+            not current or indent(line) < indent(current[0][0])
+            or not paragraph and indent(line) <= indent(current[0][0]))
+        # A line indented under a paragraph's line is a definition list, which no rule
+        # converts: its row keeps the indent, which the residual guard reports.
+        nested = paragraph and indent(line) > indent(current[0][0])
+        footnote = re.match(r'^\[\^\d+\]: ', line) is not None
+        if heading or bullet or nested or footnote:
             flush()
+        if not current:
+            depth = indent(line)
+            if not depth:
+                note, body = footnote, 0
+            elif note:
+                # GitHub continues a footnote only through lines indented four columns,
+                # so its body moves there; a block shallower than the body keeps an indent,
+                # which residual() reports.
+                body = body or depth
+                pads[len(rows)] = max(depth - body + 4, 1)
+            else:
+                pads[len(rows)] = depth
         current.append((line, source))
+        if note and not body:
+            body = indent(line)
+        if heading:
+            titles.add(len(rows))
+            flush()
     flush()
 
     out: list[str] = []
@@ -449,7 +533,12 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
             out.append('\n')
             offset += 1
         for position, (line, source) in enumerate(row):
-            text = (' ' if position else '') + line.strip()
+            text = line.strip()
+            # 7. a block's first line only: a ``#``, ``>`` or ``<`` on a line joined onto
+            #    another sits mid-line, where Markdown reads it as text.
+            if not position and index not in titles:
+                text = _LEAD.sub(r'\1\\\2', text)
+            text = (' ' if position else ' ' * pads.get(index, 0)) + text
             sources.append((offset, source))
             out.append(text)
             offset += len(text)
@@ -457,7 +546,7 @@ def unwrap(lines: Sequence[str], origin: Sequence[int]) -> tuple[str, list[tuple
     return ''.join(out), sources
 
 
-def residual(markdown: str, sources: Optional[Sequence[tuple[int, int]]] = None) -> list[str]:
+def residual(markdown: str, sources: Sequence[tuple[int, int]] | None = None) -> list[str]:
     """Report reStructuredText left in ``markdown`` that no rule converted.
 
     Args:
@@ -498,6 +587,26 @@ def residual(markdown: str, sources: Optional[Sequence[tuple[int, int]]] = None)
         for match in pattern.finditer(masked):
             report(match.start(), label, _SPAN_RUN.sub('`...`', match.group(0)))
 
+    # Rule 6 indents a row only to the text of a bullet above it or to a footnote's four
+    # columns, so any other indent is a block quote or a definition list, which no rule
+    # converts.
+    columns: list[int] = []
+    start = 0
+    for line in masked.split('\n'):
+        depth = len(line) - len(line.lstrip(' \t'))
+        if line.strip():
+            while columns and columns[-1] > depth:
+                columns.pop()
+            if depth and not (columns and columns[-1] == depth):
+                report(start, "an unconverted block quote or definition list "
+                       "(a line indented, but not to a bullet's text or a footnote's)",
+                       _SPAN_RUN.sub('`...`', line[:depth + 1]))
+            elif line.startswith('- ', depth):
+                columns.append(depth + 2)
+            elif not depth and re.match(r'\[\^\d+\]: ', line):
+                columns.append(4)
+        start += len(line) + 1
+
     # Stable, so hits on one line keep the order the patterns found them in.
     return [complaint for _, complaint in sorted(problems, key=lambda item: item[0])]
 
@@ -525,7 +634,7 @@ def render(index: pathlib.Path = INDEX) -> str:
     return body + '\n' + TRAILER
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Write ``CHANGELOG.md``, or with ``--check`` compare it; ``1`` if it has drifted."""
     parser = argparse.ArgumentParser(
         prog='changelog_md.py',

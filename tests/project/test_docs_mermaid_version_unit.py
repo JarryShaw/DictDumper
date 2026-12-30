@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """#234: :file:`docs/source/conf.py` pins the Mermaid release the diagrams render under.
 
 Unset, ``mermaid_version`` is ``sphinxcontrib-mermaid``'s own default, so a plugin
@@ -43,7 +42,7 @@ PER_TYPE = {
 }
 
 
-def setting(name: 'str') -> 'Any':
+def setting(name: str) -> Any:
     """The literal value :file:`conf.py` assigns to ``name`` at module level, or ``None``."""
     found = [ast.literal_eval(node.value) for node in ast.parse(CONF.read_text(encoding='utf-8')).body
              if isinstance(node, ast.Assign)
@@ -54,10 +53,10 @@ def setting(name: 'str') -> 'Any':
 class VersionTests(unittest.TestCase):
     """``mermaid_version`` is pinned."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
 
-    def test_the_version_is_pinned(self) -> 'None':
+    def test_the_version_is_pinned(self) -> None:
         """Unset or ``latest``, the release moves without a diff here."""
         self.assertRegex(VERSION, r'^\d+\.\d+\.\d+$')
         self.assertEqual(setting('mermaid_version'), VERSION,
@@ -67,25 +66,29 @@ class VersionTests(unittest.TestCase):
 class RenderingTests(unittest.TestCase):
     """``mermaid_init_config`` keeps the rendering the diagrams were drawn for."""
 
-    def setUp(self) -> 'None':
+    def setUp(self) -> None:
         docs()
         config = setting('mermaid_init_config')
-        self.config = config if isinstance(config, dict) else {}  # type: dict[str, Any]
+        self.config: dict[str, Any] = config if isinstance(config, dict) else {}
 
-    def wrong(self, expected: 'dict[str, Any]', actual: 'dict[str, Any]', prefix: 'str' = '') -> 'list[str]':
+    def wrong(self, expected: dict[str, Any], actual: dict[str, Any], prefix: str = '') -> list[str]:
         """Each key of ``expected`` that ``actual`` lacks or sets otherwise."""
         # NB: comparing types keeps ``0`` from passing for ``False``, and the reverse.
         return [f'{prefix}{key} = {actual.get(key)!r}, not {value!r}' for key, value in expected.items()
                 if type(actual.get(key)) is not type(value) or actual.get(key) != value]
 
-    def test_dagre_and_the_classic_look_are_selected(self) -> 'None':
+    def test_dagre_and_the_classic_look_are_selected(self) -> None:
         """Without them, Mermaid 12 lays every diagram out with ELK and draws it in ``neo``."""
         self.assertEqual(self.wrong(APPEARANCE, self.config), [])
 
-    def test_each_diagram_type_keeps_its_size_and_wrapping(self) -> 'None':
+    def test_each_diagram_type_keeps_its_size_and_wrapping(self) -> None:
         """Without them, Mermaid 12 wraps flowchart and state labels at 120px and widens each node to 120px."""
         self.assertEqual([fault for kind, keys in PER_TYPE.items()
                           for fault in self.wrong(keys, self.config.get(kind) or {}, f'{kind}.')], [])
+
+    def test_each_diagram_keeps_its_natural_size(self) -> None:
+        """The plugin's own sizing fits every diagram into one 500px box as wide as the page."""
+        self.assertEqual((setting('mermaid_width'), setting('mermaid_height')), ('fit-content', 'auto'))
 
 
 if __name__ == '__main__':
