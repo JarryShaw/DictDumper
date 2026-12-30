@@ -99,16 +99,17 @@ A final release runs these steps in order (:issue:`126`):
    through a pull request otherwise, and the freeze restarts from that fix. After the
    tag or the dispatch, ``main`` moves freely: a release ships the commit its run was
    created for, however long its approval waits (`One Commit per Release`_), so a
-   later push ships in the next one. #. **At a minor or major release, the line's
-   milestone closes once the release is published** (:issue:`295`, :ref:`process`).
-   The published release also dispatches the Project Status reconcile, which moves the
-   next line's issues to *Todo* (:doc:`workflows`). #. **At a patch release,**
-   ``PATCH_PLANNED`` **in** :file:`util/milestone.py` **turns off once the release is
-   published**, by a one-line commit to ``main``, unless another patch of the line is
-   planned: ``main``'s next pull requests then take the next release's milestone, as
-   their work ships there (PyPCAPKit's
-   `issue 4265 <https://github.com/JarryShaw/PyPCAPKit/issues/4265>`__,
-   :ref:`process`). It was turned on as the patch's scope issue was filed.
+   later push ships in the next one.
+#. **At a minor or major release, the line's milestone closes once the release is
+   published** (:issue:`295`, :ref:`process`). The published release also dispatches
+   the Project Status reconcile, which moves the next line's issues to *Todo*
+   (:doc:`workflows`).
+#. **At a patch release,** ``PATCH_PLANNED`` **in** :file:`util/milestone.py` **turns
+   off once the release is published**, by a one-line commit to ``main``, unless
+   another patch of the line is planned: ``main``'s next pull requests then take the
+   next release's milestone, as their work ships there (PyPCAPKit's `issue 4265
+   <https://github.com/JarryShaw/PyPCAPKit/issues/4265>`__, :ref:`process`). It was
+   turned on as the patch's scope issue was filed.
 
 The Version Bump
 ----------------

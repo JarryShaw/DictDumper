@@ -843,15 +843,13 @@ Create Release
 --------------
 
 **Create Release** publishes a release from a ``v*`` tag push, or from a dispatch on
-``main``, whose ``github`` job creates the ``v*`` tag at the run's commit once approved
-(:issue:`614`); the pipeline, job by job, is on :doc:`releasing`. Its ``version_check``
-refuses a dispatch on any other ref, and ``unit-tests`` and ``github`` skip the run
-the release App's push of that tag starts. Its release test gate calls Unit Tests
-with ``gate-only`` (`Project Pins`_), and no job publishes before its ``github`` job
-is approved in the ``github-release`` environment. Every job but ``conda-test``, which
-installs the package ``conda-build`` built, checks out ``github.sha``, and each
-publisher first checks that the tags it publishes under name that commit. ``tag``,
-declaring ``conda-tag``, pushes ``conda-<version>+0`` alone
+``main``, whose ``github`` job creates the ``v*`` tag at the run's commit once
+approved (:issue:`614`); the pipeline, job by job, is on :doc:`releasing`. Its release
+test gate calls Unit Tests with ``gate-only`` (`Project Pins`_), and no job publishes
+before its ``github`` job is approved in the ``github-release`` environment. Every job
+but ``conda-test``, which installs the package ``conda-build`` built, checks out
+``github.sha``, and each publisher first checks that the tags it publishes under name
+that commit. ``tag``, declaring ``conda-tag``, pushes ``conda-<version>+0`` alone
 through the maintenance deploy key, and no job pushes a branch. ``pypi`` declares
 ``pypi``, which PyPI's trusted publisher matches, and ``conda`` declares ``anaconda``.
 Spending the release App's token, ``github``'s release fires ``release``, which
