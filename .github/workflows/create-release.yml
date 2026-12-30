@@ -1,11 +1,19 @@
 name: Create Release
 
 # PyPCAPKit's gated release pipeline, without its Vendor Update chain (#160).
-# Two starts: a pushed `v*` tag, or a dispatch on `main`, which starts untagged,
-# as PyPCAPKit's `workflow_run` does, so that `github` creates the `v*` tag at
-# the run's commit once approved (#614). docs/source/contributing/releasing.rst
+# Three starts: a pushed `v*` tag; Unit Tests passing on a push to `main`, as
+# PyPCAPKit's `workflow_run` of Vendor Update starts it (#620); and a dispatch
+# on `main` (#614). The last two start untagged, so `github` creates the `v*`
+# tag at the run's commit once approved. docs/source/contributing/releasing.rst
 # draws the jobs and gives each rule its reason.
 #
+# * A `workflow_run` goes ahead only for a green push run of `main` that tested
+#   `github.sha`, main's tip when the event was raised, as GitHub Pages builds
+#   one; any other skips at once. Where `main` has moved on, the newer commit's
+#   own Unit Tests run starts this workflow again.
+# * On a `workflow_run`, a `v<version>` tagged at any commit is a release done,
+#   so the gate and every job after it skip, and a push leaving `__version__`
+#   alone asks for no approval.
 # * `version_check` refuses a dispatch on any other ref, and one whose tag names
 #   another commit. A dispatch whose tag names its own commit runs as that
 #   tag's push would.
@@ -33,36 +41,57 @@ name: Create Release
 #   protection rules, and its job runs unapproved, so create each before the
 #   first tag, `github-release` with its required reviewer.
 # * Leave each one's "Deployment branches and tags" at "No restriction": these
-#   jobs run on the `v*` tag, and on `main` for a dispatch, and a policy not
+#   jobs run on the `v*` tag, and on `main` off a tag push, and a policy not
 #   listing it fails the job rather than holding it for approval. `conda-tag`
 #   runs on `main` too, for Sync Develop's `merge`.
 # * The "release tags" ruleset leaves creating a `v*` tag to its bypass actors,
-#   so on a dispatch `github` creates the tag only where the release App is one.
+#   so off a tag push `github` creates the tag only where the release App is one.
 on:
   push:
     tags:
       - 'v*'
+  # Read from `main`, as every `workflow_run` is. It fires for any completion, a
+  # pull request's included, so `python-versions` filters on the run itself.
+  workflow_run:
+    workflows: ["Unit Tests"]
+    types: [completed]
   workflow_dispatch:
 
 # No scopes for a job without `permissions:` of its own. Each job has one.
 permissions: {}
 
-# One run per tag at a time, or per dispatch on `main`, never cancelled in
-# progress, since a run part-way through its uploads has to finish them. Two
-# dispatches on one tip would both read the tag missing before either created
-# it, so they share `main`'s group. A group holds one pending run and cancels it
-# when another joins, so a dispatch on another ref, which releases nothing, is
-# keyed on its own run id and cannot displace one pending there (PyPCAPKit's
-# #1705).
+# One run per tag at a time, or on `main` for a dispatch or a `workflow_run`
+# that passes `python-versions`'s filter, a tagged version's included, never
+# cancelled in progress, since a run part-way through its uploads has to finish
+# them. Two such runs on one tip would both read the tag missing before either
+# created it, so they share `main`'s group. A group holds one pending run and
+# cancels it when another joins, so a dispatch on another ref or a
+# `workflow_run` that fails that filter, which release nothing, is keyed on its
+# own run id and cannot displace one pending there (PyPCAPKit's #1705).
 concurrency:
-  group: create-release-${{ (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') && github.ref || github.run_id }}
+  group: >-
+    create-release-${{ (github.event_name == 'push' ||
+    github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' ||
+    github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' &&
+    github.event.workflow_run.head_sha == github.sha) && github.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   # The `pypi` and `conda-test` matrices, from .github/python-versions.toml, as
   # unit-tests.yml's job of the same name reads them.
+  #
+  # Its `if:` skips the run at once for a `workflow_run` but a green push run of
+  # `main` that tested `github.sha`, which every job checks out: each job needs
+  # this one, and `release_status` repeats the `if:`.
   python-versions:
     name: Read the Python versions
+    if: >-
+      ${{ github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_sha == github.sha) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -104,7 +133,9 @@ jobs:
   # Read-only. On a tag push, the tag check refuses a tag not named after
   # `__version__`, as `github` would otherwise create `v<version>` at the
   # default branch. On a dispatch it refuses a ref but `main`, and a
-  # `v<version>` naming another commit; a missing one `github` creates.
+  # `v<version>` naming another commit; a missing one `github` creates. On a
+  # `workflow_run` a `v<version>` at any commit sets DICTDUMPER_TAG_EXISTS,
+  # which skips the gate and `github`; a missing one `github` creates (#620).
   version_check:
     name: Check Version
     runs-on: ubuntu-latest
@@ -117,6 +148,7 @@ jobs:
       DICTDUMPER_PRERELEASE: ${{ steps.get_version.outputs.DICTDUMPER_PRERELEASE }}
       DICTDUMPER_DEV_RELEASE: ${{ steps.get_version.outputs.DICTDUMPER_DEV_RELEASE }}
       DICTDUMPER_CONDA_LABEL: ${{ steps.get_version.outputs.DICTDUMPER_CONDA_LABEL }}
+      DICTDUMPER_TAG_EXISTS: ${{ steps.tags.outputs.DICTDUMPER_TAG_EXISTS }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -152,20 +184,27 @@ jobs:
           cat "$GITHUB_OUTPUT"
 
       - name: Check the release tags name this run's commit
+        id: tags
         env:
           DICTDUMPER_TAGS: v${{ steps.get_version.outputs.DICTDUMPER_VERSION }}
           DICTDUMPER_RUN_SHA: ${{ github.sha }}
           DICTDUMPER_EVENT_NAME: ${{ github.event_name }}
           DICTDUMPER_REF: ${{ github.ref }}
+          DICTDUMPER_SKIP_TAGGED: 'true'
         run: python3 util/release_tags.py check
 
   # The full suite on `latest`. No `environment:`: a job calling a reusable
   # workflow may not declare one. It and `github` skip the release App's push
-  # of the tag `github` created, which the run that created it releases.
+  # of the tag `github` created, which the run that created it releases, and a
+  # `workflow_run` whose version is tagged already, at any commit (#620). An
+  # unset DICTDUMPER_TAG_EXISTS skips them too, which `release_status` fails.
   unit-tests:
     name: Release test gate
     needs: [ version_check ]
-    if: ${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' && !(github.event_name == 'push' && github.actor_id == vars.RELEASE_APP_BOT_ID) }}
+    if: >-
+      ${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' &&
+      !(github.event_name == 'push' && github.actor_id == vars.RELEASE_APP_BOT_ID) &&
+      (github.event_name != 'workflow_run' || needs.version_check.outputs.DICTDUMPER_TAG_EXISTS == 'false') }}
     permissions:
       contents: read
     uses: ./.github/workflows/unit-tests.yml
@@ -182,7 +221,10 @@ jobs:
     permissions:
       contents: write
     needs: [ unit-tests, version_check ]
-    if: ${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' && !(github.event_name == 'push' && github.actor_id == vars.RELEASE_APP_BOT_ID) }}
+    if: >-
+      ${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' &&
+      !(github.event_name == 'push' && github.actor_id == vars.RELEASE_APP_BOT_ID) &&
+      (github.event_name != 'workflow_run' || needs.version_check.outputs.DICTDUMPER_TAG_EXISTS == 'false') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,8 +233,8 @@ jobs:
           persist-credentials: false
 
       # Before the release exists: `action-gh-release` reuses a tag wherever it
-      # names, so a tag moved since `version_check` is refused here, and on a
-      # dispatch one pushed elsewhere since.
+      # names, so a tag moved since `version_check` is refused here, and off a
+      # tag push one pushed elsewhere since.
       - name: Check the release tags name this run's commit
         env:
           DICTDUMPER_TAGS: v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
@@ -247,24 +289,25 @@ jobs:
           name: DictDumper v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
           prerelease: ${{ needs.version_check.outputs.DICTDUMPER_PRERELEASE }}
           tag_name: v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
-          # On a dispatch this creates a missing tag, at the run's commit, not at
-          # whatever `main` is by approval. On a tag push it is `''`, unset: the
-          # tag exists, and GitHub's workflow-file rule checks a given target.
-          target_commitish: ${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}
+          # Off a tag push this creates a missing tag, at the run's commit, not
+          # at whatever `main` is by approval. On a tag push it is `''`, unset:
+          # the tag exists, and GitHub's workflow-file rule checks a given target.
+          target_commitish: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run') && github.sha || '' }}
           token: ${{ steps.app_token.outputs.token || secrets.GITHUB_TOKEN }}
 
-      # The tag a dispatch's release created, before any job publishes under it.
+      # The tag this run's release created, off a tag push, before any job
+      # publishes under it.
       - name: Check the created tag names this run's commit
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run' }}
         env:
           DICTDUMPER_TAGS: v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
           DICTDUMPER_RUN_SHA: ${{ github.sha }}
         run: python3 util/release_tags.py check
 
       # A final release is created as a draft and published in the same step,
-      # and a re-run reuses a leftover draft, so the fix names it. On a dispatch
-      # the release also creates the tag, which the "release tags" ruleset can
-      # refuse.
+      # and a re-run reuses a leftover draft, so the fix names it. Off a tag
+      # push the release also creates the tag, which the "release tags" ruleset
+      # can refuse.
       - name: Explain a refused release
         if: ${{ failure() && steps.create_release.outcome == 'failure' }}
         env:
@@ -278,8 +321,8 @@ jobs:
             fix="This spent GITHUB_TOKEN, as vars.RELEASE_APP_CLIENT_ID is unset: set up the release App as docs/source/contributing/releasing.rst describes."
           fi
           ruleset=""
-          if [ "$DICTDUMPER_EVENT_NAME" = workflow_dispatch ]; then
-            ruleset=" On a dispatch this creates v${DICTDUMPER_VERSION} too, so a refusal citing repository rules is the release tags ruleset, which needs the release App as a bypass actor."
+          if [ "$DICTDUMPER_EVENT_NAME" != push ]; then
+            ruleset=" Off a tag push this creates v${DICTDUMPER_VERSION} too, so a refusal citing repository rules is the release tags ruleset, which needs the release App as a bypass actor."
           fi
           echo "::error title=Could not create v${DICTDUMPER_VERSION}::A 404 or a 403 'Resource not accessible by integration' is most likely GitHub's workflow-file rule for Create a release. ${fix}${ruleset} Delete any draft v${DICTDUMPER_VERSION} this left, then re-run this job."
 
@@ -669,13 +712,19 @@ jobs:
         run: python3 util/release_upload.py
 
   # Why a run released nothing, or that it released everything, in one place.
-  # `!cancelled()` so that a skipped or failed job upstream does not skip it.
+  # `!cancelled()` so that a skipped or failed job upstream does not skip it,
+  # and skipped with `python-versions` for a `workflow_run` that skips at once.
   release_status:
     name: Release status
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [ version_check, unit-tests, github, tag, pypi, conda-build, conda-test, conda ]
-    if: ${{ !cancelled() }}
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_sha == github.sha)) }}
     permissions:
       contents: read
     steps:
@@ -715,4 +764,5 @@ jobs:
           DICTDUMPER_CONDA_JOB: ${{ needs.conda.result }}
           DICTDUMPER_VERSION: ${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
           DICTDUMPER_DEV_RELEASE: ${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE }}
+          DICTDUMPER_TAG_EXISTS: ${{ needs.version_check.outputs.DICTDUMPER_TAG_EXISTS }}
         run: python3 util/release_status.py
