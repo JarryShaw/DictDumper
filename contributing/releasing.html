@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://jarryshaw.github.io/DictDumper/contributing/releasing.html" />
 <meta property="og:site_name" content="DictDumper" />
-<meta property="og:description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship further changes to it. A line is planned on its milestone and its scope issue ( Running the Repository). mai..." />
-<meta name="description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship further changes to it. A line is planned on its milestone and its scope issue ( Running the Repository). mai..." />
+<meta property="og:description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship fixes to it, plus the upkeep main needs to keep CI and the release running; a feature waits for the next min..." />
+<meta name="description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship fixes to it, plus the upkeep main needs to keep CI and the release running; a feature waits for the next min..." />
 <link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="GitHub Actions Workflows" href="workflows.html"><link rel="prev" title="Member Sections" href="conventions/member-sections.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/releasing.html">
         <link rel="prefetch" href="../_static/DictDumper.svg" as="image">
@@ -371,12 +371,13 @@ produces. It always builds conda build <code class="docutils literal notranslate
 <section id="release-lines">
 <span id="id1"></span><h2>Release Lines<a class="headerlink" href="#release-lines" title="Link to this heading">¶</a></h2>
 <p>A minor release, <code class="docutils literal notranslate"><span class="pre">X.Y.0</span></code>, opens a line, and its patch releases, <code class="docutils literal notranslate"><span class="pre">X.Y.Z</span></code>, ship
-further changes to it. A line is planned on its milestone and its scope issue
-(<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>is the released line, and</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>carries only
-the next minor or major release</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/613">#613</a>): a fix for the
-released line, and every other change for a patch release, merges to <code class="docutils literal notranslate"><span class="pre">main</span></code>, and
-Sync Develop merges <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>); <code class="docutils literal notranslate"><span class="pre">develop</span></code> merges
-into <code class="docutils literal notranslate"><span class="pre">main</span></code> only at a minor or major release.</p>
+fixes to it, plus the upkeep <code class="docutils literal notranslate"><span class="pre">main</span></code> needs to keep CI and the release running; a
+feature waits for the next minor (PyPCAPKit’s <a class="reference external" href="https://github.com/JarryShaw/PyPCAPKit/issues/4398">issue 4398</a>). A line is planned on its
+milestone and its scope issue (<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>is the released line, and</strong>
+<code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>carries only the next minor or major release</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/613">#613</a>): a fix to the released line or that upkeep merges to <code class="docutils literal notranslate"><span class="pre">main</span></code>, and Sync
+Develop merges <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>); <code class="docutils literal notranslate"><span class="pre">develop</span></code> merges into
+<code class="docutils literal notranslate"><span class="pre">main</span></code> only at a minor or major release.</p>
 <p><strong>A major release may bundle several changes.</strong> 1.0.0 carries the fixes, the
 infrastructure ported from PyPCAPKit and the raised Python floor together, as the
 owner ruled on <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>, where PyPCAPKit keeps a major release to one change to its

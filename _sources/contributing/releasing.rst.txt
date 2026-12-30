@@ -30,12 +30,14 @@ Release Lines
 -------------
 
 A minor release, ``X.Y.0``, opens a line, and its patch releases, ``X.Y.Z``, ship
-further changes to it. A line is planned on its milestone and its scope issue
-(:ref:`process`). ``main`` **is the released line, and** ``develop`` **carries only
-the next minor or major release** (:issue:`126`, :issue:`613`): a fix for the
-released line, and every other change for a patch release, merges to ``main``, and
-Sync Develop merges ``main`` into ``develop`` (:doc:`workflows`); ``develop`` merges
-into ``main`` only at a minor or major release.
+fixes to it, plus the upkeep ``main`` needs to keep CI and the release running; a
+feature waits for the next minor (PyPCAPKit's `issue 4398
+<https://github.com/JarryShaw/PyPCAPKit/issues/4398>`__). A line is planned on its
+milestone and its scope issue (:ref:`process`). ``main`` **is the released line, and**
+``develop`` **carries only the next minor or major release** (:issue:`126`,
+:issue:`613`): a fix to the released line or that upkeep merges to ``main``, and Sync
+Develop merges ``main`` into ``develop`` (:doc:`workflows`); ``develop`` merges into
+``main`` only at a minor or major release.
 
 **A major release may bundle several changes.** 1.0.0 carries the fixes, the
 infrastructure ported from PyPCAPKit and the raised Python floor together, as the
