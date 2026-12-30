@@ -116,7 +116,7 @@ At a Glance
      - tags ``v*``
      - --
      - --
-     - --
+     - ``workflow_dispatch``
    * - Conda Dry Run
      - :file:`conda-dry-run.yml`
      - --
@@ -230,7 +230,9 @@ both. Rulesets ``30719515`` on ``main`` and ``30719513`` on ``develop`` refuse a
 force-push or a deletion of their branch too, and only a deploy key and the admin role
 bypass them, so the App can push to either branch but neither force-push nor delete
 it (:issue:`601`). Ruleset ``30719516`` leaves creating, moving and deleting a ``v*``
-tag to the admin role.
+tag to the admin role and the agent App; Create Release's ``github`` creates one on a
+dispatch through the release App, which needs a bypass entry of its own
+(:doc:`releasing`).
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
    ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``,
@@ -840,18 +842,19 @@ actor, so a change meant for ``stable`` goes to ``main``.
 Create Release
 --------------
 
-**Create Release** publishes a release from a ``v*`` tag push, its one trigger; the
-pipeline, job by job, is on :doc:`releasing`. Its release test gate calls Unit Tests
-with ``gate-only`` (`Project Pins`_), and no job publishes before its ``github`` job
-is approved in the ``github-release`` environment. Every job but ``conda-test``, which
-installs the package ``conda-build`` built, checks out ``github.sha``, and each
-publisher first checks that the tags it publishes under name that commit. ``tag``,
-declaring ``conda-tag``, pushes ``conda-<version>+0`` alone
+**Create Release** publishes a release from a ``v*`` tag push, or from a dispatch on
+``main``, whose ``github`` job creates the ``v*`` tag at the run's commit once
+approved (:issue:`614`); the pipeline, job by job, is on :doc:`releasing`. Its release
+test gate calls Unit Tests with ``gate-only`` (`Project Pins`_), and no job publishes
+before its ``github`` job is approved in the ``github-release`` environment. Every job
+but ``conda-test``, which installs the package ``conda-build`` built, checks out
+``github.sha``, and each publisher first checks that the tags it publishes under name
+that commit. ``tag``, declaring ``conda-tag``, pushes ``conda-<version>+0`` alone
 through the maintenance deploy key, and no job pushes a branch. ``pypi`` declares
 ``pypi``, which PyPI's trusted publisher matches, and ``conda`` declares ``anaconda``.
 Spending the release App's token, ``github``'s release fires ``release``, which
-Project Status on Release listens for. One run per tag runs at a time, and none is
-cancelled in progress.
+Project Status on Release listens for. One run per tag, or per dispatch on ``main``,
+runs at a time, and none is cancelled in progress.
 
 Conda Dry Run
 -------------

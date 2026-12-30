@@ -265,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – unreleased</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
@@ -350,19 +351,20 @@
 <p>The <strong>operational contract</strong> for cutting a release: what a maintainer touches by
 hand, and what Create Release does on its own.</p>
 <p><strong>The manual steps are the central changelog pull request, the docs sweep, the
-version bump, the Conda Dry Run dispatch, the tag, the approval and, at a minor
-or major release, the test-suite audit, merging</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>into</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code>
-<strong>from a</strong> <code class="docutils literal notranslate"><span class="pre">merge/develop-X.Y.0</span></code> <strong>copy, opening the next line’s milestone
-before the release is published and closing its own once it is.</strong> A patch release
-adds turning <code class="docutils literal notranslate"><span class="pre">PATCH_PLANNED</span></code> off once it is published, unless another is
-planned. The bump moves <code class="docutils literal notranslate"><span class="pre">dictdumper.__version__</span></code>, with <code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code> to
-match (<a class="reference internal" href="#the-version-bump">The Version Bump</a>); Conda Dry Run, dispatched on <code class="docutils literal notranslate"><span class="pre">main</span></code>, must be green
-before the tag (<a class="reference internal" href="#starting-a-release">Starting a Release</a>); pushing the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag starts
-<code class="file docutils literal notranslate"><span class="pre">.github/workflows/create-release.yml</span></code>; and a reviewer of the
-<code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment approves the release once its test gate has passed.
-Everything after that – the GitHub Release, the PyPI, TestPyPI and Anaconda
-uploads, the <code class="docutils literal notranslate"><span class="pre">conda-*</span></code> tag – the workflow produces. It always builds conda
-build <code class="docutils literal notranslate"><span class="pre">0</span></code>, from the <code class="docutils literal notranslate"><span class="pre">DICTDUMPER_BUILD</span></code> its <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> job sets.</p>
+version bump, the Conda Dry Run dispatch, the tag or the release dispatch, the
+approval and, at a minor or major release, the test-suite audit, merging</strong>
+<code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>into</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>from a</strong> <code class="docutils literal notranslate"><span class="pre">merge/develop-X.Y.0</span></code> <strong>copy, opening
+the next line’s milestone before the release is published and closing its own once
+it is.</strong> A patch release adds turning <code class="docutils literal notranslate"><span class="pre">PATCH_PLANNED</span></code> off once it is published,
+unless another is planned. The bump moves <code class="docutils literal notranslate"><span class="pre">dictdumper.__version__</span></code>, with
+<code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code> to match (<a class="reference internal" href="#the-version-bump">The Version Bump</a>); Conda Dry Run, dispatched on
+<code class="docutils literal notranslate"><span class="pre">main</span></code>, must be green before the tag or the dispatch (<a class="reference internal" href="#starting-a-release">Starting a Release</a>);
+pushing the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag, or dispatching <code class="file docutils literal notranslate"><span class="pre">.github/workflows/create-release.yml</span></code>
+on <code class="docutils literal notranslate"><span class="pre">main</span></code>, starts it; and a reviewer of the <code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment approves the
+release once its test gate has passed. Everything after that – the GitHub Release,
+the PyPI, TestPyPI and Anaconda uploads, the <code class="docutils literal notranslate"><span class="pre">conda-*</span></code> tag – the workflow
+produces. It always builds conda build <code class="docutils literal notranslate"><span class="pre">0</span></code>, from the <code class="docutils literal notranslate"><span class="pre">DICTDUMPER_BUILD</span></code> its
+<code class="docutils literal notranslate"><span class="pre">conda-build</span></code> job sets.</p>
 </div>
 <section id="release-lines">
 <span id="id1"></span><h2>Release Lines<a class="headerlink" href="#release-lines" title="Link to this heading">¶</a></h2>
@@ -421,16 +423,17 @@ it gives new items the lowest open one above it (<code class="docutils literal n
 <li><p><strong>The version-bump push, which dates the release’s changelog entry</strong>
 (<a class="reference internal" href="#the-version-bump">The Version Bump</a>), with the changelog pull request merged no later, <strong>then a
 Conda Dry Run dispatch on</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>and, once its run is green, the owner’s
-tag</strong> (<a class="reference internal" href="#starting-a-release">Starting a Release</a>).</p>
-<p id="release-freeze"><strong>The release freeze</strong> holds <code class="docutils literal notranslate"><span class="pre">main</span></code> from that push until the tag: nothing else
-lands on it. The tag picks the commit Create Release ships, whose Unit Tests,
-Python Compatibility and Conda Dry Run runs must be green (<a class="reference internal" href="#starting-a-release">Starting a Release</a>),
-so a push between the two either ships without the docs sweep or forces a choice of
-commit. If the bump leaves <code class="docutils literal notranslate"><span class="pre">main</span></code> red, its fix goes straight to it where it is
-<a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a> and through a pull request
-otherwise, and the freeze restarts from that fix. After the tag, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves
-freely: a release ships the commit its tag names, however long its approval waits
-(<a class="reference internal" href="#one-commit-per-release">One Commit per Release</a>), so a push after the tag ships in the next one.</p>
+tag or Create Release dispatch</strong> (<a class="reference internal" href="#starting-a-release">Starting a Release</a>).</p>
+<p id="release-freeze"><strong>The release freeze</strong> holds <code class="docutils literal notranslate"><span class="pre">main</span></code> from that push until the tag or the dispatch:
+nothing else lands on it. Either picks the commit Create Release ships, whose Unit
+Tests, Python Compatibility and Conda Dry Run runs must be green
+(<a class="reference internal" href="#starting-a-release">Starting a Release</a>), so a push between the two either ships without the docs
+sweep or forces a choice of commit. If the bump leaves <code class="docutils literal notranslate"><span class="pre">main</span></code> red, its fix goes
+straight to it where it is <a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a> and
+through a pull request otherwise, and the freeze restarts from that fix. After the
+tag or the dispatch, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves freely: a release ships the commit its run was
+created for, however long its approval waits (<a class="reference internal" href="#one-commit-per-release">One Commit per Release</a>), so a
+later push ships in the next one.</p>
 </li>
 <li><p><strong>At a minor or major release, the line’s milestone closes once the release is
 published</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/295">#295</a>, <a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). The published release also dispatches
@@ -491,32 +494,43 @@ table as it is.</p>
 </section>
 <section id="starting-a-release">
 <h2>Starting a Release<a class="headerlink" href="#starting-a-release" title="Link to this heading">¶</a></h2>
-<p><strong>Pushing a</strong> <code class="docutils literal notranslate"><span class="pre">v*</span></code> <strong>tag starts Create Release</strong>, its one trigger. The tag chooses
-<strong>which commit</strong> to release, not which version: <code class="docutils literal notranslate"><span class="pre">version_check</span></code> reads
-<code class="docutils literal notranslate"><span class="pre">__version__</span></code> from the tagged tree, and every tag and release name downstream comes
-from its <code class="docutils literal notranslate"><span class="pre">DICTDUMPER_VERSION</span></code> output. So name the tag <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code>: a run whose
-<code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> tag is missing or names another commit fails in <code class="docutils literal notranslate"><span class="pre">version_check</span></code>,
-before anything publishes.</p>
+<p><strong>Create Release has two starts: a pushed</strong> <code class="docutils literal notranslate"><span class="pre">v*</span></code> <strong>tag, or a dispatch on</strong>
+<code class="docutils literal notranslate"><span class="pre">main</span></code>, as <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">workflow</span> <span class="pre">run</span> <span class="pre">create-release.yml</span> <span class="pre">--ref</span> <span class="pre">main</span></code>. Either chooses <strong>which
+commit</strong> to release, not which version: <code class="docutils literal notranslate"><span class="pre">version_check</span></code> reads <code class="docutils literal notranslate"><span class="pre">__version__</span></code> from
+the run’s tree, and every tag and release name downstream comes from its
+<code class="docutils literal notranslate"><span class="pre">DICTDUMPER_VERSION</span></code> output.</p>
+<ul class="simple">
+<li><p><strong>A tag push</strong> releases the tagged commit, so name the tag <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code>: a run
+whose <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> tag is missing or names another commit fails in
+<code class="docutils literal notranslate"><span class="pre">version_check</span></code>, before anything publishes.</p></li>
+<li><p><strong>A dispatch</strong> releases the tip of <code class="docutils literal notranslate"><span class="pre">main</span></code> it ran on, and <code class="docutils literal notranslate"><span class="pre">github</span></code> creates the
+<code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> tag there once approved. <code class="docutils literal notranslate"><span class="pre">version_check</span></code> fails a dispatch on any
+other ref, and one whose <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> names another commit. One whose tag already
+names its commit runs as that tag’s push would, approval included.</p></li>
+</ul>
+<p><strong>The tag</strong> <code class="docutils literal notranslate"><span class="pre">github</span></code> <strong>creates starts a run of its own</strong>, since the release App’s
+token raises events, and <code class="docutils literal notranslate"><span class="pre">unit-tests</span></code> and <code class="docutils literal notranslate"><span class="pre">github</span></code> skip that run, as the run that
+created the tag releases its commit: <code class="docutils literal notranslate"><span class="pre">release_status</span></code> reports <em>Nothing to release</em>.</p>
 <p><strong>A</strong> <code class="docutils literal notranslate"><span class="pre">.devN</span></code> <strong>version releases nothing</strong>: <code class="docutils literal notranslate"><span class="pre">python-versions</span></code>, <code class="docutils literal notranslate"><span class="pre">version_check</span></code>
 and <code class="docutils literal notranslate"><span class="pre">release_status</span></code> run, every other job skips, and <code class="docutils literal notranslate"><span class="pre">release_status</span></code> reports
 <em>Nothing to release</em>.</p>
-<p><strong>The release test gate runs the full suite on</strong> <code class="docutils literal notranslate"><span class="pre">latest</span></code> <strong>alone</strong>, so tag a commit
-whose Unit Tests and Python Compatibility runs on <code class="docutils literal notranslate"><span class="pre">main</span></code> are green. <code class="docutils literal notranslate"><span class="pre">github</span></code> asks
-for its approval only once the gate has passed, and every other publisher waits on
-<code class="docutils literal notranslate"><span class="pre">github</span></code>.</p>
+<p><strong>The release test gate runs the full suite on</strong> <code class="docutils literal notranslate"><span class="pre">latest</span></code> <strong>alone</strong>, so release a
+commit whose Unit Tests and Python Compatibility runs on <code class="docutils literal notranslate"><span class="pre">main</span></code> are green.
+<code class="docutils literal notranslate"><span class="pre">github</span></code> asks for its approval only once the gate has passed, and every other
+publisher waits on <code class="docutils literal notranslate"><span class="pre">github</span></code>.</p>
 <p><strong>Once the bump is on</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code>, <strong>dispatch Conda Dry Run there</strong>, as
-<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">workflow</span> <span class="pre">run</span> <span class="pre">conda-dry-run.yml</span> <span class="pre">--ref</span> <span class="pre">main</span></code>, <strong>and tag the commit it ran on only
-once it is green</strong>: Create Release builds and install-tests the conda package only
-after the tag (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
+<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">workflow</span> <span class="pre">run</span> <span class="pre">conda-dry-run.yml</span> <span class="pre">--ref</span> <span class="pre">main</span></code>, <strong>and tag or dispatch on the commit
+it ran on only once it is green</strong>: Create Release builds and install-tests the conda
+package only after the tag (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
 </section>
 <section id="the-release-pipeline">
 <h2>The Release Pipeline<a class="headerlink" href="#the-release-pipeline" title="Link to this heading">¶</a></h2>
 <pre  class="mermaid">
         flowchart TD
     accTitle: Create Release pipeline
-    accDescr: Flowchart: a pushed v* tag runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
+    accDescr: Flowchart: a pushed v* tag or a dispatch on main runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
 
-    TAG[&quot;push: tag v*&quot;] --&gt; PV[&quot;python-versions&lt;br/&gt;the pypi and conda-test matrices&quot;]
+    TAG[&quot;push: tag v*, or a dispatch on main&quot;] --&gt; PV[&quot;python-versions&lt;br/&gt;the pypi and conda-test matrices&quot;]
     PV --&gt; VC[&quot;version_check&lt;br/&gt;reads dictdumper.__version__&quot;]
     VC --&gt; UT[&quot;unit-tests, the release test gate&lt;br/&gt;Unit Tests with gate-only&quot;]
     UT --&gt; GH[&quot;github, approved in github-release&lt;br/&gt;the GitHub Release&quot;]
@@ -542,11 +556,13 @@ succeeded.</p>
 release, and its Anaconda label: <code class="docutils literal notranslate"><span class="pre">dev</span></code> for a pre-release, <code class="docutils literal notranslate"><span class="pre">main</span></code> otherwise.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">unit-tests</span></code> calls Unit Tests with <code class="docutils literal notranslate"><span class="pre">gate-only:</span> <span class="pre">true</span></code>, which runs its <code class="docutils literal notranslate"><span class="pre">gate</span></code>
 job alone: the full suite on <code class="docutils literal notranslate"><span class="pre">latest</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">github</span></code> creates the release <code class="docutils literal notranslate"><span class="pre">DictDumper</span> <span class="pre">v&lt;version&gt;</span></code> on the <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code>
-tag, a pre-release where the version is one. Where <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code>’s heading
-names this version, the entry leads the body; GitHub’s generated notes follow,
-filed under <code class="file docutils literal notranslate"><span class="pre">.github/release.yml</span></code>’s categories, and are the whole body
-otherwise, with a warning. An undated entry, headed <code class="docutils literal notranslate"><span class="pre">unreleased</span></code>, warns too.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">github</span></code> creates the release <code class="docutils literal notranslate"><span class="pre">DictDumper</span> <span class="pre">v&lt;version&gt;</span></code> on the <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> tag,
+a pre-release where the version is one. On a dispatch it creates a missing tag
+through <code class="docutils literal notranslate"><span class="pre">action-gh-release</span></code>’s <code class="docutils literal notranslate"><span class="pre">tag_name</span></code>, with <code class="docutils literal notranslate"><span class="pre">target_commitish</span></code> the run’s
+commit, never whatever <code class="docutils literal notranslate"><span class="pre">main</span></code> is by the approval. Where <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code>’s
+heading names this version, the entry leads the body; GitHub’s generated notes
+follow, filed under <code class="file docutils literal notranslate"><span class="pre">.github/release.yml</span></code>’s categories, and are the whole
+body otherwise, with a warning. An undated entry, headed <code class="docutils literal notranslate"><span class="pre">unreleased</span></code>, warns too.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">tag</span></code> runs <code class="file docutils literal notranslate"><span class="pre">util/release_tags.py</span></code> <code class="docutils literal notranslate"><span class="pre">conda</span></code>, which tags the run’s commit
 <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> and pushes that tag alone through the maintenance deploy
 key. A <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> already naming the commit gets a notice and no push;
@@ -604,7 +620,8 @@ tag, and each publisher runs <code class="file docutils literal notranslate"><sp
 from <code class="docutils literal notranslate"><span class="pre">origin</span></code> afresh, so a tag moved while the run waited fails the job rather than
 being published from. <code class="docutils literal notranslate"><span class="pre">github</span></code> checks before it creates the release because
 <code class="docutils literal notranslate"><span class="pre">action-gh-release</span></code> creates it on the existing <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> wherever that tag
-points.</p>
+points. On a dispatch, that check passes a <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> not created yet, and a
+second, after the release, checks the tag it created.</p>
 </section>
 <section id="the-release-app">
 <h2>The Release App<a class="headerlink" href="#the-release-app" title="Link to this heading">¶</a></h2>
@@ -630,7 +647,14 @@ Sync Develop’s <code class="docutils literal notranslate"><span class="pre">pr
 <code class="docutils literal notranslate"><span class="pre">RELEASE_APP_BOT_ID</span></code>, its bot’s user id
 (<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span> <span class="pre">&quot;/users/&lt;app-slug&gt;[bot]&quot;</span> <span class="pre">--jq</span> <span class="pre">.id</span></code>), which Python Versions’ and Issue
 and PR Kinds’ <code class="docutils literal notranslate"><span class="pre">pr</span></code> write into the author email of their commits, and leave out
-while unset.</p></li>
+while unset, and by which Create Release skips the App’s push of a <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag.</p></li>
+<li><p>The release App as a bypass actor of the <em>release tags</em> ruleset, an entry of its
+own: on a dispatch, <code class="docutils literal notranslate"><span class="pre">github</span></code>’s “Create Release” creates the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag with
+the token minted from <code class="docutils literal notranslate"><span class="pre">RELEASE_APP_CLIENT_ID</span></code>, and the ruleset leaves creating
+one to its bypass actors (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>). Another App on that list, the agent
+App included, does not stand in for it, nor does the <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> fallback, so
+a dispatch without the entry is refused when it creates the tag. A tag push needs
+no bypass.</p></li>
 <li><p>The App’s private key as the <code class="docutils literal notranslate"><span class="pre">RELEASE_APP_PRIVATE_KEY</span></code> secret of each
 environment below, the same value in each, since an environment’s secrets reach
 only the jobs naming it:</p>
@@ -692,10 +716,10 @@ assets</p></td>
 required reviewer: an <code class="docutils literal notranslate"><span class="pre">environment:</span></code> naming one that does not exist creates
 it with no protection rules, and its job runs unapproved.</p></li>
 <li><p><strong>Leave each one’s</strong> <em>Deployment branches and tags</em> <strong>at</strong> <em>No restriction</em>:
-these jobs run on the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag, and a policy not listing it fails the job
-rather than holding it for approval. <code class="docutils literal notranslate"><span class="pre">conda-tag</span></code> runs on <code class="docutils literal notranslate"><span class="pre">main</span></code> too, for
-Sync Develop’s <code class="docutils literal notranslate"><span class="pre">merge</span></code>, so it cannot take <code class="docutils literal notranslate"><span class="pre">release-app</span></code>’s <code class="docutils literal notranslate"><span class="pre">main</span></code>-only
-policy (<a class="reference internal" href="#the-release-app">The Release App</a>).</p></li>
+these jobs run on the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag, and on <code class="docutils literal notranslate"><span class="pre">main</span></code> for a dispatch, and a policy not
+listing it fails the job rather than holding it for approval. <code class="docutils literal notranslate"><span class="pre">conda-tag</span></code> runs on
+<code class="docutils literal notranslate"><span class="pre">main</span></code> too, for Sync Develop’s <code class="docutils literal notranslate"><span class="pre">merge</span></code>, so it cannot take <code class="docutils literal notranslate"><span class="pre">release-app</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">main</span></code>-only policy (<a class="reference internal" href="#the-release-app">The Release App</a>).</p></li>
 </ul>
 </section>
 <section id="the-release-s-documentation">
@@ -726,11 +750,14 @@ Anaconda has.</p></li>
 <li><p><code class="file docutils literal notranslate"><span class="pre">util/release_upload.py</span></code> leaves a release asset already <code class="docutils literal notranslate"><span class="pre">uploaded</span></code>, since a
 rebuild is not byte-identical, and replaces one in any other state.</p></li>
 </ul>
-<p><strong>One run per tag at a time</strong>, never cancelled in progress, since a run part-way
-through its uploads has to finish them.</p>
-<p><strong>A release writes one ref.</strong> <code class="docutils literal notranslate"><span class="pre">tag</span></code> pushes <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> alone, and no job
-pushes a branch, so no job needs a ruleset bypass; the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag that starts a
-release is pushed by the admin role (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
+<p><strong>One run per tag at a time</strong>, or per dispatch on <code class="docutils literal notranslate"><span class="pre">main</span></code>, never cancelled in
+progress, since a run part-way through its uploads has to finish them. A dispatch on
+another ref, which releases nothing, has a group of its own, so it never displaces a
+run pending on <code class="docutils literal notranslate"><span class="pre">main</span></code>.</p>
+<p><strong>A release writes one ref, or two from a dispatch.</strong> <code class="docutils literal notranslate"><span class="pre">tag</span></code> pushes
+<code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> alone, and no job pushes a branch. A <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag pushed to start
+a release needs a bypass actor’s push, and one a dispatch’s <code class="docutils literal notranslate"><span class="pre">github</span></code> creates goes
+through the release App, which needs a bypass entry of its own (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
 </section>
 </section>
 

@@ -265,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – unreleased</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
@@ -477,7 +478,7 @@ repository-wide picture; the release pipeline, job by job, is on
 <td><p>tags <code class="docutils literal notranslate"><span class="pre">v*</span></code></p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
-<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">workflow_dispatch</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Conda Dry Run</p></td>
 <td><p><code class="file docutils literal notranslate"><span class="pre">conda-dry-run.yml</span></code></p></td>
@@ -587,7 +588,9 @@ both. Rulesets <code class="docutils literal notranslate"><span class="pre">3071
 force-push or a deletion of their branch too, and only a deploy key and the admin role
 bypass them, so the App can push to either branch but neither force-push nor delete
 it (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/601">#601</a>). Ruleset <code class="docutils literal notranslate"><span class="pre">30719516</span></code> leaves creating, moving and deleting a <code class="docutils literal notranslate"><span class="pre">v*</span></code>
-tag to the admin role.</p>
+tag to the admin role and the agent App; Create Release’s <code class="docutils literal notranslate"><span class="pre">github</span></code> creates one on a
+dispatch through the release App, which needs a bypass entry of its own
+(<a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>).</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">Required</span> <span class="pre">checks</span> <span class="pre">passed</span></code>, Unit Tests’ <code class="docutils literal notranslate"><span class="pre">required-checks</span></code> job, aggregates
 <code class="docutils literal notranslate"><span class="pre">changes</span></code>, <code class="docutils literal notranslate"><span class="pre">test</span></code>, <code class="docutils literal notranslate"><span class="pre">coverage</span></code>, <code class="docutils literal notranslate"><span class="pre">project-tests</span></code>, <code class="docutils literal notranslate"><span class="pre">docs</span></code>, <code class="docutils literal notranslate"><span class="pre">sdist-tests</span></code>,
@@ -1160,18 +1163,19 @@ actor, so a change meant for <code class="docutils literal notranslate"><span cl
 </section>
 <section id="create-release">
 <h2>Create Release<a class="headerlink" href="#create-release" title="Link to this heading">¶</a></h2>
-<p><strong>Create Release</strong> publishes a release from a <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag push, its one trigger; the
-pipeline, job by job, is on <a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>. Its release test gate calls Unit Tests
-with <code class="docutils literal notranslate"><span class="pre">gate-only</span></code> (<a class="reference internal" href="#id1">Project Pins</a>), and no job publishes before its <code class="docutils literal notranslate"><span class="pre">github</span></code> job
-is approved in the <code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment. Every job but <code class="docutils literal notranslate"><span class="pre">conda-test</span></code>, which
-installs the package <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> built, checks out <code class="docutils literal notranslate"><span class="pre">github.sha</span></code>, and each
-publisher first checks that the tags it publishes under name that commit. <code class="docutils literal notranslate"><span class="pre">tag</span></code>,
-declaring <code class="docutils literal notranslate"><span class="pre">conda-tag</span></code>, pushes <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> alone
+<p><strong>Create Release</strong> publishes a release from a <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag push, or from a dispatch on
+<code class="docutils literal notranslate"><span class="pre">main</span></code>, whose <code class="docutils literal notranslate"><span class="pre">github</span></code> job creates the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag at the run’s commit once
+approved (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/614">#614</a>); the pipeline, job by job, is on <a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>. Its release
+test gate calls Unit Tests with <code class="docutils literal notranslate"><span class="pre">gate-only</span></code> (<a class="reference internal" href="#id1">Project Pins</a>), and no job publishes
+before its <code class="docutils literal notranslate"><span class="pre">github</span></code> job is approved in the <code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment. Every job
+but <code class="docutils literal notranslate"><span class="pre">conda-test</span></code>, which installs the package <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> built, checks out
+<code class="docutils literal notranslate"><span class="pre">github.sha</span></code>, and each publisher first checks that the tags it publishes under name
+that commit. <code class="docutils literal notranslate"><span class="pre">tag</span></code>, declaring <code class="docutils literal notranslate"><span class="pre">conda-tag</span></code>, pushes <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> alone
 through the maintenance deploy key, and no job pushes a branch. <code class="docutils literal notranslate"><span class="pre">pypi</span></code> declares
 <code class="docutils literal notranslate"><span class="pre">pypi</span></code>, which PyPI’s trusted publisher matches, and <code class="docutils literal notranslate"><span class="pre">conda</span></code> declares <code class="docutils literal notranslate"><span class="pre">anaconda</span></code>.
 Spending the release App’s token, <code class="docutils literal notranslate"><span class="pre">github</span></code>’s release fires <code class="docutils literal notranslate"><span class="pre">release</span></code>, which
-Project Status on Release listens for. One run per tag runs at a time, and none is
-cancelled in progress.</p>
+Project Status on Release listens for. One run per tag, or per dispatch on <code class="docutils literal notranslate"><span class="pre">main</span></code>,
+runs at a time, and none is cancelled in progress.</p>
 </section>
 <section id="conda-dry-run">
 <h2>Conda Dry Run<a class="headerlink" href="#conda-dry-run" title="Link to this heading">¶</a></h2>
