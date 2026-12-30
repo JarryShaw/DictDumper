@@ -257,10 +257,12 @@ class TestTheSummaries(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(csr.LIMIT, module.LIMIT)
-        # FOOTER holds what the post adds: the provenance line of a run of this repository, and the marker.
+        # FOOTER holds what the post adds: the provenance line of a run of this repository, and the marker, each
+        # naming the longest status.
         env = {'GITHUB_SERVER_URL': 'https://github.com', 'GITHUB_REPOSITORY': 'JarryShaw/DictDumper',
                'GITHUB_RUN_ID': '9' * 20, 'GITHUB_WORKFLOW': 'CI Reports', 'GITHUB_SHA': '0' * 40}
-        self.assertLessEqual(len(module.compose('', module.provenance(env, 'failure'), 'failure')), csr.FOOTER)
+        status = max(module.STATUSES, key=len)
+        self.assertLessEqual(len(module.compose('', module.provenance(env, status), status)), csr.FOOTER)
 
 
 class TestTheDownload(unittest.TestCase):

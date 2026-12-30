@@ -3041,17 +3041,17 @@ class DependencyGateScanTests(unittest.TestCase):
         ``pkgutil.resolve_name``, imported by its name or parted by a ``:`` too, ``runpy.run_module``, by keyword too,
         or ``__import__`` given a ``fromlist``, by position too, or ``level=0``, is followed as an import is; a module
         that reaches one of those any way but called, as through ``map`` or ``functools.partial``, gives ``__import__``
-        a ``fromlist`` it cannot spell, or a level with globals but its own, or runs code by ``exec``, ``exec_module``,
-        ``load_module`` or ``runpy.run_path``, may run any, and one given a level with its own globals is followed
-        against its package; and a ``getattr`` given ``sys`` and ``'modules'`` through ``*`` in a module on the way
-        reaches ``sys.modules``, as do a ``patch.dict`` of ``sys.__dict__`` or ``vars(sys)`` setting ``modules`` there,
-        by values it cannot read too, or of an attribute of a module of this repository a loop there binds or
-        ``setattr`` there sets, or off one a store there replaces, ``patch`` given a parameter, ``patch.object`` of
-        ``sys`` or of an owner it cannot tell given one and ``patch.multiple`` of ``sys`` through ``**``, but not
-        ``patch.object`` of ``os`` given one, unless the module sets ``os`` in ``sys.modules``, by an item or a
-        ``patch.dict``, or replaces ``__import__`` by ``setattr``, ``patch.multiple`` of ``'os'`` through ``**`` or a
-        ``patch`` helper of its own, and a patch of ``builtins.__import__`` there that an import there then goes
-        through (#319)."""
+        ``*``, a ``fromlist`` it cannot spell or holding ``'*'``, or a level with globals but its own, ``globals()`` by
+        keyword too, or runs code by ``exec``, ``exec_module``, ``load_module`` or ``runpy.run_path``, may run any, and
+        one given a level with its own globals is followed against its package; and a ``getattr`` given ``sys`` and
+        ``'modules'`` through ``*`` in a module on the way reaches ``sys.modules``, as do a ``patch.dict`` of
+        ``sys.__dict__`` or ``vars(sys)`` setting ``modules`` there, by values it cannot read too, or of an attribute of
+        a module of this repository a loop there binds or ``setattr`` there sets, or off one a store there replaces,
+        ``patch`` given a parameter, ``patch.object`` of ``sys`` or of an owner it cannot tell given one and
+        ``patch.multiple`` of ``sys`` through ``**``, but not ``patch.object`` of ``os`` given one, unless the module
+        sets ``os`` in ``sys.modules``, by an item or a ``patch.dict``, or replaces ``__import__`` by ``setattr``,
+        ``patch.multiple`` of ``'os'`` through ``**`` or a ``patch`` helper of its own, and a patch of
+        ``builtins.__import__`` there that an import there then goes through (#319)."""
         probe = ("import os\nimport sys\nimport functools\nfrom unittest import mock\n"
                  "from importlib.util import find_spec\nN = 'furo'\n")
         module = 'sys.modules[__name__]'
@@ -3302,6 +3302,13 @@ class DependencyGateScanTests(unittest.TestCase):
             '__import__ given a fromlist it cannot spell in another': (
                 {'_two.py': third, '_one.py': "import os\n__import__('tests', fromlist=[os.environ['K']])\n"}, owner,
                 False),
+            '__import__ given a level and globals() by keyword in another': (
+                {'_two.py': third, '_three.py': 'X = 1\n',
+                 '_one.py': "__import__('_three', globals=globals(), level=1)\n"}, owner, False),
+            '__import__ given its fromlist by * in another': (
+                {'_two.py': third, '_one.py': "__import__('tests', *[None, None, ['_two']])\n"}, owner, False),
+            '__import__ given a star fromlist in another': (
+                {'_two.py': third, '_one.py': "__import__('tests', fromlist=['*'])\n"}, owner, False),
             'resolve_name through map in another': (
                 {'_two.py': third, '_one.py': "import pkgutil\nlist(map(pkgutil.resolve_name, ['tests._two']))\n"},
                 owner, False),
@@ -4843,6 +4850,13 @@ class DependencyGateScanTests(unittest.TestCase):
                 {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n",
                  'third.py': "import importlib\nimportlib.import_module('.o', 'tests')\n"}, 'import tests.third',
                 'yaml', False),
+            'a module on the way importing by __import__ given an empty name and a level': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n",
+                 'third.py': "__import__('', globals(), None, ['o'], 1)\n"}, 'import tests.third', 'yaml', False),
+            'a module on the way importing by import_module given its name by **': (
+                {'o.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n",
+                 'third.py': "import importlib\nimportlib.import_module(**{'name': 'tests.o'})\n"},
+                'import tests.third', 'yaml', False),
             'a module on the way importing by import_module given name=': (
                 {'h.py': '', 'x.py': "import sys\nsys.modules['tests.test_read'].N = 'yaml'\n",
                  'third.py': "import importlib\nimportlib.import_module(name='tests.h')\n"}, 'import tests.third',
