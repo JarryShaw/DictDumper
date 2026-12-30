@@ -8,15 +8,25 @@ installs it.
 * :class:`TestTheSetting` -- every job running pytest installs the ``test``
   extra, and each cap over a step running pytest, its job's ``timeout-minutes``
   or its own, is at least twice the timeout the step runs under, leaving the
-  other half for setup and the rest of the suite. That timeout is the largest
-  ``--timeout`` the step's script passes, else a ``PYTEST_TIMEOUT`` it sets,
-  else an ``-o timeout=`` override, else :file:`pyproject.toml`'s, the order
-  pytest-timeout reads them in. The coverage job's base run takes the base's
-  :file:`pyproject.toml`, and is checked against the head's. The method is
-  ``thread``, which dumps every stack however the test hangs and needs no
-  ``SIGALRM``. :file:`docs/source/contributing/testing.rst` gives the timeout.
-  The workflow and page checks skip in the source distribution, which ships no
-  :file:`.github/` and only the changelog pages of :file:`docs/`.
+  other half for setup and the rest of the suite. Each of the step's pytest runs
+  is read on its own: it takes its own ``--timeout``, else a ``PYTEST_TIMEOUT``
+  its own prefix or the innermost ``env`` sets, else its own ``-o timeout=``
+  override, else :file:`pyproject.toml`'s, the order pytest-timeout reads them
+  in, and a ``PYTEST_TIMEOUT``, ``--timeout`` or ``-o timeout=`` in another
+  command may only raise it. A run is a command of the script running pytest,
+  read past its comment lines, with continued lines joined and each line split
+  at ``&&``, ``||``, ``;`` and ``|`` outside quotes and ``$( )``; an ``echo``
+  runs nothing. The whole-script reading takes the script's lines but its
+  comment and ``echo`` lines, in that order, as one run. A step runs pytest
+  where one of those lines does too, and its timeout is the largest of that
+  reading and its runs'. A reading of 0, which bounds nothing, from the whole
+  script or from any run, is the step's timeout instead. The coverage job's base
+  run takes the base's :file:`pyproject.toml`, and is checked against the
+  head's. The method is ``thread``, which dumps every stack however the test
+  hangs and needs no ``SIGALRM``. :file:`docs/source/contributing/testing.rst`
+  gives the timeout. The workflow and page checks skip in the source
+  distribution, which ships no :file:`.github/` and only the changelog pages of
+  :file:`docs/`.
 * :class:`TestItFires` -- a stalled test under that configuration, its timeout
   cut to seconds, ends with its stack before the stall would.
 
@@ -46,8 +56,13 @@ if TYPE_CHECKING:
 
 #: The page saying what a timeout looks like.
 TESTING = ROOT / 'docs' / 'source' / 'contributing' / 'testing.rst'
-#: A line naming pytest rather than running it: a comment, or a message.
+#: A line or a command naming pytest rather than running it: a comment, or a message.
 NAMED = re.compile(r'\s*(?:#|echo\b)')
+#: What separates the commands of a line outside quotes and ``$( )``: ``&&``, ``||``, ``;`` or a pipe. Its first
+#: group, an escaped character, a quoted string or a ``$( )`` holding one level of parentheses at most, is matched so
+#: that it stays whole.
+SEPARATOR = re.compile(r"""(\\.|\$'(?:\\.|[^'\\])*'|\$\((?:[^()]|\([^()]*\))*\)"""
+                       r"""|"(?:\\.|[^"\\])*"|'[^']*')|&&|\|\|?|;""")
 #: A ``--timeout`` passed to pytest, and its value.
 CLI = re.compile(r'(?<![\w-])--timeout(?:=|\s+)([^\s;&|)]+)')
 #: A ``PYTEST_TIMEOUT`` a script sets, and its value.
@@ -89,22 +104,43 @@ def workflows() -> dict[str, Any]:
     return {path.name: _workflows.load(path) for path in sorted(_workflows.WORKFLOWS.glob('*.yml'))}
 
 
-def runs_pytest(line: str) -> bool:
-    """Whether ``line`` runs pytest: a :data:`TESTS` match other than :mod:`unittest`, outside :data:`NAMED`.
+def commands(script: str) -> list[str]:
+    """Each command of ``script``, less :data:`NAMED`'s.
+
+    The comment lines go first, so a comment ending in a backslash continues
+    nothing, then each line ending in a backslash is joined to the next, then each
+    line is split at :data:`SEPARATOR` outside quotes and ``$( )``.
+
+    """
+    kept = '\n'.join(line for line in script.splitlines() if not line.lstrip().startswith('#'))
+    lines = kept.replace('\\\n', ' ').splitlines()
+    return [command for line in lines for command in SEPARATOR.sub(lambda match: match[1] or '\n', line).split('\n')
+            if not NAMED.match(command)]
+
+
+def runs_pytest(command: str) -> bool:
+    """Whether ``command``, from :func:`commands`, runs pytest: a :data:`TESTS` match other than :mod:`unittest`.
 
     That is pytest as a module, directly or under ``coverage run``, as a command, or
     under :file:`util/coverage_report.py`'s ``--base``.
 
     """
-    return not NAMED.match(line) and any(not match.group().endswith('unittest') for match in TESTS.finditer(line))
+    return any(not match.group().endswith('unittest') for match in TESTS.finditer(command))
 
 
 def pytest_steps(documents: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any], dict[str, Any]]]:
-    """``(file, job id, job, step)`` for each step of ``documents``, parsed workflows by file name, running pytest."""
+    """``(file, job id, job, step)`` for each step of ``documents``, parsed workflows by file name, running pytest.
+
+    A step runs pytest where one of its script's :func:`commands`, or one of its lines not matching :data:`NAMED`,
+    does.
+
+    """
     for name, document in sorted(documents.items()):
         for job_id, job in (document.get('jobs') or {}).items():
             for step in job.get('steps') or []:
-                if any(runs_pytest(line) for line in str(step.get('run', '')).splitlines()):
+                run = str(step.get('run', ''))
+                lines = [line for line in run.splitlines() if not NAMED.match(line)]
+                if any(runs_pytest(command) for command in commands(run) + lines):
                     yield name, job_id, job, step
 
 
@@ -116,23 +152,67 @@ def seconds(value: object) -> float:
     return float(match.group(2))
 
 
-def step_timeout(document: dict[str, Any], job: dict[str, Any], step: dict[str, Any], default: float) -> float:
-    """The timeout ``step``, of ``job`` in ``document``, runs pytest under, in seconds.
+def env_timeout(document: dict[str, Any], job: dict[str, Any], step: dict[str, Any]) -> list[object]:
+    """The innermost ``env``'s ``PYTEST_TIMEOUT``, of ``step``, ``job`` and ``document``, as a list of none or one."""
+    return [owner['env']['PYTEST_TIMEOUT'] for owner in (step, job, document)
+            if isinstance(owner.get('env'), dict) and 'PYTEST_TIMEOUT' in owner['env']][:1]
 
-    A ``--timeout`` comes first, then ``PYTEST_TIMEOUT``, from the script or the
-    innermost ``env`` setting it, then an ``-o timeout=``, then ``default``,
-    :file:`pyproject.toml`'s, as pytest-timeout reads them. Where the script gives
-    one more than once, on another line or branch, the largest counts. A value it
-    cannot read raises :exc:`ValueError`.
+
+def script_timeout(document: dict[str, Any], job: dict[str, Any], step: dict[str, Any], default: float) -> float:
+    """The timeout ``step``'s script gives read whole, as one run, in seconds.
+
+    Its lines matching :data:`NAMED` left out, that is the largest ``--timeout``,
+    else the largest ``PYTEST_TIMEOUT`` the script or the innermost ``env`` sets,
+    else the largest ``-o timeout=``, else ``default``. A value it cannot read
+    raises :exc:`ValueError`.
 
     """
     script = '\n'.join(line for line in str(step.get('run', '')).splitlines() if not NAMED.match(line))
-    env = [owner['env']['PYTEST_TIMEOUT'] for owner in (step, job, document)
-           if isinstance(owner.get('env'), dict) and 'PYTEST_TIMEOUT' in owner['env']][:1]
-    for found in (CLI.findall(script), ENV.findall(script) + env, INI.findall(script)):
+    for found in (CLI.findall(script), ENV.findall(script) + env_timeout(document, job, step), INI.findall(script)):
         if found:
             return max(seconds(value) for value in found)
     return default
+
+
+def step_timeout(document: dict[str, Any], job: dict[str, Any], step: dict[str, Any], default: float) -> float:
+    """The timeout ``step``, of ``job`` in ``document``, runs pytest under, in seconds.
+
+    That is the largest of :func:`script_timeout` and its runs' readings, each run
+    read on its own; :func:`script_timeout` alone gives it for a step
+    :func:`pytest_steps` finds by its lines, with no run among its commands. A run
+    is one of the script's :func:`commands` that :func:`runs_pytest` holds. It takes
+    its own ``--timeout``, else a ``PYTEST_TIMEOUT`` its own prefix sets, else the
+    innermost ``env``'s, else its own ``-o timeout=``, else ``default``,
+    :file:`pyproject.toml`'s, as pytest-timeout reads them, the largest where it
+    gives one more than once. A ``PYTEST_TIMEOUT`` another command sets, read in
+    place of the ``env``'s, and the ``--timeout`` and ``-o timeout=`` of every
+    command not running pytest, which a ``set --``, ``PYTEST_ADDOPTS`` or a variable
+    may pass to the run, need not reach it, so they only raise its timeout: the run
+    takes the largest of its readings with and without them. A reading of 0 or less,
+    which bounds nothing, from :func:`script_timeout` or from any run, is the step's
+    timeout instead. A value it cannot read raises :exc:`ValueError`.
+
+    """
+    found = commands(str(step.get('run', '')))
+    runs = [command for command in found if runs_pytest(command)]
+    others = [command for command in found if not runs_pytest(command)]
+    exported = [value for command in others for value in ENV.findall(command)]
+    env = env_timeout(document, job, step)
+
+    def reading(run: str, script_env: bool, other_options: bool) -> float:
+        cli, ini = CLI.findall(run), INI.findall(run)
+        if other_options:
+            cli += [value for command in others for value in CLI.findall(command)]
+            ini += [value for command in others for value in INI.findall(command)]
+        for values in (cli, ENV.findall(run) or (exported if script_env else []) or env, ini):
+            if values:
+                return max(seconds(value) for value in values)
+        return default
+
+    timeouts = [script_timeout(document, job, step, default), *(
+        reading(run, script_env, other_options) for run in runs
+        for script_env in (False, True) for other_options in (False, True))]
+    return min(timeouts) if min(timeouts) <= 0 else max(timeouts)
 
 
 def short_caps(documents: dict[str, Any], default: float) -> list[str]:
@@ -215,6 +295,8 @@ class TestTheSetting(unittest.TestCase):
 
         base = 'BASE_SHA="$base" python util/cap_file_size.py python util/coverage_report.py --base "$RUNNER_TEMP/base"'
         env = {'env': {'PYTEST_TIMEOUT': 301}}
+        # Under a 5-minute cap a run at 150 s fits, and a bare run, at the default 300 s, does not.
+        five = {'timeout-minutes': 5}
         rows = (
             ('a short step cap under a long job cap',
              documents('python -m pytest', {'timeout-minutes': 30}, {'timeout-minutes': 5}), True),
@@ -254,6 +336,63 @@ class TestTheSetting(unittest.TestCase):
              documents('# --timeout 900\necho "--timeout 900"\npython -m pytest'), False),
             ('another variable ending in PYTEST_TIMEOUT', documents('MY_PYTEST_TIMEOUT=900 python -m pytest'), False),
             ('a fractional --timeout', documents('python -m pytest --timeout 1.5'), False),
+            ('two runs, one bare', documents('python -m pytest --timeout 150\npython -m pytest', five), True),
+            ('two runs on one line, one bare',
+             documents('python -m pytest --timeout 150 || python -m pytest', five), True),
+            ('a --timeout in only one branch', documents(
+                'if [ -n "$X" ]; then\n  python -m pytest --timeout 150\nelse\n  python -m pytest\nfi', five), True),
+            ('a PYTEST_TIMEOUT prefix on one run only',
+             documents('PYTEST_TIMEOUT=150 python -m pytest tests/a\npython -m pytest tests/b', five), True),
+            ('a PYTEST_TIMEOUT prefix on another command',
+             documents('PYTEST_TIMEOUT=150 python util/a.py\npython -m pytest', five), True),
+            ('PYTEST_TIMEOUT=301 exported for every run',
+             documents('export PYTEST_TIMEOUT=301\npython -m pytest'), True),
+            ('a set -- --timeout on only one path', documents(
+                'if [ -n "$X" ]; then set -- --timeout 150; else set -- -q; fi\npython -m pytest "$@"', five), True),
+            ('a set -- --timeout in an if with no else',
+             documents('if [ -n "$X" ]; then set -- --timeout 150; fi\npython -m pytest "$@"', five), True),
+            ('a conditional set -- "$@" append', documents(
+                'set -- -q\nif [ -n "$X" ]; then set -- "$@" --timeout 150; fi\npython -m pytest "$@"', five), True),
+            ('an && set -- "$@" append',
+             documents('set -- -q\n[ -n "$X" ] && set -- "$@" --timeout 150\npython -m pytest "$@"', five), True),
+            ('a set -- in a case arm',
+             documents('set -- --timeout 150\ncase "$X" in a) set -- -q ;; esac\npython -m pytest "$@"', five), True),
+            ('a conditional export',
+             documents('if [ -n "$X" ]; then export PYTEST_TIMEOUT=150; fi\npython -m pytest', five), True),
+            ('an echo, then a run', documents('echo go; python -m pytest --timeout 301'), True),
+            ('a comment ending in a backslash',
+             documents('# note \\\npython -m pytest\npython -m pytest --timeout 150', five), True),
+            ('a --timeout after a quoted ;', documents('python -m pytest -k "a;b" --timeout 301'), True),
+            ('a --timeout after a quoted ||', documents('python -m pytest -k "a || b" --timeout 301'), True),
+            ('a --timeout after a quoted |', documents("python -m pytest -k 'a | b' --timeout 301"), True),
+            ('a --timeout after a || in a substitution', documents('pytest $(ls a || true) --timeout 301'), True),
+            ('a set -- --timeout for a "${@}" run', documents('set -- --timeout 301\npython -m pytest "${@}"'), True),
+            ('a set -- --timeout for a $* run', documents('set -- --timeout 301\npython -m pytest $*'), True),
+            ('a --timeout in an array a run expands',
+             documents('args=(--timeout 301)\npython -m pytest "${args[@]}"'), True),
+            ('a --timeout in a variable a run expands',
+             documents('ARGS="--timeout 301"\npython -m pytest $ARGS'), True),
+            ('a --timeout in PYTEST_ADDOPTS',
+             documents('export PYTEST_ADDOPTS="--timeout=301"\npython -m pytest'), True),
+            ('an escaped quote opening no string, before a run',
+             documents("true; echo it\\'s; python -m pytest --timeout 301 -k 'a'"), True),
+            ('an escaped quote opening no string', documents("echo it\\'s; pytest --timeout 301 -k 'a'"), True),
+            ('a --timeout from an echo in a substitution, after python -m pytest',
+             documents('python -m pytest $(true; echo --timeout 301)'), True),
+            ('a --timeout from an echo in a substitution', documents('pytest $(true; echo --timeout 301)'), True),
+            ('a --timeout an echo after && writes for a run',
+             documents('true && echo --timeout 301 >> f; python -m pytest $(cat f)'), True),
+            ('a run echoed from a substitution', documents('true; echo $(python -m pytest --timeout 301)'), True),
+            ('a run after an echo ending in an escaped backslash',
+             documents('echo C:\\\\\npython -m pytest --timeout 301'), True),
+            ('a --timeout 0 on one run of two', documents('python -m pytest --timeout 0 a\npython -m pytest b'), True),
+            ('PYTEST_TIMEOUT=0 exported for a bare run', documents('export PYTEST_TIMEOUT=0\npython -m pytest'), True),
+            ('a PYTEST_TIMEOUT=0 prefix on one run beside a --timeout 60 on another',
+             documents('PYTEST_TIMEOUT=0 python -m pytest a\npython -m pytest --timeout 60 b'), True),
+            ('an echo quoting a ; and a run', documents('echo "next; python -m pytest"', five), False),
+            ('an echo quoting a pipe into pytest', documents('echo "a | pytest"', five), False),
+            ('a PYTEST_TIMEOUT prefix on a run reaches no other run', documents(
+                'PYTEST_TIMEOUT=301 python -m pytest --timeout 300 a\npython -m pytest -o timeout=300 b'), False),
         )
         for label, document, refused in rows:
             with self.subTest(label):

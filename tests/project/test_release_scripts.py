@@ -1,7 +1,8 @@
 """#160: the :file:`util/release_*.py` scripts, run as Create Release's steps run them.
 
 * :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of
-  a scratch bare repository, standing in for ``origin``.
+  a scratch bare repository, standing in for ``origin``, ``check`` on a dispatch
+  too (#614).
 * :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``,
   and its ``--jq`` filter with ``jq`` over a release's assets.
 * :class:`TestReleaseConda` reads stand-in Anaconda replies, retried through a
@@ -9,7 +10,7 @@
   (#425), runs ``build`` against a stand-in ``conda``, and ``downloaded`` over a
   scratch download.
 * :class:`TestReleaseStatus` runs ``release_status.py`` over the shapes a run can
-  end in.
+  end in, a refused dispatch and the release App's tag push included (#614).
 
 Each repository sets git's automatic maintenance off, as
 :mod:`tests.project.test_git_repo_maintenance_off` requires. The workflow's side
@@ -109,6 +110,10 @@ class Scratch(unittest.TestCase):
                               env={**self.env, **env}, capture_output=True, text=True, check=False, timeout=120)
 
 
+#: The variables ``version_check``'s and ``github``'s checks pass on a dispatch on ``main`` (#614).
+DISPATCH = {'DICTDUMPER_EVENT_NAME': 'workflow_dispatch', 'DICTDUMPER_REF': 'refs/heads/main'}
+
+
 class TestReleaseTags(Scratch):
     """``check`` and ``conda`` in a clone, against a bare ``origin``."""
 
@@ -172,6 +177,44 @@ class TestReleaseTags(Scratch):
         result = self.tags('check', DICTDUMPER_TAGS='v1.0.0')
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(f"resolves to '{self.first}'", result.stdout)
+
+    def test_a_dispatch_on_main_passes_a_tag_not_created_yet(self) -> None:
+        """#614: ``github`` creates it at the run's commit; one there already passes as on a tag push."""
+        self.tag_origin('v1.0.0', self.run_sha)
+        result = self.tags('check', DICTDUMPER_TAGS='v1.0.0 v1.0.1', **DISPATCH)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            f'v1.0.0 -> {self.run_sha}',
+            f'::notice title=v1.0.1 is not tagged yet::v1.0.1 does not exist yet, so github creates it at '
+            f'{self.run_sha} once the release is approved.'])
+        self.assertNotIn('refs/tags/v1.0.1', self.remote_refs())
+
+    def test_a_dispatch_still_refuses_a_tag_elsewhere(self) -> None:
+        self.tag_origin('v1.0.1', self.first)
+        result = self.tags('check', DICTDUMPER_TAGS='v1.0.1', **DISPATCH)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"::error title=v1.0.1 is not this run's commit::v1.0.1 resolves to '{self.first}'",
+                      result.stdout)
+
+    def test_only_a_dispatch_passes_a_missing_tag(self) -> None:
+        """A tag push, and the checks after ``github``, which pass no event, need the tag."""
+        for env in ({}, {'DICTDUMPER_EVENT_NAME': 'push', 'DICTDUMPER_REF': 'refs/tags/v1.0.0'}):
+            with self.subTest(env=env):
+                result = self.tags('check', DICTDUMPER_TAGS='v1.0.1', **env)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("resolves to 'no commit'", result.stdout)
+
+    def test_a_dispatch_off_main_is_refused_before_any_tag_is_read(self) -> None:
+        self.tag_origin('v1.0.0', self.run_sha)
+        for ref in ('refs/heads/develop', 'refs/tags/v1.0.0', 'refs/heads/main2'):
+            with self.subTest(ref=ref):
+                result = self.tags('check', DICTDUMPER_TAGS='v1.0.0', DICTDUMPER_EVENT_NAME='workflow_dispatch',
+                                   DICTDUMPER_REF=ref)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(result.stdout.splitlines(), [
+                    f'::error title=Create Release dispatched off main::This run was dispatched on {ref}, and a '
+                    'dispatch creates its release tag, which Create Release does on refs/heads/main alone, so this '
+                    'run releases nothing. Dispatch it on main, or push the v<version> tag.'])
 
     def test_an_unresolvable_run_sha_ends_with_gits_status(self) -> None:
         for command in ('check', 'conda'):
@@ -640,7 +683,14 @@ class TestReleaseConda(Scratch):
 COMPLETE = {'DICTDUMPER_VERSION_CHECK': 'success', 'DICTDUMPER_UNIT_TESTS': 'success',
             'DICTDUMPER_GITHUB_JOB': 'success', 'DICTDUMPER_TAG_JOB': 'success', 'DICTDUMPER_PYPI_JOB': 'success',
             'DICTDUMPER_CONDA_BUILD_JOB': 'success', 'DICTDUMPER_CONDA_TEST_JOB': 'success',
-            'DICTDUMPER_CONDA_JOB': 'success', 'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_DEV_RELEASE': 'false'}
+            'DICTDUMPER_CONDA_JOB': 'success', 'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_DEV_RELEASE': 'false',
+            'DICTDUMPER_EVENT_NAME': 'push', 'DICTDUMPER_REF': 'refs/tags/v1.0.0', 'DICTDUMPER_ACTOR_ID': '1000001',
+            'DICTDUMPER_RELEASE_APP_BOT_ID': '2000002'}
+#: A dispatch on ``main``, and one elsewhere, which ``version_check`` refuses (#614).
+ON_MAIN = {'DICTDUMPER_EVENT_NAME': 'workflow_dispatch', 'DICTDUMPER_REF': 'refs/heads/main'}
+OFF_MAIN = {'DICTDUMPER_EVENT_NAME': 'workflow_dispatch', 'DICTDUMPER_REF': 'refs/heads/develop'}
+#: The release App's push of the tag ``github`` created, which the gate skips (#614).
+APP_PUSH = {'DICTDUMPER_ACTOR_ID': '2000002', 'DICTDUMPER_UNIT_TESTS': 'skipped'}
 SKIPPED = {name: 'skipped'
            for name in ('DICTDUMPER_GITHUB_JOB', 'DICTDUMPER_TAG_JOB', 'DICTDUMPER_PYPI_JOB',
                         'DICTDUMPER_CONDA_BUILD_JOB', 'DICTDUMPER_CONDA_TEST_JOB', 'DICTDUMPER_CONDA_JOB')}
@@ -670,6 +720,17 @@ STATUS_CASES = (
     ({'DICTDUMPER_CONDA_TEST_JOB': 'skipped', 'DICTDUMPER_CONDA_JOB': 'skipped'},
      'error', 'Release skipped without a cause', 1),
     ({'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED}, 'error', 'Release skipped without a cause', 1),
+    # #614: a dispatch, refused off main; on main, as a tag push.
+    ({**OFF_MAIN, 'DICTDUMPER_VERSION_CHECK': 'failure', 'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED},
+     'warning', 'Dispatch refused', 0),
+    ({**ON_MAIN, 'DICTDUMPER_VERSION_CHECK': 'failure', 'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED},
+     'warning', 'Release blocked before it could start', 0),
+    (ON_MAIN, 'notice', 'Release complete', 0),
+    ({**ON_MAIN, 'DICTDUMPER_PYPI_JOB': 'failure'}, 'warning', 'Release did not complete', 0),
+    # #614: the release App's push of the tag it created, and no other skip.
+    ({**APP_PUSH, **SKIPPED}, 'notice', 'Nothing to release', 0),
+    ({**APP_PUSH, **SKIPPED, 'DICTDUMPER_RELEASE_APP_BOT_ID': ''}, 'error', 'Release skipped without a cause', 1),
+    ({**APP_PUSH, **SKIPPED, **ON_MAIN}, 'error', 'Release skipped without a cause', 1),
 )
 
 
@@ -703,6 +764,18 @@ class TestReleaseStatus(Scratch):
         result = self.script('release_status', **COMPLETE)
         self.assertIn('github=success tag=success pypi=success conda-build=success conda-test=success conda=success',
                       result.stdout)
+
+    def test_the_apps_push_and_a_refused_dispatch_say_why(self) -> None:
+        result = self.script('release_status', **{**COMPLETE, **APP_PUSH, **SKIPPED})
+        self.assertEqual(result.stdout, '::notice title=Nothing to release::the release App pushed v1.0.0 from the '
+                                        'Create Release run that released its commit, so the gate and every publisher '
+                                        'skipped on purpose.\n')
+        result = self.script('release_status', **{**COMPLETE, **OFF_MAIN, 'DICTDUMPER_VERSION_CHECK': 'failure',
+                                                  'DICTDUMPER_UNIT_TESTS': 'skipped', **SKIPPED})
+        self.assertEqual(result.stdout, '::warning title=Dispatch refused::this run was dispatched on '
+                                        'refs/heads/develop, and Create Release releases a dispatch from '
+                                        'refs/heads/main alone, so version_check refused it and nothing was '
+                                        'released. Dispatch it on main.\n')
 
     def test_an_unset_variable_is_unbound(self) -> None:
         for name in COMPLETE:

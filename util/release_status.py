@@ -3,19 +3,22 @@
 :file:`.github/workflows/create-release.yml`'s ``release_status`` job runs it as
 ``python3 util/release_status.py``, the step "Report why this run did or did not
 release anything", on ``!cancelled()``, so it reports whatever skipped or failed
-upstream. It reads each job's ``needs.<job>.result`` and ``version_check``'s
-outputs from the step's ``env:`` and prints one annotation, the first that
-applies:
+upstream. It reads each job's ``needs.<job>.result``, ``version_check``'s
+outputs and the run's event from the step's ``env:`` and prints one annotation,
+the first that applies:
 
-1. ``version_check`` did not succeed, a tag not named after the version
-   included: a warning.
+1. ``version_check`` did not succeed: on a dispatch off ``main``, which it
+   refuses (#614), a warning saying so, and otherwise a warning, a tag not named
+   after the version included.
 2. The version is a ``.devN``, which skips the gate and every publisher on
    purpose: a notice.
-3. The release test gate did not complete (:func:`incomplete`): a warning.
-4. Every job of :data:`JOBS` succeeded: a notice.
-5. A release job did not complete, ``github``'s rejected approval included: a
+3. The release App's push of the tag ``github`` created, whose run released its
+   commit, so the gate and every publisher skipped on purpose: a notice.
+4. The release test gate did not complete (:func:`incomplete`): a warning.
+5. Every job of :data:`JOBS` succeeded: a notice.
+6. A release job did not complete, ``github``'s rejected approval included: a
    warning naming each job's result.
-6. Otherwise a release job skipped with nothing upstream to explain it: an
+7. Otherwise a release job skipped with nothing upstream to explain it: an
    ``::error``, and status 1, the one outcome that fails the job, since every
    release job runs whenever the gate and ``github`` succeed.
 
@@ -34,8 +37,10 @@ import sys
 
 try:  # run as `python util/release_status.py`, with util/ first on sys.path
     import _actions
+    from release_tags import BRANCH
 except ImportError:  # imported as util.release_status, or loaded by path
     from util import _actions
+    from util.release_tags import BRANCH
 
 __all__ = ['JOBS', 'Unbound', 'var', 'incomplete', 'report', 'main']
 
@@ -81,6 +86,13 @@ def say(level: str, title: str, message: str) -> None:
 def report() -> int:
     """Print the run's outcome; the exit status."""
     version = var('DICTDUMPER_VERSION')
+    event, ref = var('DICTDUMPER_EVENT_NAME'), var('DICTDUMPER_REF')
+    actor, bot = var('DICTDUMPER_ACTOR_ID'), var('DICTDUMPER_RELEASE_APP_BOT_ID')
+    if var('DICTDUMPER_VERSION_CHECK') != 'success' and event == 'workflow_dispatch' and ref != BRANCH:
+        say('warning', 'Dispatch refused',
+            f"this run was dispatched on {ref}, and Create Release releases a dispatch from {BRANCH} alone, so "
+            'version_check refused it and nothing was released. Dispatch it on main.')
+        return 0
     if var('DICTDUMPER_VERSION_CHECK') != 'success':
         say('warning', 'Release blocked before it could start',
             f"version_check concluded '{var('DICTDUMPER_VERSION_CHECK')}', so neither the release test gate nor any "
@@ -89,6 +101,11 @@ def report() -> int:
     if var('DICTDUMPER_DEV_RELEASE') == 'true':
         say('notice', 'Nothing to release',
             f'{version} is a development release (.devN), so the gate and every publisher skipped on purpose.')
+        return 0
+    if event == 'push' and bot and actor == bot:
+        say('notice', 'Nothing to release',
+            f"the release App pushed v{version} from the Create Release run that released its commit, so the gate "
+            'and every publisher skipped on purpose.')
         return 0
     if incomplete(var('DICTDUMPER_UNIT_TESTS')):
         say('warning', 'Release blocked by the test gate',
