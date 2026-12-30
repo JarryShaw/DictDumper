@@ -196,10 +196,14 @@ review of :pr:`269` (:issue:`268`).
 Branches
 ~~~~~~~~
 
-``main`` is the released line and the default branch, and ``develop`` carries the
-next release (:issue:`126`). **A pull request targets** ``develop``, **except a fix
-for the released line**, which targets ``main``. Sync Develop merges ``main`` into
-``develop`` after every push to ``main`` (:issue:`158`, :doc:`../workflows`).
+``main`` is the released line and the default branch, and ``develop`` carries only
+the next minor or major release (:issue:`126`, :issue:`613`). **A fix for the
+released line, and every other change for a patch release,** ``X.Y.Z``, **targets**
+``main``, through a pull request or a direct push; **only a change for a minor,**
+``X.Y.0``, **or major,** ``N.0.0``, **release targets** ``develop``. ``develop``
+merges into ``main`` only at a minor or major release (:ref:`release-lines`), and
+Sync Develop merges ``main`` into ``develop`` after every push to ``main``
+(:issue:`158`, :doc:`../workflows`).
 
 **A pull request into** ``develop`` **is linked to its issues, and they are closed,
 by hand.** GitHub acts on a closing keyword only in a pull request into the default

@@ -180,7 +180,8 @@ class TestSweepRounds(unittest.TestCase):
     def test_the_paragraph_says_when_the_rounds_end_and_what_a_nit_is(self) -> None:
         paragraph = ' '.join(self.step.partition('.. _sweep-rounds:')[2].split())
         for phrase in ("It runs in rounds over the scope the release's scope issue sets",
-                       "each on ``develop``'s tip once the previous round's fixes have landed",
+                       "each on ``develop``'s tip, ``main``'s for a patch release, once the previous round's fixes "
+                       'have landed',
                        'The rounds end at the first one that finds nothing, or once two rounds in a row find only '
                        'nits, whose nits are fixed before the release goes on (:issue:`550`)',
                        'A finding is **substantive** when the package, CI, a workflow, a bot or the release does the '

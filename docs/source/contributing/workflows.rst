@@ -125,8 +125,8 @@ At a Glance
      - ``workflow_dispatch``
 
 Every schedule runs on ``main``, the default branch, and the times are UTC. The test
-workflows run on both branches, since ``develop`` carries the next release
-(:ref:`process`).
+workflows run on both branches, since ``develop`` carries the next minor or major
+release (:ref:`process`).
 
 The Graph
 ---------
@@ -811,13 +811,13 @@ and pushes it afresh, which closes its open pull request, if any, and opens a ne
 Sync Develop
 ------------
 
-**Sync Develop** keeps ``develop`` level with ``main``, so a fix merged to the
-released line reaches the next release (:issue:`158`). On each push to ``main``, its
-``check`` job compares the two with a read-only token. Where ``develop`` lacks commits
-of ``main``, ``merge`` merges ``main`` into ``develop`` with a merge commit,
-``chore: merge main into develop``, and pushes it through the maintenance deploy key,
-which bypasses ``develop``'s ruleset, so no pull request opens. A push refused because
-``develop`` moved is merged afresh and retried once.
+**Sync Develop** keeps ``develop`` level with ``main``, so a change merged to the
+released line reaches the next minor or major release (:issue:`158`). On each push to
+``main``, its ``check`` job compares the two with a read-only token. Where ``develop``
+lacks commits of ``main``, ``merge`` merges ``main`` into ``develop`` with a merge
+commit, ``chore: merge main into develop``, and pushes it through the maintenance
+deploy key, which bypasses ``develop``'s ruleset, so no pull request opens. A push
+refused because ``develop`` moved is merged afresh and retried once.
 
 **Only a merge that conflicts opens a pull request.** ``pr`` resets ``sync/main`` to
 ``main``'s head, unless ``sync/main`` already holds it, so a resolution pushed there
