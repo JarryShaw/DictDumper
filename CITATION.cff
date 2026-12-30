@@ -16,7 +16,7 @@ repository-code: https://github.com/JarryShaw/DictDumper
 url: https://jarryshaw.github.io/DictDumper/
 repository-artifact: https://pypi.org/project/dictdumper/
 license: BSD-3-Clause
-version: 1.1.0
+version: 1.1.1
 date-released: '2026-12-30'
 keywords:
   - formatting
