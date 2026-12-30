@@ -1,4 +1,4 @@
-## 1.1.0 -- unreleased
+## 1.1.0 -- 2026-12-30
 
 A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency and append each block without rewriting the blocks before it, Python 3.15's `frozendict` and `sentinel` written in every format, and a setuptools build floor past its advisories.
 
