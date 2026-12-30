@@ -1,0 +1,100 @@
+1.1.0 -- 2026-12-30
+===================
+
+A minor release: JSON Lines, TOML and YAML dumpers, which need no new dependency
+and append each block without rewriting the blocks before it, Python 3.15's
+:class:`frozendict` and :class:`sentinel` written in every format, and a setuptools
+build floor past its advisories.
+
+Breaking Changes
+----------------
+
+* ``jsonl``, ``toml`` and ``yaml`` are built-in format names, so
+  :func:`~dictdumper.formats.get_dumper` returns the built-in dumper for one, where
+  1.0.0 returned the dumper an installed distribution advertised under it in the
+  ``dictdumper.formats`` entry-point group. Registering another dumper under one,
+  by a ``format`` class keyword or :func:`~dictdumper.formats.register_dumper`,
+  replaces the built-in one and warns with
+  :class:`~dictdumper.utilities.warnings.RegistryWarning`, where it was silent
+  (:issue:`219`, :issue:`220`, :pr:`563`, :issue:`221`, :pr:`565`).
+
+* On Python 3.15, a :class:`frozendict` or a :class:`sentinel` no longer reaches the
+  :meth:`~dictdumper.dumper.Dumper.default`, or a catch-all entry for :class:`object`,
+  of a subclass of a built-in dumper, since every format has an entry for each, and on
+  any other :class:`~dictdumper.dumper.Dumper` subclass a :class:`sentinel` becomes
+  the record of its text that :class:`~dictdumper.dumper.Dumper` holds, a
+  :class:`dict`, so it reaches them only where that subclass has no entry for a
+  :class:`dict`. To keep custom output for one, register it on a subclass or convert
+  it in :meth:`~dictdumper.dumper.Dumper.object_hook` (:issue:`584`, :pr:`589`).
+
+* On Python 3.15,
+  :meth:`Tree.check_newline <dictdumper.formats.tree.Tree.check_newline>` is true for
+  a :class:`frozendict` that is true, as for a :class:`dict`, where it was false
+  (:issue:`584`, :pr:`589`).
+
+Added
+-----
+
+* :class:`~dictdumper.formats.jsonl.JSONL`, a
+  :class:`~dictdumper.formats.json.JSON` subclass, writes JSON Lines: each block is
+  one line, ``{"name": <name>, "value": <block>}``, its value written as JSON writes
+  it. The file has no head or tail, so a block never rewrites the lines before it,
+  and the file can be followed as it grows (:issue:`219`, :pr:`563`).
+
+* :class:`~dictdumper.formats.yaml.YAML` writes a YAML stream, which PyYAML's
+  ``safe_load_all`` reads, each block a document of its own: ``---``, then a mapping
+  of its ``name`` and ``value``. Each string, key and block name is double-quoted,
+  so it reads back as a string, and a key whose quoted text is longer than 1024
+  characters, the most YAML reads as an implicit key, is written as an explicit key,
+  ``? "key"`` and then ``: value``; :class:`bytes` are ``!!binary``, a date or a
+  datetime a timestamp, save a datetime whose UTC offset holds a fraction of a
+  minute, a string, a NaN or infinite float ``.nan``, ``.inf`` or ``-.inf``, and
+  ``None`` ``null``. A surrogate, a high one directly before a low one included, is
+  written as the text of its ``\uXXXX`` escape, warning with :exc:`UnicodeWarning`,
+  since libyaml refuses the escape. A document cut short can load, as data the block
+  did not hold (:issue:`220`, :pr:`563`, :issue:`576`, :issue:`577`, :pr:`578`).
+
+* :class:`~dictdumper.formats.toml.TOML` writes each block as a table of its own,
+  ``["Frame 1"]``, which :func:`tomllib.load` reads. In a table, a :class:`dict` is
+  a sub-table and a :class:`list` of them an array of tables, each after the
+  table's other keys, and a :class:`dict` in an array is an inline table. A date, a
+  datetime and a naive time are TOML's own, and an aware time, or a datetime whose
+  UTC offset holds a fraction of a minute, a string. TOML has no null, so a key whose
+  value is ``None`` is left out, and so is ``None`` in an array. A block named as an
+  earlier one, a second unnamed one included, or holding two keys of one spelling in
+  a table, such as ``1`` and ``'1'``, raises :exc:`ValueError` and leaves the file as
+  it was, since TOML defines a table or a key once. A surrogate, a high one directly
+  before a low one included, is written as the text of its ``\uXXXX`` escape, warning
+  with :exc:`UnicodeWarning` (:issue:`221`, :pr:`565`).
+
+* On Python 3.15, every format writes a :class:`frozendict` in a block as it writes
+  a :class:`dict`, and a :class:`sentinel` as a record of its :func:`repr`, Tree as
+  the repr itself, where 1.0.0's dumpers raised
+  :exc:`~dictdumper.utilities.exceptions.DumperError` for each (:issue:`584`,
+  :pr:`589`).
+
+Documentation
+-------------
+
+* The usage page shows what each new format writes, the type table on the formats
+  page gains a TOML and a YAML column, each cell read back with the format's
+  reader, and ``SECURITY.md`` takes JSON Lines, TOML and YAML into its scope
+  (:pr:`563`, :pr:`565`).
+
+* The documentation shows the DictDumper logo in its sidebar and as its favicon,
+  and the README shows it above its title (:issue:`579`, :pr:`580`).
+
+Packaging
+---------
+
+* Building the package, from its source distribution or its conda recipe, needs
+  setuptools 84.1.0 or later, the first release past every advisory the GitHub
+  Advisory Database lists for setuptools, where 1.0.0 needed 77.0.1 (:issue:`557`,
+  :pr:`558`).
+
+* Importing :mod:`dictdumper` loads neither :mod:`xml.sax.saxutils` nor
+  :mod:`urllib.request`, and on Python 3.15 it imports :mod:`inspect` at the first
+  call to :func:`~dictdumper.utilities.warnings.warn`, and :mod:`importlib.metadata`
+  at the first :func:`~dictdumper.formats.get_dumper` call given a name no dumper is
+  registered under, where 1.0.0 imported all four with :mod:`dictdumper`
+  (:issue:`583`, :pr:`582`).

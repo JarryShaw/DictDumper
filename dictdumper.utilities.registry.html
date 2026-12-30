@@ -11,8 +11,9 @@
 <meta name="description" content="dictdumper.utilities.registry holds the dumpers by the name of their format, which get_dumper() looks up, and hold(), which registers one. It sits in dictdumper.utilities, so that__init_subclass__(..." />
 <link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Usage" href="usage.html"><link rel="prev" title="Tree-View Indentation" href="dictdumper.utilities.textwrap.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/dictdumper.utilities.registry.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Registered Formats - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/dictdumper.utilities.registry.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/dictdumper.utilities.registry.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/dictdumper.utilities.registry.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/dictdumper.utilities.registry.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -351,6 +359,10 @@ importing <a class="reference internal" href="dictdumper.formats.html#module-dic
 <dd><p>Dumpers by the name of their format, in lowercase. <a class="reference internal" href="dictdumper.formats.html#module-dictdumper.formats" title="dictdumper.formats"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.formats</span></code></a>
 adds the built-in ones, and <a class="reference internal" href="#dictdumper.utilities.registry.hold" title="dictdumper.utilities.registry.hold"><code class="xref py py-func docutils literal notranslate"><span class="pre">hold()</span></code></a> each one that a class’s <code class="docutils literal notranslate"><span class="pre">format</span></code>
 keyword or <a class="reference internal" href="dictdumper.formats.html#dictdumper.formats.register_dumper" title="dictdumper.formats.register_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">register_dumper()</span></code></a> registers.</p>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span>Holds <code class="docutils literal notranslate"><span class="pre">'jsonl'</span></code>, <code class="docutils literal notranslate"><span class="pre">'toml'</span></code> and <code class="docutils literal notranslate"><span class="pre">'yaml'</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/219">#219</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/220">#220</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/221">#221</a>).</p>
+</div>
 </dd></dl>
 
 <dl class="py function">
@@ -371,6 +383,12 @@ counts it from the caller of <a class="reference internal" href="#dictdumper.uti
 <dd class="field-even"><p><strong>RegistryWarning</strong> – another dumper held the name</p>
 </dd>
 </dl>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span><code class="docutils literal notranslate"><span class="pre">'jsonl'</span></code>, <code class="docutils literal notranslate"><span class="pre">'toml'</span></code> and <code class="docutils literal notranslate"><span class="pre">'yaml'</span></code> are built-in names, so registering
+another dumper under one replaces the built-in one and warns with
+<a class="reference internal" href="dictdumper.utilities.warnings.html#dictdumper.utilities.warnings.RegistryWarning" title="dictdumper.utilities.warnings.RegistryWarning"><code class="xref py py-exc docutils literal notranslate"><span class="pre">RegistryWarning</span></code></a>, where it was silent
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/219">#219</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/220">#220</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/221">#221</a>).</p>
+</div>
 </dd></dl>
 
 </section>
@@ -431,7 +449,7 @@ counts it from the caller of <a class="reference internal" href="#dictdumper.uti
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

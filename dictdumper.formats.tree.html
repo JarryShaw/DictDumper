@@ -9,10 +9,11 @@
 <meta property="og:site_name" content="DictDumper" />
 <meta property="og:description" content="dictdumper.formats.tree contains Tree only, which dumps a tree-view text (TXT) format file; Usage has an example. Dumper Class: Internal Utilities:" />
 <meta name="description" content="dictdumper.formats.tree contains Tree only, which dumps a tree-view text (TXT) format file; Usage has an example. Dumper Class: Internal Utilities:" />
-<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Base XML Dumper" href="dictdumper.formats.xml.html"><link rel="prev" title="PLIST Dumper" href="dictdumper.formats.plist.html">
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Base XML Dumper" href="dictdumper.formats.xml.html"><link rel="prev" title="TOML Dumper" href="dictdumper.formats.toml.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/dictdumper.formats.tree.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Tree-View Dumper - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/dictdumper.formats.tree.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/dictdumper.formats.tree.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/dictdumper.formats.tree.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/dictdumper.formats.tree.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 current has-children"><a class="reference internal" href="dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -352,14 +360,14 @@ only, which dumps a tree-view text (TXT) format file; <a class="reference intern
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">dictdumper.formats.tree.</span></span><span class="sig-name descname"><span class="pre">Tree</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fname</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">40</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/dictdumper/formats/tree.html#Tree"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#dictdumper.formats.tree.Tree" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference internal" href="dictdumper.dumper.html#dictdumper.dumper.Dumper" title="dictdumper.dumper.Dumper"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dumper</span></code></a></p>
 <p>Dump a tree-view text (TXT) format file.</p>
-<p>Tree writes for reading, where JSON and PLIST keep the data. Each character
-<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str.isprintable" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">str.isprintable()</span></code></a> rejects is escaped, in a key, a block name and a
-value, but a line feed starts a row in a value the string or date writer
-writes; the number writer escapes it as <code class="docutils literal notranslate"><span class="pre">\n</span></code>, as the bytes writer does,
-and keeps the value on one row (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/354">#354</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/362">#362</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/370">#370</a>,
-<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/538">#538</a>). A string whose escaped text passes the dumper’s <code class="docutils literal notranslate"><span class="pre">width</span></code>
-goes on rows of that width (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/343">#343</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/346">#346</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/354">#354</a>,
-<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/355">#355</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/370">#370</a>):</p>
+<p>Tree writes for reading, where the other formats write data to parse back.
+Each character <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str.isprintable" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">str.isprintable()</span></code></a> rejects is escaped, in a key, a block
+name and a value, but a line feed starts a row in a value the string or date
+writer writes; the number writer escapes it as <code class="docutils literal notranslate"><span class="pre">\n</span></code>, as the bytes writer
+does, and keeps the value on one row (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/354">#354</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/362">#362</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/370">#370</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/538">#538</a>). A string whose escaped text passes the dumper’s
+<code class="docutils literal notranslate"><span class="pre">width</span></code> goes on rows of that width (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/343">#343</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/346">#346</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/354">#354</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/355">#355</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/370">#370</a>):</p>
 <ul class="simple">
 <li><p>A row’s width counts the characters written, escapes included.</p></li>
 <li><p>Each row drops the spaces it ends in, and keeps an escape it ends in,
@@ -428,6 +436,10 @@ where the string wraps 16 to a row too;</p></li>
 <li><p>a key and a string key of its text, or a block name and a string name
 of its text, at any <code class="docutils literal notranslate"><span class="pre">width</span></code>, since neither wraps, as the keys <code class="docutils literal notranslate"><span class="pre">1</span></code>
 and <code class="docutils literal notranslate"><span class="pre">'1'</span></code>;</p></li>
+<li><p>on Python 3.15 and later, a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> and a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a> of the
+same items and truth, at any <code class="docutils literal notranslate"><span class="pre">width</span></code>, since Tree writes the one as the
+other, so every other case naming a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a> holds for a
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> too;</p></li>
 <li><p>a value written as a record and a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a> holding the record’s
 fields, as <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">2)</span></code> and <code class="docutils literal notranslate"><span class="pre">{'type':</span> <span class="pre">'tuple',</span> <span class="pre">'value':</span> <span class="pre">[1,</span> <span class="pre">2]}</span></code>;</p></li>
 <li><p>a key and a value holding <code class="docutils literal notranslate"><span class="pre">'</span> <span class="pre">-&gt;</span> <span class="pre">'</span></code>, as <code class="docutils literal notranslate"><span class="pre">{'a</span> <span class="pre">-&gt;</span> <span class="pre">b':</span> <span class="pre">'c'}</span></code> and
@@ -684,8 +696,8 @@ and a <a class="reference external" href="https://docs.python.org/3/builtins/std
 <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">complex</span></code></a> value and a number block name raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">TypeError</span></code></a>
 (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/139">#139</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/140">#140</a>). A <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">bool</span></code></a> value, key or block name is
 spelt <code class="docutils literal notranslate"><span class="pre">True</span></code> or <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
-<p>Writes a lone surrogate, which UTF-8 cannot encode, as its <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code>
-escape in a value, a key at any depth and a block name; it raised
+<p>Writes a surrogate, which UTF-8 cannot encode, as its <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> escape
+in a value, a key at any depth and a block name; it raised
 <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeEncodeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeEncodeError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/251">#251</a>).</p>
 <p>Writes a key or a block name that is a member of an enum mixing in
 another type with a <code class="docutils literal notranslate"><span class="pre">__str__</span></code> of its own, such as <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">bytes</span></code></a>, a date
@@ -802,7 +814,7 @@ The escapes count against the 32 past which the value goes on rows of
 its own and that a row holds. Each such character was written raw, so
 an escape sequence acted on the terminal showing the file, a tab, line
 feed, carriage return, vertical tab or form feed ended a group and was
-dropped, and a lone surrogate raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeEncodeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeEncodeError</span></code></a>
+dropped, and a surrogate raised <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeEncodeError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeEncodeError</span></code></a>
 (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/489">#489</a>).</p>
 <p>Writes a value of a type a subclass registers to the bytes writer with
 no <code class="docutils literal notranslate"><span class="pre">hex()</span></code> by the bytes of a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#memoryview" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">memoryview</span></code></a> of it, so a buffer
@@ -849,6 +861,12 @@ unless its type’s <code class="docutils literal notranslate"><span class="pre"
 registers to the date writer has no <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code>; it raised
 <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#NotImplementedError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">NotImplementedError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/533">#533</a>).</p>
 </div>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span>Writes a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> in a block as a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a>, and a
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#sentinel" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">sentinel</span></code></a> by its <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, as a string, on Python 3.15 and
+later, where the types are built in; each raised
+<a class="reference internal" href="dictdumper.utilities.exceptions.html#dictdumper.utilities.exceptions.DumperError" title="dictdumper.utilities.exceptions.DumperError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">DumperError</span></code></a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/584">#584</a>).</p>
+</div>
 <p class="rubric">Properties</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="dictdumper.formats.tree.Tree.kind">
@@ -859,7 +877,7 @@ registers to the date writer has no <code class="docutils literal notranslate"><
 <p class="rubric">Type Registry</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="dictdumper.formats.tree.Tree.__type__">
-<span class="sig-name descname"><span class="pre">__type__</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ClassVar" title="(in Python v3.15)"><span class="pre">ClassVar</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><span class="pre">type</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#dictdumper.formats.tree.Tree.__type__" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">__type__</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ClassVar" title="(in Python v3.15)"><span class="pre">ClassVar</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><span class="pre">type</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#dictdumper.formats.tree.Tree.__type__" title="Link to this definition">¶</a></dt>
 <dd><p>Entries this class registers, by type.</p>
 <div class="versionadded">
 <p><span class="versionmodified added">Added in version 0.6.0: </span>A tuple of the types it writes.</p>
@@ -878,6 +896,11 @@ its MRO (<a class="extlink-issue reference external" href="https://github.com/Ja
 <p>A subclass’s entry for <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytearray" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">bytearray</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#memoryview" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">memoryview</span></code></a>,
 <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tuple</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#set" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">frozenset</span></code></a> takes effect, where such a
 value was made a record before any entry was read (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/495">#495</a>).</p>
+</div>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span>Holds <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a>, written as a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a>, and
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#sentinel" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">sentinel</span></code></a>, by its <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, on Python 3.15 and later, where
+the types are built in (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/584">#584</a>).</p>
 </div>
 </dd></dl>
 
@@ -909,8 +932,8 @@ dumper passes as its own <code class="docutils literal notranslate"><span class=
 <p class="admonition-title">Notes</p>
 <p>Newline is needed if</p>
 <ol class="arabic simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">value</span></code> is a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">list</span></code></a> that is true, as a
-non-empty one is</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">value</span></code> is a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a>, a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> or a
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">list</span></code></a> that is true, as a non-empty one is</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">value</span></code> is string (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">str</span></code></a>) and its escaped text, as Tree
 writes it, is longer than <code class="docutils literal notranslate"><span class="pre">width</span></code> characters, or it holds a
 newline</p></li>
@@ -963,6 +986,10 @@ of one that is no <a class="reference external" href="https://docs.python.org/3/
 <p>Measures a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">str</span></code></a> subclass by its characters and a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">bytes</span></code></a>
 subclass by its bytes, where it went through their own <code class="docutils literal notranslate"><span class="pre">len()</span></code> and
 <code class="docutils literal notranslate"><span class="pre">hex()</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/474">#474</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/478">#478</a>).</p>
+</div>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span>A <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> that is true needs one, as a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a> does,
+on Python 3.15 and later, where the type is built in (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/584">#584</a>).</p>
 </div>
 </dd></dl>
 
@@ -1202,14 +1229,14 @@ an <a class="reference external" href="https://docs.python.org/3/library/array.h
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="dictdumper.formats.plist.html">
+          <a class="prev-page" href="dictdumper.formats.toml.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">PLIST Dumper</div>
+                <div class="title">TOML Dumper</div>
                 
               </div>
             </a>
@@ -1264,7 +1291,7 @@ an <a class="reference external" href="https://docs.python.org/3/library/array.h
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

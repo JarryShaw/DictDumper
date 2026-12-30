@@ -225,7 +225,12 @@ rules. Each refuses a force-push or a deletion of its branch, and requires a pul
 request, which needs no approval but every review thread resolved, and these checks,
 on a branch up to date with its base: ``Required checks passed``, one
 ``Compat Python 3.N`` per supported CPython, and ``Lint``. A deploy key, such as the
-maintenance one, and the admin role bypass both.
+maintenance one, the admin role and the agent App (:ref:`maintenance-workflow`) bypass
+both. Rulesets ``30719515`` on ``main`` and ``30719513`` on ``develop`` refuse a
+force-push or a deletion of their branch too, and only a deploy key and the admin role
+bypass them, so the App can push to either branch but neither force-push nor delete
+it (:issue:`601`). Ruleset ``30719516`` leaves creating, moving and deleting a ``v*``
+tag to the admin role.
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
    ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``,
@@ -259,8 +264,8 @@ fails a total below the floor. On the workflow's own pull request run, its
 ``Compare with the base`` step measures the base, less the pins the base's own
 :file:`tests/_pins.py` names, and fails a lower total (:issue:`150`,
 :ref:`test-coverage`). A base whose :file:`pyproject.toml` has no
-``[tool.coverage.run]`` table predates the coverage leg, as the 0.8 line on ``main``
-does, so it has no total to drop from, and the step passes with a notice.
+``[tool.coverage.run]`` table predates the coverage leg, as v0.8.5's does, so it has
+no total to drop from, and the step passes with a notice.
 
 **Coverage Comment** posts the total on the pull request. Not from Unit Tests itself:
 that file is also a reusable workflow, a called workflow can only narrow its caller's
@@ -379,21 +384,24 @@ without the script, and runs the script against a lower limit.
 Project Pins
 ------------
 
-The *project pins* run once (:issue:`252`, PyPCAPKit's rule): the modules under
-:file:`tests/project/` whose run does not vary by interpreter, as they read the
+The *project pins* run on ``latest`` alone (:issue:`252`, PyPCAPKit's rule): the modules
+under :file:`tests/project/` whose run does not vary by interpreter, as they read the
 repository's own text -- the workflows, the configuration, the documentation -- or
 drive a :file:`util/` script. ``is_project_pin()`` in :file:`tests/_pins.py` decides,
 by the AST of each module and of the repository code it runs: a module is a pin
 unless it, a module it takes names from, or a file it runs by path imports
-:mod:`dictdumper`, or compares ``sys.version_info``, ``sys.implementation`` or the like. A
-call that imports or runs counts under another name too: through a name that
+:mod:`dictdumper`, or compares ``sys.version_info``, ``sys.implementation`` or the like. The
+``sys.version_info`` comparison in ``skip_unless_util_latest()`` does not count: it
+skips only below ``latest``, where the pins run (`Workflow Scripts`_). A call that
+imports or runs counts under another name too: through a name that
 ``from subprocess import run as r`` or ``r = subprocess.run`` binds, unless the
 module binds it to anything else, and through ``getattr(subprocess, 'run')`` or
-``(r := subprocess.run)``. A computed import, or a ``.py`` name computed for a
-loader or a child process, counts as importing it, and so does a file that does not
-parse. A test whose answer can vary by interpreter runs on every interpreter, so the
-rest of :file:`tests/project/` runs in Unit Tests' ``test`` job, with the unit tests,
-under coverage on ``latest``.
+``(r := subprocess.run)``. A computed ``importlib.import_module`` or ``__import__``
+argument, or a ``.py`` name computed for a loader or a child process, counts as
+importing it, and so does a file that does not parse; a computed ``patch``,
+``find_spec`` or ``runpy.run_module`` target does not. A test whose answer can vary
+by interpreter runs on every interpreter, so the rest of :file:`tests/project/` runs
+in Unit Tests' ``test`` job, with the unit tests, under coverage on ``latest``.
 
 ``project-tests`` runs the pins on ``latest``, on every diff but a docs-only one,
 where ``test`` skips and it runs all of :file:`tests/project/`, and
@@ -406,6 +414,9 @@ to check what each does with the answer, and checks that each pin, given an impo
 the file through :file:`tests/_workflows.py`, which parses each text once per process
 and spells the ``on:`` key as ``'on'``, where PyYAML would read a boolean.
 
+``sdist-tests`` runs the pins again, as it runs all of :file:`tests/` from the sdist
+(`Sdist Tests`_), where each test reading a file the sdist leaves out skips.
+
 ``project-tests`` and ``gate`` install the ``docs`` extra beside ``test``, so the pins
 gated on Sphinx, furo or Jinja2 run (:issue:`238`). A test skipped for a dependency
 its job lacks still passes, so :file:`tests/project/test_dependency_gates.py` fails a
@@ -414,41 +425,101 @@ an extra providing it. :file:`tests/_dependency_gates.py` reads each gate -- a
 ``HAS_*`` flag, bare or through its module, or an inline ``find_spec`` probe -- of a
 ``skipUnless`` decorating a class, a method or a module-level function, called as an
 attribute or by a name bound only to it, and refuses one reached any other way it
-sees, as through ``functools.partial``, a helper, an element of a display, such a
-name off what holds it, a name an import binds to it that the module binds again, or
-a module pytest does not collect, naming its line; but it reads no ``skipIf``, no
+sees, as through ``functools.partial``, a helper, an element of a display, such a name
+off what holds it, a name an import binds to it that the module binds again, or a
+module pytest does not collect, naming its line; but it reads no ``skipIf``, no
 ``pytest.mark.skipif``, no skip in a test's body or ``setUpClass``, and no
 ``skipUnless`` got by a name it cannot spell, through ``getattr`` reached any way but
 called, as through ``map``, a getter it does not read as ``__getattribute__``, a
 namespace or a name another module binds, so a dependency gate is such a
 ``skipUnless``. A gate it cannot read still gates, on nothing it can name, so the test
 refuses it rather than read it as requiring nothing: one probing a module it cannot
-name, alone or beside probes it can, one calling a ``def``, ``class`` or ``lambda`` of
-its module that it does not follow, a flag or module name bound more than once or by a
-scope around the gate, a condition passed through ``*`` or ``**``, and, in a module
-that may rebind its own names, as through ``globals()``, ``setattr``, ``exec`` or a
-:mod:`unittest.mock` patch of the module or of an object it cannot tell from the
-module, every flag and every name a gate reads (a patch naming its attribute on the
-module itself, only that name). An object it cannot tell from the module is one whose
-chain holds an attribute a store may set to the module, or one an import or a string
-patch finds among the ``sys.modules`` entries the module sets, by an item store,
-``setdefault``, ``update`` or ``patch.dict`` (given ``'sys.modules'`` as a string
-too), ``sys.modules`` reached as ``getattr(sys, name)`` too; a patch or store that may
-replace ``sys.modules`` itself, as ``patch.dict`` of ``'sys.__dict__'`` may, by a name
-or off a module of this repository too, or a ``patch.object`` of ``sys`` given an
-attribute it cannot spell, or ``__import__``, ``import_module`` or ``resolve_name``,
-through which an import or a string patch finds a module, sets every entry. A patch of
-the module it does not see reads as patching nothing, and its module docstring lists
-those known, as one another module makes on this one or on a third this one reaches
-the module through, as ``os.path.m = ...``, one made through a patcher a class
-inherits, a function of another module or a method returns, or through an import
-hook, or one through an entry of ``sys.modules`` set by a module that one on the way
-runs other than by an import, as through ``types.FunctionType`` over ``compile()``,
+name, alone or beside probes it can, one whose probe the module may replace or
+redirect, as by a store, a ``__class__`` or ``__code__``, an ``exec``, ``eval`` or
+``compile`` reached other than by a call, ``compile`` off what may be :mod:`builtins`
+too, as an alias, ``print.__self__``, ``inspect.builtins`` or an owner it cannot trace
+(:issue:`550`), ``exec`` or ``eval`` given the caller's namespace, code that does so
+given either with a namespace of its own or given ``compile``, a string it spells or
+bytes decoding to one, through an f-string, ``%``, ``str.format``, ``+`` or
+``str.join`` of a display over names bound once to strings too, ``str()`` of one or a
+call of a ``def``, or of a name bound once to a ``lambda``, taking nothing that only
+returns one (code it cannot resolve so, as a parameter, a name bound twice, a class
+attribute, ``str.replace`` or any other call, it does not follow), each builtin it
+calls read as rebound wherever the namespace may bind it, as by a key naming it, a
+``**`` splat, a computed key, or a name bound to one that is stored into, updated or
+given to anything but a runner, so that only a display or ``dict()`` of constant keys
+naming none it calls, or a name bound once to one, lets its calls read, or a use of
+:mod:`sys` or the import machinery, a namespace of either or a value out of it, other
+than a read (:issue:`562`), as a module compared other than by ``is`` or ``is not`` or
+with constants only, since another operand's method is given it, or given to
+``isinstance`` beside a class the module binds other than by an import or stores, or
+in a module that may give a class an ``__instancecheck__``, ``__subclasscheck__`` or
+``__subclasshook__``, by naming one anywhere, by a name it cannot spell, by ``type()``
+given a namespace other than a display of string keys or by ``new_class`` given a
+body, which is given it or its type, a value given to ``isinstance`` or ``issubclass``
+so too, or other than first, a value whose items or keys ``count``, ``index``,
+``__contains__``, ``get`` or ``__getitem__`` compares with anything but a constant, a
+display of them or a name bound once to a string it spells and never stores, a value
+given ``format`` other than first, a value compared so too, other than on the right of
+``in`` beside a string, or a reading builtin the module may rebind, as ``len = ...``,
+``exec``, ``builtins.print = ...``, a ``__builtins__`` keyword but of the builtin
+runner's locals, or the string ``'__builtins__'`` (:issue:`550`), a star import or a
+store through an alias of a namespace, augmented too, or into the builtins an item of
+one or of a copy gives may, though a copy written at its own top level does not, nor
+does a ``lambda``'s parameter its body only returns, in a ``lambda`` naming no
+``exec``, ``eval``, ``compile``, ``locals``, ``vars`` or ``globals``, a probe called
+through a name a star import may bind, a name an import binds to :mod:`sys`, the
+import machinery or a member of either, as ``from importlib import util``, that the
+module binds another way too, as a parameter or a local, a use of the namespace of
+:mod:`builtins` or of an owner it cannot trace, as ``print.__self__.__dict__`` or
+``__builtins__`` off anything, other than an item read or ``get`` by a key it spells,
+read as ``getattr`` of that key, a ``copy`` read so, ``keys``, ``in`` or ``len``,
+through a name bound to one only where the module reaches neither its own namespace
+nor a frame's nor spells that name (:issue:`562`), an item or ``get`` by a key it
+cannot spell, or ``values`` or ``items``, of the namespace of :mod:`builtins` or of an
+owner it cannot trace, or of any namespace where the ``path``, ``meta_path``,
+``path_hooks`` or ``path_importer_cache`` of what it gives is reached any way but
+reading it, as a read of ``sys.path`` by an item, ``len`` or ``in`` is, since that may
+be :mod:`sys`, as ``getattr`` by such a key may be, a store, ``setattr`` or patch of a
+builtin the import machinery loads, as ``isinstance``, on what it traces to
+:mod:`builtins` or a string naming it, one calling a ``def``, ``class`` or ``lambda``
+of its module that it does not follow, every one in a module reaching :mod:`gc`, which
+finds every namespace, by an import, or a call given, or an item keyed by, a string
+spelling it or a name in it, as ``import_module('gc')``, in code a runner is given
+too, a call giving out no object, as ``gc.collect()``, included (:issue:`550`), a flag
+or module name bound more than once or by a scope around the gate, a condition passed
+through ``*`` or ``**``, and, in a module that may rebind its own names, as through
+``globals()``, ``setattr``, ``exec`` or a :mod:`unittest.mock` patch of the module or
+of an object it cannot tell from the module, every flag and every name a gate reads (a
+patch naming its attribute on the module itself, only that name). An object it cannot
+tell from the module is one whose chain holds an attribute a store may set to the
+module, or one an import or a string patch finds among the ``sys.modules`` entries the
+module sets, by an item store, ``setdefault``, ``update`` or ``patch.dict`` (given
+``'sys.modules'`` as a string too), ``sys.modules`` reached as ``getattr(sys, name)``
+too; a patch or store that may replace ``sys.modules`` itself, as ``patch.dict`` of
+``'sys.__dict__'`` may, by a name or off a module of this repository too, or a
+``patch.object`` of ``sys`` given an attribute it cannot spell, or ``__import__``,
+``import_module`` or ``resolve_name``, through which an import or a string patch finds
+a module, sets every entry. A patch of the module it does not see reads as patching
+nothing, and its module docstring lists those known, as one another module makes on
+this one where this one does not run it, or on a third this one reaches the module
+through, as ``os.path.m = ...``, one made through a patcher a class inherits, a
+function of another module or a method returns, or through an import hook, or one
+through an entry of ``sys.modules`` set by a module that one on the way runs other
+than by an import, as through ``types.FunctionType`` over ``compile()``,
 :mod:`unittest`'s ``loadTestsFromName``, ``pytest.importorskip`` or ``pydoc.locate``
-of ``importlib.import_module``.
-A flag whose condition is not a distribution is named in ``NON_DISTRIBUTION_FLAGS``
-instead, and ``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with
-its reason.
+of ``importlib.import_module``. :file:`tests/_dependency_gates.py` reads a test module
+as written, so a reach routed through other code is outside it: another module's
+attribute or a call's result other than those named here, as ``timeit.gc`` or
+``functools.partial(__import__, 'sys')()``, a frame's ``f_builtins``, or a string
+another module runs, as ``timeit.timeit`` does; and ``patch.multiple`` given a string
+target reads as setting a member of :mod:`sys` or the import machinery only where it
+is a part of a probe's chain, what ``**`` gives, ``sys.modules``, ``__import__``,
+``import_module`` or ``resolve_name``, and a builtin the import machinery loads only
+where the string names :mod:`builtins`, so ``patch.multiple('sys', meta_path=[])``
+reads, as ``patch.dict`` given ``'os.__builtins__'`` does (:issue:`550`). A flag whose
+condition is not a distribution is named in ``NON_DISTRIBUTION_FLAGS`` instead, and
+``DEPENDENCY_GATE_EXCLUSIONS`` holds the gaps kept on purpose, each with its reason.
 
 ``gate-only: true``, the input a calling workflow passes, runs the ``gate`` job alone:
 the full suite, the pins included, on ``latest``. GitHub Pages calls it so on a
@@ -459,16 +530,44 @@ Workflow Scripts
 ----------------
 
 Most steps run their logic from a :file:`util/` script, whose docstring names the
-step and which a test under :file:`tests/project/` drives. A script a job runs before
-any setup-python step, on the runner's own ``python3``, is standard library only.
+step and which a test under :file:`tests/project/` drives.
 :file:`util/_actions.py` holds the plumbing they share: workflow commands,
 ``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY`` writes. ``util/python_versions.py``
 gives every matrix and every single-interpreter job its version, from
-:file:`.github/python-versions.toml` (`Python Versions`_). Create Release's ``pypi``
-legs run scripts on each of their interpreters, the floor's included, so each Python
-Compatibility leg compiles :file:`util/` in its ``Compile the util scripts`` step, as
-``Verify package`` compiles :mod:`dictdumper`, and
-:file:`tests/project/test_compat_util_floor.py` pins it (:issue:`428`).
+:file:`.github/python-versions.toml` (`Python Versions`_).
+
+:file:`util/` has two floors, set by the Python each script runs on (:issue:`586`,
+PyPCAPKit's design). A script that a matrix leg's own Python runs, or a runner image's
+own ``python3`` before any setup-python, or conda's base ``python``, keeps to 3.11's
+syntax, the oldest version :file:`.github/python-versions.toml` holds, and imports
+only the standard library and other such scripts, with one exception:
+:file:`util/update_python_versions.py` imports ``requests`` and ``yaml`` in the
+functions its ``update`` command calls, which only setup-python's ``latest`` runs. The
+images' Pythons differ by label, and a ``-latest`` label can name the older image
+while it migrates.
+:file:`util/_actions.py` is one, as they import it. Every other script runs only on
+setup-python's ``latest``, or by hand, and may use that Python's standard library and
+typing but no syntax 3.11 cannot parse, since :file:`tests/_pins.py` and the
+dependency reader in :file:`tests/_dependency_gates.py` take a script they cannot
+parse on a leg's Python for one that varies or reaches anything, without a word; a
+test that loads or runs one calls ``skip_unless_util_latest()`` from
+:file:`tests/_util_floors.py`, which skips it on an older Python.
+``UTIL_FLOOR_SCRIPTS`` there lists the 3.11 scripts, each with its reason;
+:file:`tests/project/test_requires_python_floor.py` derives the set from the
+workflows, so a workflow running a script outside it on such a Python fails it, as
+does a step running one on a Python the derivation cannot place (:issue:`593`); the
+module also parses each script at the 3.11 floor with
+``ast.parse(..., feature_version=...)``. That is best-effort on a newer interpreter,
+which reads :pep:`701`'s f-strings, so the authoritative check of every script's
+grammar is ``Compile the util scripts`` in ``python-compatibility.yml``'s
+``compatibility`` job: on every leg, once the install succeeded, it runs
+``python -m compileall -q -f util``, as ``Verify package`` compiles :mod:`dictdumper`
+(:issue:`428`), so 3.11's own parser reads each script (:issue:`595`), and
+:file:`tests/project/test_compat_util_floor.py` fails if the step leaves one out.
+Both steps set ``PYTHONWARNINGS=error::SyntaxWarning``, so a ``SyntaxWarning`` fails
+the compile (:issue:`585`): an invalid escape does from 3.12, and a ``return`` in
+``finally`` from 3.14. ``-f`` compiles a module whose :file:`.pyc` is fresh too, which
+would otherwise warn of nothing.
 
 CI Reports
 ----------
@@ -494,7 +593,8 @@ CI Reports
 *  **GitHub Pages**' ``discussion`` job posts the gate's, the build's and the
    publish's results to ``deploy-pages: documentation build report``: as ``push`` on
    a ``workflow_run`` whose build ran, as ``scheduled`` on the schedule, and never on
-   a pull request or a dispatch (:issue:`203`).
+   a pull request or a dispatch (:issue:`203`). A gate that did not complete, which
+   holds the build, gives the report its status (:issue:`567`).
 
 **The report ends in each job's summary**, one ``<details>`` block a job, in the check
 suite's order (:issue:`436`). GitHub serves no job summary through its API, so a step
@@ -637,8 +737,9 @@ on ``main``.
    backfills only with its ``dry_run`` input unticked, else reporting what it would
    change. A backfill takes the items without a milestone above ``backfill_bound`` in
    :file:`util/milestone.py`, and none where no release precedes; a pull request into
-   ``main`` among them brings the issues it closes, as a run on it does, even one at
-   or below the bound or holding a milestone.
+   ``main`` among them brings the issues it closes while that file's ``PATCH_PLANNED``
+   is on (:ref:`process`), as a run on it does, even one at or below the bound or
+   holding a milestone.
 *  **Project Status** writes the board's Status field, and each open issue's own
    status, with ``PROJECT_TOKEN``, a classic token with the
    ``project`` and ``repo`` scopes, since ``GITHUB_TOKEN`` cannot write a user-owned
@@ -672,15 +773,15 @@ rewrite changes something that no open pull request from ``bot/python-versions``
 already proposes: with the App's token, it pushes that branch and opens or updates one
 pull request, whose body lists each change, why, and the ruleset contexts to edit by
 hand. Its checkout keeps no token, so the push goes through ``gh auth setup-git``
-(`Workflow Hardening`_). It never pushes ``main`` or edits a ruleset. Where
-``bot/python-versions`` holds a commit Python Versions did not make and its open pull
-request does not already propose the rewrite, ``detect`` fails rather than overwrite
-the branch, and ``pr`` does not run until that pull request is merged or closed or the
-branch is deleted. Where no pull request from the branch is open, as its last was
-merged or closed, ``pr`` restarts it from ``main``. Where moving the branch would
-change a workflow file ``main`` changed since, which the App's token cannot push,
-``pr`` deletes the branch and pushes it afresh, which closes its open pull request
-and opens a new one.
+(`Workflow Hardening`_). It never pushes ``main`` or edits a ruleset. Where the
+rewrite changes something and ``bot/python-versions`` holds a commit Python Versions
+did not make and its open pull request does not already propose the rewrite,
+``detect`` fails rather than overwrite the branch, and ``pr`` does not run until that
+pull request is merged or closed or the branch is deleted. Where no pull request from
+the branch is open, as its last was merged or closed, ``pr`` restarts it from
+``main``. Where moving the branch would change a workflow file ``main`` changed since,
+which the App's token cannot push, ``pr`` deletes the branch and pushes it afresh,
+which closes its open pull request and opens a new one.
 
 Issue and PR Kinds
 ------------------
@@ -816,7 +917,10 @@ from the ``gh-pages`` branch. :file:`deploy-pages.yml` builds it with
 (`The Graph`_), on a pull request into ``main`` or ``develop`` that changes more than
 :file:`tests/`, on the Saturday schedule and on a dispatch. ``publish-pages``
 deploys every build but a pull request's and a dispatch's; a dispatch keeps its site
-as the ``pages-html-<attempt>`` artifact.
+as the ``pages-html-<attempt>`` artifact. ``deploy-pages`` builds only on a result of
+``success`` or ``skipped`` from ``gate``, the call to Unit Tests that runs only on the
+schedule and a dispatch (`Project Pins`_): any other, the undocumented ``abandoned``
+of a gate no runner acquired among them, holds the build (:issue:`567`).
 
 **Read the Docs** builds each version from the :file:`.readthedocs.yaml` in its own
 tree, installing as the Pages build does, and its ``stable`` from the ``stable``

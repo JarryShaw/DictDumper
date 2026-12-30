@@ -4,8 +4,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/_modules/dictdumper/formats.html">
+        <link rel="prefetch" href="../../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>dictdumper.formats - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
@@ -191,15 +192,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/_modules/dictdumper/formats.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/_modules/dictdumper/formats.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/_modules/dictdumper/formats.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/_modules/dictdumper/formats.html">v1.1.0</a></li>
     <li><a href="../../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -215,9 +219,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -251,6 +258,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -330,15 +338,15 @@
 
 <span class="sd">.. code:: python</span>
 
-<span class="sd">    class YAML(Dumper, format='yaml'):</span>
+<span class="sd">    class HTML(Dumper, format='html'):</span>
 <span class="sd">        ...</span>
 
-<span class="sd">    register_dumper('yml', YAML)</span>
+<span class="sd">    register_dumper('htm', HTML)</span>
 
 <span class="sd">.. code:: toml</span>
 
 <span class="sd">    [project.entry-points."dictdumper.formats"]</span>
-<span class="sd">    yaml = "dictdumper_yaml:YAML"</span>
+<span class="sd">    html = "dictdumper_html:HTML"</span>
 
 <span class="sd">Each name is lowercased where it is registered or looked up, an entry point's</span>
 <span class="sd">included, so ``get_dumper('JSON')`` finds JSON and a name in another case is the</span>
@@ -349,12 +357,18 @@
 <span class="sd">restores JSON.</span>
 
 <span class="sd">"""</span>
+<span class="c1"># NOTE: Python 3.15 imports these on first use (PEP 810); earlier Pythons ignore the name.</span>
+<span class="n">__lazy_modules__</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'importlib.metadata'</span><span class="p">]</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">importlib.metadata</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.dumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dumper</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.formats.json</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSON</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.formats.jsonl</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONL</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.formats.plist</span><span class="w"> </span><span class="kn">import</span> <span class="n">PLIST</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.formats.toml</span><span class="w"> </span><span class="kn">import</span> <span class="n">TOML</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.formats.tree</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tree</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.formats.yaml</span><span class="w"> </span><span class="kn">import</span> <span class="n">YAML</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormatError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">FORMATS</span><span class="p">,</span> <span class="n">hold</span>
 
@@ -366,10 +380,18 @@
 <span class="c1">#: Built-in formats, by name, which :data:`~dictdumper.utilities.registry.FORMATS`</span>
 <span class="c1">#: starts with and :func:`register_dumper` restores silently. A name registered</span>
 <span class="c1">#: resolves without reading any distribution's metadata.</span>
+<span class="c1">#:</span>
+<span class="c1">#: .. versionchanged:: 1.1.0</span>
+<span class="c1">#:</span>
+<span class="c1">#:    Holds ``'jsonl'``, ``'toml'`` and ``'yaml'`` (:issue:`219`, :issue:`220`,</span>
+<span class="c1">#:    :issue:`221`).</span>
 <span class="n">BUILTIN</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">Dumper</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s1">'json'</span><span class="p">:</span> <span class="n">JSON</span><span class="p">,</span>
+    <span class="s1">'jsonl'</span><span class="p">:</span> <span class="n">JSONL</span><span class="p">,</span>
     <span class="s1">'plist'</span><span class="p">:</span> <span class="n">PLIST</span><span class="p">,</span>
+    <span class="s1">'toml'</span><span class="p">:</span> <span class="n">TOML</span><span class="p">,</span>
     <span class="s1">'tree'</span><span class="p">:</span> <span class="n">Tree</span><span class="p">,</span>
+    <span class="s1">'yaml'</span><span class="p">:</span> <span class="n">YAML</span><span class="p">,</span>
 <span class="p">}</span>
 <span class="n">FORMATS</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">BUILTIN</span><span class="p">)</span>
 
@@ -393,6 +415,12 @@
 <span class="sd">            more than one entry point advertises it</span>
 <span class="sd">        TypeError: ``format`` is no :obj:`str`, or the entry point advertising</span>
 <span class="sd">            it loads no subclass of :class:`~dictdumper.dumper.Dumper`</span>
+
+<span class="sd">    .. versionchanged:: 1.1.0</span>
+
+<span class="sd">       ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so a dumper an</span>
+<span class="sd">       entry point advertises under one is not found (:issue:`219`, :issue:`220`,</span>
+<span class="sd">       :issue:`221`).</span>
 
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
@@ -439,6 +467,13 @@
 <span class="sd">    Warns:</span>
 <span class="sd">        RegistryWarning: another dumper held the name, and ``dumper`` is not</span>
 <span class="sd">            its built-in one</span>
+
+<span class="sd">    .. versionchanged:: 1.1.0</span>
+
+<span class="sd">       ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so registering</span>
+<span class="sd">       another dumper under one replaces the built-in one and warns with</span>
+<span class="sd">       :exc:`~dictdumper.utilities.warnings.RegistryWarning`, where it was silent</span>
+<span class="sd">       (:issue:`219`, :issue:`220`, :issue:`221`).</span>
 
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
@@ -491,7 +526,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../../_static/documentation_options.js?v=2a705162"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

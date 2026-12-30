@@ -11,8 +11,9 @@
 <meta name="description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship fixes to it. A line is planned on its milestone and its scope issue ( Running the Repository). main is the r..." />
 <link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="GitHub Actions Workflows" href="workflows.html"><link rel="prev" title="Member Sections" href="conventions/member-sections.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/releasing.html">
+        <link rel="prefetch" href="../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Release Process - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/releasing.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/releasing.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/contributing/releasing.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/releasing.html">v1.1.0</a></li>
     <li><a href="../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -345,10 +353,11 @@ hand, and what Create Release does on its own.</p>
 version bump, the Conda Dry Run dispatch, the tag, the approval and, at a minor
 or major release, the test-suite audit, merging</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>into</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code>
 <strong>from a</strong> <code class="docutils literal notranslate"><span class="pre">merge/develop-X.Y.0</span></code> <strong>copy, opening the next line’s milestone
-before the release is published and closing its own once it is.</strong> The bump moves
-<code class="docutils literal notranslate"><span class="pre">dictdumper.__version__</span></code>, with <code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code> to match
-(<a class="reference internal" href="#the-version-bump">The Version Bump</a>); Conda Dry Run, dispatched on <code class="docutils literal notranslate"><span class="pre">main</span></code>, must be green before
-the tag (<a class="reference internal" href="#starting-a-release">Starting a Release</a>); pushing the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag starts
+before the release is published and closing its own once it is.</strong> A patch release
+adds turning <code class="docutils literal notranslate"><span class="pre">PATCH_PLANNED</span></code> off once it is published, unless another is
+planned. The bump moves <code class="docutils literal notranslate"><span class="pre">dictdumper.__version__</span></code>, with <code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code> to
+match (<a class="reference internal" href="#the-version-bump">The Version Bump</a>); Conda Dry Run, dispatched on <code class="docutils literal notranslate"><span class="pre">main</span></code>, must be green
+before the tag (<a class="reference internal" href="#starting-a-release">Starting a Release</a>); pushing the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag starts
 <code class="file docutils literal notranslate"><span class="pre">.github/workflows/create-release.yml</span></code>; and a reviewer of the
 <code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment approves the release once its test gate has passed.
 Everything after that – the GitHub Release, the PyPI, TestPyPI and Anaconda
@@ -377,8 +386,19 @@ folded into it once it merges (<a class="reference internal" href="maintenance.h
 <a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a> may fix a nit in an entry the
 changelog already has, its wording or a claim the entry gets wrong (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/319">#319</a>).</p></li>
 <li><p><strong>A docs sweep</strong> runs once they have closed and before the bump: the documentation
-re-checked against the code and the rules on <a class="reference internal" href="conventions/documentation.html#documentation"><span class="std std-ref">Writing the Documentation</span></a>.</p></li>
-<li><p><strong>At a minor or major release, a test-suite audit</strong> runs beside the docs sweep
+re-checked against the code and the rules on <a class="reference internal" href="conventions/documentation.html#documentation"><span class="std std-ref">Writing the Documentation</span></a>.</p>
+<p id="sweep-rounds">It runs in rounds over the scope the release’s scope issue sets, each on
+<code class="docutils literal notranslate"><span class="pre">develop</span></code>’s tip once the previous round’s fixes have landed, and each reviewing
+those fixes too. The rounds end at the first one that finds nothing, or once two
+rounds in a row find only nits, whose nits are fixed before the release goes on
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/550">#550</a>). A finding is <strong>substantive</strong> when the package, CI, a workflow, a
+bot or the release does the wrong thing; when a user page, docstring or changelog
+entry states wrongly what a typical call does; when it is a security exposure; or
+when its fix needs the owner’s decision or a change to the repository’s settings.
+Any other finding, such as an edge case worded loosely, a comment, help text or a
+missing test pin, is a <strong>nit</strong>.</p>
+</li>
+<li><p><strong>At a minor or major release, a test-suite audit</strong> runs in the docs sweep’s rounds
 (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/295">#295</a>). Its changes land in <code class="docutils literal notranslate"><span class="pre">develop</span></code> before <code class="docutils literal notranslate"><span class="pre">develop</span></code> merges into
 <code class="docutils literal notranslate"><span class="pre">main</span></code>: straight to it where <a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a>
 is allowed, and through a pull request otherwise. Each keeps
@@ -416,6 +436,11 @@ freely: a release ships the commit its tag names, however long its approval wait
 published</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/295">#295</a>, <a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). The published release also dispatches
 the Project Status reconcile, which moves the next line’s issues to <em>Todo</em>
 (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p></li>
+<li><p><strong>At a patch release,</strong> <code class="docutils literal notranslate"><span class="pre">PATCH_PLANNED</span></code> <strong>in</strong> <code class="file docutils literal notranslate"><span class="pre">util/milestone.py</span></code> <strong>turns
+off once the release is published</strong>, by a one-line commit to <code class="docutils literal notranslate"><span class="pre">main</span></code>, unless
+another patch of the line is planned: <code class="docutils literal notranslate"><span class="pre">main</span></code>’s next pull requests then take the
+next release’s milestone, as their work ships there (PyPCAPKit’s <a class="reference external" href="https://github.com/JarryShaw/PyPCAPKit/issues/4265">issue 4265</a>, <a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). It was
+turned on as the patch’s scope issue was filed.</p></li>
 </ol>
 </section>
 <section id="the-version-bump">
@@ -452,8 +477,11 @@ until then (<a class="extlink-issue reference external" href="https://github.com
 <p><strong>The entry is dated before the tag</strong>, since the release ships the tagged commit
 (<a class="reference internal" href="#one-commit-per-release">One Commit per Release</a>): the source distribution’s <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code>, the tag’s
 Read the Docs build and the entry leading the release body all come from its tree.
-Nothing fails an undated entry: <code class="docutils literal notranslate"><span class="pre">github</span></code>’s “Select release body” step warns, without
-failing, if its heading reads <code class="docutils literal notranslate"><span class="pre">unreleased</span></code>.
+<code class="file docutils literal notranslate"><span class="pre">tests/project/test_bump_version.py</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">test_the_citation_dates_its_version_as_the_changelog_does</span></code> fails where the entry of
+the version <code class="file docutils literal notranslate"><span class="pre">CITATION.cff</span></code> cites is not dated with its <code class="docutils literal notranslate"><span class="pre">date-released</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">github</span></code>’s “Select release body” step warns, without failing, if its heading reads
+<code class="docutils literal notranslate"><span class="pre">unreleased</span></code>.
 <code class="file docutils literal notranslate"><span class="pre">tests/project/test_changelog_md.py</span></code> fails a half-dated one, where a version’s
 line is out of step with its page’s title or <code class="file docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> is stale.</p>
 <p><strong>An</strong> <code class="docutils literal notranslate"><span class="pre">X.Y.0</span></code> <strong>release’s commit also moves the supported versions in</strong>
@@ -701,7 +729,8 @@ rebuild is not byte-identical, and replaces one in any other state.</p></li>
 <p><strong>One run per tag at a time</strong>, never cancelled in progress, since a run part-way
 through its uploads has to finish them.</p>
 <p><strong>A release writes one ref.</strong> <code class="docutils literal notranslate"><span class="pre">tag</span></code> pushes <code class="docutils literal notranslate"><span class="pre">conda-&lt;version&gt;+0</span></code> alone, and no job
-pushes a branch, so no ruleset needs a bypass for a release.</p>
+pushes a branch, so no job needs a ruleset bypass; the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag that starts a
+release is pushed by the admin role (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
 </section>
 </section>
 
@@ -788,7 +817,7 @@ pushes a branch, so no ruleset needs a bypass for a release.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../_static/documentation_options.js?v=2a705162"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

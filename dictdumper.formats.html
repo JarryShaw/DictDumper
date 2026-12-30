@@ -11,8 +11,9 @@
 <meta name="description" content="dictdumper.formats holds the built-in dumpers, a module each, and finds a dumper by the name of its format: first among the names registered, which are the built-in ones and those a class’s format ..." />
 <link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="JSON Dumper" href="dictdumper.formats.json.html"><link rel="prev" title="Base Dumper" href="dictdumper.dumper.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/dictdumper.formats.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Format Registry - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/dictdumper.formats.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/dictdumper.formats.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/dictdumper.formats.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/dictdumper.formats.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 current has-children current-page"><a class="current reference internal" href="#">Format Registry</a><input aria-label="Toggle navigation of Format Registry" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -345,18 +353,18 @@ dumper by the name of its format: first among the names registered, which are th
 built-in ones and those a class’s <code class="docutils literal notranslate"><span class="pre">format</span></code> keyword or <a class="reference internal" href="#dictdumper.formats.register_dumper" title="dictdumper.formats.register_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">register_dumper()</span></code></a>
 adds, then among those an installed distribution advertises under the
 <code class="docutils literal notranslate"><span class="pre">dictdumper.formats</span></code> entry-point group, whose dumper is imported on lookup.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">YAML</span><span class="p">(</span><span class="n">Dumper</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'yaml'</span><span class="p">):</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">HTML</span><span class="p">(</span><span class="n">Dumper</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'html'</span><span class="p">):</span>
     <span class="o">...</span>
 
-<span class="n">register_dumper</span><span class="p">(</span><span class="s1">'yml'</span><span class="p">,</span> <span class="n">YAML</span><span class="p">)</span>
+<span class="n">register_dumper</span><span class="p">(</span><span class="s1">'htm'</span><span class="p">,</span> <span class="n">HTML</span><span class="p">)</span>
 </pre></div>
 </div>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project.entry-points.</span><span class="s2">"dictdumper.formats"</span><span class="k">]</span>
-<span class="n">yaml</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"dictdumper_yaml:YAML"</span>
+<span class="n">html</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"dictdumper_html:HTML"</span>
 </pre></div>
 </div>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_dumper</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">dumper</span> <span class="o">=</span> <span class="n">get_dumper</span><span class="p">(</span><span class="s1">'yaml'</span><span class="p">)(</span><span class="n">file_name</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">dumper</span> <span class="o">=</span> <span class="n">get_dumper</span><span class="p">(</span><span class="s1">'html'</span><span class="p">)(</span><span class="n">file_name</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Each name is lowercased where it is registered or looked up, an entry point’s
@@ -375,9 +383,17 @@ restores JSON.</p>
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.json.html#internal-utilities">Internal Utilities</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.jsonl.html#dumper-class">Dumper Class</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.plist.html#dumper-class">Dumper Class</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.plist.html#internal-utilities">Internal Utilities</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.toml.html#dumper-class">Dumper Class</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a><ul>
@@ -388,6 +404,10 @@ restores JSON.</p>
 <li class="toctree-l1"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.xml.html#dumper-class">Dumper Class</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.xml.html#internal-utilities">Internal Utilities</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="dictdumper.formats.yaml.html#dumper-class">Dumper Class</a></li>
 </ul>
 </li>
 </ul>
@@ -420,6 +440,11 @@ point’s name lowercased too.</p>
 </ul>
 </dd>
 </dl>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span><code class="docutils literal notranslate"><span class="pre">'jsonl'</span></code>, <code class="docutils literal notranslate"><span class="pre">'toml'</span></code> and <code class="docutils literal notranslate"><span class="pre">'yaml'</span></code> are built-in names, so a dumper an
+entry point advertises under one is not found (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/219">#219</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/220">#220</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/221">#221</a>).</p>
+</div>
 </dd></dl>
 
 <dl class="py function">
@@ -446,6 +471,12 @@ name’s own dumper, which restores it.</p>
 its built-in one</p>
 </dd>
 </dl>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span><code class="docutils literal notranslate"><span class="pre">'jsonl'</span></code>, <code class="docutils literal notranslate"><span class="pre">'toml'</span></code> and <code class="docutils literal notranslate"><span class="pre">'yaml'</span></code> are built-in names, so registering
+another dumper under one replaces the built-in one and warns with
+<a class="reference internal" href="dictdumper.utilities.warnings.html#dictdumper.utilities.warnings.RegistryWarning" title="dictdumper.utilities.warnings.RegistryWarning"><code class="xref py py-exc docutils literal notranslate"><span class="pre">RegistryWarning</span></code></a>, where it was silent
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/219">#219</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/220">#220</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/221">#221</a>).</p>
+</div>
 </dd></dl>
 
 </section>
@@ -459,10 +490,14 @@ its built-in one</p>
 
 <dl class="py data">
 <dt class="sig sig-object py" id="dictdumper.formats.BUILTIN">
-<span class="sig-prename descclassname"><span class="pre">dictdumper.formats.</span></span><span class="sig-name descname"><span class="pre">BUILTIN</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><span class="pre">type</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="dictdumper.dumper.html#dictdumper.dumper.Dumper" title="dictdumper.dumper.Dumper"><span class="pre">Dumper</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'json':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.json.JSON'&gt;,</span> <span class="pre">'plist':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.plist.PLIST'&gt;,</span> <span class="pre">'tree':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.tree.Tree'&gt;}</span></span><a class="headerlink" href="#dictdumper.formats.BUILTIN" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">dictdumper.formats.</span></span><span class="sig-name descname"><span class="pre">BUILTIN</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><span class="pre">type</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="dictdumper.dumper.html#dictdumper.dumper.Dumper" title="dictdumper.dumper.Dumper"><span class="pre">Dumper</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'json':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.json.JSON'&gt;,</span> <span class="pre">'jsonl':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.jsonl.JSONL'&gt;,</span> <span class="pre">'plist':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.plist.PLIST'&gt;,</span> <span class="pre">'toml':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.toml.TOML'&gt;,</span> <span class="pre">'tree':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.tree.Tree'&gt;,</span> <span class="pre">'yaml':</span> <span class="pre">&lt;class</span> <span class="pre">'dictdumper.formats.yaml.YAML'&gt;}</span></span><a class="headerlink" href="#dictdumper.formats.BUILTIN" title="Link to this definition">¶</a></dt>
 <dd><p>Built-in formats, by name, which <a class="reference internal" href="dictdumper.utilities.registry.html#dictdumper.utilities.registry.FORMATS" title="dictdumper.utilities.registry.FORMATS"><code class="xref py py-data docutils literal notranslate"><span class="pre">FORMATS</span></code></a>
 starts with and <a class="reference internal" href="#dictdumper.formats.register_dumper" title="dictdumper.formats.register_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">register_dumper()</span></code></a> restores silently. A name registered
 resolves without reading any distribution’s metadata.</p>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 1.1.0: </span>Holds <code class="docutils literal notranslate"><span class="pre">'jsonl'</span></code>, <code class="docutils literal notranslate"><span class="pre">'toml'</span></code> and <code class="docutils literal notranslate"><span class="pre">'yaml'</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/219">#219</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/220">#220</a>,
+<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/221">#221</a>).</p>
+</div>
 </dd></dl>
 
 </section>
@@ -545,7 +580,7 @@ resolves without reading any distribution’s metadata.</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

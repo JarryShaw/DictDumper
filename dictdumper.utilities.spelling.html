@@ -11,8 +11,9 @@
 <meta name="description" content="dictdumper.utilities.spelling spells a value as the dumpers write a key, a block name, a number and a record’s text." />
 <link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Property List Dates" href="dictdumper.utilities.datetime.html"><link rel="prev" title="Encoding Helpers" href="dictdumper.utilities.encoding.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/dictdumper.utilities.spelling.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Value Spelling - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/dictdumper.utilities.spelling.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/dictdumper.utilities.spelling.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/dictdumper.utilities.spelling.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/dictdumper.utilities.spelling.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -370,7 +378,7 @@ for a member <code class="docutils literal notranslate"><span class="pre">A</spa
 <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.timedelta" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.timedelta</span></code></a> gives <code class="docutils literal notranslate"><span class="pre">0:00:01</span></code>, but an
 <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.IntEnum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.IntEnum</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.IntFlag" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.IntFlag</span></code></a> or <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.StrEnum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.StrEnum</span></code></a>
 member’s is its value (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/242">#242</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/248">#248</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/256">#256</a>). A
-member whose mixed-in type has no <code class="docutils literal notranslate"><span class="pre">__str__</span></code> of its own, a plain
+member whose mixed-in type’s <code class="docutils literal notranslate"><span class="pre">__str__</span></code> is <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a>’s, a plain
 <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.Enum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.Enum</span></code></a>’s included, keeps <code class="docutils literal notranslate"><span class="pre">str(value)</span></code>, as does a subclass
 of another type.</p>
 </div>
@@ -434,7 +442,7 @@ of another type.</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

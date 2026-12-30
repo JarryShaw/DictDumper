@@ -34,7 +34,8 @@ Some paths are automated, and a label they set has had no human judgement behind
    pull requests: :file:`.github/dependabot.yml` configures the ``pip`` and
    ``github-actions`` ecosystems and no ``labels:`` key, so each update takes
    Dependabot's defaults -- ``dependencies`` always, with ``python`` on a ``pip``
-   update and ``github_actions`` on a workflow update.
+   update and ``github_actions`` on a workflow update. PyUp opens no pull requests
+   here: :file:`.pyup.yml` sets ``update: False``.
 *  **The issue templates** apply an issue-kind label from their front matter, before
    anyone reads the issue -- :file:`.github/ISSUE_TEMPLATE/bug_report.md` carries
    ``labels: bug`` and :file:`.github/ISSUE_TEMPLATE/feature_request.md` carries
@@ -50,7 +51,7 @@ defect.
 
 **Type -- what kind of change it is.** Each corresponds to the subject prefix of the
 commit (``CONTRIBUTING.md``), so on a pull request whose subject carries a type the
-label and the message agree by construction:
+label and the message agree by construction, Dependabot's pull requests aside:
 
 .. list-table::
    :header-rows: 1
@@ -79,9 +80,12 @@ label and the message agree by construction:
 
 .. note::
 
-   ``build`` has no row: it is Dependabot's prefix alone, as in ``build(deps):``, and
-   Dependabot's pull requests take no type label, only ``dependencies`` and their
-   ecosystem's label (*Scope*, below). A packaging change of our own is ``chore``.
+   ``build`` has no row, as no subject here takes it. Dependabot's subjects read
+   ``chore(deps):`` or ``chore(deps-dev):``, prefixes of its own choosing, as
+   :file:`.github/dependabot.yml` sets no ``commit-message``. Its pull requests take
+   no type label, only ``dependencies`` and their ecosystem's label (*Scope*,
+   below), so the generated release notes file them under *Dependencies*
+   (:file:`.github/release.yml`). A packaging change of our own is ``chore``.
 
 **Issue kind**, for issues rather than pull requests: ``design`` marks a pattern being
 decided rather than a defect or a request, alongside ``bug``, ``enhancement`` and
@@ -210,13 +214,21 @@ Milestones and the Project Board
 ``DictDumper v1.0``). A milestone collects the work of its line, its ``X.Y.0`` and
 the patch releases after it. Milestone sets each item's as it opens, reopens and
 closes, by the rule in :file:`util/milestone.py`'s docstring (:issue:`157`,
-:doc:`../workflows`). A manual run is a dry run, reporting what a backfill would
-change, unless its ``dry_run`` input is unticked. A backfill takes the items without
-one above the bound that file's ``backfill_bound`` draws at the previous release, and
-none where no release precedes; a pull request into ``main`` among them brings the
-issues it closes, as a run on it does, even one at or below the bound or holding a
-milestone. The workflow never creates a milestone: opening the next line's is a
-release step done by hand.
+:doc:`../workflows`). **While a patch release of the released line is planned, a
+pull request into** ``main`` **and the issues it closes take that line's milestone**,
+the one ``main``'s ``__version__`` names; **while none is, they take the one every
+other item takes**, since their work ships in the next release through Sync Develop
+(PyPCAPKit's `issue 4265 <https://github.com/JarryShaw/PyPCAPKit/issues/4265>`__).
+``PATCH_PLANNED`` in :file:`util/milestone.py` records which: a one-line commit to
+``main`` turns it on as the patch's scope issue is filed, and :ref:`the release
+steps <release-lines>` turn it off once that patch is published, unless another is
+planned. A manual run is a dry run, reporting what a backfill would change, unless
+its ``dry_run`` input is unticked. A backfill takes the items without one above the
+bound that file's ``backfill_bound`` draws at the previous release, and none where
+no release precedes; a pull request into ``main`` among them brings the issues it
+closes while a patch is planned, as a run on it does, even one at or below the bound
+or holding a milestone. The workflow never creates a milestone: opening the next
+line's is a release step done by hand.
 
 **The scope issue is the line's plan**: ``release: X.Y.0 scope``, in the milestone,
 listing the owner's rulings for the line and its closing steps. 1.0.0's is

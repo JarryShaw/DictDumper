@@ -11,8 +11,9 @@
 <meta name="description" content="Table of Contents: Base Dumper, Format Registry, Encoding Tools, Shared Utilities. Class Hierarchy: Each arrow runs from a base to a class subclassing it directly, and each class links to its API e..." />
 <link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Base Dumper" href="dictdumper.dumper.html"><link rel="prev" title="DictDumper - Stream Formatted Output Dumper" href="index.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/dictdumper.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>DictDumper Package - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/dictdumper.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/dictdumper.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/dictdumper.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/dictdumper.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -365,14 +373,17 @@ to its API entry:</p>
 <pre  class="mermaid">
         flowchart TD
     accTitle: DictDumper class hierarchy
-    accDescr: Flowchart: the abstract Dumper is the base of JSON, Tree and the abstract XML, and XML is the base of PLIST.
+    accDescr: Flowchart: the abstract Dumper is the base of JSON, TOML, Tree, YAML and the abstract XML, JSON is the base of JSONL, and XML is the base of PLIST.
 
     Dumper[&quot;Dumper&lt;br/&gt;(abstract)&quot;]
     XML[&quot;XML&lt;br/&gt;(abstract)&quot;]
 
     Dumper --&gt; JSON
+    Dumper --&gt; TOML
     Dumper --&gt; Tree
     Dumper --&gt; XML
+    Dumper --&gt; YAML
+    JSON --&gt; JSONL
     XML --&gt; PLIST
 
     classDef abstract stroke-dasharray: 6 3, font-style: italic
@@ -380,9 +391,12 @@ to its API entry:</p>
 
     click Dumper href &quot;dictdumper.dumper.html#dictdumper.dumper.Dumper&quot;
     click JSON href &quot;dictdumper.formats.json.html#dictdumper.formats.json.JSON&quot;
+    click JSONL href &quot;dictdumper.formats.jsonl.html#dictdumper.formats.jsonl.JSONL&quot;
+    click TOML href &quot;dictdumper.formats.toml.html#dictdumper.formats.toml.TOML&quot;
     click Tree href &quot;dictdumper.formats.tree.html#dictdumper.formats.tree.Tree&quot;
     click XML href &quot;dictdumper.formats.xml.html#dictdumper.formats.xml.XML&quot;
     click PLIST href &quot;dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST&quot;
+    click YAML href &quot;dictdumper.formats.yaml.html#dictdumper.formats.yaml.YAML&quot;
     </pre></section>
 <section id="module-contents">
 <h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
@@ -392,9 +406,13 @@ to its API entry:</p>
 blocks, in these formats:</p>
 <ul class="simple">
 <li><p><a class="reference internal" href="dictdumper.formats.json.html#dictdumper.formats.json.JSON" title="dictdumper.formats.json.JSON"><code class="xref py py-class docutils literal notranslate"><span class="pre">JSON</span></code></a> writes JSON;</p></li>
+<li><p><a class="reference internal" href="dictdumper.formats.jsonl.html#dictdumper.formats.jsonl.JSONL" title="dictdumper.formats.jsonl.JSONL"><code class="xref py py-class docutils literal notranslate"><span class="pre">JSONL</span></code></a> writes JSON Lines, a block to a line;</p></li>
 <li><p><a class="reference internal" href="dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST" title="dictdumper.formats.plist.PLIST"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLIST</span></code></a> writes an Apple property list, in its
 XML form;</p></li>
-<li><p><a class="reference internal" href="dictdumper.formats.tree.html#dictdumper.formats.tree.Tree" title="dictdumper.formats.tree.Tree"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tree</span></code></a> writes tree-view text.</p></li>
+<li><p><a class="reference internal" href="dictdumper.formats.toml.html#dictdumper.formats.toml.TOML" title="dictdumper.formats.toml.TOML"><code class="xref py py-class docutils literal notranslate"><span class="pre">TOML</span></code></a> writes TOML, a block to a table;</p></li>
+<li><p><a class="reference internal" href="dictdumper.formats.tree.html#dictdumper.formats.tree.Tree" title="dictdumper.formats.tree.Tree"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tree</span></code></a> writes tree-view text;</p></li>
+<li><p><a class="reference internal" href="dictdumper.formats.yaml.html#dictdumper.formats.yaml.YAML" title="dictdumper.formats.yaml.YAML"><code class="xref py py-class docutils literal notranslate"><span class="pre">YAML</span></code></a> writes a YAML stream, a block to a
+document.</p></li>
 </ul>
 <p>The abstract base classes write nothing themselves:</p>
 <ul class="simple">
@@ -491,7 +509,7 @@ it to find.</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

@@ -74,10 +74,19 @@ Actors and Roles
      - The workflows on :doc:`workflows`, read at job level.
      - Settles readiness by itself: green is necessary, not sufficient.
 
-**One GitHub account posts everything.** The coordinator posts under the owner's
-login, so a comment from it may be either's. Every brief says so, and that labels are
-set by hand, so no agent reads them as automation. The coordinator tells the two apart
-by the ids of its own posts, which it records.
+**The coordinator writes to GitHub as a GitHub App**, *DictDumper Agent*, installed
+on this repository alone and a bypass actor on the rulesets that require a pull
+request and checks for ``main`` and ``develop``, though not on the two that refuse a
+force-push or a deletion (:doc:`workflows`, :issue:`601`). Its comments, labels,
+issues and pull requests, its cancels and re-runs of Actions runs, and its pushes, to
+``main``, ``develop`` or a pull request's branch, go out as ``dictdumper-agent[bot]``,
+so a reader tells its posts from the owner's by their author. Every commit the
+coordinator or an agent writes names the bot as author and committer, as the owner
+ruled on :issue:`601`. The coordinator acts with an installation token minted on its
+host from the App's private key, which never leaves the host. Its posts from before
+the App are under the owner's login, so on an older thread the author does not tell
+the two apart. Labels are set by hand, so no agent reads them as automation. The
+coordinator knows its own posts by their ids, which it records.
 
 The Board Sweep
 ---------------
@@ -318,12 +327,13 @@ worker's report, since no pull request carries it.
    own, linked to the pull request. A separate pull request is for a follow-up on one
    already merged, or a concern genuinely apart from it (:issue:`303`, PyPCAPKit's
    rule).
-*  **A nit is fixed where it is found**, in the same round, rather than filed, since a
-   fix now saves a round trip. The fix is delegated -- to the original worker while it
-   holds the context, or to a fresh agent -- never made by the coordinator itself,
-   whose context is kept for coordinating, except for one in a pull request body or
-   commit message (`Actors and Roles`_). A nit that cannot be fixed on the spot is
-   filed together with the other nits of its area, in one issue, never one issue each.
+*  **A nit is fixed where it is found** (:ref:`what counts as one <sweep-rounds>`),
+   in the same round, rather than filed, since a fix now saves a round trip. The fix
+   is delegated -- to the original worker while it holds the context, or to a fresh
+   agent -- never made by the coordinator itself, whose context is kept for
+   coordinating, except for one in a pull request body or commit message (`Actors
+   and Roles`_). A nit that cannot be fixed on the spot is filed together with the
+   other nits of its area, in one issue, never one issue each.
 *  **Two or three queued issues of one lane may be paired in one pull request** --
    issues editing the same files, which would otherwise be serialised -- in one
    commit whose subject ends ``(#A, #B)``. A pull request is capped at three issues

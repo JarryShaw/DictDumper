@@ -11,8 +11,9 @@
 <meta name="description" content="Actors and Roles:,,, Actor, Responsible for, Never,,, Owner, Rulings and merges, given in GitHub comments on the issue or pull request. Merges, tags and releases are the owner’s alone., Asked to de..." />
 <link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="prev" title="GitHub Actions Workflows" href="workflows.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/maintenance.html">
+        <link rel="prefetch" href="../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Maintenance Workflow - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/maintenance.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/maintenance.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/contributing/maintenance.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/maintenance.html">v1.1.0</a></li>
     <li><a href="../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -419,10 +427,19 @@ returning a verdict.</p></td>
 </tbody>
 </table>
 </div>
-<p><strong>One GitHub account posts everything.</strong> The coordinator posts under the owner’s
-login, so a comment from it may be either’s. Every brief says so, and that labels are
-set by hand, so no agent reads them as automation. The coordinator tells the two apart
-by the ids of its own posts, which it records.</p>
+<p><strong>The coordinator writes to GitHub as a GitHub App</strong>, <em>DictDumper Agent</em>, installed
+on this repository alone and a bypass actor on the rulesets that require a pull
+request and checks for <code class="docutils literal notranslate"><span class="pre">main</span></code> and <code class="docutils literal notranslate"><span class="pre">develop</span></code>, though not on the two that refuse a
+force-push or a deletion (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/601">#601</a>). Its comments, labels,
+issues and pull requests, its cancels and re-runs of Actions runs, and its pushes, to
+<code class="docutils literal notranslate"><span class="pre">main</span></code>, <code class="docutils literal notranslate"><span class="pre">develop</span></code> or a pull request’s branch, go out as <code class="docutils literal notranslate"><span class="pre">dictdumper-agent[bot]</span></code>,
+so a reader tells its posts from the owner’s by their author. Every commit the
+coordinator or an agent writes names the bot as author and committer, as the owner
+ruled on <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/601">#601</a>. The coordinator acts with an installation token minted on its
+host from the App’s private key, which never leaves the host. Its posts from before
+the App are under the owner’s login, so on an older thread the author does not tell
+the two apart. Labels are set by hand, so no agent reads them as automation. The
+coordinator knows its own posts by their ids, which it records.</p>
 </section>
 <section id="the-board-sweep">
 <h2>The Board Sweep<a class="headerlink" href="#the-board-sweep" title="Link to this heading">¶</a></h2>
@@ -649,12 +666,13 @@ original worker, which still holds the context, and is filed as an issue of its
 own, linked to the pull request. A separate pull request is for a follow-up on one
 already merged, or a concern genuinely apart from it (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/303">#303</a>, PyPCAPKit’s
 rule).</p></li>
-<li><p><strong>A nit is fixed where it is found</strong>, in the same round, rather than filed, since a
-fix now saves a round trip. The fix is delegated – to the original worker while it
-holds the context, or to a fresh agent – never made by the coordinator itself,
-whose context is kept for coordinating, except for one in a pull request body or
-commit message (<a class="reference internal" href="#actors-and-roles">Actors and Roles</a>). A nit that cannot be fixed on the spot is
-filed together with the other nits of its area, in one issue, never one issue each.</p></li>
+<li><p><strong>A nit is fixed where it is found</strong> (<a class="reference internal" href="releasing.html#sweep-rounds"><span class="std std-ref">what counts as one</span></a>),
+in the same round, rather than filed, since a fix now saves a round trip. The fix
+is delegated – to the original worker while it holds the context, or to a fresh
+agent – never made by the coordinator itself, whose context is kept for
+coordinating, except for one in a pull request body or commit message (<a class="reference internal" href="#actors-and-roles">Actors
+and Roles</a>). A nit that cannot be fixed on the spot is filed together with the
+other nits of its area, in one issue, never one issue each.</p></li>
 <li><p><strong>Two or three queued issues of one lane may be paired in one pull request</strong> –
 issues editing the same files, which would otherwise be serialised – in one
 commit whose subject ends <code class="docutils literal notranslate"><span class="pre">(#A,</span> <span class="pre">#B)</span></code>. A pull request is capped at three issues
@@ -974,7 +992,7 @@ its own (<a class="reference internal" href="#the-board-sweep">The Board Sweep</
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../_static/documentation_options.js?v=2a705162"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

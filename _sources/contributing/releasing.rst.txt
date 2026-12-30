@@ -10,10 +10,11 @@ Release Process
    version bump, the Conda Dry Run dispatch, the tag, the approval and, at a minor
    or major release, the test-suite audit, merging** ``develop`` **into** ``main``
    **from a** ``merge/develop-X.Y.0`` **copy, opening the next line's milestone
-   before the release is published and closing its own once it is.** The bump moves
-   ``dictdumper.__version__``, with :file:`CITATION.cff` to match
-   (`The Version Bump`_); Conda Dry Run, dispatched on ``main``, must be green before
-   the tag (`Starting a Release`_); pushing the ``v*`` tag starts
+   before the release is published and closing its own once it is.** A patch release
+   adds turning ``PATCH_PLANNED`` off once it is published, unless another is
+   planned. The bump moves ``dictdumper.__version__``, with :file:`CITATION.cff` to
+   match (`The Version Bump`_); Conda Dry Run, dispatched on ``main``, must be green
+   before the tag (`Starting a Release`_); pushing the ``v*`` tag starts
    :file:`.github/workflows/create-release.yml`; and a reviewer of the
    ``github-release`` environment approves the release once its test gate has passed.
    Everything after that -- the GitHub Release, the PyPI, TestPyPI and Anaconda
@@ -48,7 +49,20 @@ A final release runs these steps in order (:issue:`126`):
    changelog already has, its wording or a claim the entry gets wrong (:issue:`319`).
 #. **A docs sweep** runs once they have closed and before the bump: the documentation
    re-checked against the code and the rules on :ref:`documentation`.
-#. **At a minor or major release, a test-suite audit** runs beside the docs sweep
+
+   .. _sweep-rounds:
+
+   It runs in rounds over the scope the release's scope issue sets, each on
+   ``develop``'s tip once the previous round's fixes have landed, and each reviewing
+   those fixes too. The rounds end at the first one that finds nothing, or once two
+   rounds in a row find only nits, whose nits are fixed before the release goes on
+   (:issue:`550`). A finding is **substantive** when the package, CI, a workflow, a
+   bot or the release does the wrong thing; when a user page, docstring or changelog
+   entry states wrongly what a typical call does; when it is a security exposure; or
+   when its fix needs the owner's decision or a change to the repository's settings.
+   Any other finding, such as an edge case worded loosely, a comment, help text or a
+   missing test pin, is a **nit**.
+#. **At a minor or major release, a test-suite audit** runs in the docs sweep's rounds
    (:issue:`295`). Its changes land in ``develop`` before ``develop`` merges into
    ``main``: straight to it where :ref:`a direct change <maintenance-direct-changes>`
    is allowed, and through a pull request otherwise. Each keeps
@@ -88,6 +102,12 @@ A final release runs these steps in order (:issue:`126`):
    published** (:issue:`295`, :ref:`process`). The published release also dispatches
    the Project Status reconcile, which moves the next line's issues to *Todo*
    (:doc:`workflows`).
+#. **At a patch release,** ``PATCH_PLANNED`` **in** :file:`util/milestone.py` **turns
+   off once the release is published**, by a one-line commit to ``main``, unless
+   another patch of the line is planned: ``main``'s next pull requests then take the
+   next release's milestone, as their work ships there (PyPCAPKit's `issue 4265
+   <https://github.com/JarryShaw/PyPCAPKit/issues/4265>`__, :ref:`process`). It was
+   turned on as the patch's scope issue was filed.
 
 The Version Bump
 ----------------
@@ -126,8 +146,11 @@ until then (:issue:`268`), with the commit's UTC date, as ``date-released``:
 **The entry is dated before the tag**, since the release ships the tagged commit
 (`One Commit per Release`_): the source distribution's :file:`CHANGELOG.md`, the tag's
 Read the Docs build and the entry leading the release body all come from its tree.
-Nothing fails an undated entry: ``github``'s "Select release body" step warns, without
-failing, if its heading reads ``unreleased``.
+:file:`tests/project/test_bump_version.py`'s
+``test_the_citation_dates_its_version_as_the_changelog_does`` fails where the entry of
+the version :file:`CITATION.cff` cites is not dated with its ``date-released``, and
+``github``'s "Select release body" step warns, without failing, if its heading reads
+``unreleased``.
 :file:`tests/project/test_changelog_md.py` fails a half-dated one, where a version's
 line is out of step with its page's title or :file:`CHANGELOG.md` is stale.
 
@@ -378,4 +401,5 @@ starts no run. Each job is safe to re-run:
 through its uploads has to finish them.
 
 **A release writes one ref.** ``tag`` pushes ``conda-<version>+0`` alone, and no job
-pushes a branch, so no ruleset needs a bypass for a release.
+pushes a branch, so no job needs a ruleset bypass; the ``v*`` tag that starts a
+release is pushed by the admin role (:doc:`workflows`).

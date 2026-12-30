@@ -4,8 +4,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/_modules/dictdumper/formats/tree.html">
+        <link rel="prefetch" href="../../../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../../../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>dictdumper.formats.tree - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo.css?v=7bdb33bb" />
@@ -191,15 +192,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../../../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/_modules/dictdumper/formats/tree.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/_modules/dictdumper/formats/tree.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/_modules/dictdumper/formats/tree.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/_modules/dictdumper/formats/tree.html">v1.1.0</a></li>
     <li><a href="../../../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -215,9 +219,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -251,6 +258,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -351,7 +359,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">zoneinfo</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Self</span><span class="p">,</span> <span class="n">TextIO</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.dumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dumper</span><span class="p">,</span> <span class="n">_Writer</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.dumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">_FROZENDICT</span><span class="p">,</span> <span class="n">_SENTINEL</span><span class="p">,</span> <span class="n">Dumper</span><span class="p">,</span> <span class="n">_Writer</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.toolkit.tree</span><span class="w"> </span><span class="kn">import</span> <span class="n">encode_buffer</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.escape</span><span class="w"> </span><span class="kn">import</span> <span class="n">ESCAPE_DCT</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.utilities.spelling</span><span class="w"> </span><span class="kn">import</span> <span class="n">spell</span>
@@ -389,7 +397,7 @@
 
 <span class="sd">    Returns:</span>
 <span class="sd">        Its :data:`~dictdumper.utilities.escape.ESCAPE_DCT` escape, such as</span>
-<span class="sd">        ``\\t``, else ``\\uXXXX`` in the BMP, a lone surrogate's included, or</span>
+<span class="sd">        ``\\t``, else ``\\uXXXX`` in the BMP, a surrogate's included, or</span>
 <span class="sd">        ``\\UXXXXXXXX`` past it.</span>
 
 <span class="sd">    """</span>
@@ -429,7 +437,7 @@
 <span class="sd">    Returns:</span>
 <span class="sd">        The text :func:`~dictdumper.utilities.spelling.spell` gives ``value``,</span>
 <span class="sd">        each character :meth:`str.isprintable` rejects escaped, a line feed and</span>
-<span class="sd">        a lone surrogate among them; a backslash is left as it is (:issue:`251`,</span>
+<span class="sd">        a surrogate among them; a backslash is left as it is (:issue:`251`,</span>
 <span class="sd">        :issue:`354`, :issue:`362`, :issue:`370`).</span>
 
 <span class="sd">    """</span>
@@ -709,14 +717,14 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">Tree</span><span class="p">(</span><span class="n">Dumper</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Dump a tree-view text (TXT) format file.</span>
 
-<span class="sd">    Tree writes for reading, where JSON and PLIST keep the data. Each character</span>
-<span class="sd">    :meth:`str.isprintable` rejects is escaped, in a key, a block name and a</span>
-<span class="sd">    value, but a line feed starts a row in a value the string or date writer</span>
-<span class="sd">    writes; the number writer escapes it as ``\\n``, as the bytes writer does,</span>
-<span class="sd">    and keeps the value on one row (:issue:`354`, :issue:`362`, :issue:`370`,</span>
-<span class="sd">    :issue:`538`). A string whose escaped text passes the dumper's ``width``</span>
-<span class="sd">    goes on rows of that width (:issue:`343`, :issue:`346`, :issue:`354`,</span>
-<span class="sd">    :issue:`355`, :issue:`370`):</span>
+<span class="sd">    Tree writes for reading, where the other formats write data to parse back.</span>
+<span class="sd">    Each character :meth:`str.isprintable` rejects is escaped, in a key, a block</span>
+<span class="sd">    name and a value, but a line feed starts a row in a value the string or date</span>
+<span class="sd">    writer writes; the number writer escapes it as ``\\n``, as the bytes writer</span>
+<span class="sd">    does, and keeps the value on one row (:issue:`354`, :issue:`362`,</span>
+<span class="sd">    :issue:`370`, :issue:`538`). A string whose escaped text passes the dumper's</span>
+<span class="sd">    ``width`` goes on rows of that width (:issue:`343`, :issue:`346`,</span>
+<span class="sd">    :issue:`354`, :issue:`355`, :issue:`370`):</span>
 
 <span class="sd">    * A row's width counts the characters written, escapes included.</span>
 <span class="sd">    * Each row drops the spaces it ends in, and keeps an escape it ends in,</span>
@@ -785,6 +793,10 @@
 <span class="sd">    * a key and a string key of its text, or a block name and a string name</span>
 <span class="sd">      of its text, at any ``width``, since neither wraps, as the keys ``1``</span>
 <span class="sd">      and ``'1'``;</span>
+<span class="sd">    * on Python 3.15 and later, a :class:`frozendict` and a :obj:`dict` of the</span>
+<span class="sd">      same items and truth, at any ``width``, since Tree writes the one as the</span>
+<span class="sd">      other, so every other case naming a :obj:`dict` holds for a</span>
+<span class="sd">      :class:`frozendict` too;</span>
 <span class="sd">    * a value written as a record and a :obj:`dict` holding the record's</span>
 <span class="sd">      fields, as ``(1, 2)`` and ``{'type': 'tuple', 'value': [1, 2]}``;</span>
 <span class="sd">    * a key and a value holding ``' -&gt; '``, as ``{'a -&gt; b': 'c'}`` and</span>
@@ -1075,8 +1087,8 @@
 <span class="sd">       (:issue:`139`, :issue:`140`). A :obj:`bool` value, key or block name is</span>
 <span class="sd">       spelt ``True`` or ``False``.</span>
 
-<span class="sd">       Writes a lone surrogate, which UTF-8 cannot encode, as its ``\\uXXXX``</span>
-<span class="sd">       escape in a value, a key at any depth and a block name; it raised</span>
+<span class="sd">       Writes a surrogate, which UTF-8 cannot encode, as its ``\\uXXXX`` escape</span>
+<span class="sd">       in a value, a key at any depth and a block name; it raised</span>
 <span class="sd">       :exc:`UnicodeEncodeError` (:issue:`251`).</span>
 
 <span class="sd">       Writes a key or a block name that is a member of an enum mixing in</span>
@@ -1204,7 +1216,7 @@
 <span class="sd">       its own and that a row holds. Each such character was written raw, so</span>
 <span class="sd">       an escape sequence acted on the terminal showing the file, a tab, line</span>
 <span class="sd">       feed, carriage return, vertical tab or form feed ended a group and was</span>
-<span class="sd">       dropped, and a lone surrogate raised :exc:`UnicodeEncodeError`</span>
+<span class="sd">       dropped, and a surrogate raised :exc:`UnicodeEncodeError`</span>
 <span class="sd">       (:issue:`489`).</span>
 
 <span class="sd">       Writes a value of a type a subclass registers to the bytes writer with</span>
@@ -1257,6 +1269,13 @@
 <span class="sd">       registers to the date writer has no ``isoformat()``; it raised</span>
 <span class="sd">       :exc:`NotImplementedError` (:issue:`533`).</span>
 
+<span class="sd">    .. versionchanged:: 1.1.0</span>
+
+<span class="sd">       Writes a :class:`frozendict` in a block as a :obj:`dict`, and a</span>
+<span class="sd">       :class:`sentinel` by its :func:`repr`, as a string, on Python 3.15 and</span>
+<span class="sd">       later, where the types are built in; each raised</span>
+<span class="sd">       :exc:`~dictdumper.utilities.exceptions.DumperError` (:issue:`584`).</span>
+
 <span class="sd">    """</span>
 
     <span class="c1">##########################################################################</span>
@@ -1296,6 +1315,12 @@
     <span class="c1">#:    A subclass's entry for :obj:`bytearray`, :obj:`memoryview`,</span>
     <span class="c1">#:    :obj:`tuple`, :obj:`set` or :obj:`frozenset` takes effect, where such a</span>
     <span class="c1">#:    value was made a record before any entry was read (:issue:`495`).</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionchanged:: 1.1.0</span>
+    <span class="c1">#:</span>
+    <span class="c1">#:    Holds :class:`frozendict`, written as a :obj:`dict`, and</span>
+    <span class="c1">#:    :class:`sentinel`, by its :func:`repr`, on Python 3.15 and later, where</span>
+    <span class="c1">#:    the types are built in (:issue:`584`).</span>
     <span class="n">__type__</span> <span class="o">=</span> <span class="p">{</span>
         <span class="c1"># string</span>
         <span class="nb">str</span><span class="p">:</span> <span class="s1">'_append_string'</span><span class="p">,</span>
@@ -1305,9 +1330,10 @@
 
         <span class="c1"># branch</span>
         <span class="nb">dict</span><span class="p">:</span> <span class="s1">'_append_branch'</span><span class="p">,</span>
+        <span class="o">**</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">_FROZENDICT</span><span class="p">,</span> <span class="s1">'_append_branch'</span><span class="p">),</span>
 
         <span class="c1"># none</span>
-        <span class="nb">type</span><span class="p">(</span><span class="kc">None</span><span class="p">):</span> <span class="s1">'_append_none'</span><span class="p">,</span>
+        <span class="n">types</span><span class="o">.</span><span class="n">NoneType</span><span class="p">:</span> <span class="s1">'_append_none'</span><span class="p">,</span>
 
         <span class="c1"># date</span>
         <span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="p">:</span> <span class="s1">'_append_date'</span><span class="p">,</span>
@@ -1337,6 +1363,7 @@
         <span class="n">enum</span><span class="o">.</span><span class="n">Enum</span><span class="p">:</span> <span class="nb">repr</span><span class="p">,</span>
         <span class="n">types</span><span class="o">.</span><span class="n">EllipsisType</span><span class="p">:</span> <span class="nb">repr</span><span class="p">,</span>
         <span class="n">types</span><span class="o">.</span><span class="n">NotImplementedType</span><span class="p">:</span> <span class="nb">repr</span><span class="p">,</span>
+        <span class="o">**</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">_SENTINEL</span><span class="p">,</span> <span class="nb">repr</span><span class="p">),</span>
         <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span><span class="p">:</span> <span class="nb">repr</span><span class="p">,</span>
         <span class="n">fractions</span><span class="o">.</span><span class="n">Fraction</span><span class="p">:</span> <span class="nb">repr</span><span class="p">,</span>
         <span class="n">uuid</span><span class="o">.</span><span class="n">UUID</span><span class="p">:</span> <span class="nb">repr</span><span class="p">,</span>
@@ -1372,8 +1399,8 @@
 <span class="sd">        Notes:</span>
 <span class="sd">            Newline is needed if</span>
 
-<span class="sd">            1. ``value`` is a :obj:`dict` or :obj:`list` that is true, as a</span>
-<span class="sd">               non-empty one is</span>
+<span class="sd">            1. ``value`` is a :obj:`dict`, a :class:`frozendict` or a</span>
+<span class="sd">               :obj:`list` that is true, as a non-empty one is</span>
 <span class="sd">            2. ``value`` is string (:obj:`str`) and its escaped text, as Tree</span>
 <span class="sd">               writes it, is longer than ``width`` characters, or it holds a</span>
 <span class="sd">               newline</span>
@@ -1433,8 +1460,13 @@
 <span class="sd">           subclass by its bytes, where it went through their own ``len()`` and</span>
 <span class="sd">           ``hex()`` (:issue:`474`, :issue:`478`).</span>
 
+<span class="sd">        .. versionchanged:: 1.1.0</span>
+
+<span class="sd">           A :class:`frozendict` that is true needs one, as a :obj:`dict` does,</span>
+<span class="sd">           on Python 3.15 and later, where the type is built in (:issue:`584`).</span>
+
 <span class="sd">        """</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">list</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">list</span><span class="p">,</span> <span class="o">*</span><span class="n">_FROZENDICT</span><span class="p">)):</span>
             <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="c1"># NOTE: a str subclass is measured by its characters, never by a method it overrides (#474); escaping only</span>
@@ -1841,7 +1873,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a705162"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

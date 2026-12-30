@@ -119,6 +119,10 @@ draw.io optional rather than required. What each does well:
    :file:`tests/project/test_docs_diagram_sources_unit.py` fails on a relative link,
    one off ``main`` and one naming no file (:issue:`272`, :issue:`291`).
 
+**The logo is the owner's artwork, not a diagram**: :file:`docs/DictDumper.svg` and its
+PNG, :file:`docs/DictDumper.png`, sit outside the draw.io, source and dark-twin rules
+above (:issue:`579`).
+
 **Every diagram is vertical**, of either kind, because a horizontal one renders too
 small to read. Vertical means the flow runs top to bottom. Where a vertical layout
 runs wide or piles up its labels, regroup it, break its long labels or split it --
@@ -316,11 +320,13 @@ A change to which exception a call raises is recorded too, where both releases r
 the call, though it is not breaking (:ref:`process`): a ``versionchanged`` on the object
 and a clause on the release's changelog page, as the owner ruled on :issue:`533`.
 
-**A directive names a final or post release**, not a pre-release, which is a test
-release pip skips unless asked for it: a release with a page under
-:file:`docs/source/changelog/`, a post-release such a page names with its date, or the
-release in progress, and :file:`tests/project/test_docs_version_directives_unit.py` fails
-on any other (:issue:`227`). **An object keeps the first such release that shipped it,
+**A directive names a release**: a changelog page's, a post-release such a page names
+with its date, the release ``__version__`` leads up to or the patch, minor or major one
+after it, since a directive may name the release in progress before its page exists;
+never a pre-release, a development release or a version that never shipped
+(:issue:`227`, :issue:`564`). :file:`tests/project/test_docs_version_directives_unit.py`
+fails on any other in a :mod:`dictdumper` module or on a page under
+:file:`docs/source/`. **An object keeps the first such release that shipped it,
 wherever it has moved since**, and each move is recorded once, on the page of the module
 it moved to, which carries no other ``versionadded`` for that release. **A name shipped
 with a leading underscore and made public without it counts as new in the release that

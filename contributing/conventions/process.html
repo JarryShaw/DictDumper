@@ -11,8 +11,9 @@
 <meta name="description" content="The rulings on running the repository – which Pythons it supports, what the issue and pull request labels mean, how a changelog page groups its entries, and how the branches, milestones and project..." />
 <link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Writing the Documentation" href="documentation.html"><link rel="prev" title="House Conventions" href="index.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/conventions/process.html">
+        <link rel="prefetch" href="../../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Running the Repository - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/conventions/process.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/conventions/process.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/contributing/conventions/process.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/conventions/process.html">v1.1.0</a></li>
     <li><a href="../../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -363,7 +371,8 @@ below: such a label records that a verdict was given, not the evidence for it.</
 pull requests: <code class="file docutils literal notranslate"><span class="pre">.github/dependabot.yml</span></code> configures the <code class="docutils literal notranslate"><span class="pre">pip</span></code> and
 <code class="docutils literal notranslate"><span class="pre">github-actions</span></code> ecosystems and no <code class="docutils literal notranslate"><span class="pre">labels:</span></code> key, so each update takes
 Dependabot’s defaults – <code class="docutils literal notranslate"><span class="pre">dependencies</span></code> always, with <code class="docutils literal notranslate"><span class="pre">python</span></code> on a <code class="docutils literal notranslate"><span class="pre">pip</span></code>
-update and <code class="docutils literal notranslate"><span class="pre">github_actions</span></code> on a workflow update.</p></li>
+update and <code class="docutils literal notranslate"><span class="pre">github_actions</span></code> on a workflow update. PyUp opens no pull requests
+here: <code class="file docutils literal notranslate"><span class="pre">.pyup.yml</span></code> sets <code class="docutils literal notranslate"><span class="pre">update:</span> <span class="pre">False</span></code>.</p></li>
 <li><p><strong>The issue templates</strong> apply an issue-kind label from their front matter, before
 anyone reads the issue – <code class="file docutils literal notranslate"><span class="pre">.github/ISSUE_TEMPLATE/bug_report.md</span></code> carries
 <code class="docutils literal notranslate"><span class="pre">labels:</span> <span class="pre">bug</span></code> and <code class="file docutils literal notranslate"><span class="pre">.github/ISSUE_TEMPLATE/feature_request.md</span></code> carries
@@ -378,7 +387,7 @@ repository also has GitHub’s own defaults, <code class="docutils literal notra
 defect.</p>
 <p><strong>Type – what kind of change it is.</strong> Each corresponds to the subject prefix of the
 commit (<code class="docutils literal notranslate"><span class="pre">CONTRIBUTING.md</span></code>), so on a pull request whose subject carries a type the
-label and the message agree by construction:</p>
+label and the message agree by construction, Dependabot’s pull requests aside:</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
@@ -423,9 +432,12 @@ label and the message agree by construction:</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code class="docutils literal notranslate"><span class="pre">build</span></code> has no row: it is Dependabot’s prefix alone, as in <code class="docutils literal notranslate"><span class="pre">build(deps):</span></code>, and
-Dependabot’s pull requests take no type label, only <code class="docutils literal notranslate"><span class="pre">dependencies</span></code> and their
-ecosystem’s label (<em>Scope</em>, below). A packaging change of our own is <code class="docutils literal notranslate"><span class="pre">chore</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">build</span></code> has no row, as no subject here takes it. Dependabot’s subjects read
+<code class="docutils literal notranslate"><span class="pre">chore(deps):</span></code> or <code class="docutils literal notranslate"><span class="pre">chore(deps-dev):</span></code>, prefixes of its own choosing, as
+<code class="file docutils literal notranslate"><span class="pre">.github/dependabot.yml</span></code> sets no <code class="docutils literal notranslate"><span class="pre">commit-message</span></code>. Its pull requests take
+no type label, only <code class="docutils literal notranslate"><span class="pre">dependencies</span></code> and their ecosystem’s label (<em>Scope</em>,
+below), so the generated release notes file them under <em>Dependencies</em>
+(<code class="file docutils literal notranslate"><span class="pre">.github/release.yml</span></code>). A packaging change of our own is <code class="docutils literal notranslate"><span class="pre">chore</span></code>.</p>
 </div>
 <p><strong>Issue kind</strong>, for issues rather than pull requests: <code class="docutils literal notranslate"><span class="pre">design</span></code> marks a pattern being
 decided rather than a defect or a request, alongside <code class="docutils literal notranslate"><span class="pre">bug</span></code>, <code class="docutils literal notranslate"><span class="pre">enhancement</span></code> and
@@ -541,13 +553,21 @@ linked as the pull request opens and closed as completed once it merges
 <code class="docutils literal notranslate"><span class="pre">DictDumper</span> <span class="pre">v1.0</span></code>). A milestone collects the work of its line, its <code class="docutils literal notranslate"><span class="pre">X.Y.0</span></code> and
 the patch releases after it. Milestone sets each item’s as it opens, reopens and
 closes, by the rule in <code class="file docutils literal notranslate"><span class="pre">util/milestone.py</span></code>’s docstring (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/157">#157</a>,
-<a class="reference internal" href="../workflows.html"><span class="doc">GitHub Actions Workflows</span></a>). A manual run is a dry run, reporting what a backfill would
-change, unless its <code class="docutils literal notranslate"><span class="pre">dry_run</span></code> input is unticked. A backfill takes the items without
-one above the bound that file’s <code class="docutils literal notranslate"><span class="pre">backfill_bound</span></code> draws at the previous release, and
-none where no release precedes; a pull request into <code class="docutils literal notranslate"><span class="pre">main</span></code> among them brings the
-issues it closes, as a run on it does, even one at or below the bound or holding a
-milestone. The workflow never creates a milestone: opening the next line’s is a
-release step done by hand.</p>
+<a class="reference internal" href="../workflows.html"><span class="doc">GitHub Actions Workflows</span></a>). <strong>While a patch release of the released line is planned, a
+pull request into</strong> <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>and the issues it closes take that line’s milestone</strong>,
+the one <code class="docutils literal notranslate"><span class="pre">main</span></code>’s <code class="docutils literal notranslate"><span class="pre">__version__</span></code> names; <strong>while none is, they take the one every
+other item takes</strong>, since their work ships in the next release through Sync Develop
+(PyPCAPKit’s <a class="reference external" href="https://github.com/JarryShaw/PyPCAPKit/issues/4265">issue 4265</a>).
+<code class="docutils literal notranslate"><span class="pre">PATCH_PLANNED</span></code> in <code class="file docutils literal notranslate"><span class="pre">util/milestone.py</span></code> records which: a one-line commit to
+<code class="docutils literal notranslate"><span class="pre">main</span></code> turns it on as the patch’s scope issue is filed, and <a class="reference internal" href="../releasing.html#release-lines"><span class="std std-ref">the release
+steps</span></a> turn it off once that patch is published, unless another is
+planned. A manual run is a dry run, reporting what a backfill would change, unless
+its <code class="docutils literal notranslate"><span class="pre">dry_run</span></code> input is unticked. A backfill takes the items without one above the
+bound that file’s <code class="docutils literal notranslate"><span class="pre">backfill_bound</span></code> draws at the previous release, and none where
+no release precedes; a pull request into <code class="docutils literal notranslate"><span class="pre">main</span></code> among them brings the issues it
+closes while a patch is planned, as a run on it does, even one at or below the bound
+or holding a milestone. The workflow never creates a milestone: opening the next
+line’s is a release step done by hand.</p>
 <p><strong>The scope issue is the line’s plan</strong>: <code class="docutils literal notranslate"><span class="pre">release:</span> <span class="pre">X.Y.0</span> <span class="pre">scope</span></code>, in the milestone,
 listing the owner’s rulings for the line and its closing steps. 1.0.0’s is
 <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>. Its milestone closes once that release is published (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/295">#295</a>).</p>
@@ -709,7 +729,7 @@ files: both are tracking metadata that changes as work moves.</p>
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../../_static/documentation_options.js?v=2a705162"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

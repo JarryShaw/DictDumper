@@ -11,8 +11,9 @@
 <meta name="description" content="At a Glance:,,,,,, Workflow, File, push, pull_request, schedule, other,,, Unit Tests, unit-tests.yml, main, develop, main, develop, –, workflow_call,, Python Compatibility, python-compatibility.yml..." />
 <link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Maintenance Workflow" href="maintenance.html"><link rel="prev" title="Release Process" href="releasing.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/workflows.html">
+        <link rel="prefetch" href="../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>GitHub Actions Workflows - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/workflows.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/workflows.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/contributing/workflows.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/workflows.html">v1.1.0</a></li>
     <li><a href="../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -574,7 +582,12 @@ rules. Each refuses a force-push or a deletion of its branch, and requires a pul
 request, which needs no approval but every review thread resolved, and these checks,
 on a branch up to date with its base: <code class="docutils literal notranslate"><span class="pre">Required</span> <span class="pre">checks</span> <span class="pre">passed</span></code>, one
 <code class="docutils literal notranslate"><span class="pre">Compat</span> <span class="pre">Python</span> <span class="pre">3.N</span></code> per supported CPython, and <code class="docutils literal notranslate"><span class="pre">Lint</span></code>. A deploy key, such as the
-maintenance one, and the admin role bypass both.</p>
+maintenance one, the admin role and the agent App (<a class="reference internal" href="maintenance.html#maintenance-workflow"><span class="std std-ref">Maintenance Workflow</span></a>) bypass
+both. Rulesets <code class="docutils literal notranslate"><span class="pre">30719515</span></code> on <code class="docutils literal notranslate"><span class="pre">main</span></code> and <code class="docutils literal notranslate"><span class="pre">30719513</span></code> on <code class="docutils literal notranslate"><span class="pre">develop</span></code> refuse a
+force-push or a deletion of their branch too, and only a deploy key and the admin role
+bypass them, so the App can push to either branch but neither force-push nor delete
+it (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/601">#601</a>). Ruleset <code class="docutils literal notranslate"><span class="pre">30719516</span></code> leaves creating, moving and deleting a <code class="docutils literal notranslate"><span class="pre">v*</span></code>
+tag to the admin role.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">Required</span> <span class="pre">checks</span> <span class="pre">passed</span></code>, Unit Tests’ <code class="docutils literal notranslate"><span class="pre">required-checks</span></code> job, aggregates
 <code class="docutils literal notranslate"><span class="pre">changes</span></code>, <code class="docutils literal notranslate"><span class="pre">test</span></code>, <code class="docutils literal notranslate"><span class="pre">coverage</span></code>, <code class="docutils literal notranslate"><span class="pre">project-tests</span></code>, <code class="docutils literal notranslate"><span class="pre">docs</span></code>, <code class="docutils literal notranslate"><span class="pre">sdist-tests</span></code>,
@@ -607,8 +620,8 @@ fails a total below the floor. On the workflow’s own pull request run, its
 <code class="docutils literal notranslate"><span class="pre">Compare</span> <span class="pre">with</span> <span class="pre">the</span> <span class="pre">base</span></code> step measures the base, less the pins the base’s own
 <code class="file docutils literal notranslate"><span class="pre">tests/_pins.py</span></code> names, and fails a lower total (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/150">#150</a>,
 <a class="reference internal" href="conventions/test-coverage.html#test-coverage"><span class="std std-ref">Testing a Change</span></a>). A base whose <code class="file docutils literal notranslate"><span class="pre">pyproject.toml</span></code> has no
-<code class="docutils literal notranslate"><span class="pre">[tool.coverage.run]</span></code> table predates the coverage leg, as the 0.8 line on <code class="docutils literal notranslate"><span class="pre">main</span></code>
-does, so it has no total to drop from, and the step passes with a notice.</p>
+<code class="docutils literal notranslate"><span class="pre">[tool.coverage.run]</span></code> table predates the coverage leg, as v0.8.5’s does, so it has
+no total to drop from, and the step passes with a notice.</p>
 <p><strong>Coverage Comment</strong> posts the total on the pull request. Not from Unit Tests itself:
 that file is also a reusable workflow, a called workflow can only narrow its caller’s
 token, and a <code class="docutils literal notranslate"><span class="pre">pull-requests:</span> <span class="pre">write</span></code> there would break every caller. So it runs on
@@ -716,21 +729,24 @@ without the script, and runs the script against a lower limit.</p>
 </section>
 <section id="project-pins">
 <span id="id1"></span><h2>Project Pins<a class="headerlink" href="#project-pins" title="Link to this heading">¶</a></h2>
-<p>The <em>project pins</em> run once (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/252">#252</a>, PyPCAPKit’s rule): the modules under
-<code class="file docutils literal notranslate"><span class="pre">tests/project/</span></code> whose run does not vary by interpreter, as they read the
+<p>The <em>project pins</em> run on <code class="docutils literal notranslate"><span class="pre">latest</span></code> alone (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/252">#252</a>, PyPCAPKit’s rule): the modules
+under <code class="file docutils literal notranslate"><span class="pre">tests/project/</span></code> whose run does not vary by interpreter, as they read the
 repository’s own text – the workflows, the configuration, the documentation – or
 drive a <code class="file docutils literal notranslate"><span class="pre">util/</span></code> script. <code class="docutils literal notranslate"><span class="pre">is_project_pin()</span></code> in <code class="file docutils literal notranslate"><span class="pre">tests/_pins.py</span></code> decides,
 by the AST of each module and of the repository code it runs: a module is a pin
 unless it, a module it takes names from, or a file it runs by path imports
-<a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a>, or compares <code class="docutils literal notranslate"><span class="pre">sys.version_info</span></code>, <code class="docutils literal notranslate"><span class="pre">sys.implementation</span></code> or the like. A
-call that imports or runs counts under another name too: through a name that
+<a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a>, or compares <code class="docutils literal notranslate"><span class="pre">sys.version_info</span></code>, <code class="docutils literal notranslate"><span class="pre">sys.implementation</span></code> or the like. The
+<code class="docutils literal notranslate"><span class="pre">sys.version_info</span></code> comparison in <code class="docutils literal notranslate"><span class="pre">skip_unless_util_latest()</span></code> does not count: it
+skips only below <code class="docutils literal notranslate"><span class="pre">latest</span></code>, where the pins run (<a class="reference internal" href="#workflow-scripts">Workflow Scripts</a>). A call that
+imports or runs counts under another name too: through a name that
 <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">subprocess</span> <span class="pre">import</span> <span class="pre">run</span> <span class="pre">as</span> <span class="pre">r</span></code> or <code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">=</span> <span class="pre">subprocess.run</span></code> binds, unless the
 module binds it to anything else, and through <code class="docutils literal notranslate"><span class="pre">getattr(subprocess,</span> <span class="pre">'run')</span></code> or
-<code class="docutils literal notranslate"><span class="pre">(r</span> <span class="pre">:=</span> <span class="pre">subprocess.run)</span></code>. A computed import, or a <code class="docutils literal notranslate"><span class="pre">.py</span></code> name computed for a
-loader or a child process, counts as importing it, and so does a file that does not
-parse. A test whose answer can vary by interpreter runs on every interpreter, so the
-rest of <code class="file docutils literal notranslate"><span class="pre">tests/project/</span></code> runs in Unit Tests’ <code class="docutils literal notranslate"><span class="pre">test</span></code> job, with the unit tests,
-under coverage on <code class="docutils literal notranslate"><span class="pre">latest</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">(r</span> <span class="pre">:=</span> <span class="pre">subprocess.run)</span></code>. A computed <code class="docutils literal notranslate"><span class="pre">importlib.import_module</span></code> or <code class="docutils literal notranslate"><span class="pre">__import__</span></code>
+argument, or a <code class="docutils literal notranslate"><span class="pre">.py</span></code> name computed for a loader or a child process, counts as
+importing it, and so does a file that does not parse; a computed <code class="docutils literal notranslate"><span class="pre">patch</span></code>,
+<code class="docutils literal notranslate"><span class="pre">find_spec</span></code> or <code class="docutils literal notranslate"><span class="pre">runpy.run_module</span></code> target does not. A test whose answer can vary
+by interpreter runs on every interpreter, so the rest of <code class="file docutils literal notranslate"><span class="pre">tests/project/</span></code> runs
+in Unit Tests’ <code class="docutils literal notranslate"><span class="pre">test</span></code> job, with the unit tests, under coverage on <code class="docutils literal notranslate"><span class="pre">latest</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">project-tests</span></code> runs the pins on <code class="docutils literal notranslate"><span class="pre">latest</span></code>, on every diff but a docs-only one,
 where <code class="docutils literal notranslate"><span class="pre">test</span></code> skips and it runs all of <code class="file docutils literal notranslate"><span class="pre">tests/project/</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">required-checks</span></code> needs it. Each <code class="docutils literal notranslate"><span class="pre">test</span></code> leg passes each pin as an <code class="docutils literal notranslate"><span class="pre">--ignore</span></code>.
@@ -741,6 +757,8 @@ to check what each does with the answer, and checks that each pin, given an impo
 <a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a> or a comparison of the interpreter, is no pin. A workflow pin parses
 the file through <code class="file docutils literal notranslate"><span class="pre">tests/_workflows.py</span></code>, which parses each text once per process
 and spells the <code class="docutils literal notranslate"><span class="pre">on:</span></code> key as <code class="docutils literal notranslate"><span class="pre">'on'</span></code>, where PyYAML would read a boolean.</p>
+<p><code class="docutils literal notranslate"><span class="pre">sdist-tests</span></code> runs the pins again, as it runs all of <code class="file docutils literal notranslate"><span class="pre">tests/</span></code> from the sdist
+(<a class="reference internal" href="#sdist-tests">Sdist Tests</a>), where each test reading a file the sdist leaves out skips.</p>
 <p><code class="docutils literal notranslate"><span class="pre">project-tests</span></code> and <code class="docutils literal notranslate"><span class="pre">gate</span></code> install the <code class="docutils literal notranslate"><span class="pre">docs</span></code> extra beside <code class="docutils literal notranslate"><span class="pre">test</span></code>, so the pins
 gated on Sphinx, furo or Jinja2 run (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/238">#238</a>). A test skipped for a dependency
 its job lacks still passes, so <code class="file docutils literal notranslate"><span class="pre">tests/project/test_dependency_gates.py</span></code> fails a
@@ -749,41 +767,101 @@ an extra providing it. <code class="file docutils literal notranslate"><span cla
 <code class="docutils literal notranslate"><span class="pre">HAS_*</span></code> flag, bare or through its module, or an inline <code class="docutils literal notranslate"><span class="pre">find_spec</span></code> probe – of a
 <code class="docutils literal notranslate"><span class="pre">skipUnless</span></code> decorating a class, a method or a module-level function, called as an
 attribute or by a name bound only to it, and refuses one reached any other way it
-sees, as through <code class="docutils literal notranslate"><span class="pre">functools.partial</span></code>, a helper, an element of a display, such a
-name off what holds it, a name an import binds to it that the module binds again, or
-a module pytest does not collect, naming its line; but it reads no <code class="docutils literal notranslate"><span class="pre">skipIf</span></code>, no
+sees, as through <code class="docutils literal notranslate"><span class="pre">functools.partial</span></code>, a helper, an element of a display, such a name
+off what holds it, a name an import binds to it that the module binds again, or a
+module pytest does not collect, naming its line; but it reads no <code class="docutils literal notranslate"><span class="pre">skipIf</span></code>, no
 <code class="docutils literal notranslate"><span class="pre">pytest.mark.skipif</span></code>, no skip in a test’s body or <code class="docutils literal notranslate"><span class="pre">setUpClass</span></code>, and no
 <code class="docutils literal notranslate"><span class="pre">skipUnless</span></code> got by a name it cannot spell, through <code class="docutils literal notranslate"><span class="pre">getattr</span></code> reached any way but
 called, as through <code class="docutils literal notranslate"><span class="pre">map</span></code>, a getter it does not read as <code class="docutils literal notranslate"><span class="pre">__getattribute__</span></code>, a
 namespace or a name another module binds, so a dependency gate is such a
 <code class="docutils literal notranslate"><span class="pre">skipUnless</span></code>. A gate it cannot read still gates, on nothing it can name, so the test
 refuses it rather than read it as requiring nothing: one probing a module it cannot
-name, alone or beside probes it can, one calling a <code class="docutils literal notranslate"><span class="pre">def</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code> or <code class="docutils literal notranslate"><span class="pre">lambda</span></code> of
-its module that it does not follow, a flag or module name bound more than once or by a
-scope around the gate, a condition passed through <code class="docutils literal notranslate"><span class="pre">*</span></code> or <code class="docutils literal notranslate"><span class="pre">**</span></code>, and, in a module
-that may rebind its own names, as through <code class="docutils literal notranslate"><span class="pre">globals()</span></code>, <code class="docutils literal notranslate"><span class="pre">setattr</span></code>, <code class="docutils literal notranslate"><span class="pre">exec</span></code> or a
-<a class="reference external" href="https://docs.python.org/3/library/unittest.mock.html#module-unittest.mock" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">unittest.mock</span></code></a> patch of the module or of an object it cannot tell from the
-module, every flag and every name a gate reads (a patch naming its attribute on the
-module itself, only that name). An object it cannot tell from the module is one whose
-chain holds an attribute a store may set to the module, or one an import or a string
-patch finds among the <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> entries the module sets, by an item store,
-<code class="docutils literal notranslate"><span class="pre">setdefault</span></code>, <code class="docutils literal notranslate"><span class="pre">update</span></code> or <code class="docutils literal notranslate"><span class="pre">patch.dict</span></code> (given <code class="docutils literal notranslate"><span class="pre">'sys.modules'</span></code> as a string
-too), <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> reached as <code class="docutils literal notranslate"><span class="pre">getattr(sys,</span> <span class="pre">name)</span></code> too; a patch or store that may
-replace <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> itself, as <code class="docutils literal notranslate"><span class="pre">patch.dict</span></code> of <code class="docutils literal notranslate"><span class="pre">'sys.__dict__'</span></code> may, by a name
-or off a module of this repository too, or a <code class="docutils literal notranslate"><span class="pre">patch.object</span></code> of <code class="docutils literal notranslate"><span class="pre">sys</span></code> given an
-attribute it cannot spell, or <code class="docutils literal notranslate"><span class="pre">__import__</span></code>, <code class="docutils literal notranslate"><span class="pre">import_module</span></code> or <code class="docutils literal notranslate"><span class="pre">resolve_name</span></code>,
-through which an import or a string patch finds a module, sets every entry. A patch of
-the module it does not see reads as patching nothing, and its module docstring lists
-those known, as one another module makes on this one or on a third this one reaches
-the module through, as <code class="docutils literal notranslate"><span class="pre">os.path.m</span> <span class="pre">=</span> <span class="pre">...</span></code>, one made through a patcher a class
-inherits, a function of another module or a method returns, or through an import
-hook, or one through an entry of <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> set by a module that one on the way
-runs other than by an import, as through <code class="docutils literal notranslate"><span class="pre">types.FunctionType</span></code> over <code class="docutils literal notranslate"><span class="pre">compile()</span></code>,
+name, alone or beside probes it can, one whose probe the module may replace or
+redirect, as by a store, a <code class="docutils literal notranslate"><span class="pre">__class__</span></code> or <code class="docutils literal notranslate"><span class="pre">__code__</span></code>, an <code class="docutils literal notranslate"><span class="pre">exec</span></code>, <code class="docutils literal notranslate"><span class="pre">eval</span></code> or
+<code class="docutils literal notranslate"><span class="pre">compile</span></code> reached other than by a call, <code class="docutils literal notranslate"><span class="pre">compile</span></code> off what may be <a class="reference external" href="https://docs.python.org/3/library/builtins.html#module-builtins" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">builtins</span></code></a>
+too, as an alias, <code class="docutils literal notranslate"><span class="pre">print.__self__</span></code>, <code class="docutils literal notranslate"><span class="pre">inspect.builtins</span></code> or an owner it cannot trace
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/550">#550</a>), <code class="docutils literal notranslate"><span class="pre">exec</span></code> or <code class="docutils literal notranslate"><span class="pre">eval</span></code> given the caller’s namespace, code that does so
+given either with a namespace of its own or given <code class="docutils literal notranslate"><span class="pre">compile</span></code>, a string it spells or
+bytes decoding to one, through an f-string, <code class="docutils literal notranslate"><span class="pre">%</span></code>, <code class="docutils literal notranslate"><span class="pre">str.format</span></code>, <code class="docutils literal notranslate"><span class="pre">+</span></code> or
+<code class="docutils literal notranslate"><span class="pre">str.join</span></code> of a display over names bound once to strings too, <code class="docutils literal notranslate"><span class="pre">str()</span></code> of one or a
+call of a <code class="docutils literal notranslate"><span class="pre">def</span></code>, or of a name bound once to a <code class="docutils literal notranslate"><span class="pre">lambda</span></code>, taking nothing that only
+returns one (code it cannot resolve so, as a parameter, a name bound twice, a class
+attribute, <code class="docutils literal notranslate"><span class="pre">str.replace</span></code> or any other call, it does not follow), each builtin it
+calls read as rebound wherever the namespace may bind it, as by a key naming it, a
+<code class="docutils literal notranslate"><span class="pre">**</span></code> splat, a computed key, or a name bound to one that is stored into, updated or
+given to anything but a runner, so that only a display or <code class="docutils literal notranslate"><span class="pre">dict()</span></code> of constant keys
+naming none it calls, or a name bound once to one, lets its calls read, or a use of
+<a class="reference external" href="https://docs.python.org/3/library/sys.html#module-sys" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">sys</span></code></a> or the import machinery, a namespace of either or a value out of it, other
+than a read (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/562">#562</a>), as a module compared other than by <code class="docutils literal notranslate"><span class="pre">is</span></code> or <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">not</span></code> or
+with constants only, since another operand’s method is given it, or given to
+<code class="docutils literal notranslate"><span class="pre">isinstance</span></code> beside a class the module binds other than by an import or stores, or
+in a module that may give a class an <code class="docutils literal notranslate"><span class="pre">__instancecheck__</span></code>, <code class="docutils literal notranslate"><span class="pre">__subclasscheck__</span></code> or
+<code class="docutils literal notranslate"><span class="pre">__subclasshook__</span></code>, by naming one anywhere, by a name it cannot spell, by <code class="docutils literal notranslate"><span class="pre">type()</span></code>
+given a namespace other than a display of string keys or by <code class="docutils literal notranslate"><span class="pre">new_class</span></code> given a
+body, which is given it or its type, a value given to <code class="docutils literal notranslate"><span class="pre">isinstance</span></code> or <code class="docutils literal notranslate"><span class="pre">issubclass</span></code>
+so too, or other than first, a value whose items or keys <code class="docutils literal notranslate"><span class="pre">count</span></code>, <code class="docutils literal notranslate"><span class="pre">index</span></code>,
+<code class="docutils literal notranslate"><span class="pre">__contains__</span></code>, <code class="docutils literal notranslate"><span class="pre">get</span></code> or <code class="docutils literal notranslate"><span class="pre">__getitem__</span></code> compares with anything but a constant, a
+display of them or a name bound once to a string it spells and never stores, a value
+given <code class="docutils literal notranslate"><span class="pre">format</span></code> other than first, a value compared so too, other than on the right of
+<code class="docutils literal notranslate"><span class="pre">in</span></code> beside a string, or a reading builtin the module may rebind, as <code class="docutils literal notranslate"><span class="pre">len</span> <span class="pre">=</span> <span class="pre">...</span></code>,
+<code class="docutils literal notranslate"><span class="pre">exec</span></code>, <code class="docutils literal notranslate"><span class="pre">builtins.print</span> <span class="pre">=</span> <span class="pre">...</span></code>, a <code class="docutils literal notranslate"><span class="pre">__builtins__</span></code> keyword but of the builtin
+runner’s locals, or the string <code class="docutils literal notranslate"><span class="pre">'__builtins__'</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/550">#550</a>), a star import or a
+store through an alias of a namespace, augmented too, or into the builtins an item of
+one or of a copy gives may, though a copy written at its own top level does not, nor
+does a <code class="docutils literal notranslate"><span class="pre">lambda</span></code>’s parameter its body only returns, in a <code class="docutils literal notranslate"><span class="pre">lambda</span></code> naming no
+<code class="docutils literal notranslate"><span class="pre">exec</span></code>, <code class="docutils literal notranslate"><span class="pre">eval</span></code>, <code class="docutils literal notranslate"><span class="pre">compile</span></code>, <code class="docutils literal notranslate"><span class="pre">locals</span></code>, <code class="docutils literal notranslate"><span class="pre">vars</span></code> or <code class="docutils literal notranslate"><span class="pre">globals</span></code>, a probe called
+through a name a star import may bind, a name an import binds to <a class="reference external" href="https://docs.python.org/3/library/sys.html#module-sys" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">sys</span></code></a>, the
+import machinery or a member of either, as <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">importlib</span> <span class="pre">import</span> <span class="pre">util</span></code>, that the
+module binds another way too, as a parameter or a local, a use of the namespace of
+<a class="reference external" href="https://docs.python.org/3/library/builtins.html#module-builtins" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">builtins</span></code></a> or of an owner it cannot trace, as <code class="docutils literal notranslate"><span class="pre">print.__self__.__dict__</span></code> or
+<code class="docutils literal notranslate"><span class="pre">__builtins__</span></code> off anything, other than an item read or <code class="docutils literal notranslate"><span class="pre">get</span></code> by a key it spells,
+read as <code class="docutils literal notranslate"><span class="pre">getattr</span></code> of that key, a <code class="docutils literal notranslate"><span class="pre">copy</span></code> read so, <code class="docutils literal notranslate"><span class="pre">keys</span></code>, <code class="docutils literal notranslate"><span class="pre">in</span></code> or <code class="docutils literal notranslate"><span class="pre">len</span></code>,
+through a name bound to one only where the module reaches neither its own namespace
+nor a frame’s nor spells that name (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/562">#562</a>), an item or <code class="docutils literal notranslate"><span class="pre">get</span></code> by a key it
+cannot spell, or <code class="docutils literal notranslate"><span class="pre">values</span></code> or <code class="docutils literal notranslate"><span class="pre">items</span></code>, of the namespace of <a class="reference external" href="https://docs.python.org/3/library/builtins.html#module-builtins" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">builtins</span></code></a> or of an
+owner it cannot trace, or of any namespace where the <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">meta_path</span></code>,
+<code class="docutils literal notranslate"><span class="pre">path_hooks</span></code> or <code class="docutils literal notranslate"><span class="pre">path_importer_cache</span></code> of what it gives is reached any way but
+reading it, as a read of <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> by an item, <code class="docutils literal notranslate"><span class="pre">len</span></code> or <code class="docutils literal notranslate"><span class="pre">in</span></code> is, since that may
+be <a class="reference external" href="https://docs.python.org/3/library/sys.html#module-sys" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">sys</span></code></a>, as <code class="docutils literal notranslate"><span class="pre">getattr</span></code> by such a key may be, a store, <code class="docutils literal notranslate"><span class="pre">setattr</span></code> or patch of a
+builtin the import machinery loads, as <code class="docutils literal notranslate"><span class="pre">isinstance</span></code>, on what it traces to
+<a class="reference external" href="https://docs.python.org/3/library/builtins.html#module-builtins" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">builtins</span></code></a> or a string naming it, one calling a <code class="docutils literal notranslate"><span class="pre">def</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code> or <code class="docutils literal notranslate"><span class="pre">lambda</span></code>
+of its module that it does not follow, every one in a module reaching <a class="reference external" href="https://docs.python.org/3/library/gc.html#module-gc" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">gc</span></code></a>, which
+finds every namespace, by an import, or a call given, or an item keyed by, a string
+spelling it or a name in it, as <code class="docutils literal notranslate"><span class="pre">import_module('gc')</span></code>, in code a runner is given
+too, a call giving out no object, as <code class="docutils literal notranslate"><span class="pre">gc.collect()</span></code>, included (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/550">#550</a>), a flag
+or module name bound more than once or by a scope around the gate, a condition passed
+through <code class="docutils literal notranslate"><span class="pre">*</span></code> or <code class="docutils literal notranslate"><span class="pre">**</span></code>, and, in a module that may rebind its own names, as through
+<code class="docutils literal notranslate"><span class="pre">globals()</span></code>, <code class="docutils literal notranslate"><span class="pre">setattr</span></code>, <code class="docutils literal notranslate"><span class="pre">exec</span></code> or a <a class="reference external" href="https://docs.python.org/3/library/unittest.mock.html#module-unittest.mock" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">unittest.mock</span></code></a> patch of the module or
+of an object it cannot tell from the module, every flag and every name a gate reads (a
+patch naming its attribute on the module itself, only that name). An object it cannot
+tell from the module is one whose chain holds an attribute a store may set to the
+module, or one an import or a string patch finds among the <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> entries the
+module sets, by an item store, <code class="docutils literal notranslate"><span class="pre">setdefault</span></code>, <code class="docutils literal notranslate"><span class="pre">update</span></code> or <code class="docutils literal notranslate"><span class="pre">patch.dict</span></code> (given
+<code class="docutils literal notranslate"><span class="pre">'sys.modules'</span></code> as a string too), <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> reached as <code class="docutils literal notranslate"><span class="pre">getattr(sys,</span> <span class="pre">name)</span></code>
+too; a patch or store that may replace <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> itself, as <code class="docutils literal notranslate"><span class="pre">patch.dict</span></code> of
+<code class="docutils literal notranslate"><span class="pre">'sys.__dict__'</span></code> may, by a name or off a module of this repository too, or a
+<code class="docutils literal notranslate"><span class="pre">patch.object</span></code> of <code class="docutils literal notranslate"><span class="pre">sys</span></code> given an attribute it cannot spell, or <code class="docutils literal notranslate"><span class="pre">__import__</span></code>,
+<code class="docutils literal notranslate"><span class="pre">import_module</span></code> or <code class="docutils literal notranslate"><span class="pre">resolve_name</span></code>, through which an import or a string patch finds
+a module, sets every entry. A patch of the module it does not see reads as patching
+nothing, and its module docstring lists those known, as one another module makes on
+this one where this one does not run it, or on a third this one reaches the module
+through, as <code class="docutils literal notranslate"><span class="pre">os.path.m</span> <span class="pre">=</span> <span class="pre">...</span></code>, one made through a patcher a class inherits, a
+function of another module or a method returns, or through an import hook, or one
+through an entry of <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> set by a module that one on the way runs other
+than by an import, as through <code class="docutils literal notranslate"><span class="pre">types.FunctionType</span></code> over <code class="docutils literal notranslate"><span class="pre">compile()</span></code>,
 <a class="reference external" href="https://docs.python.org/3/library/unittest.html#module-unittest" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">unittest</span></code></a>’s <code class="docutils literal notranslate"><span class="pre">loadTestsFromName</span></code>, <code class="docutils literal notranslate"><span class="pre">pytest.importorskip</span></code> or <code class="docutils literal notranslate"><span class="pre">pydoc.locate</span></code>
-of <code class="docutils literal notranslate"><span class="pre">importlib.import_module</span></code>.
-A flag whose condition is not a distribution is named in <code class="docutils literal notranslate"><span class="pre">NON_DISTRIBUTION_FLAGS</span></code>
-instead, and <code class="docutils literal notranslate"><span class="pre">DEPENDENCY_GATE_EXCLUSIONS</span></code> holds the gaps kept on purpose, each with
-its reason.</p>
+of <code class="docutils literal notranslate"><span class="pre">importlib.import_module</span></code>. <code class="file docutils literal notranslate"><span class="pre">tests/_dependency_gates.py</span></code> reads a test module
+as written, so a reach routed through other code is outside it: another module’s
+attribute or a call’s result other than those named here, as <code class="docutils literal notranslate"><span class="pre">timeit.gc</span></code> or
+<code class="docutils literal notranslate"><span class="pre">functools.partial(__import__,</span> <span class="pre">'sys')()</span></code>, a frame’s <code class="docutils literal notranslate"><span class="pre">f_builtins</span></code>, or a string
+another module runs, as <code class="docutils literal notranslate"><span class="pre">timeit.timeit</span></code> does; and <code class="docutils literal notranslate"><span class="pre">patch.multiple</span></code> given a string
+target reads as setting a member of <a class="reference external" href="https://docs.python.org/3/library/sys.html#module-sys" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">sys</span></code></a> or the import machinery only where it
+is a part of a probe’s chain, what <code class="docutils literal notranslate"><span class="pre">**</span></code> gives, <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code>, <code class="docutils literal notranslate"><span class="pre">__import__</span></code>,
+<code class="docutils literal notranslate"><span class="pre">import_module</span></code> or <code class="docutils literal notranslate"><span class="pre">resolve_name</span></code>, and a builtin the import machinery loads only
+where the string names <a class="reference external" href="https://docs.python.org/3/library/builtins.html#module-builtins" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">builtins</span></code></a>, so <code class="docutils literal notranslate"><span class="pre">patch.multiple('sys',</span> <span class="pre">meta_path=[])</span></code>
+reads, as <code class="docutils literal notranslate"><span class="pre">patch.dict</span></code> given <code class="docutils literal notranslate"><span class="pre">'os.__builtins__'</span></code> does (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/550">#550</a>). A flag whose
+condition is not a distribution is named in <code class="docutils literal notranslate"><span class="pre">NON_DISTRIBUTION_FLAGS</span></code> instead, and
+<code class="docutils literal notranslate"><span class="pre">DEPENDENCY_GATE_EXCLUSIONS</span></code> holds the gaps kept on purpose, each with its reason.</p>
 <p><code class="docutils literal notranslate"><span class="pre">gate-only:</span> <span class="pre">true</span></code>, the input a calling workflow passes, runs the <code class="docutils literal notranslate"><span class="pre">gate</span></code> job alone:
 the full suite, the pins included, on <code class="docutils literal notranslate"><span class="pre">latest</span></code>. GitHub Pages calls it so on a
 scheduled or manual run, and Create Release as its release test gate
@@ -792,16 +870,43 @@ scheduled or manual run, and Create Release as its release test gate
 <section id="workflow-scripts">
 <h2>Workflow Scripts<a class="headerlink" href="#workflow-scripts" title="Link to this heading">¶</a></h2>
 <p>Most steps run their logic from a <code class="file docutils literal notranslate"><span class="pre">util/</span></code> script, whose docstring names the
-step and which a test under <code class="file docutils literal notranslate"><span class="pre">tests/project/</span></code> drives. A script a job runs before
-any setup-python step, on the runner’s own <code class="docutils literal notranslate"><span class="pre">python3</span></code>, is standard library only.
+step and which a test under <code class="file docutils literal notranslate"><span class="pre">tests/project/</span></code> drives.
 <code class="file docutils literal notranslate"><span class="pre">util/_actions.py</span></code> holds the plumbing they share: workflow commands,
 <code class="docutils literal notranslate"><span class="pre">$GITHUB_OUTPUT</span></code> and <code class="docutils literal notranslate"><span class="pre">$GITHUB_STEP_SUMMARY</span></code> writes. <code class="docutils literal notranslate"><span class="pre">util/python_versions.py</span></code>
 gives every matrix and every single-interpreter job its version, from
-<code class="file docutils literal notranslate"><span class="pre">.github/python-versions.toml</span></code> (<a class="reference internal" href="#python-versions">Python Versions</a>). Create Release’s <code class="docutils literal notranslate"><span class="pre">pypi</span></code>
-legs run scripts on each of their interpreters, the floor’s included, so each Python
-Compatibility leg compiles <code class="file docutils literal notranslate"><span class="pre">util/</span></code> in its <code class="docutils literal notranslate"><span class="pre">Compile</span> <span class="pre">the</span> <span class="pre">util</span> <span class="pre">scripts</span></code> step, as
-<code class="docutils literal notranslate"><span class="pre">Verify</span> <span class="pre">package</span></code> compiles <a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a>, and
-<code class="file docutils literal notranslate"><span class="pre">tests/project/test_compat_util_floor.py</span></code> pins it (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/428">#428</a>).</p>
+<code class="file docutils literal notranslate"><span class="pre">.github/python-versions.toml</span></code> (<a class="reference internal" href="#python-versions">Python Versions</a>).</p>
+<p><code class="file docutils literal notranslate"><span class="pre">util/</span></code> has two floors, set by the Python each script runs on (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/586">#586</a>,
+PyPCAPKit’s design). A script that a matrix leg’s own Python runs, or a runner image’s
+own <code class="docutils literal notranslate"><span class="pre">python3</span></code> before any setup-python, or conda’s base <code class="docutils literal notranslate"><span class="pre">python</span></code>, keeps to 3.11’s
+syntax, the oldest version <code class="file docutils literal notranslate"><span class="pre">.github/python-versions.toml</span></code> holds, and imports
+only the standard library and other such scripts, with one exception:
+<code class="file docutils literal notranslate"><span class="pre">util/update_python_versions.py</span></code> imports <code class="docutils literal notranslate"><span class="pre">requests</span></code> and <code class="docutils literal notranslate"><span class="pre">yaml</span></code> in the
+functions its <code class="docutils literal notranslate"><span class="pre">update</span></code> command calls, which only setup-python’s <code class="docutils literal notranslate"><span class="pre">latest</span></code> runs. The
+images’ Pythons differ by label, and a <code class="docutils literal notranslate"><span class="pre">-latest</span></code> label can name the older image
+while it migrates.
+<code class="file docutils literal notranslate"><span class="pre">util/_actions.py</span></code> is one, as they import it. Every other script runs only on
+setup-python’s <code class="docutils literal notranslate"><span class="pre">latest</span></code>, or by hand, and may use that Python’s standard library and
+typing but no syntax 3.11 cannot parse, since <code class="file docutils literal notranslate"><span class="pre">tests/_pins.py</span></code> and the
+dependency reader in <code class="file docutils literal notranslate"><span class="pre">tests/_dependency_gates.py</span></code> take a script they cannot
+parse on a leg’s Python for one that varies or reaches anything, without a word; a
+test that loads or runs one calls <code class="docutils literal notranslate"><span class="pre">skip_unless_util_latest()</span></code> from
+<code class="file docutils literal notranslate"><span class="pre">tests/_util_floors.py</span></code>, which skips it on an older Python.
+<code class="docutils literal notranslate"><span class="pre">UTIL_FLOOR_SCRIPTS</span></code> there lists the 3.11 scripts, each with its reason;
+<code class="file docutils literal notranslate"><span class="pre">tests/project/test_requires_python_floor.py</span></code> derives the set from the
+workflows, so a workflow running a script outside it on such a Python fails it, as
+does a step running one on a Python the derivation cannot place (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/593">#593</a>); the
+module also parses each script at the 3.11 floor with
+<code class="docutils literal notranslate"><span class="pre">ast.parse(...,</span> <span class="pre">feature_version=...)</span></code>. That is best-effort on a newer interpreter,
+which reads <span class="target" id="index-0"></span><a class="pep reference external" href="https://peps.python.org/pep-0701/"><strong>PEP 701</strong></a>’s f-strings, so the authoritative check of every script’s
+grammar is <code class="docutils literal notranslate"><span class="pre">Compile</span> <span class="pre">the</span> <span class="pre">util</span> <span class="pre">scripts</span></code> in <code class="docutils literal notranslate"><span class="pre">python-compatibility.yml</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">compatibility</span></code> job: on every leg, once the install succeeded, it runs
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">compileall</span> <span class="pre">-q</span> <span class="pre">-f</span> <span class="pre">util</span></code>, as <code class="docutils literal notranslate"><span class="pre">Verify</span> <span class="pre">package</span></code> compiles <a class="reference internal" href="../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a>
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/428">#428</a>), so 3.11’s own parser reads each script (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/595">#595</a>), and
+<code class="file docutils literal notranslate"><span class="pre">tests/project/test_compat_util_floor.py</span></code> fails if the step leaves one out.
+Both steps set <code class="docutils literal notranslate"><span class="pre">PYTHONWARNINGS=error::SyntaxWarning</span></code>, so a <code class="docutils literal notranslate"><span class="pre">SyntaxWarning</span></code> fails
+the compile (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/585">#585</a>): an invalid escape does from 3.12, and a <code class="docutils literal notranslate"><span class="pre">return</span></code> in
+<code class="docutils literal notranslate"><span class="pre">finally</span></code> from 3.14. <code class="docutils literal notranslate"><span class="pre">-f</span></code> compiles a module whose <code class="file docutils literal notranslate"><span class="pre">.pyc</span></code> is fresh too, which
+would otherwise warn of nothing.</p>
 </section>
 <section id="ci-reports">
 <h2>CI Reports<a class="headerlink" href="#ci-reports" title="Link to this heading">¶</a></h2>
@@ -826,7 +931,8 @@ verdict, to <code class="docutils literal notranslate"><span class="pre">lint:</
 <li><p><strong>GitHub Pages</strong>’ <code class="docutils literal notranslate"><span class="pre">discussion</span></code> job posts the gate’s, the build’s and the
 publish’s results to <code class="docutils literal notranslate"><span class="pre">deploy-pages:</span> <span class="pre">documentation</span> <span class="pre">build</span> <span class="pre">report</span></code>: as <code class="docutils literal notranslate"><span class="pre">push</span></code> on
 a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> whose build ran, as <code class="docutils literal notranslate"><span class="pre">scheduled</span></code> on the schedule, and never on
-a pull request or a dispatch (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/203">#203</a>).</p></li>
+a pull request or a dispatch (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/203">#203</a>). A gate that did not complete, which
+holds the build, gives the report its status (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/567">#567</a>).</p></li>
 </ul>
 <p><strong>The report ends in each job’s summary</strong>, one <code class="docutils literal notranslate"><span class="pre">&lt;details&gt;</span></code> block a job, in the check
 suite’s order (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/436">#436</a>). GitHub serves no job summary through its API, so a step
@@ -958,8 +1064,9 @@ under that event, without persisted credentials, and reads the version from
 backfills only with its <code class="docutils literal notranslate"><span class="pre">dry_run</span></code> input unticked, else reporting what it would
 change. A backfill takes the items without a milestone above <code class="docutils literal notranslate"><span class="pre">backfill_bound</span></code> in
 <code class="file docutils literal notranslate"><span class="pre">util/milestone.py</span></code>, and none where no release precedes; a pull request into
-<code class="docutils literal notranslate"><span class="pre">main</span></code> among them brings the issues it closes, as a run on it does, even one at
-or below the bound or holding a milestone.</p></li>
+<code class="docutils literal notranslate"><span class="pre">main</span></code> among them brings the issues it closes while that file’s <code class="docutils literal notranslate"><span class="pre">PATCH_PLANNED</span></code>
+is on (<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>), as a run on it does, even one at or below the bound or
+holding a milestone.</p></li>
 <li><p><strong>Project Status</strong> writes the board’s Status field, and each open issue’s own
 status, with <code class="docutils literal notranslate"><span class="pre">PROJECT_TOKEN</span></code>, a classic token with the
 <code class="docutils literal notranslate"><span class="pre">project</span></code> and <code class="docutils literal notranslate"><span class="pre">repo</span></code> scopes, since <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> cannot write a user-owned
@@ -991,15 +1098,15 @@ rewrite changes something that no open pull request from <code class="docutils l
 already proposes: with the App’s token, it pushes that branch and opens or updates one
 pull request, whose body lists each change, why, and the ruleset contexts to edit by
 hand. Its checkout keeps no token, so the push goes through <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">setup-git</span></code>
-(<a class="reference internal" href="#workflow-hardening">Workflow Hardening</a>). It never pushes <code class="docutils literal notranslate"><span class="pre">main</span></code> or edits a ruleset. Where
-<code class="docutils literal notranslate"><span class="pre">bot/python-versions</span></code> holds a commit Python Versions did not make and its open pull
-request does not already propose the rewrite, <code class="docutils literal notranslate"><span class="pre">detect</span></code> fails rather than overwrite
-the branch, and <code class="docutils literal notranslate"><span class="pre">pr</span></code> does not run until that pull request is merged or closed or the
-branch is deleted. Where no pull request from the branch is open, as its last was
-merged or closed, <code class="docutils literal notranslate"><span class="pre">pr</span></code> restarts it from <code class="docutils literal notranslate"><span class="pre">main</span></code>. Where moving the branch would
-change a workflow file <code class="docutils literal notranslate"><span class="pre">main</span></code> changed since, which the App’s token cannot push,
-<code class="docutils literal notranslate"><span class="pre">pr</span></code> deletes the branch and pushes it afresh, which closes its open pull request
-and opens a new one.</p>
+(<a class="reference internal" href="#workflow-hardening">Workflow Hardening</a>). It never pushes <code class="docutils literal notranslate"><span class="pre">main</span></code> or edits a ruleset. Where the
+rewrite changes something and <code class="docutils literal notranslate"><span class="pre">bot/python-versions</span></code> holds a commit Python Versions
+did not make and its open pull request does not already propose the rewrite,
+<code class="docutils literal notranslate"><span class="pre">detect</span></code> fails rather than overwrite the branch, and <code class="docutils literal notranslate"><span class="pre">pr</span></code> does not run until that
+pull request is merged or closed or the branch is deleted. Where no pull request from
+the branch is open, as its last was merged or closed, <code class="docutils literal notranslate"><span class="pre">pr</span></code> restarts it from
+<code class="docutils literal notranslate"><span class="pre">main</span></code>. Where moving the branch would change a workflow file <code class="docutils literal notranslate"><span class="pre">main</span></code> changed since,
+which the App’s token cannot push, <code class="docutils literal notranslate"><span class="pre">pr</span></code> deletes the branch and pushes it afresh,
+which closes its open pull request and opens a new one.</p>
 </section>
 <section id="issue-and-pr-kinds">
 <h2>Issue and PR Kinds<a class="headerlink" href="#issue-and-pr-kinds" title="Link to this heading">¶</a></h2>
@@ -1123,7 +1230,10 @@ from the <code class="docutils literal notranslate"><span class="pre">gh-pages</
 (<a class="reference internal" href="#the-graph">The Graph</a>), on a pull request into <code class="docutils literal notranslate"><span class="pre">main</span></code> or <code class="docutils literal notranslate"><span class="pre">develop</span></code> that changes more than
 <code class="file docutils literal notranslate"><span class="pre">tests/</span></code>, on the Saturday schedule and on a dispatch. <code class="docutils literal notranslate"><span class="pre">publish-pages</span></code>
 deploys every build but a pull request’s and a dispatch’s; a dispatch keeps its site
-as the <code class="docutils literal notranslate"><span class="pre">pages-html-&lt;attempt&gt;</span></code> artifact.</p>
+as the <code class="docutils literal notranslate"><span class="pre">pages-html-&lt;attempt&gt;</span></code> artifact. <code class="docutils literal notranslate"><span class="pre">deploy-pages</span></code> builds only on a result of
+<code class="docutils literal notranslate"><span class="pre">success</span></code> or <code class="docutils literal notranslate"><span class="pre">skipped</span></code> from <code class="docutils literal notranslate"><span class="pre">gate</span></code>, the call to Unit Tests that runs only on the
+schedule and a dispatch (<a class="reference internal" href="#id1">Project Pins</a>): any other, the undocumented <code class="docutils literal notranslate"><span class="pre">abandoned</span></code>
+of a gate no runner acquired among them, holds the build (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/567">#567</a>).</p>
 <p><strong>Read the Docs</strong> builds each version from the <code class="file docutils literal notranslate"><span class="pre">.readthedocs.yaml</span></code> in its own
 tree, installing as the Pages build does, and its <code class="docutils literal notranslate"><span class="pre">stable</span></code> from the <code class="docutils literal notranslate"><span class="pre">stable</span></code>
 branch (<a class="reference internal" href="#stable-branch">Stable Branch</a>); <code class="file docutils literal notranslate"><span class="pre">docs/source/conf.py</span></code> takes the canonical URL from
@@ -1246,7 +1356,7 @@ it.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../_static/documentation_options.js?v=2a705162"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

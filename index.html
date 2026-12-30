@@ -7,12 +7,13 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://jarryshaw.github.io/DictDumper/index.html" />
 <meta property="og:site_name" content="DictDumper" />
-<meta property="og:description" content="DictDumper is an open source Python library that writes dict contents to a file as a stream of named blocks, in JSON, Apple property list or tree-view text. The file is a complete document after ev..." />
-<meta name="description" content="DictDumper is an open source Python library that writes dict contents to a file as a stream of named blocks, in JSON, Apple property list or tree-view text. The file is a complete document after ev..." />
+<meta property="og:description" content="DictDumper is an open source Python library that writes dict contents to a file as a stream of named blocks, in JSON, JSON Lines, Apple property list, TOML, tree-view text or YAML. The file is a co..." />
+<meta name="description" content="DictDumper is an open source Python library that writes dict contents to a file as a stream of named blocks, in JSON, JSON Lines, Apple property list, TOML, tree-view text or YAML. The file is a co..." />
 <link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="DictDumper Package" href="dictdumper.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/index.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="#">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/index.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/index.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/index.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/index.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -338,8 +346,8 @@
           <section id="dictdumper-stream-formatted-output-dumper">
 <h1>DictDumper - Stream Formatted Output Dumper<a class="headerlink" href="#dictdumper-stream-formatted-output-dumper" title="Link to this heading">¶</a></h1>
 <p>DictDumper is an open source Python library that writes <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> contents
-to a file as a stream of named blocks, in JSON, Apple property list or tree-view
-text. The file is a complete document after every block.</p>
+to a file as a stream of named blocks, in JSON, JSON Lines, Apple property list,
+TOML, tree-view text or YAML. The file is a complete document after every block.</p>
 <div class="admonition important">
 <p class="admonition-title">Important</p>
 <p>DictDumper requires <strong>Python 3.11</strong> or later. CI tests CPython 3.11–3.15 and
@@ -369,17 +377,26 @@ class:</p>
 <tr class="row-even"><td><p><a class="reference internal" href="dictdumper.formats.json.html#dictdumper.formats.json.JSON" title="dictdumper.formats.json.JSON"><code class="xref py py-class docutils literal notranslate"><span class="pre">JSON</span></code></a></p></td>
 <td><p>JSON</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST" title="dictdumper.formats.plist.PLIST"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLIST</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="dictdumper.formats.jsonl.html#dictdumper.formats.jsonl.JSONL" title="dictdumper.formats.jsonl.JSONL"><code class="xref py py-class docutils literal notranslate"><span class="pre">JSONL</span></code></a></p></td>
+<td><p>JSON Lines, a block to a line</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST" title="dictdumper.formats.plist.PLIST"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLIST</span></code></a></p></td>
 <td><p>Apple property list, in its XML form</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="dictdumper.formats.toml.html#dictdumper.formats.toml.TOML" title="dictdumper.formats.toml.TOML"><code class="xref py py-class docutils literal notranslate"><span class="pre">TOML</span></code></a></p></td>
+<td><p>TOML, a block to a table</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="dictdumper.formats.tree.html#dictdumper.formats.tree.Tree" title="dictdumper.formats.tree.Tree"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tree</span></code></a></p></td>
 <td><p>tree-view text</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="dictdumper.formats.xml.html#dictdumper.formats.xml.XML" title="dictdumper.formats.xml.XML"><code class="xref py py-class docutils literal notranslate"><span class="pre">XML</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="dictdumper.formats.yaml.html#dictdumper.formats.yaml.YAML" title="dictdumper.formats.yaml.YAML"><code class="xref py py-class docutils literal notranslate"><span class="pre">YAML</span></code></a></p></td>
+<td><p>a YAML stream, a block to a document</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="dictdumper.formats.xml.html#dictdumper.formats.xml.XML" title="dictdumper.formats.xml.XML"><code class="xref py py-class docutils literal notranslate"><span class="pre">XML</span></code></a></p></td>
 <td><p>nothing itself: the base class of <a class="reference internal" href="dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST" title="dictdumper.formats.plist.PLIST"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLIST</span></code></a>, for
 XML-based formats</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="dictdumper.dumper.html#dictdumper.dumper.Dumper" title="dictdumper.dumper.Dumper"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dumper</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="dictdumper.dumper.html#dictdumper.dumper.Dumper" title="dictdumper.dumper.Dumper"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dumper</span></code></a></p></td>
 <td><p>nothing itself: the base class a new format subclasses</p></td>
 </tr>
 </tbody>
@@ -530,7 +547,7 @@ pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </s
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

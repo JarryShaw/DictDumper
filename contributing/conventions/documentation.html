@@ -11,8 +11,9 @@
 <meta name="description" content="Rules for the documentation itself: the reStructuredText under docs/source/, the dictdumper docstrings the API reference renders from, and the Markdown files outside it. As on Running the Repositor..." />
 <link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Testing a Change" href="test-coverage.html"><link rel="prev" title="Running the Repository" href="process.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/conventions/documentation.html">
+        <link rel="prefetch" href="../../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Writing the Documentation - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/conventions/documentation.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/conventions/documentation.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/contributing/conventions/documentation.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/conventions/documentation.html">v1.1.0</a></li>
     <li><a href="../../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -442,6 +450,9 @@ absolute <code class="docutils literal notranslate"><span class="pre">blob/main<
 <code class="file docutils literal notranslate"><span class="pre">tests/project/test_docs_diagram_sources_unit.py</span></code> fails on a relative link,
 one off <code class="docutils literal notranslate"><span class="pre">main</span></code> and one naming no file (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/272">#272</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/291">#291</a>).</p></li>
 </ul>
+<p><strong>The logo is the owner’s artwork, not a diagram</strong>: <code class="file docutils literal notranslate"><span class="pre">docs/DictDumper.svg</span></code> and its
+PNG, <code class="file docutils literal notranslate"><span class="pre">docs/DictDumper.png</span></code>, sit outside the draw.io, source and dark-twin rules
+above (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/579">#579</a>).</p>
 <p><strong>Every diagram is vertical</strong>, of either kind, because a horizontal one renders too
 small to read. Vertical means the flow runs top to bottom. Where a vertical layout
 runs wide or piles up its labels, regroup it, break its long labels or split it –
@@ -621,11 +632,13 @@ regression and the one that fixed it get one each.
 A change to which exception a call raises is recorded too, where both releases refuse
 the call, though it is not breaking (<a class="reference internal" href="process.html#process"><span class="std std-ref">Running the Repository</span></a>): a <code class="docutils literal notranslate"><span class="pre">versionchanged</span></code> on the object
 and a clause on the release’s changelog page, as the owner ruled on <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/533">#533</a>.</p>
-<p><strong>A directive names a final or post release</strong>, not a pre-release, which is a test
-release pip skips unless asked for it: a release with a page under
-<code class="file docutils literal notranslate"><span class="pre">docs/source/changelog/</span></code>, a post-release such a page names with its date, or the
-release in progress, and <code class="file docutils literal notranslate"><span class="pre">tests/project/test_docs_version_directives_unit.py</span></code> fails
-on any other (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/227">#227</a>). <strong>An object keeps the first such release that shipped it,
+<p><strong>A directive names a release</strong>: a changelog page’s, a post-release such a page names
+with its date, the release <code class="docutils literal notranslate"><span class="pre">__version__</span></code> leads up to or the patch, minor or major one
+after it, since a directive may name the release in progress before its page exists;
+never a pre-release, a development release or a version that never shipped
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/227">#227</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/564">#564</a>). <code class="file docutils literal notranslate"><span class="pre">tests/project/test_docs_version_directives_unit.py</span></code>
+fails on any other in a <a class="reference internal" href="../../dictdumper.html#module-dictdumper" title="dictdumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper</span></code></a> module or on a page under
+<code class="file docutils literal notranslate"><span class="pre">docs/source/</span></code>. <strong>An object keeps the first such release that shipped it,
 wherever it has moved since</strong>, and each move is recorded once, on the page of the module
 it moved to, which carries no other <code class="docutils literal notranslate"><span class="pre">versionadded</span></code> for that release. <strong>A name shipped
 with a leading underscore and made public without it counts as new in the release that
@@ -753,7 +766,7 @@ Kinds workflow proposes the rewrite (<a class="reference internal" href="../work
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../../_static/documentation_options.js?v=2a705162"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

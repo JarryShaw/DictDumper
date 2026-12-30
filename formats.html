@@ -7,12 +7,13 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://jarryshaw.github.io/DictDumper/formats.html" />
 <meta property="og:site_name" content="DictDumper" />
-<meta property="og:description" content="What each dumper writes a Python value as. A JSON or PLIST cell is ✅ where the format’s reader, json.load() or plistlib.load(), reads the value back equal and of its own type, and ❌ where it does n..." />
-<meta name="description" content="What each dumper writes a Python value as. A JSON or PLIST cell is ✅ where the format’s reader, json.load() or plistlib.load(), reads the value back equal and of its own type, and ❌ where it does n..." />
+<meta property="og:description" content="What each dumper writes a Python value as. A JSON, PLIST, TOML or YAML cell is ✅ where the format’s reader, json.load(), plistlib.load(), tomllib.load() or PyYAML’s safe_load, reads the value back ..." />
+<meta name="description" content="What each dumper writes a Python value as. A JSON, PLIST, TOML or YAML cell is ✅ where the format’s reader, json.load(), plistlib.load(), tomllib.load() or PyYAML’s safe_load, reads the value back ..." />
 <link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Customisation &amp; Extensions" href="ext.html"><link rel="prev" title="Usage" href="usage.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/formats.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Type Mappings - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/formats.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/formats.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/formats.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/formats.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -337,67 +345,89 @@
         <article role="main" id="furo-main-content">
           <section id="type-mappings">
 <h1>Type Mappings<a class="headerlink" href="#type-mappings" title="Link to this heading">¶</a></h1>
-<p>What each dumper writes a Python value as. A JSON or PLIST cell is ✅ where the
-format’s reader, <a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a> or <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#plistlib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">plistlib.load()</span></code></a>, reads the value back
-equal and of its own type, and ❌ where it does not, naming what the file holds
-instead. Tree has no reader, so a Tree cell is ✅ where Tree writes the value in a
-form of its own, and ❌ where it writes it as a record, its <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a> or another
-type’s form, or escapes it.</p>
+<p>What each dumper writes a Python value as. A JSON, PLIST, TOML or YAML cell is ✅
+where the format’s reader, <a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#plistlib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">plistlib.load()</span></code></a>,
+<a class="reference external" href="https://docs.python.org/3/library/tomllib.html#tomllib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">tomllib.load()</span></code></a> or PyYAML’s <code class="docutils literal notranslate"><span class="pre">safe_load</span></code>, reads the value back equal and of
+its own type, and ❌ where it does not, naming what the file holds instead. JSON
+Lines writes each value as JSON does. Tree has no reader, so a Tree cell is ✅
+where Tree writes the value in a form of its own, and ❌ where it writes it as a
+record, its <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a> or another type’s form, or escapes it.</p>
 <p>A subclass the table does not name is written as its nearest base in the table is,
 since a value takes the entry of the first type in its MRO that has one
-(<a class="reference internal" href="contributing/conventions/registry.html#registry"><span class="std std-ref">The Type Registry</span></a>).</p>
+(<a class="reference internal" href="contributing/conventions/registry.html#registry"><span class="std std-ref">The Type Registry</span></a>). The <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> row, and the <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#sentinel" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">sentinel</span></code></a> in the
+<a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Ellipsis</span></code></a> row, hold from Python 3.15, which builds the two types in.</p>
 <div class="table-wrapper colwidths-given docutils container" id="type-table">
 <table class="docutils align-default" id="type-table">
 <colgroup>
-<col style="width: 46.0%" />
-<col style="width: 18.0%" />
-<col style="width: 18.0%" />
-<col style="width: 18.0%" />
+<col style="width: 35.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
 </colgroup>
 <thead>
 <tr class="row-odd"><th class="head"><p>Type</p></th>
 <th class="head"><p>JSON</p></th>
 <th class="head"><p>PLIST</p></th>
+<th class="head"><p>TOML</p></th>
 <th class="head"><p>Tree</p></th>
+<th class="head"><p>YAML</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></p></td>
 <td><p>✅ string</p></td>
 <td><p>✅ string</p></td>
+<td><p>✅ string</p></td>
 <td><p>✅ text</p></td>
+<td><p>✅ string</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding a lone surrogate</p></td>
 <td><p>✅ string</p></td>
 <td><p>❌ data, surrogatepass</p></td>
+<td><p>❌ string, escaped</p></td>
 <td><p>❌ text, escaped</p></td>
+<td><p>❌ string, escaped</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding a high surrogate directly before a low one</p></td>
 <td><p>❌ string, paired</p></td>
 <td><p>❌ data, surrogatepass</p></td>
+<td><p>❌ string, escaped</p></td>
 <td><p>❌ text, escaped</p></td>
+<td><p>❌ string, escaped</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding a control character XML forbids</p></td>
 <td><p>✅ string</p></td>
 <td><p>❌ data, UTF-8</p></td>
+<td><p>✅ string</p></td>
 <td><p>❌ text, escaped</p></td>
+<td><p>✅ string</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding another code point XML forbids</p></td>
 <td><p>✅ string</p></td>
 <td><p>❌ data, UTF-8</p></td>
+<td><p>✅ string</p></td>
 <td><p>❌ text, escaped</p></td>
+<td><p>✅ string</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding another character Tree escapes</p></td>
 <td><p>✅ string</p></td>
 <td><p>✅ string</p></td>
+<td><p>✅ string</p></td>
 <td><p>❌ text, escaped</p></td>
+<td><p>✅ string</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a></p></td>
 <td><p>❌ record</p></td>
 <td><p>✅ data</p></td>
+<td><p>❌ record</p></td>
 <td><p>✅ hex</p></td>
+<td><p>✅ binary</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytearray" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytearray</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#memoryview" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">memoryview</span></code></a></p></td>
+<td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
@@ -406,158 +436,236 @@ since a value takes the entry of the first type in its MRO that has one
 <td><p>✅ boolean</p></td>
 <td><p>✅ boolean</p></td>
 <td><p>✅ boolean</p></td>
+<td><p>✅ boolean</p></td>
+<td><p>✅ boolean</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></p></td>
 <td><p>✅ number</p></td>
 <td><p>✅ integer</p></td>
+<td><p>✅ integer</p></td>
 <td><p>✅ number</p></td>
+<td><p>✅ integer</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a></p></td>
 <td><p>✅ number</p></td>
 <td><p>✅ real</p></td>
+<td><p>✅ float</p></td>
 <td><p>✅ number</p></td>
+<td><p>✅ float</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>, NaN or infinite</p></td>
 <td><p>❌ record</p></td>
 <td><p>✅ real</p></td>
+<td><p>✅ float</p></td>
 <td><p>✅ number</p></td>
+<td><p>✅ float</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a></p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>✅ number</p></td>
+<td><p>❌ record</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">None</span></code></a></p></td>
 <td><p>✅ null</p></td>
 <td><p>❌ record</p></td>
+<td><p>❌ left out</p></td>
 <td><p>✅ NIL</p></td>
+<td><p>✅ null</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a></p></td>
 <td><p>✅ array</p></td>
 <td><p>✅ array</p></td>
+<td><p>✅ array</p></td>
 <td><p>✅ list</p></td>
+<td><p>✅ sequence</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> keyed by <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></p></td>
 <td><p>✅ object</p></td>
 <td><p>✅ dict</p></td>
+<td><p>✅ table</p></td>
 <td><p>✅ branch</p></td>
+<td><p>✅ mapping</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> keyed by <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding a lone surrogate</p></td>
 <td><p>✅ object</p></td>
 <td><p>❌ dict, keys escaped</p></td>
+<td><p>❌ table, keys escaped</p></td>
 <td><p>❌ branch, keys escaped</p></td>
+<td><p>❌ mapping, keys escaped</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> keyed by <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding a high surrogate directly before a low one</p></td>
 <td><p>❌ object, keys paired</p></td>
 <td><p>❌ dict, keys escaped</p></td>
+<td><p>❌ table, keys escaped</p></td>
 <td><p>❌ branch, keys escaped</p></td>
+<td><p>❌ mapping, keys escaped</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> keyed by <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding a control character XML forbids</p></td>
 <td><p>✅ object</p></td>
 <td><p>❌ dict, keys escaped</p></td>
+<td><p>✅ table</p></td>
 <td><p>❌ branch, keys escaped</p></td>
+<td><p>✅ mapping</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> keyed by <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding another code point XML forbids</p></td>
 <td><p>✅ object</p></td>
 <td><p>❌ dict, keys escaped</p></td>
+<td><p>✅ table</p></td>
 <td><p>❌ branch, keys escaped</p></td>
+<td><p>✅ mapping</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> keyed by <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> holding another character Tree escapes</p></td>
 <td><p>✅ object</p></td>
 <td><p>✅ dict</p></td>
+<td><p>✅ table</p></td>
 <td><p>❌ branch, keys escaped</p></td>
+<td><p>✅ mapping</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> keyed by another type</p></td>
 <td><p>❌ object, keys as text</p></td>
 <td><p>❌ dict, keys as text</p></td>
+<td><p>❌ table, keys as text</p></td>
 <td><p>❌ branch, keys as text</p></td>
+<td><p>❌ mapping, keys as text</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#set" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">set</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozenset</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a></p></td>
+<td><p>❌ object, its items</p></td>
+<td><p>❌ dict, its items</p></td>
+<td><p>❌ table, its items</p></td>
+<td><p>✅ branch</p></td>
+<td><p>❌ mapping, its items</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#set" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">set</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozenset</span></code></a></p></td>
+<td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.deque" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">collections.deque</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/array.html#array.array" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">array.array</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/types.html#types.SimpleNamespace" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">types.SimpleNamespace</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.deque" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">collections.deque</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/array.html#array.array" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">array.array</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/types.html#types.SimpleNamespace" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">types.SimpleNamespace</span></code></a></p></td>
+<td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#range" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">range</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#slice" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">slice</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#range" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">range</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#slice" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">slice</span></code></a></p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ repr</p></td>
+<td><p>❌ record</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Ellipsis</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#NotImplemented" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">NotImplemented</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Ellipsis</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#NotImplemented" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">NotImplemented</span></code></a>, a <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#sentinel" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">sentinel</span></code></a></p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ repr</p></td>
+<td><p>❌ record</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.date" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.date</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.date" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.date</span></code></a></p></td>
 <td><p>❌ string, ISO 8601</p></td>
 <td><p>❌ date, at midnight</p></td>
+<td><p>✅ local date</p></td>
 <td><p>✅ ISO 8601</p></td>
+<td><p>✅ timestamp</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.datetime</span></code></a>, naive, in whole seconds</p></td>
+<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.datetime</span></code></a>, naive, in whole seconds</p></td>
 <td><p>❌ string, ISO 8601</p></td>
 <td><p>✅ date</p></td>
+<td><p>✅ date-time</p></td>
 <td><p>✅ ISO 8601</p></td>
+<td><p>✅ timestamp</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.datetime</span></code></a> with microseconds</p></td>
+<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.datetime</span></code></a> with microseconds</p></td>
 <td><p>❌ string, ISO 8601</p></td>
 <td><p>❌ date, whole seconds</p></td>
+<td><p>✅ date-time</p></td>
 <td><p>✅ ISO 8601</p></td>
+<td><p>✅ timestamp</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.datetime</span></code></a>, aware</p></td>
+<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.datetime</span></code></a>, aware</p></td>
 <td><p>❌ string, ISO 8601</p></td>
 <td><p>❌ date, in UTC</p></td>
+<td><p>✅ date-time</p></td>
 <td><p>✅ ISO 8601</p></td>
+<td><p>✅ timestamp</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.time" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.time</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.time" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.time</span></code></a>, naive</p></td>
 <td><p>❌ string, ISO 8601</p></td>
 <td><p>❌ record</p></td>
+<td><p>✅ local time</p></td>
 <td><p>✅ ISO 8601</p></td>
+<td><p>❌ record</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.time" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.time</span></code></a>, aware</p></td>
+<td><p>❌ string, ISO 8601</p></td>
+<td><p>❌ record</p></td>
+<td><p>❌ string, ISO 8601</p></td>
+<td><p>✅ ISO 8601</p></td>
+<td><p>❌ record</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.timedelta" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.timedelta</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.timezone" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.timezone</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/zoneinfo.html#zoneinfo.ZoneInfo" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">zoneinfo.ZoneInfo</span></code></a></p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ repr</p></td>
+<td><p>❌ record</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/decimal.html#decimal.Decimal" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">decimal.Decimal</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/fractions.html#fractions.Fraction" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">fractions.Fraction</span></code></a></p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ repr</p></td>
+<td><p>❌ record</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/uuid.html#uuid.UUID" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">uuid.UUID</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.PurePath" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">pathlib.PurePath</span></code></a></p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ repr</p></td>
+<td><p>❌ record</p></td>
 </tr>
 <tr class="row-even"><td><p>an <a class="reference external" href="https://docs.python.org/3/library/ipaddress.html#module-ipaddress" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ipaddress</span></code></a> address, interface or network</p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ repr</p></td>
+<td><p>❌ record</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.Enum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.Enum</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.Flag" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.Flag</span></code></a></p></td>
 <td><p>❌ record</p></td>
 <td><p>❌ record</p></td>
+<td><p>❌ record</p></td>
 <td><p>❌ repr</p></td>
+<td><p>❌ record</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.IntEnum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.IntEnum</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.IntFlag" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.IntFlag</span></code></a></p></td>
 <td><p>❌ number, its value</p></td>
 <td><p>❌ integer, its value</p></td>
+<td><p>❌ integer, its value</p></td>
 <td><p>❌ number, its value</p></td>
+<td><p>❌ integer, its value</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.StrEnum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.StrEnum</span></code></a></p></td>
 <td><p>❌ string, its value</p></td>
 <td><p>❌ string, its value</p></td>
+<td><p>❌ string, its value</p></td>
 <td><p>❌ text, its value</p></td>
+<td><p>❌ string, its value</p></td>
 </tr>
 <tr class="row-even"><td><p>another enumeration mixing in <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></p></td>
 <td><p>❌ string, its value</p></td>
 <td><p>❌ string, its value</p></td>
+<td><p>❌ string, its value</p></td>
 <td><p>❌ text, its value</p></td>
+<td><p>❌ string, its value</p></td>
 </tr>
 <tr class="row-odd"><td><p>any other type</p></td>
+<td><p>❌ raises</p></td>
+<td><p>❌ raises</p></td>
 <td><p>❌ raises</p></td>
 <td><p>❌ raises</p></td>
 <td><p>❌ raises</p></td>
@@ -573,7 +681,9 @@ example of each type and reading it back.</p>
 <ul class="simple">
 <li><p><strong>record</strong> – a <a class="reference internal" href="dictdumper.utilities.encoding.html#dictdumper.utilities.encoding.make_object" title="dictdumper.utilities.encoding.make_object"><code class="xref py py-func docutils literal notranslate"><span class="pre">make_object()</span></code></a> record: the
 value’s type name as <code class="docutils literal notranslate"><span class="pre">type</span></code>, then its <code class="docutils literal notranslate"><span class="pre">value</span></code>, then the fields that rebuild
-it, from the type’s encoder in <a class="reference internal" href="dictdumper.toolkit.html#module-dictdumper.toolkit" title="dictdumper.toolkit"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.toolkit</span></code></a>. JSON’s record of bytes,
+it, from the type’s encoder in <a class="reference internal" href="dictdumper.toolkit.html#module-dictdumper.toolkit" title="dictdumper.toolkit"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.toolkit</span></code></a>. The <code class="docutils literal notranslate"><span class="pre">value</span></code> of
+<a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Ellipsis</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#NotImplemented" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">NotImplemented</span></code></a> or a <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#sentinel" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">sentinel</span></code></a>, which no text
+builds, is its <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, which names it. JSON’s record of bytes,
 for one, keeps their <code class="docutils literal notranslate"><span class="pre">hex</span></code> beside their text, which has U+FFFD for what does
 not decode as UTF-8. Tree’s record of a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytearray" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytearray</span></code></a> or <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#memoryview" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">memoryview</span></code></a>
 holds that text too, as <code class="docutils literal notranslate"><span class="pre">text</span></code> after the bytes in its <code class="docutils literal notranslate"><span class="pre">value</span></code>, a field that
@@ -581,25 +691,37 @@ rebuilds nothing. JSON writes a NaN or infinite float’s record itself, its
 <code class="docutils literal notranslate"><span class="pre">value</span></code> null and its number in <code class="docutils literal notranslate"><span class="pre">number</span></code>, as <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code> or
 <code class="docutils literal notranslate"><span class="pre">-Infinity</span></code>. Each dumper writes a record as it writes a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> of the
 same fields, Tree as a branch, so the two are written alike, as <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">2)</span></code> and
-<code class="docutils literal notranslate"><span class="pre">{'type':</span> <span class="pre">'tuple',</span> <span class="pre">'value':</span> <span class="pre">[1,</span> <span class="pre">2]}</span></code>. In a JSON array, a NaN or infinite
-float’s record keeps the items inline, where a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> of its fields puts
-each on a row of its own, though <a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a> reads the two back as the
-same data.</p></li>
+<code class="docutils literal notranslate"><span class="pre">{'type':</span> <span class="pre">'tuple',</span> <span class="pre">'value':</span> <span class="pre">[1,</span> <span class="pre">2]}</span></code>. TOML leaves out a record’s field that is
+<a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">None</span></code></a>, as <strong>left out</strong> says, such as an open slice’s <code class="docutils literal notranslate"><span class="pre">start</span></code>. In a JSON
+array, a NaN or infinite float’s record keeps the items inline, where a
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> of its fields puts each on a row of its own, though
+<a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a> reads the two back as the same data.</p></li>
 <li><p><strong>repr</strong> – the value’s <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, written as text.</p></li>
+<li><p><strong>left out</strong> – TOML has no null, so a key whose value is <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">None</span></code></a> is not
+written, at any depth, and neither is <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">None</span></code></a> in an array: <code class="docutils literal notranslate"><span class="pre">{'a':</span> <span class="pre">None,</span>
+<span class="pre">'b':</span> <span class="pre">[None,</span> <span class="pre">1]}</span></code> reads back as <code class="docutils literal notranslate"><span class="pre">{'b':</span> <span class="pre">[1]}</span></code>.</p></li>
 <li><p><strong>its value</strong> – an enumeration member written as its value, by its mixin’s form.</p></li>
+<li><p><strong>its items</strong> – a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> written as the <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> of its items is,
+which is what a reader reads back.</p></li>
 <li><p><strong>keys as text</strong> – each key written as the text
 <a class="reference internal" href="dictdumper.utilities.spelling.html#dictdumper.utilities.spelling.spell" title="dictdumper.utilities.spelling.spell"><code class="xref py py-func docutils literal notranslate"><span class="pre">spell()</span></code></a> gives it, so a reader gets a string:
 a string’s by its characters, a number’s by its type, a mixin enumeration member’s
-by its mixed-in type’s <code class="docutils literal notranslate"><span class="pre">__str__</span></code> where that type has one of its own, and any
+by its mixed-in type’s <code class="docutils literal notranslate"><span class="pre">__str__</span></code> unless that is <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a>’s, and any
 other key’s by its <code class="docutils literal notranslate"><span class="pre">str()</span></code>. Two keys of one spelling, such as <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">'1'</span></code>,
-are both written, and <a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a> and <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#plistlib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">plistlib.load()</span></code></a> keep the last.</p></li>
+are both written, and <a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#plistlib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">plistlib.load()</span></code></a> and PyYAML keep the
+last; TOML refuses the block with <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">ValueError</span></code></a>, since a table defines a key
+once.</p></li>
 <li><p><strong>keys escaped</strong> – each key holding a code point the format escapes written
 with that code point’s escape, so a reader gets the escape: in PLIST any code
-point XML 1.0 forbids, as <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code>, warning with <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeWarning" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeWarning</span></code></a>, and
-in Tree what <strong>escaped</strong> names, a line feed included. Two keys of one spelling,
-such as <code class="docutils literal notranslate"><span class="pre">'a\x00'</span></code> and <code class="docutils literal notranslate"><span class="pre">'a\\u0000'</span></code>, are both written, and
-<a class="reference external" href="https://docs.python.org/3/library/plistlib.html#plistlib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">plistlib.load()</span></code></a> keeps the last.</p></li>
-<li><p><strong>ISO 8601</strong> – the value’s <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code>.</p></li>
+point XML 1.0 forbids, as <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code>, warning with <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeWarning" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeWarning</span></code></a>, in
+TOML and YAML a surrogate, as <strong>escaped</strong> says, and in Tree what <strong>escaped</strong>
+names, a line feed included. Two keys of one spelling, such as <code class="docutils literal notranslate"><span class="pre">'a\x00'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">'a\\u0000'</span></code> in PLIST or <code class="docutils literal notranslate"><span class="pre">'a\ud800'</span></code> and <code class="docutils literal notranslate"><span class="pre">'a\\ud800'</span></code> in YAML, are both
+written, and <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#plistlib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">plistlib.load()</span></code></a> and PyYAML keep the last; TOML refuses a block
+holding the second pair with <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">ValueError</span></code></a>.</p></li>
+<li><p><strong>ISO 8601</strong> – the value’s <code class="docutils literal notranslate"><span class="pre">isoformat()</span></code>, a string where TOML or YAML has no
+form for it, as for an aware time in TOML, or in either an aware datetime whose
+UTC offset holds a fraction of a minute.</p></li>
 <li><p><strong>at midnight</strong>, <strong>whole seconds</strong>, <strong>in UTC</strong> – a <code class="docutils literal notranslate"><span class="pre">&lt;date&gt;</span></code> holds a UTC time
 to the second (<a class="reference internal" href="dictdumper.utilities.datetime.html#dictdumper.utilities.datetime.format_date" title="dictdumper.utilities.datetime.format_date"><code class="xref py py-func docutils literal notranslate"><span class="pre">format_date()</span></code></a>), so a date
 reads back as a <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime</span></code></a> at midnight, microseconds are dropped,
@@ -607,21 +729,24 @@ and an aware datetime reads back naive, in UTC; one whose UTC year falls outside
 1 to 9999 raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OverflowError</span></code></a>.</p></li>
 <li><p><strong>data, UTF-8</strong> – a string XML 1.0 cannot carry is written as a <code class="docutils literal notranslate"><span class="pre">&lt;data&gt;</span></code> of
 its UTF-8 encoding.</p></li>
-<li><p><strong>data, surrogatepass</strong> – a lone surrogate has no UTF-8 encoding, so the
-<code class="docutils literal notranslate"><span class="pre">&lt;data&gt;</span></code> holds what the <code class="docutils literal notranslate"><span class="pre">surrogatepass</span></code> error handler encodes it to, which
-UTF-8 does not decode.</p></li>
+<li><p><strong>data, surrogatepass</strong> – a surrogate, a high one directly before a low one
+included, has no UTF-8 encoding, so the <code class="docutils literal notranslate"><span class="pre">&lt;data&gt;</span></code> holds what the
+<code class="docutils literal notranslate"><span class="pre">surrogatepass</span></code> error handler encodes it to, which UTF-8 does not decode.</p></li>
 <li><p><strong>paired</strong>, <strong>keys paired</strong> – a high surrogate directly before a low one, in a
 string or a key, is written as two <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> escapes, as JSON writes the
 character above U+FFFF they encode in UTF-16, so <a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a> reads back that
 character. Two keys of one spelling, such as <code class="docutils literal notranslate"><span class="pre">'\ud83d\ude00'</span></code> and
 <code class="docutils literal notranslate"><span class="pre">'\U0001f600'</span></code>, are both written, and <a class="reference external" href="https://docs.python.org/3/library/json.html#json.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.load()</span></code></a> keeps the last.</p></li>
-<li><p><strong>escaped</strong> – in Tree, each character <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str.isprintable" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">str.isprintable()</span></code></a> rejects but a line
-feed in a value Tree writes as a string or a date, which starts a row, written as
-its escape: a control, a format character, a separator but U+0020, a private-use
-or unassigned code point or a lone surrogate, by the running Python’s Unicode
-database. A backspace, tab, line feed, form feed or carriage return is <code class="docutils literal notranslate"><span class="pre">\b</span></code>,
-<code class="docutils literal notranslate"><span class="pre">\t</span></code>, <code class="docutils literal notranslate"><span class="pre">\n</span></code>, <code class="docutils literal notranslate"><span class="pre">\f</span></code> or <code class="docutils literal notranslate"><span class="pre">\r</span></code>, as
-<a class="reference internal" href="dictdumper.utilities.escape.html#dictdumper.utilities.escape.ESCAPE_DCT" title="dictdumper.utilities.escape.ESCAPE_DCT"><code class="xref py py-data docutils literal notranslate"><span class="pre">ESCAPE_DCT</span></code></a> spells it, another character
+<li><p><strong>escaped</strong> – in TOML and YAML, each surrogate in a string or a key, which no
+TOML string holds and whose YAML escape libyaml refuses, written as the text of
+its <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> escape, warning with <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#UnicodeWarning" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">UnicodeWarning</span></code></a>, so a high surrogate
+directly before a low one is two escapes. In Tree, each character
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str.isprintable" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">str.isprintable()</span></code></a> rejects but a line feed in a value Tree writes as a
+string or a date, which starts a row, written as its escape: a control, a format
+character, a separator but U+0020, a private-use or unassigned code point or a
+surrogate, by the running Python’s Unicode database. A backspace, tab, line
+feed, form feed or carriage return is <code class="docutils literal notranslate"><span class="pre">\b</span></code>, <code class="docutils literal notranslate"><span class="pre">\t</span></code>, <code class="docutils literal notranslate"><span class="pre">\n</span></code>, <code class="docutils literal notranslate"><span class="pre">\f</span></code> or <code class="docutils literal notranslate"><span class="pre">\r</span></code>,
+as <a class="reference internal" href="dictdumper.utilities.escape.html#dictdumper.utilities.escape.ESCAPE_DCT" title="dictdumper.utilities.escape.ESCAPE_DCT"><code class="xref py py-data docutils literal notranslate"><span class="pre">ESCAPE_DCT</span></code></a> spells it, another character
 <code class="docutils literal notranslate"><span class="pre">\uXXXX</span></code> in the BMP and <code class="docutils literal notranslate"><span class="pre">\UXXXXXXXX</span></code> past it. A backslash is not escaped.</p></li>
 <li><p><strong>raises</strong> – <a class="reference internal" href="dictdumper.utilities.exceptions.html#dictdumper.utilities.exceptions.DumperError" title="dictdumper.utilities.exceptions.DumperError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">DumperError</span></code></a>, unless the
 dumper’s <a class="reference internal" href="dictdumper.dumper.html#dictdumper.dumper.Dumper.default" title="dictdumper.dumper.Dumper.default"><code class="xref py py-meth docutils literal notranslate"><span class="pre">default()</span></code></a> converts the value.</p></li>
@@ -689,6 +814,9 @@ and a string of their text, at a <code class="docutils literal notranslate"><spa
 16 to a row too;</p></li>
 <li><p>a key and a string key of its text, or a block name and a string name of its
 text, at any <code class="docutils literal notranslate"><span class="pre">width</span></code>, since neither wraps, as the keys <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">'1'</span></code>;</p></li>
+<li><p>on Python 3.15 and later, a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> and a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> of the same
+items and truth, at any <code class="docutils literal notranslate"><span class="pre">width</span></code>, since Tree writes the one as the other, so every
+other case naming a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> holds for a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> too;</p></li>
 <li><p>a value written as a record and a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> holding the record’s fields, as
 <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">2)</span></code> and <code class="docutils literal notranslate"><span class="pre">{'type':</span> <span class="pre">'tuple',</span> <span class="pre">'value':</span> <span class="pre">[1,</span> <span class="pre">2]}</span></code>;</p></li>
 <li><p>a key and a value holding <code class="docutils literal notranslate"><span class="pre">'</span> <span class="pre">-&gt;</span> <span class="pre">'</span></code>, as <code class="docutils literal notranslate"><span class="pre">{'a</span> <span class="pre">-&gt;</span> <span class="pre">b':</span> <span class="pre">'c'}</span></code> and
@@ -803,7 +931,7 @@ spaces take it past <code class="docutils literal notranslate"><span class="pre"
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

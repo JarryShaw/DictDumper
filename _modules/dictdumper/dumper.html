@@ -4,8 +4,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/_modules/dictdumper/dumper.html">
+        <link rel="prefetch" href="../../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>dictdumper.dumper - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
@@ -191,15 +192,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/_modules/dictdumper/dumper.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/_modules/dictdumper/dumper.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/_modules/dictdumper/dumper.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/_modules/dictdumper/dumper.html">v1.1.0</a></li>
     <li><a href="../../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -215,9 +219,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -251,6 +258,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -324,8 +332,9 @@
 
 <span class="sd">:mod:`dictdumper.dumper` contains :class:`~dictdumper.dumper.Dumper`, the</span>
 <span class="sd">abstract base class of every dumper: :class:`~dictdumper.formats.json.JSON`,</span>
-<span class="sd">:class:`~dictdumper.formats.plist.PLIST`, :class:`~dictdumper.formats.tree.Tree`</span>
-<span class="sd">and :class:`~dictdumper.formats.xml.XML`.</span>
+<span class="sd">:class:`~dictdumper.formats.jsonl.JSONL`, :class:`~dictdumper.formats.plist.PLIST`,</span>
+<span class="sd">:class:`~dictdumper.formats.toml.TOML`, :class:`~dictdumper.formats.tree.Tree`,</span>
+<span class="sd">:class:`~dictdumper.formats.xml.XML` and :class:`~dictdumper.formats.yaml.YAML`.</span>
 
 <span class="sd">"""</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">abc</span>
@@ -339,11 +348,13 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">ipaddress</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">types</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">zoneinfo</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Self</span><span class="p">,</span> <span class="n">TextIO</span><span class="p">,</span> <span class="n">TypeAlias</span><span class="p">,</span> <span class="n">cast</span><span class="p">,</span> <span class="n">overload</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Self</span><span class="p">,</span> <span class="n">TextIO</span><span class="p">,</span> <span class="n">TypeAlias</span><span class="p">,</span> <span class="n">cast</span><span class="p">,</span> <span class="n">overload</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.toolkit.dumper</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">encode_array</span><span class="p">,</span> <span class="n">encode_complex</span><span class="p">,</span> <span class="n">encode_deque</span><span class="p">,</span> <span class="n">encode_enum</span><span class="p">,</span>
                                        <span class="n">encode_items</span><span class="p">,</span> <span class="n">encode_namespace</span><span class="p">,</span> <span class="n">encode_span</span><span class="p">,</span> <span class="n">encode_text</span><span class="p">,</span>
@@ -371,6 +382,13 @@
 <span class="c1">#: is refused, so that a cycle among them ends.</span>
 <span class="n">_MAX_STEPS</span> <span class="o">=</span> <span class="mi">100</span>
 
+<span class="c1">#: A tuple of :class:`frozendict` (:pep:`814`), built in from Python 3.15, and</span>
+<span class="c1">#: empty before it, so that a registry names the type only where it exists.</span>
+<span class="n">_FROZENDICT</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">type</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="nb">frozendict</span><span class="p">,)</span> <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">version_info</span> <span class="o">&gt;=</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">15</span><span class="p">)</span> <span class="k">else</span> <span class="p">()</span>
+<span class="c1">#: A tuple of :class:`sentinel` (:pep:`661`), built in from Python 3.15, and</span>
+<span class="c1">#: empty before it, so that a registry names the type only where it exists.</span>
+<span class="n">_SENTINEL</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">type</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="nb">sentinel</span><span class="p">,)</span> <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">version_info</span> <span class="o">&gt;=</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">15</span><span class="p">)</span> <span class="k">else</span> <span class="p">()</span>
+
 
 <div class="viewcode-block" id="Dumper">
 <a class="viewcode-back" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper">[docs]</a>
@@ -390,11 +408,11 @@
 <span class="sd">    * :meth:`register`, per class, adds or replaces the entry for a type: an</span>
 <span class="sd">      encoder returning a value the dumper writes, such as a :meth:`make_object`</span>
 <span class="sd">      record. An entry reaches the subclasses of the dumper it is registered on,</span>
-<span class="sd">      so registering on a built-in dumper, as ``JSON.register`` or</span>
+<span class="sd">      so registering on a class dictdumper ships, as ``JSON.register`` or</span>
 <span class="sd">      ``Dumper.register``, changes it for the whole process and warns with</span>
 <span class="sd">      :exc:`~dictdumper.utilities.warnings.RegistryWarning`. Register on a</span>
 <span class="sd">      subclass instead: its entry overrides its base's silently, and the</span>
-<span class="sd">      built-in dumper keeps its entries.</span>
+<span class="sd">      shipped class keeps its entries.</span>
 <span class="sd">    * :meth:`object_hook`, per instance, converts each value inside a block, but</span>
 <span class="sd">      not the block itself, before its entry is looked up.</span>
 <span class="sd">    * :meth:`default`, per instance, converts a value no entry takes, so never</span>
@@ -489,6 +507,11 @@
     <span class="c1">#:    and common standard library types a format may have no native form for;</span>
     <span class="c1">#:    a format with one overrides the record, and neither :meth:`default` nor</span>
     <span class="c1">#:    an ``object`` entry sees them (:issue:`151`).</span>
+    <span class="c1">#:</span>
+    <span class="c1">#: .. versionchanged:: 1.1.0</span>
+    <span class="c1">#:</span>
+    <span class="c1">#:    Holds the record of a :class:`sentinel`, its text, on Python 3.15 and</span>
+    <span class="c1">#:    later, where the type is built in (:issue:`584`).</span>
     <span class="n">__type__</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">type</span><span class="p">,</span> <span class="n">_Entry</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
         <span class="c1"># records of items</span>
         <span class="nb">tuple</span><span class="p">:</span> <span class="n">encode_items</span><span class="p">,</span>
@@ -510,6 +533,7 @@
         <span class="c1"># records of text</span>
         <span class="n">types</span><span class="o">.</span><span class="n">EllipsisType</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
         <span class="n">types</span><span class="o">.</span><span class="n">NotImplementedType</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
+        <span class="o">**</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">_SENTINEL</span><span class="p">,</span> <span class="n">encode_text</span><span class="p">),</span>
         <span class="n">datetime</span><span class="o">.</span><span class="n">time</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
         <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
         <span class="n">fractions</span><span class="o">.</span><span class="n">Fraction</span><span class="p">:</span> <span class="n">encode_text</span><span class="p">,</span>
@@ -654,6 +678,12 @@
 <span class="sd">           :attr:`__type__` records on :class:`Dumper`, such as</span>
 <span class="sd">           :class:`decimal.Decimal`: register one on a subclass, or convert it</span>
 <span class="sd">           in :meth:`object_hook`, instead (:issue:`151`).</span>
+
+<span class="sd">        .. versionchanged:: 1.1.0</span>
+
+<span class="sd">           On Python 3.15 and later, it no longer sees a :class:`sentinel`, nor</span>
+<span class="sd">           a :class:`frozendict` on a built-in dumper or a subclass of one</span>
+<span class="sd">           (:issue:`584`).</span>
 
 <span class="sd">        """</span>
         <span class="k">raise</span> <span class="n">DumperError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'unsupported content type: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span></div>
@@ -808,6 +838,13 @@
 <span class="sd">                included, which the subclass replaces</span>
 
 <span class="sd">        .. versionadded:: 1.0.0</span>
+
+<span class="sd">        .. versionchanged:: 1.1.0</span>
+
+<span class="sd">           ``'jsonl'``, ``'toml'`` and ``'yaml'`` are built-in names, so a</span>
+<span class="sd">           ``format`` of one replaces the built-in dumper and warns with</span>
+<span class="sd">           :exc:`~dictdumper.utilities.warnings.RegistryWarning`, where it was</span>
+<span class="sd">           silent (:issue:`219`, :issue:`220`, :issue:`221`).</span>
 
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">):</span>
@@ -1130,7 +1167,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../../_static/documentation_options.js?v=2a705162"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -11,8 +11,9 @@
 <meta name="description" content="How a dumper finds what writes a value: the registry each Dumper subclass keeps in__type__, and the hooks object_hook() and default() beside it. The owner chose a per-dumper registry looked up alon..." />
 <link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Member Sections" href="member-sections.html"><link rel="prev" title="Public Signatures" href="public-signatures.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/conventions/registry.html">
+        <link rel="prefetch" href="../../_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="../../_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>The Type Registry - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../../_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/conventions/registry.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/conventions/registry.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/contributing/conventions/registry.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/conventions/registry.html">v1.1.0</a></li>
     <li><a href="../../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="../../dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -373,10 +381,25 @@ entry overrides. A mixin enumeration takes its mixin’s entry first, since an
 <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.IntEnum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.IntEnum</span></code></a> member is an <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a> before it is an <a class="reference external" href="https://docs.python.org/3/library/enum.html#enum.Enum" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">enum.Enum</span></code></a> in
 its MRO (<a class="reference internal" href="#lookup">Lookup</a>). <a class="reference internal" href="../../dictdumper.dumper.html#dictdumper.dumper.Dumper.default" title="dictdumper.dumper.Dumper.default"><code class="xref py py-meth docutils literal notranslate"><span class="pre">default()</span></code></a> sees only what no entry
 takes, so a type that gains a base record stops reaching it.</p>
+<p><strong>A type a later Python builds in has entries only where the interpreter has it</strong>, so
+the floor stays where it is (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/584">#584</a>). <a class="reference internal" href="../../dictdumper.dumper.html#module-dictdumper.dumper" title="dictdumper.dumper"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.dumper</span></code></a> holds the type in
+a tuple behind a <a class="reference external" href="https://docs.python.org/3/library/sys.html#sys.version_info" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">sys.version_info</span></code></a> gate, as PyPCAPKit gates a name a version
+adds rather than probing for it with <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#getattr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">getattr()</span></code></a>, and the tuple is empty before
+that release, so a registry spreads it with <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict.fromkeys" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">dict.fromkeys()</span></code></a> and names no missing
+type. <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a>, from Python 3.15, takes each format’s <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a> writer, the
+owner’s choice on <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/581">#581</a> over sending any mapping there, so
+<a class="reference external" href="https://docs.python.org/3/library/types.html#types.MappingProxyType" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">types.MappingProxyType</span></code></a> and <a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.ChainMap" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">collections.ChainMap</span></code></a> stay refused. A
+<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> is no <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a>, so an entry of its own names that writer. A
+subclass that replaces the <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dict</span></code></a> entry leaves a <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> written by
+the format’s own writer, and registers the <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozendict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozendict</span></code></a> entry too where the two
+should be written alike. A <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#sentinel" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">sentinel</span></code></a>, from the same release, is written as a
+record of its <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, and Tree writes the repr itself, as <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Ellipsis</span></code></a> and
+<a class="reference external" href="https://docs.python.org/3/builtins/constants.html#NotImplemented" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">NotImplemented</span></code></a> are, ruled in review of <a class="extlink-pr reference external" href="https://github.com/JarryShaw/DictDumper/pull/589">#589</a> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/584">#584</a>).</p>
 <p><strong>A mixin enumeration member that is a</strong> <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> <strong>is spelt by its characters, one
 that is an</strong> <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a> <strong>or</strong> <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#complex" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">complex</span></code></a> <strong>by that type’s</strong>
-<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, <strong>and any other by its mixed-in type’s own</strong> <code class="docutils literal notranslate"><span class="pre">__str__</span></code> <strong>where it has one,
-else by its</strong> <code class="docutils literal notranslate"><span class="pre">str()</span></code>, as a key, a block name and a record’s text.
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#repr" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">repr()</span></code></a>, <strong>and any other by its mixed-in type’s</strong> <code class="docutils literal notranslate"><span class="pre">__str__</span></code> <strong>unless that is</strong>
+<a class="reference external" href="https://docs.python.org/3/reference/datamodel.html#object.__str__" title="(in Python v3.15)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">object.__str__()</span></code></a><strong>, else by its</strong> <code class="docutils literal notranslate"><span class="pre">str()</span></code>, as a key, a block name and a
+record’s text.
 <a class="reference internal" href="../../dictdumper.utilities.spelling.html#dictdumper.utilities.spelling.spell" title="dictdumper.utilities.spelling.spell"><code class="xref py py-func docutils literal notranslate"><span class="pre">spell()</span></code></a> checks in that order, taking
 <code class="docutils literal notranslate"><span class="pre">_member_type_</span></code>’s <code class="docutils literal notranslate"><span class="pre">__str__</span></code> unless that is <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a>’s: <code class="docutils literal notranslate"><span class="pre">3</span></code> for a member
 <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">=</span> <span class="pre">3</span></code> of an enum mixing in <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>, <code class="docutils literal notranslate"><span class="pre">0:00:01</span></code> for a <a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.timedelta" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">datetime.timedelta</span></code></a>
@@ -588,7 +611,7 @@ entries.</p>
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="../../_static/documentation_options.js?v=2a705162"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

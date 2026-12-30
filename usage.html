@@ -11,8 +11,9 @@
 <meta name="description" content="A dumper is created on an output file, which it writes at once as an empty document. Each call appends a block, a dict, under its name, and leaves the file a complete document again. The examples b..." />
 <link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Type Mappings" href="formats.html"><link rel="prev" title="Registered Formats" href="dictdumper.utilities.registry.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/usage.html">
+        <link rel="prefetch" href="_static/DictDumper.svg" as="image">
 
-    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+    <link rel="shortcut icon" href="_static/DictDumper.png"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
         <title>Usage - DictDumper</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
@@ -198,15 +199,18 @@
     <div class="sidebar-container">
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/DictDumper.svg" alt="Logo"/>
+  </div>
   
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.0.0 (stable)</strong></p>
+  <p>Version <strong>1.1.0 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/usage.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/usage.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.0.0/usage.html">v1.0.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/usage.html">v1.1.0</a></li>
     <li><a href="./changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -222,9 +226,12 @@
 <li class="toctree-l2"><a class="reference internal" href="dictdumper.dumper.html">Base Dumper</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.formats.html">Format Registry</a><input aria-label="Toggle navigation of Format Registry" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.json.html">JSON Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.jsonl.html">JSON Lines Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.plist.html">PLIST Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.toml.html">TOML Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.tree.html">Tree-View Dumper</a></li>
 <li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.xml.html">Base XML Dumper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="dictdumper.formats.yaml.html">YAML Dumper</a></li>
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="dictdumper.toolkit.html">Encoding Tools</a><input aria-label="Toggle navigation of Encoding Tools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -258,6 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="changelog/0.8.4.html">0.8.4 – 2020-06-06</a></li>
@@ -387,6 +395,27 @@ which <a class="reference external" href="https://docs.python.org/3/library/json
 </div>
 </div>
 </section>
+<section id="json-lines">
+<h2>JSON Lines<a class="headerlink" href="#json-lines" title="Link to this heading">¶</a></h2>
+<p><a class="reference internal" href="dictdumper.formats.jsonl.html#dictdumper.formats.jsonl.JSONL" title="dictdumper.formats.jsonl.JSONL"><code class="xref py py-class docutils literal notranslate"><span class="pre">JSONL</span></code></a> writes each block as a line of its own, a
+JSON object of its name and its value, which <a class="reference external" href="https://docs.python.org/3/library/json.html#json.loads" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">json.loads()</span></code></a> reads line by line.
+A value is written as JSON writes it, and no block rewrites the lines before it, so
+the file can be followed as it grows:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONL</span>
+
+<span class="n">dumper</span> <span class="o">=</span> <span class="n">JSONL</span><span class="p">(</span><span class="s1">'out.jsonl'</span><span class="p">)</span>
+<span class="n">dumper</span><span class="p">({</span><span class="s1">'id'</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s1">'tags'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'staff'</span><span class="p">,</span> <span class="s1">'remote'</span><span class="p">]},</span> <span class="n">name</span><span class="o">=</span><span class="s1">'alice'</span><span class="p">)</span>
+<span class="n">dumper</span><span class="p">({</span><span class="s1">'id'</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s1">'key'</span><span class="p">:</span> <span class="sa">b</span><span class="s1">'</span><span class="se">\x00\xff</span><span class="s1">'</span><span class="p">},</span> <span class="n">name</span><span class="o">=</span><span class="s1">'bob'</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id2">
+<div class="code-block-caption"><span class="caption-text">out.jsonl</span><a class="headerlink" href="#id2" title="Link to this code">¶</a></div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{"name": "alice", "value": {"id": 1, "tags": ["staff", "remote"]}}
+{"name": "bob", "value": {"id": 2, "key": {"type": "bytes", "value": "\u0000\ufffd", "hex": "00ff"}}}
+</pre></div>
+</div>
+</div>
+</section>
 <section id="property-list">
 <h2>Property List<a class="headerlink" href="#property-list" title="Link to this heading">¶</a></h2>
 <p><a class="reference internal" href="dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST" title="dictdumper.formats.plist.PLIST"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLIST</span></code></a> writes an Apple property list in its XML
@@ -397,8 +426,8 @@ reads:</p>
 <span class="n">PLIST</span><span class="p">(</span><span class="s1">'out.plist'</span><span class="p">)(</span><span class="n">block</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'alice'</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id2">
-<div class="code-block-caption"><span class="caption-text">out.plist</span><a class="headerlink" href="#id2" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id3">
+<div class="code-block-caption"><span class="caption-text">out.plist</span><a class="headerlink" href="#id3" title="Link to this code">¶</a></div>
 <div class="highlight-xml notranslate"><div class="highlight"><pre><span></span><span class="cp">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>
 <span class="cp">&lt;!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"&gt;</span>
 <span class="nt">&lt;plist</span><span class="w"> </span><span class="na">version=</span><span class="s">"1.0"</span><span class="nt">&gt;</span>
@@ -436,6 +465,42 @@ reads:</p>
 </div>
 </div>
 </section>
+<section id="toml">
+<h2>TOML<a class="headerlink" href="#toml" title="Link to this heading">¶</a></h2>
+<p><a class="reference internal" href="dictdumper.formats.toml.html#dictdumper.formats.toml.TOML" title="dictdumper.formats.toml.TOML"><code class="xref py py-class docutils literal notranslate"><span class="pre">TOML</span></code></a> writes each block as a table of its own,
+which <a class="reference external" href="https://docs.python.org/3/library/tomllib.html#tomllib.load" title="(in Python v3.15)"><code class="xref py py-func docutils literal notranslate"><span class="pre">tomllib.load()</span></code></a> reads after any call, and no block rewrites the tables
+before it. A table’s other keys come first, then each <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a> as a sub-table
+and each <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a> of them as an array of tables:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">TOML</span>
+
+<span class="n">TOML</span><span class="p">(</span><span class="s1">'out.toml'</span><span class="p">)(</span><span class="n">block</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'alice'</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id4">
+<div class="code-block-caption"><span class="caption-text">out.toml</span><a class="headerlink" href="#id4" title="Link to this code">¶</a></div>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[alice]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Alice"</span>
+<span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">admin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">tags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="s2">"staff"</span><span class="p">,</span><span class="w"> </span><span class="s2">"remote"</span><span class="w"> </span><span class="p">]</span>
+<span class="n">joined</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ld">2020-01-31T20:15:10</span>
+<span class="n">notes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Moved to the Paris office after two years in the London one."</span>
+
+<span class="k">[alice.key]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"bytes"</span>
+<span class="n">value</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"</span><span class="se">\u0000</span><span class="s2">�"</span>
+<span class="n">hex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"00ff"</span>
+</pre></div>
+</div>
+</div>
+<p>TOML has no null, so <code class="docutils literal notranslate"><span class="pre">manager</span></code> is left out: a key whose value is <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">None</span></code></a>
+is not written, and neither is <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">None</span></code></a> in an array (<a class="reference internal" href="formats.html"><span class="doc">Type Mappings</span></a>). Nor does
+TOML define a table or a key twice, so the dumper refuses a block named as an
+earlier one, or holding two keys written alike, such as <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">'1'</span></code>, with
+<a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">ValueError</span></code></a>. An <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a> past 64 bits is written as it is: <a class="reference external" href="https://docs.python.org/3/library/tomllib.html#module-tomllib" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">tomllib</span></code></a>
+reads it, but TOML specifies 64-bit signed integers, so another reader may refuse
+it.</p>
+</section>
 <section id="tree-view">
 <h2>Tree View<a class="headerlink" href="#tree-view" title="Link to this heading">¶</a></h2>
 <p><a class="reference internal" href="dictdumper.formats.tree.html#dictdumper.formats.tree.Tree" title="dictdumper.formats.tree.Tree"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tree</span></code></a> writes text to read rather than parse: each
@@ -446,8 +511,8 @@ characters, or the <code class="docutils literal notranslate"><span class="pre">
 <span class="n">Tree</span><span class="p">(</span><span class="s1">'out.txt'</span><span class="p">)(</span><span class="n">block</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'alice'</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id3">
-<div class="code-block-caption"><span class="caption-text">out.txt</span><a class="headerlink" href="#id3" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id5">
+<div class="code-block-caption"><span class="caption-text">out.txt</span><a class="headerlink" href="#id5" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>alice
   |-- name -&gt; Alice
   |-- id -&gt; 1
@@ -466,6 +531,42 @@ characters, or the <code class="docutils literal notranslate"><span class="pre">
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">Tree('out.txt',</span> <span class="pre">width=72)</span></code> would write <code class="docutils literal notranslate"><span class="pre">notes</span></code> on its key’s row.</p>
 </section>
+<section id="yaml">
+<h2>YAML<a class="headerlink" href="#yaml" title="Link to this heading">¶</a></h2>
+<p><a class="reference internal" href="dictdumper.formats.yaml.html#dictdumper.formats.yaml.YAML" title="dictdumper.formats.yaml.YAML"><code class="xref py py-class docutils literal notranslate"><span class="pre">YAML</span></code></a> writes each block as a document of a YAML
+stream, a mapping of its name and its value, which PyYAML’s <code class="docutils literal notranslate"><span class="pre">safe_load_all</span></code> reads.
+Each string, key and name is quoted, so it reads back as a string, and no block
+rewrites the documents before it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">YAML</span>
+
+<span class="n">YAML</span><span class="p">(</span><span class="s1">'out.yaml'</span><span class="p">)(</span><span class="n">block</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'alice'</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id6">
+<div class="code-block-caption"><span class="caption-text">out.yaml</span><a class="headerlink" href="#id6" title="Link to this code">¶</a></div>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nn">---</span>
+<span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"alice"</span>
+<span class="nt">value</span><span class="p">:</span>
+<span class="w">  </span><span class="s">"name"</span><span class="p p-Indicator">:</span><span class="w"> </span><span class="s">"Alice"</span>
+<span class="w">  </span><span class="s">"id"</span><span class="p p-Indicator">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">  </span><span class="s">"admin"</span><span class="p p-Indicator">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<span class="w">  </span><span class="s">"manager"</span><span class="p p-Indicator">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="w">  </span><span class="s">"tags"</span><span class="p p-Indicator">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"staff"</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"remote"</span>
+<span class="w">  </span><span class="s">"joined"</span><span class="p p-Indicator">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2020-01-31T20:15:10</span>
+<span class="w">  </span><span class="s">"key"</span><span class="p p-Indicator">:</span><span class="w"> </span><span class="kt">!!binary</span><span class="w"> </span><span class="s">"AP8="</span>
+<span class="w">  </span><span class="s">"notes"</span><span class="p p-Indicator">:</span><span class="w"> </span><span class="s">"Moved</span><span class="nv"> </span><span class="s">to</span><span class="nv"> </span><span class="s">the</span><span class="nv"> </span><span class="s">Paris</span><span class="nv"> </span><span class="s">office</span><span class="nv"> </span><span class="s">after</span><span class="nv"> </span><span class="s">two</span><span class="nv"> </span><span class="s">years</span><span class="nv"> </span><span class="s">in</span><span class="nv"> </span><span class="s">the</span><span class="nv"> </span><span class="s">London</span><span class="nv"> </span><span class="s">one."</span>
+</pre></div>
+</div>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>A document cut short, as by a writer stopped inside a block, can still load
+without an error, as data the block did not hold, such as a mapping missing the
+keys not yet written.</p>
+</div>
+</section>
 <section id="appending-blocks">
 <h2>Appending Blocks<a class="headerlink" href="#appending-blocks" title="Link to this heading">¶</a></h2>
 <p>A block goes after the last, and the file’s tail is rewritten after it:</p>
@@ -473,8 +574,8 @@ characters, or the <code class="docutils literal notranslate"><span class="pre">
 <span class="n">dumper</span><span class="p">({</span><span class="s1">'id'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="n">name</span><span class="o">=</span><span class="s1">'alice'</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id4">
-<div class="code-block-caption"><span class="caption-text">team.json</span><a class="headerlink" href="#id4" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id7">
+<div class="code-block-caption"><span class="caption-text">team.json</span><a class="headerlink" href="#id7" title="Link to this code">¶</a></div>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"alice"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
@@ -486,8 +587,8 @@ characters, or the <code class="docutils literal notranslate"><span class="pre">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">dumper</span><span class="p">({</span><span class="s1">'id'</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span> <span class="n">name</span><span class="o">=</span><span class="s1">'bob'</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id5">
-<div class="code-block-caption"><span class="caption-text">team.json</span><a class="headerlink" href="#id5" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id8">
+<div class="code-block-caption"><span class="caption-text">team.json</span><a class="headerlink" href="#id8" title="Link to this code">¶</a></div>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"alice"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
@@ -509,14 +610,14 @@ characters, or the <code class="docutils literal notranslate"><span class="pre">
     <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id6">
-<div class="code-block-caption"><span class="caption-text">Output</span><a class="headerlink" href="#id6" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id9">
+<div class="code-block-caption"><span class="caption-text">Output</span><a class="headerlink" href="#id9" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>unsupported content type: object
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id7">
-<div class="code-block-caption"><span class="caption-text">team.json</span><a class="headerlink" href="#id7" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id10">
+<div class="code-block-caption"><span class="caption-text">team.json</span><a class="headerlink" href="#id10" title="Link to this code">¶</a></div>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"alice"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
@@ -535,8 +636,10 @@ one dumper.</p>
 <h2>Naming a Block<a class="headerlink" href="#naming-a-block" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">name</span></code> is keyword-only, and defaults to <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">None</span></code></a>, which is written as
 <code class="docutils literal notranslate"><span class="pre">None</span></code>. A dumper does not check that names differ, or that keys written as text
-do, such as <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">'1'</span></code> (<a class="reference internal" href="formats.html"><span class="doc">Type Mappings</span></a>), and <a class="reference external" href="https://docs.python.org/3/library/json.html#module-json" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">json</span></code></a> and <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#module-plistlib" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">plistlib</span></code></a>
-keep the last block of a repeated name and the last value of a repeated key:</p>
+do, such as <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">'1'</span></code> (<a class="reference internal" href="formats.html"><span class="doc">Type Mappings</span></a>), save TOML, which refuses either
+(<a class="reference internal" href="#toml">TOML</a>). <a class="reference external" href="https://docs.python.org/3/library/json.html#module-json" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">json</span></code></a> and <a class="reference external" href="https://docs.python.org/3/library/plistlib.html#module-plistlib" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">plistlib</span></code></a> keep the last block of a repeated name
+and the last value of a repeated key, where JSON Lines and YAML keep each block, on
+a line or in a document of its own:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 
 <span class="n">dumper</span> <span class="o">=</span> <span class="n">JSON</span><span class="p">(</span><span class="s1">'names.json'</span><span class="p">)</span>
@@ -547,8 +650,8 @@ keep the last block of a repeated name and the last value of a repeated key:</p>
     <span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">file</span><span class="p">))</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id8">
-<div class="code-block-caption"><span class="caption-text">Output</span><a class="headerlink" href="#id8" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id11">
+<div class="code-block-caption"><span class="caption-text">Output</span><a class="headerlink" href="#id11" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{'None': {'n': 1}, 'x': {'n': 3}}
 </pre></div>
 </div>
@@ -560,8 +663,8 @@ keep the last block of a repeated name and the last value of a repeated key:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">Tree</span><span class="p">(</span><span class="s1">'chain.txt'</span><span class="p">)({</span><span class="s1">'a'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="n">name</span><span class="o">=</span><span class="s1">'first'</span><span class="p">)({</span><span class="s1">'b'</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]},</span> <span class="n">name</span><span class="o">=</span><span class="s1">'second'</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id9">
-<div class="code-block-caption"><span class="caption-text">chain.txt</span><a class="headerlink" href="#id9" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id12">
+<div class="code-block-caption"><span class="caption-text">chain.txt</span><a class="headerlink" href="#id12" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>first
   |-- a -&gt; 1
 
@@ -576,11 +679,12 @@ second
 <section id="choosing-a-format-by-name">
 <h2>Choosing a Format by Name<a class="headerlink" href="#choosing-a-format-by-name" title="Link to this heading">¶</a></h2>
 <p><a class="reference internal" href="dictdumper.formats.html#dictdumper.formats.get_dumper" title="dictdumper.formats.get_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_dumper()</span></code></a> finds a dumper by the name its format is
-registered under, in any letter case: <code class="docutils literal notranslate"><span class="pre">'json'</span></code>, <code class="docutils literal notranslate"><span class="pre">'plist'</span></code> or <code class="docutils literal notranslate"><span class="pre">'tree'</span></code> for a
-built-in one, the name a dumper’s <code class="docutils literal notranslate"><span class="pre">format</span></code> class keyword or
-<a class="reference internal" href="dictdumper.formats.html#dictdumper.formats.register_dumper" title="dictdumper.formats.register_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">register_dumper()</span></code></a> gives it (<a class="reference internal" href="ext.html"><span class="doc">Customisation &amp; Extensions</span></a>), and the name
-another distribution advertises for its own (<a class="reference internal" href="dictdumper.formats.html#module-dictdumper.formats" title="dictdumper.formats"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.formats</span></code></a>). That name
-need not be the dumper’s <code class="docutils literal notranslate"><span class="pre">kind</span></code>, the file format it writes:</p>
+registered under, in any letter case: <code class="docutils literal notranslate"><span class="pre">'json'</span></code>, <code class="docutils literal notranslate"><span class="pre">'jsonl'</span></code>, <code class="docutils literal notranslate"><span class="pre">'plist'</span></code>,
+<code class="docutils literal notranslate"><span class="pre">'toml'</span></code>, <code class="docutils literal notranslate"><span class="pre">'tree'</span></code> or <code class="docutils literal notranslate"><span class="pre">'yaml'</span></code> for a built-in one, the name a dumper’s
+<code class="docutils literal notranslate"><span class="pre">format</span></code> class keyword or <a class="reference internal" href="dictdumper.formats.html#dictdumper.formats.register_dumper" title="dictdumper.formats.register_dumper"><code class="xref py py-func docutils literal notranslate"><span class="pre">register_dumper()</span></code></a> gives it
+(<a class="reference internal" href="ext.html"><span class="doc">Customisation &amp; Extensions</span></a>), and the name another distribution advertises for its own
+(<a class="reference internal" href="dictdumper.formats.html#module-dictdumper.formats" title="dictdumper.formats"><code class="xref py py-mod docutils literal notranslate"><span class="pre">dictdumper.formats</span></code></a>). That name need not be the dumper’s <code class="docutils literal notranslate"><span class="pre">kind</span></code>, the file
+format it writes:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_dumper</span>
 
 <span class="nb">print</span><span class="p">(</span><span class="n">get_dumper</span><span class="p">(</span><span class="s1">'plist'</span><span class="p">))</span>
@@ -588,8 +692,8 @@ need not be the dumper’s <code class="docutils literal notranslate"><span clas
 <span class="nb">print</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">tree</span><span class="p">),</span> <span class="n">tree</span><span class="o">.</span><span class="n">kind</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id10">
-<div class="code-block-caption"><span class="caption-text">Output</span><a class="headerlink" href="#id10" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id13">
+<div class="code-block-caption"><span class="caption-text">Output</span><a class="headerlink" href="#id13" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>&lt;class 'dictdumper.formats.plist.PLIST'&gt;
 &lt;class 'dictdumper.formats.tree.Tree'&gt; txt
 </pre></div>
@@ -663,8 +767,11 @@ need not be the dumper’s <code class="docutils literal notranslate"><span clas
             <ul>
 <li><a class="reference internal" href="#">Usage</a><ul>
 <li><a class="reference internal" href="#json">JSON</a></li>
+<li><a class="reference internal" href="#json-lines">JSON Lines</a></li>
 <li><a class="reference internal" href="#property-list">Property List</a></li>
+<li><a class="reference internal" href="#toml">TOML</a></li>
 <li><a class="reference internal" href="#tree-view">Tree View</a></li>
+<li><a class="reference internal" href="#yaml">YAML</a></li>
 <li><a class="reference internal" href="#appending-blocks">Appending Blocks</a></li>
 <li><a class="reference internal" href="#naming-a-block">Naming a Block</a></li>
 <li><a class="reference internal" href="#chaining-calls">Chaining Calls</a></li>
@@ -680,7 +787,7 @@ need not be the dumper’s <code class="docutils literal notranslate"><span clas
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=4ebf8126"></script>
+</div><script src="_static/documentation_options.js?v=2a705162"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>
