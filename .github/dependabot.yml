@@ -5,8 +5,9 @@
 #
 # Dependabot opens the dependency updates (#161); `.pyup.yml` turns PyUp's update
 # pull requests off (#604).
-# Every entry's `target-branch` is `develop`, which carries the next release;
-# `main` is the released line. tests/project/test_dependabot.py pins this file.
+# Every entry's `target-branch` is `develop`, which carries the next minor or major
+# release; `main` is the released line. tests/project/test_dependabot.py pins this
+# file.
 
 version: 2
 updates:

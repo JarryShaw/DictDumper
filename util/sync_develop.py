@@ -1,9 +1,9 @@
 """Merge ``main`` into ``develop`` while ``develop`` lacks commits of ``main`` (#158).
 
-``main`` is the released line and ``develop`` carries the next release, so a fix
-merged to ``main`` reaches ``develop``. :file:`.github/workflows/sync-develop.yml`
-runs this script on every push to ``main`` and on dispatch, on the runner's
-``python3``:
+``main`` is the released line and ``develop`` carries the next minor or major
+release, so a change merged to ``main`` reaches ``develop``.
+:file:`.github/workflows/sync-develop.yml` runs this script on every push to
+``main`` and on dispatch, on the runner's ``python3``:
 
 * ``--check``, in the ``check`` job with a read-only ``GITHUB_TOKEN``, writes
   ``behind`` to ``$GITHUB_OUTPUT``: ``true`` where :data:`BASE` exists and

@@ -28,10 +28,12 @@ Release Lines
 -------------
 
 A minor release, ``X.Y.0``, opens a line, and its patch releases, ``X.Y.Z``, ship
-fixes to it. A line is planned on its milestone and its scope issue
-(:ref:`process`). ``main`` **is the released line, and** ``develop`` **carries the
-next release** (:issue:`126`): a fix merges to ``main``, and Sync Develop merges
-``main`` into ``develop`` (:doc:`workflows`).
+further changes to it. A line is planned on its milestone and its scope issue
+(:ref:`process`). ``main`` **is the released line, and** ``develop`` **carries only
+the next minor or major release** (:issue:`126`, :issue:`613`): a fix for the
+released line, and every other change for a patch release, merges to ``main``, and
+Sync Develop merges ``main`` into ``develop`` (:doc:`workflows`); ``develop`` merges
+into ``main`` only at a minor or major release.
 
 **A major release may bundle several changes.** 1.0.0 carries the fixes, the
 infrastructure ported from PyPCAPKit and the raised Python floor together, as the
@@ -54,8 +56,9 @@ A final release runs these steps in order (:issue:`126`):
    .. _sweep-rounds:
 
    It runs in rounds over the scope the release's scope issue sets, each on
-   ``develop``'s tip once the previous round's fixes have landed, and each reviewing
-   those fixes too. The rounds end at the first one that finds nothing, or once two
+   ``develop``'s tip, ``main``'s for a patch release, once the previous round's
+   fixes have landed, and each reviewing those fixes too. The rounds end at the
+   first one that finds nothing, or once two
    rounds in a row find only nits, whose nits are fixed before the release goes on
    (:issue:`550`). A finding is **substantive** when the package, CI, a workflow, a
    bot or the release does the wrong thing; when a user page, docstring or changelog

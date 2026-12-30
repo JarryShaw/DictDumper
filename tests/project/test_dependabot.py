@@ -138,7 +138,8 @@ class TestTheEcosystems(_Config):
         self.assertTrue(sorted(_workflows.WORKFLOWS.glob('*.yml')))
 
     def test_every_entry_is_weekly_into_develop(self) -> None:
-        """``develop`` carries the next release. The schema takes ``directory`` or ``directories``."""
+        """``develop`` carries the next minor or major release. The schema takes ``directory`` or
+        ``directories``."""
         for ecosystem, entry in self.updates.items():
             with self.subTest(ecosystem=ecosystem):
                 self.assertEqual(entry['schedule'], {'interval': 'weekly'})
