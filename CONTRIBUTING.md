@@ -16,7 +16,8 @@ release process.
 ## Contribution Flow
 
 - Create a topic branch from `develop`, which carries the next minor or major release, or from
-  `main`, the released line, for a fix to it or any other change for a patch release.
+  `main`, the released line, for a fix to it or the upkeep `main` needs to keep CI and the release
+  running. A patch release ships only those, so a feature starts from `develop`.
 - Make commits of logical units, and add a test case if the change fixes a bug or adds functionality.
 - Run the tests and make sure they pass (see below).
 - Describe a user-visible change in the pull request, and leave its changelog entry to the
