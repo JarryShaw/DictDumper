@@ -116,7 +116,7 @@ At a Glance
      - tags ``v*``
      - --
      - --
-     - ``workflow_dispatch``
+     - ``workflow_run`` of Unit Tests, ``workflow_dispatch``
    * - Conda Dry Run
      - :file:`conda-dry-run.yml`
      - --
@@ -147,12 +147,13 @@ Project Status through ``pull_request_target``.
 
    flowchart TD
        accTitle: Runs one workflow starts in another
-       accDescr: Flowchart: a completed Unit Tests run starts Coverage Comment, CI Reports, GitHub Pages and Unit Tests Re-run, and a completed Python Compatibility run starts CI Reports. Create Release's release starts Project Status on Release, which dispatches Project Status. Sync Develop's push of develop starts the push runs there, and the pull requests of Sync Develop, Python Versions and Issue and PR Kinds start the pull-request checks, Milestone and Project Status.
+       accDescr: Flowchart: a completed Unit Tests run starts Coverage Comment, CI Reports, GitHub Pages, Unit Tests Re-run and Create Release, and a completed Python Compatibility run starts CI Reports. Create Release's release starts Project Status on Release, which dispatches Project Status. Sync Develop's push of develop starts the push runs there, and the pull requests of Sync Develop, Python Versions and Issue and PR Kinds start the pull-request checks, Milestone and Project Status.
 
        UT["Unit Tests"] ==>|"workflow_run"| CC["Coverage Comment"]
        UT ==>|"workflow_run"| CR["CI Reports"]
        UT ==>|"workflow_run"| GP["GitHub Pages"]
        UT ==>|"workflow_run"| RR["Unit Tests Re-run"]
+       UT ==>|"workflow_run"| REL
        PC["Python Compatibility"] ==>|"workflow_run"| CR
        CC ~~~ REL
        CR ~~~ REL
@@ -172,13 +173,14 @@ Project Status through ``pull_request_target``.
 it, and runs the default branch's copy of the downstream file. So each downstream job
 filters on the run itself: Coverage Comment acts on a ``pull_request`` run, CI
 Reports on a ``push`` or ``schedule`` run, which has no pull request to comment on,
-GitHub Pages on a green ``push`` run of ``main`` (`Documentation Hosting`_), and Unit
-Tests Re-run on a ``push`` run of ``main`` or ``develop`` that did not pass (`Windows
-and macOS`_). Only Unit Tests Re-run filters in its ``on:`` block too, by
-``branches:``, which a fork's branch of the same name passes, so its job checks the
-event and the branch again. Coverage Comment, CI Reports and Unit Tests Re-run check
-out or execute nothing from the run's head, and GitHub Pages builds it only where it
-is ``main``'s tip.
+GitHub Pages on a green ``push`` run of ``main`` (`Documentation Hosting`_), Create
+Release on one too (`Create Release`_), and Unit Tests Re-run on a ``push`` run of
+``main`` or ``develop`` that did not pass (`Windows and macOS`_). Only Unit Tests
+Re-run filters in its ``on:`` block too, by ``branches:``, which a fork's branch of
+the same name passes, so its job checks the event and the branch again. Coverage
+Comment, CI Reports and Unit Tests Re-run check out or execute nothing from the run's
+head, and GitHub Pages builds it and Create Release releases it only where it is
+``main``'s tip.
 
 Concurrency
 -----------
@@ -842,9 +844,12 @@ actor, so a change meant for ``stable`` goes to ``main``.
 Create Release
 --------------
 
-**Create Release** publishes a release from a ``v*`` tag push, or from a dispatch on
-``main``, whose ``github`` job creates the ``v*`` tag at the run's commit once
-approved (:issue:`614`); the pipeline, job by job, is on :doc:`releasing`. Its release
+**Create Release** publishes a release from a ``v*`` tag push, from Unit Tests
+passing on a push to ``main``, or from a dispatch on ``main``. Off a tag push its
+``github`` job creates the ``v*`` tag at the run's commit once approved
+(:issue:`614`), and a ``workflow_run`` releases only a version not tagged yet, so a
+push leaving ``__version__`` alone skips the gate and asks for no approval
+(:issue:`620`); the pipeline, job by job, is on :doc:`releasing`. Its release
 test gate calls Unit Tests with ``gate-only`` (`Project Pins`_), and no job publishes
 before its ``github`` job is approved in the ``github-release`` environment. Every job
 but ``conda-test``, which installs the package ``conda-build`` built, checks out
@@ -853,8 +858,9 @@ that commit. ``tag``, declaring ``conda-tag``, pushes ``conda-<version>+0`` alon
 through the maintenance deploy key, and no job pushes a branch. ``pypi`` declares
 ``pypi``, which PyPI's trusted publisher matches, and ``conda`` declares ``anaconda``.
 Spending the release App's token, ``github``'s release fires ``release``, which
-Project Status on Release listens for. One run per tag, or per dispatch on ``main``,
-runs at a time, and none is cancelled in progress.
+Project Status on Release listens for. One run per tag, or on ``main`` for a
+dispatch or a ``workflow_run`` that goes ahead, runs at a time, and none is cancelled
+in progress.
 
 Conda Dry Run
 -------------
@@ -862,14 +868,17 @@ Conda Dry Run
 **Conda Dry Run** runs Create Release's conda build and install test before the tag,
 publishing nothing (:issue:`389`). Its jobs are Create Release's ``python-versions``,
 ``version_check``, ``conda-build`` and ``conda-test``, less the steps checking the
-release tags, which name no commit before the release, and with none of the jobs they
-wait for in a release: the test gate, ``github``'s approval and ``tag``. So
+release tags, which name no commit before the release, and the output they write,
+less ``python-versions``' filter of a ``workflow_run``, which never starts the dry run,
+and with none of the jobs they wait for in a release: the test gate, ``github``'s
+approval and ``tag``. So
 ``conda-build`` builds the dispatched commit, or a pull request's merge commit, as
 build ``0`` at its ``__version__``, a ``.devN`` version too, which Create Release
 never builds, and ``conda-test`` installs that package on every platform and
 CPython. :file:`tests/project/test_conda_dry_run.py` holds each job to Create
 Release's, so a change to one goes in both and an ``if:`` on a job or step in neither
-but the checkout's second attempt, which runs only when the first fails (:issue:`466`),
+but that filter and the checkout's second attempt, which runs only when the first fails
+(:issue:`466`),
 and fails anything, in a step or outside one, that tags, pushes, uploads to an index
 or a release, posts or refers to a secret or the job's token (by name, by index or
 whole), a job naming an environment or passing on secrets, and a scope beyond

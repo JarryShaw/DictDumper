@@ -14,11 +14,14 @@ the first that applies:
    purpose: a notice.
 3. The release App's push of the tag ``github`` created, whose run released its
    commit, so the gate and every publisher skipped on purpose: a notice.
-4. The release test gate did not complete (:func:`incomplete`): a warning.
-5. Every job of :data:`JOBS` succeeded: a notice.
-6. A release job did not complete, ``github``'s rejected approval included: a
+4. A ``workflow_run`` whose ``v<version>`` is tagged already,
+   ``DICTDUMPER_TAG_EXISTS`` ``true``, so the gate and every publisher skipped
+   on purpose (#620): a notice.
+5. The release test gate did not complete (:func:`incomplete`): a warning.
+6. Every job of :data:`JOBS` succeeded: a notice.
+7. A release job did not complete, ``github``'s rejected approval included: a
    warning naming each job's result.
-7. Otherwise a release job skipped with nothing upstream to explain it: an
+8. Otherwise a release job skipped with nothing upstream to explain it: an
    ``::error``, and status 1, the one outcome that fails the job, since every
    release job runs whenever the gate and ``github`` succeed.
 
@@ -88,6 +91,7 @@ def report() -> int:
     version = var('DICTDUMPER_VERSION')
     event, ref = var('DICTDUMPER_EVENT_NAME'), var('DICTDUMPER_REF')
     actor, bot = var('DICTDUMPER_ACTOR_ID'), var('DICTDUMPER_RELEASE_APP_BOT_ID')
+    tagged = var('DICTDUMPER_TAG_EXISTS') == 'true'
     if var('DICTDUMPER_VERSION_CHECK') != 'success' and event == 'workflow_dispatch' and ref != BRANCH:
         say('warning', 'Dispatch refused',
             f"this run was dispatched on {ref}, and Create Release releases a dispatch from {BRANCH} alone, so "
@@ -106,6 +110,11 @@ def report() -> int:
         say('notice', 'Nothing to release',
             f"the release App pushed v{version} from the Create Release run that released its commit, so the gate "
             'and every publisher skipped on purpose.')
+        return 0
+    if event == 'workflow_run' and tagged:
+        say('notice', 'Nothing to release',
+            f'v{version} is tagged already, so its release is done and the gate and every publisher skipped on '
+            'purpose. A version bump on main releases the next.')
         return 0
     if incomplete(var('DICTDUMPER_UNIT_TESTS')):
         say('warning', 'Release blocked by the test gate',
