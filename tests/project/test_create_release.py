@@ -3,17 +3,21 @@
 * :class:`TestTheGates`: every publisher needs the release test gate and
   ``github``, whose approval in ``github-release`` is the only one, through jobs
   whose ``if:`` calls no status-check function, so GitHub's implicit
-  ``success()`` holds each until both have succeeded. A ``.devN`` version skips
-  the gate and ``github``, and so everything after them.
+  ``success()`` holds each until both have succeeded. A ``.devN`` version, and
+  the release App's push of the tag ``github`` created, skip the gate and
+  ``github``, and so everything after them (#614).
 * :class:`TestOneCommit`: every job checks out ``github.sha``, and each publisher
-  checks that the tags it publishes under name it before it publishes.
+  checks that the tags it publishes under name it before it publishes. On a
+  dispatch (#614), the checks before ``github`` pass a tag not created yet,
+  ``github`` creates it at the run's commit, and checks it after.
 * :class:`TestNoBranchPush`: no step pushes a branch, force-pushes or reads a
   personal token; ``tag``'s one push is :mod:`tests.project.test_release_scripts`'s.
 * :class:`TestHardening`: commit pins, as
   :mod:`tests.project.test_actions_pinned` holds every workflow to; token
   scopes, caps and no ``run:`` splicing an expression, as
   :mod:`tests.project.test_workflow_hardening` does; and its own concurrency,
-  one run per tag, never cancelled.
+  one run per tag or per dispatch on ``main``, never cancelled, a dispatch
+  elsewhere in a group of its own (#614).
 * :class:`TestTheSteps` runs ``Get Version``, ``Select release body``, ``Explain a
   refused release`` (#425) and ``Test the conda package`` under ``bash`` on scratch
   trees, and checks that each script step names a command its script takes.
@@ -39,6 +43,7 @@ from typing import TYPE_CHECKING
 
 from tests import _workflows
 from tests._bash import bash_argv
+from tests._workflows import evaluate_condition, parse_condition
 from tests._util_floors import skip_unless_util_latest
 
 if TYPE_CHECKING:
@@ -59,6 +64,14 @@ CHECKED = {
              'conda-${{ needs.version_check.outputs.DICTDUMPER_VERSION }}+0',
 }
 CHECK_STEP = "Check the release tags name this run's commit"
+#: What the checks before ``github`` creates the tag also pass: the event, by which a
+#: dispatch's tag need not exist yet, and the ref, by which one off ``main`` is refused (#614).
+UNTAGGED = {'DICTDUMPER_EVENT_NAME': '${{ github.event_name }}', 'DICTDUMPER_REF': '${{ github.ref }}'}
+#: ``github``'s check, after "Create Release", of the tag a dispatch's release created.
+CREATED_STEP = "Check the created tag names this run's commit"
+#: ``github``'s ``target_commitish``: the run's commit on a dispatch, where the step
+#: creates the tag, and ``''``, unset, on a tag push, where it exists.
+TARGET = "${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}"
 #: Each job's ``needs``: what it reads, and for a publisher the gate and the approval.
 #: ``conda-build`` and ``conda`` check the ``conda-<version>+0`` that ``tag`` pushes,
 #: so each needs ``tag``; ``conda`` publishes the package ``conda-build`` built once
@@ -78,8 +91,12 @@ NEEDS = {
 #: The jobs ``release_status`` reports on: the gate, the publishers, and the conda
 #: build and install test (#384).
 REPORTED = ('version_check', 'unit-tests', *PUBLISHERS, 'conda-build', 'conda-test')
-#: The ``if:`` that skips a development release.
-NOT_DEV = "${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' }}"
+#: The ``if:`` that skips a development release, and the release App's push of the
+#: tag ``github`` created, which the run that created it releases (#614).
+GATE_IF = ("${{ needs.version_check.outputs.DICTDUMPER_DEV_RELEASE != 'true' && "
+           "!(github.event_name == 'push' && github.actor_id == vars.RELEASE_APP_BOT_ID) }}")
+#: The release App's bot, and a person.
+BOT_ID, HUMAN_ID = '2000002', '1000001'
 #: A status-check function, which overrides the implicit ``success()``.
 STATUS_CHECK = re.compile(r'\b(?:always|cancelled|failure|success)\s*\(')
 #: What a step that publishes runs or uses.
@@ -113,6 +130,20 @@ def closure(spec: dict[str, Any], name: str) -> set[str]:
             found.add(job)
             todo.extend(needs(spec[job]))
     return found
+
+
+def context(event_name: str = 'push', ref: str = 'refs/tags/v1.0.0', actor_id: str = HUMAN_ID,
+            bot_id: str = BOT_ID, dev: str = 'false', run_id: str = '100') -> dict[str, Any]:
+    """A run's contexts, as :func:`tests._workflows.evaluate_condition` reads them."""
+    return {'github': {'event_name': event_name, 'ref': ref, 'actor_id': actor_id, 'run_id': run_id,
+                       'sha': 'f' * 40},
+            'vars': {'RELEASE_APP_BOT_ID': bot_id},
+            'needs': {'version_check': {'outputs': {'DICTDUMPER_DEV_RELEASE': dev}}}}
+
+
+def evaluate(expression: str, **contexts: str) -> object:
+    """The value of ``expression``, one ``${{ }}`` whole, in :func:`context`."""
+    return _workflows._evaluate(parse_condition(expression), context(**contexts))
 
 
 def text(step: dict[str, Any]) -> str:
@@ -150,10 +181,27 @@ class TestTheGates(unittest.TestCase):
         spec = jobs()
         for name in ('unit-tests', 'github'):
             with self.subTest(job=name):
-                self.assertEqual(spec[name]['if'], NOT_DEV)
+                self.assertEqual(spec[name]['if'], GATE_IF)
         for name in ('tag', 'pypi', 'conda-build', 'conda-test', 'conda'):
             with self.subTest(job=name):
                 self.assertNotIn('if', spec[name])
+
+    def test_the_apps_tag_push_skips_the_gate_and_github(self) -> None:
+        """#614: the App's token, unlike ``GITHUB_TOKEN``, starts a run with the tag ``github`` creates, and that
+        run's ``github.actor_id`` is the App's bot. Only that push skips: a person's push, a dispatch, and every
+        run while ``vars.RELEASE_APP_BOT_ID`` is unset still release."""
+        condition = jobs()['unit-tests']['if']
+        for contexts, expected in (
+                ({'actor_id': BOT_ID}, False),
+                ({}, True),
+                ({'actor_id': BOT_ID, 'bot_id': ''}, True),
+                ({'event_name': 'workflow_dispatch', 'ref': 'refs/heads/main', 'actor_id': BOT_ID}, True),
+                ({'event_name': 'workflow_dispatch', 'ref': 'refs/heads/main'}, True),
+                ({'dev': 'true'}, False),
+                ({'event_name': 'workflow_dispatch', 'ref': 'refs/heads/main', 'dev': 'true'}, False),
+        ):
+            with self.subTest(**contexts):
+                self.assertIs(evaluate_condition(condition, context(**contexts)), expected)
 
     def test_the_gate_runs_the_full_suite(self) -> None:
         gate = jobs()['unit-tests']
@@ -212,6 +260,15 @@ class TestTheGates(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertIn(f'${{{{ needs.{job}.result }}}}', env.values())
 
+    def test_the_status_report_reads_what_the_gate_and_version_check_compare(self) -> None:
+        """#614: the event and ref ``version_check``'s check refuses a dispatch by, and the actor and bot id the
+        gate's ``if:`` skips the App's push by."""
+        env = jobs()['release_status']['steps'][-1]['env']
+        self.assertEqual({name: env.get(name) for name in (*UNTAGGED, 'DICTDUMPER_ACTOR_ID',
+                                                           'DICTDUMPER_RELEASE_APP_BOT_ID')},
+                         {**UNTAGGED, 'DICTDUMPER_ACTOR_ID': '${{ github.actor_id }}',
+                          'DICTDUMPER_RELEASE_APP_BOT_ID': '${{ vars.RELEASE_APP_BOT_ID }}'})
+
 
 class TestOneCommit(unittest.TestCase):
 
@@ -232,11 +289,38 @@ class TestOneCommit(unittest.TestCase):
                 index = next(index for index, step in enumerate(steps) if step.get('name') == CHECK_STEP)
                 self.assertEqual(steps[index]['run'], 'python3 util/release_tags.py check')
                 self.assertEqual(steps[index]['env'], {'DICTDUMPER_TAGS': tags,
-                                                       'DICTDUMPER_RUN_SHA': '${{ github.sha }}'})
+                                                       'DICTDUMPER_RUN_SHA': '${{ github.sha }}',
+                                                       **(UNTAGGED if job_id in ('version_check', 'github') else {})})
                 self.assertFalse([step for step in steps[:index] if PUBLISHING.search(text(step))])
         for job_id in PUBLISHERS:
             with self.subTest(job=job_id):
                 self.assertTrue([step for step in spec[job_id]['steps'] if PUBLISHING.search(text(step))])
+
+    def test_a_dispatch_creates_its_tag_at_the_runs_commit(self) -> None:
+        """#614: on a dispatch ``action-gh-release`` creates the missing tag at ``target_commitish``, whose default is
+        the default branch as it is by the approval; on a tag push the tag exists, and GitHub's workflow-file rule
+        checks a given target, so it is unset."""
+        steps = jobs()['github']['steps']
+        names = [step.get('name') for step in steps]
+        release = steps[names.index('Create Release')]
+        self.assertEqual(release['with']['target_commitish'], TARGET)
+        self.assertEqual(release['with']['tag_name'], 'v${{ needs.version_check.outputs.DICTDUMPER_VERSION }}')
+        self.assertEqual(evaluate(TARGET, event_name='workflow_dispatch', ref='refs/heads/main'), 'f' * 40)
+        self.assertEqual(evaluate(TARGET), '')
+
+    def test_a_dispatchs_created_tag_is_checked_before_any_job_publishes(self) -> None:
+        """#614: after "Create Release", on a dispatch alone, without :data:`UNTAGGED`, so the tag must exist."""
+        steps = jobs()['github']['steps']
+        names = [step.get('name') for step in steps]
+        self.assertEqual(names.index(CREATED_STEP), names.index('Create Release') + 1)
+        self.assertEqual(steps[names.index(CREATED_STEP)], {
+            'name': CREATED_STEP, 'if': "${{ github.event_name == 'workflow_dispatch' }}",
+            'env': {'DICTDUMPER_TAGS': CHECKED['github'], 'DICTDUMPER_RUN_SHA': '${{ github.sha }}'},
+            'run': 'python3 util/release_tags.py check'})
+        for job_id in ('pypi', 'conda-build', 'conda'):
+            with self.subTest(job=job_id):
+                env = next(step for step in jobs()[job_id]['steps'] if step.get('name') == CHECK_STEP)['env']
+                self.assertFalse(set(env) & set(UNTAGGED))
 
     def test_tag_checks_the_release_tag_itself(self) -> None:
         step = next(step for step in jobs()['tag']['steps'] if step.get('name') == 'Create Tag')
@@ -293,9 +377,29 @@ class TestHardening(unittest.TestCase):
     def test_one_run_per_tag_never_cancelled(self) -> None:
         jobs()
         spec = _workflows.load(WORKFLOW)
-        self.assertEqual(spec['on'], {'push': {'tags': ['v*']}})
-        self.assertEqual(spec['concurrency'],
-                         {'group': 'create-release-${{ github.ref }}', 'cancel-in-progress': False})
+        self.assertEqual(spec['on'], {'push': {'tags': ['v*']}, 'workflow_dispatch': None})
+        self.assertIs(spec['concurrency']['cancel-in-progress'], False)
+
+    def test_a_dispatch_on_main_shares_mains_group_and_one_elsewhere_has_its_own(self) -> None:
+        """#614: two dispatches on one tip would both find the tag missing, so they queue; a group holds one
+        pending run and cancels it when another joins, so a dispatch off ``main``, which releases nothing, is keyed
+        on its run id and cannot displace one pending on ``main`` (PyPCAPKit's #1705)."""
+        jobs()
+        group = _workflows.load(WORKFLOW)['concurrency']['group']
+        prefix, _, body = group.partition('${{')
+        self.assertEqual(prefix, 'create-release-')
+        expression = '${{' + body
+
+        def key(**contexts: str) -> str:
+            return f'{prefix}{evaluate(expression, **contexts)}'
+
+        self.assertEqual(key(), 'create-release-refs/tags/v1.0.0')
+        self.assertEqual(key(actor_id=BOT_ID), 'create-release-refs/tags/v1.0.0')
+        main = {'event_name': 'workflow_dispatch', 'ref': 'refs/heads/main'}
+        self.assertEqual({key(**main, run_id='100'), key(**main, run_id='101')}, {'create-release-refs/heads/main'})
+        for ref in ('refs/heads/develop', 'refs/tags/v1.0.0'):
+            with self.subTest(ref=ref):
+                self.assertEqual(key(event_name='workflow_dispatch', ref=ref, run_id='102'), 'create-release-102')
 
 
 class TestTheSteps(unittest.TestCase):
@@ -360,11 +464,13 @@ class TestTheSteps(unittest.TestCase):
                 self.assertEqual(re.findall(r'::warning title=([^:]+)::', result.stdout),
                                  [warning] if warning else [])
 
-    def explain(self, outcome: str) -> str:
-        """The one line "Explain a refused release" prints, after the App's token step ended ``outcome``."""
+    def explain(self, outcome: str, event: str = 'push') -> str:
+        """The one line "Explain a refused release" prints, after the App's token step ended ``outcome``, in a run
+        ``event`` started."""
         step = next(step for step in jobs()['github']['steps'] if step.get('name') == 'Explain a refused release')
-        env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_APP_TOKEN_OUTCOME': outcome}
+        env = {'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_APP_TOKEN_OUTCOME': outcome, 'DICTDUMPER_EVENT_NAME': event}
         self.assertEqual(sorted(step['env']), sorted(env))
+        self.assertEqual(step['env']['DICTDUMPER_EVENT_NAME'], '${{ github.event_name }}')
         self.assertEqual(step['if'], "${{ failure() && steps.create_release.outcome == 'failure' }}")
         result = self.run_step('github', 'Explain a refused release', **env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -392,6 +498,15 @@ class TestTheSteps(unittest.TestCase):
         self.assertIn("This spent the release App's token", message)
         self.assertIn('Contents and Workflows read and write and is installed on this repository', message)
         self.assertNotIn('GITHUB_TOKEN', message)
+
+    def test_a_refused_release_on_a_dispatch_names_the_tag_ruleset(self) -> None:
+        """#614: a dispatch's release creates the tag, which the release tags ruleset leaves to its bypass actors."""
+        ruleset = ('On a dispatch this creates v1.0.0 too, so a refusal citing repository rules is the release tags '
+                   'ruleset, which needs the release App as a bypass actor.')
+        for outcome in ('success', 'skipped'):
+            with self.subTest(outcome=outcome):
+                self.assertIn(ruleset, self.explain(outcome, 'workflow_dispatch'))
+                self.assertNotIn('ruleset', self.explain(outcome))
 
     def test_the_install_test_checks_the_version_it_installed(self) -> None:
         """#384: ``conda-test`` fails a leg whose installed package is not the version being released."""

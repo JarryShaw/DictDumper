@@ -579,7 +579,7 @@ class TestTheEnvironmentSettings(_PageTests):
                     "``release-app`` is not left at No restriction, where Stable Branch's ``mirror`` runs on any ref"])
         page = self.edited('``release-app``, for the other', '``conda-tag`` and ``release-app``, for the other')
         self.assertEqual(settings_problems(page, self.workflow, self.documents), [
-            "the page limits ``conda-tag`` to ``main``, where Create Release's ``tag`` runs on the v* tag"])
+            "the page limits ``conda-tag`` to ``main``, where Create Release's ``tag`` runs on any ref"])
 
     def test_a_job_runs_on_a_tag_only_where_a_push_of_tags_alone_starts_it(self) -> None:
         job = {'if': "${{ vars.RELEASE_APP_CLIENT_ID != '' }}"}

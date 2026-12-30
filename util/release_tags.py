@@ -5,10 +5,19 @@ on ``python3``, in these forms:
 
 ``python3 util/release_tags.py check``
     The step "Check the release tags name this run's commit" of
-    ``version_check``, ``github``, ``pypi``, ``conda-build`` and ``conda``. Each
-    tag in ``DICTDUMPER_TAGS``, split on white space, must name
-    ``DICTDUMPER_RUN_SHA``'s commit. The first that does not, or does not exist,
-    gets an ``::error`` and exits 1; each that does prints ``<tag> -> <commit>``.
+    ``version_check``, ``github``, ``pypi``, ``conda-build`` and ``conda``, and
+    ``github``'s "Check the created tag names this run's commit". Each tag in
+    ``DICTDUMPER_TAGS``, split on white space, must name ``DICTDUMPER_RUN_SHA``'s
+    commit. The first that does not, or does not exist, gets an ``::error`` and
+    exits 1; each that does prints ``<tag> -> <commit>``.
+
+    ``version_check`` and ``github``, which run before ``github`` creates the
+    tag, also pass ``DICTDUMPER_EVENT_NAME``. Where it is ``workflow_dispatch``
+    (#614), a run on a ref but :data:`BRANCH`, ``DICTDUMPER_REF``, gets an
+    ``::error`` and exits 1 before any tag is read, and a tag that does not
+    exist yet passes with a ``::notice``, since ``github`` creates it at the
+    run's commit. The checks after ``github`` leave it unset, so require each
+    tag.
 ``python3 util/release_tags.py conda``
     The step "Create Tag" of ``tag``. With ``v<DICTDUMPER_VERSION>`` naming the
     run's commit, it creates the annotated tag ``conda-<DICTDUMPER_VERSION>+0``
@@ -39,8 +48,10 @@ try:  # run as `python util/release_tags.py`, with util/ first on sys.path
 except ImportError:  # imported as util.release_tags, or loaded by path
     from util import _actions
 
-__all__ = ['REFUSAL', 'git', 'run_commit', 'resolve', 'names', 'check', 'conda', 'main']
+__all__ = ['BRANCH', 'REFUSAL', 'git', 'run_commit', 'resolve', 'names', 'check', 'conda', 'main']
 
+#: The one ref a dispatch releases from, since it creates the release tag (#614).
+BRANCH = 'refs/heads/main'
 #: What a refusal adds after naming the tag and what it resolves to.
 REFUSAL = ("Every file of a release comes from its tag's commit, so this run publishes nothing under it; "
            'release from the run that tag started.')
@@ -77,11 +88,15 @@ def resolve(tag: str) -> str:
     return tagged
 
 
-def names(tag: str, commit: str) -> bool:
-    """Whether ``tag`` names ``commit``; an ``::error`` where it does not."""
+def names(tag: str, commit: str, *, untagged: bool = False) -> bool:
+    """Whether ``tag`` names ``commit``, or with ``untagged`` does not exist yet; an ``::error`` where neither holds."""
     tagged = resolve(tag)
     if tagged == commit:
         print(f'{tag} -> {commit}', flush=True)
+        return True
+    if untagged and not tagged:
+        _actions.annotate('notice', f'{tag} does not exist yet, so github creates it at {commit} once the release '
+                                    'is approved.', title=f'{tag} is not tagged yet', escape=False)
         return True
     _actions.annotate('error', f"{tag} resolves to '{tagged or 'no commit'}', not {commit}, the commit this run "
                                f'was created for. {REFUSAL}', title=f"{tag} is not this run's commit", escape=False)
@@ -89,12 +104,20 @@ def names(tag: str, commit: str) -> bool:
 
 
 def check() -> int:
-    """Require each of ``$DICTDUMPER_TAGS`` to name the run's commit; the exit status."""
+    """Require each of ``$DICTDUMPER_TAGS`` to name the run's commit, or on a dispatch not to exist yet; the exit
+    status."""
     status, commit = run_commit()
     if status:
         return status
+    untagged = os.environ.get('DICTDUMPER_EVENT_NAME', '') == 'workflow_dispatch'
+    if untagged and (ref := os.environ['DICTDUMPER_REF']) != BRANCH:
+        _actions.annotate('error', f'This run was dispatched on {ref}, and a dispatch creates its release tag, which '
+                                   f'Create Release does on {BRANCH} alone, so this run releases nothing. Dispatch '
+                                   'it on main, or push the v<version> tag.',
+                          title='Create Release dispatched off main', escape=False)
+        return 1
     for tag in os.environ['DICTDUMPER_TAGS'].split():
-        if not names(tag, commit):
+        if not names(tag, commit, untagged=untagged):
             return 1
     return 0
 
