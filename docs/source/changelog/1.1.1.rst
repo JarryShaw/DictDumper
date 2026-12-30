@@ -1,0 +1,14 @@
+1.1.1 -- unreleased
+===================
+
+A patch release: Create Release can start from a dispatch on ``main``, with no tag
+pushed first. The package itself behaves as 1.1.0 does.
+
+Project Infrastructure
+----------------------
+
+* Create Release also starts from a dispatch on ``main``, and then creates a missing
+  ``v<version>`` tag at the dispatched commit once the release is approved, where it
+  started only from a pushed ``v*`` tag. A dispatch on another ref, or one whose
+  ``v<version>`` tag names another commit, fails before anything is published
+  (:issue:`614`, :pr:`615`).

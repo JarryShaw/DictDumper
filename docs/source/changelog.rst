@@ -25,6 +25,8 @@ All notable changes to DictDumper are recorded here, newest first.
    change. A pre- or post-release has no page of its own: the page of the final
    release that follows it includes it.
 
+* **1.1.1** (unreleased) -- Create Release started by a dispatch on ``main``.
+  :doc:`Full changelog <changelog/1.1.1>`.
 * **1.1.0** (2026-12-30) -- JSON Lines, TOML and YAML dumpers.
   :doc:`Full changelog <changelog/1.1.0>`.
 * **1.0.0** (2026-12-24) -- Python 3.11 or later, a type registry, every built-in
@@ -68,6 +70,7 @@ All notable changes to DictDumper are recorded here, newest first.
    :hidden:
    :maxdepth: 1
 
+   changelog/1.1.1
    changelog/1.1.0
    changelog/1.0.0
    changelog/0.8.5
