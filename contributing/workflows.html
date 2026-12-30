@@ -478,7 +478,7 @@ repository-wide picture; the release pipeline, job by job, is on
 <td><p>tags <code class="docutils literal notranslate"><span class="pre">v*</span></code></p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">workflow_dispatch</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> of Unit Tests, <code class="docutils literal notranslate"><span class="pre">workflow_dispatch</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Conda Dry Run</p></td>
 <td><p><code class="file docutils literal notranslate"><span class="pre">conda-dry-run.yml</span></code></p></td>
@@ -510,12 +510,13 @@ Project Status through <code class="docutils literal notranslate"><span class="p
 <pre  class="mermaid">
         flowchart TD
     accTitle: Runs one workflow starts in another
-    accDescr: Flowchart: a completed Unit Tests run starts Coverage Comment, CI Reports, GitHub Pages and Unit Tests Re-run, and a completed Python Compatibility run starts CI Reports. Create Release's release starts Project Status on Release, which dispatches Project Status. Sync Develop's push of develop starts the push runs there, and the pull requests of Sync Develop, Python Versions and Issue and PR Kinds start the pull-request checks, Milestone and Project Status.
+    accDescr: Flowchart: a completed Unit Tests run starts Coverage Comment, CI Reports, GitHub Pages, Unit Tests Re-run and Create Release, and a completed Python Compatibility run starts CI Reports. Create Release's release starts Project Status on Release, which dispatches Project Status. Sync Develop's push of develop starts the push runs there, and the pull requests of Sync Develop, Python Versions and Issue and PR Kinds start the pull-request checks, Milestone and Project Status.
 
     UT[&quot;Unit Tests&quot;] ==&gt;|&quot;workflow_run&quot;| CC[&quot;Coverage Comment&quot;]
     UT ==&gt;|&quot;workflow_run&quot;| CR[&quot;CI Reports&quot;]
     UT ==&gt;|&quot;workflow_run&quot;| GP[&quot;GitHub Pages&quot;]
     UT ==&gt;|&quot;workflow_run&quot;| RR[&quot;Unit Tests Re-run&quot;]
+    UT ==&gt;|&quot;workflow_run&quot;| REL
     PC[&quot;Python Compatibility&quot;] ==&gt;|&quot;workflow_run&quot;| CR
     CC ~~~ REL
     CR ~~~ REL
@@ -534,13 +535,14 @@ Project Status through <code class="docutils literal notranslate"><span class="p
 it, and runs the default branch’s copy of the downstream file. So each downstream job
 filters on the run itself: Coverage Comment acts on a <code class="docutils literal notranslate"><span class="pre">pull_request</span></code> run, CI
 Reports on a <code class="docutils literal notranslate"><span class="pre">push</span></code> or <code class="docutils literal notranslate"><span class="pre">schedule</span></code> run, which has no pull request to comment on,
-GitHub Pages on a green <code class="docutils literal notranslate"><span class="pre">push</span></code> run of <code class="docutils literal notranslate"><span class="pre">main</span></code> (<a class="reference internal" href="#id2">Documentation Hosting</a>), and Unit
-Tests Re-run on a <code class="docutils literal notranslate"><span class="pre">push</span></code> run of <code class="docutils literal notranslate"><span class="pre">main</span></code> or <code class="docutils literal notranslate"><span class="pre">develop</span></code> that did not pass (<a class="reference internal" href="#windows-and-macos">Windows
-and macOS</a>). Only Unit Tests Re-run filters in its <code class="docutils literal notranslate"><span class="pre">on:</span></code> block too, by
-<code class="docutils literal notranslate"><span class="pre">branches:</span></code>, which a fork’s branch of the same name passes, so its job checks the
-event and the branch again. Coverage Comment, CI Reports and Unit Tests Re-run check
-out or execute nothing from the run’s head, and GitHub Pages builds it only where it
-is <code class="docutils literal notranslate"><span class="pre">main</span></code>’s tip.</p>
+GitHub Pages on a green <code class="docutils literal notranslate"><span class="pre">push</span></code> run of <code class="docutils literal notranslate"><span class="pre">main</span></code> (<a class="reference internal" href="#id2">Documentation Hosting</a>), Create
+Release on one too (<a class="reference internal" href="#create-release">Create Release</a>), and Unit Tests Re-run on a <code class="docutils literal notranslate"><span class="pre">push</span></code> run of
+<code class="docutils literal notranslate"><span class="pre">main</span></code> or <code class="docutils literal notranslate"><span class="pre">develop</span></code> that did not pass (<a class="reference internal" href="#windows-and-macos">Windows and macOS</a>). Only Unit Tests
+Re-run filters in its <code class="docutils literal notranslate"><span class="pre">on:</span></code> block too, by <code class="docutils literal notranslate"><span class="pre">branches:</span></code>, which a fork’s branch of
+the same name passes, so its job checks the event and the branch again. Coverage
+Comment, CI Reports and Unit Tests Re-run check out or execute nothing from the run’s
+head, and GitHub Pages builds it and Create Release releases it only where it is
+<code class="docutils literal notranslate"><span class="pre">main</span></code>’s tip.</p>
 </section>
 <section id="concurrency">
 <h2>Concurrency<a class="headerlink" href="#concurrency" title="Link to this heading">¶</a></h2>
@@ -1163,9 +1165,12 @@ actor, so a change meant for <code class="docutils literal notranslate"><span cl
 </section>
 <section id="create-release">
 <h2>Create Release<a class="headerlink" href="#create-release" title="Link to this heading">¶</a></h2>
-<p><strong>Create Release</strong> publishes a release from a <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag push, or from a dispatch on
-<code class="docutils literal notranslate"><span class="pre">main</span></code>, whose <code class="docutils literal notranslate"><span class="pre">github</span></code> job creates the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag at the run’s commit once
-approved (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/614">#614</a>); the pipeline, job by job, is on <a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>. Its release
+<p><strong>Create Release</strong> publishes a release from a <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag push, from Unit Tests
+passing on a push to <code class="docutils literal notranslate"><span class="pre">main</span></code>, or from a dispatch on <code class="docutils literal notranslate"><span class="pre">main</span></code>. Off a tag push its
+<code class="docutils literal notranslate"><span class="pre">github</span></code> job creates the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag at the run’s commit once approved
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/614">#614</a>), and a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> releases only a version not tagged yet, so a
+push leaving <code class="docutils literal notranslate"><span class="pre">__version__</span></code> alone skips the gate and asks for no approval
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/620">#620</a>); the pipeline, job by job, is on <a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>. Its release
 test gate calls Unit Tests with <code class="docutils literal notranslate"><span class="pre">gate-only</span></code> (<a class="reference internal" href="#id1">Project Pins</a>), and no job publishes
 before its <code class="docutils literal notranslate"><span class="pre">github</span></code> job is approved in the <code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment. Every job
 but <code class="docutils literal notranslate"><span class="pre">conda-test</span></code>, which installs the package <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> built, checks out
@@ -1174,22 +1179,26 @@ that commit. <code class="docutils literal notranslate"><span class="pre">tag</s
 through the maintenance deploy key, and no job pushes a branch. <code class="docutils literal notranslate"><span class="pre">pypi</span></code> declares
 <code class="docutils literal notranslate"><span class="pre">pypi</span></code>, which PyPI’s trusted publisher matches, and <code class="docutils literal notranslate"><span class="pre">conda</span></code> declares <code class="docutils literal notranslate"><span class="pre">anaconda</span></code>.
 Spending the release App’s token, <code class="docutils literal notranslate"><span class="pre">github</span></code>’s release fires <code class="docutils literal notranslate"><span class="pre">release</span></code>, which
-Project Status on Release listens for. One run per tag, or per dispatch on <code class="docutils literal notranslate"><span class="pre">main</span></code>,
-runs at a time, and none is cancelled in progress.</p>
+Project Status on Release listens for. One run per tag, or on <code class="docutils literal notranslate"><span class="pre">main</span></code> for a
+dispatch or a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> that goes ahead, runs at a time, and none is cancelled
+in progress.</p>
 </section>
 <section id="conda-dry-run">
 <h2>Conda Dry Run<a class="headerlink" href="#conda-dry-run" title="Link to this heading">¶</a></h2>
 <p><strong>Conda Dry Run</strong> runs Create Release’s conda build and install test before the tag,
 publishing nothing (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/389">#389</a>). Its jobs are Create Release’s <code class="docutils literal notranslate"><span class="pre">python-versions</span></code>,
 <code class="docutils literal notranslate"><span class="pre">version_check</span></code>, <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> and <code class="docutils literal notranslate"><span class="pre">conda-test</span></code>, less the steps checking the
-release tags, which name no commit before the release, and with none of the jobs they
-wait for in a release: the test gate, <code class="docutils literal notranslate"><span class="pre">github</span></code>’s approval and <code class="docutils literal notranslate"><span class="pre">tag</span></code>. So
+release tags, which name no commit before the release, and the output they write,
+less <code class="docutils literal notranslate"><span class="pre">python-versions</span></code>’ filter of a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code>, which never starts the dry run,
+and with none of the jobs they wait for in a release: the test gate, <code class="docutils literal notranslate"><span class="pre">github</span></code>’s
+approval and <code class="docutils literal notranslate"><span class="pre">tag</span></code>. So
 <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> builds the dispatched commit, or a pull request’s merge commit, as
 build <code class="docutils literal notranslate"><span class="pre">0</span></code> at its <code class="docutils literal notranslate"><span class="pre">__version__</span></code>, a <code class="docutils literal notranslate"><span class="pre">.devN</span></code> version too, which Create Release
 never builds, and <code class="docutils literal notranslate"><span class="pre">conda-test</span></code> installs that package on every platform and
 CPython. <code class="file docutils literal notranslate"><span class="pre">tests/project/test_conda_dry_run.py</span></code> holds each job to Create
 Release’s, so a change to one goes in both and an <code class="docutils literal notranslate"><span class="pre">if:</span></code> on a job or step in neither
-but the checkout’s second attempt, which runs only when the first fails (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/466">#466</a>),
+but that filter and the checkout’s second attempt, which runs only when the first fails
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/466">#466</a>),
 and fails anything, in a step or outside one, that tags, pushes, uploads to an index
 or a release, posts or refers to a secret or the job’s token (by name, by index or
 whole), a job naming an environment or passing on secrets, and a scope beyond
