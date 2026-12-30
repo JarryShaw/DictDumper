@@ -125,7 +125,7 @@ RELEASED = 'main'
 #: Whether a patch release of the line ``__version__`` names is planned (PyPCAPKit#4265).
 #: A one-line commit turns it on as that patch's scope issue is filed, and off once the
 #: patch is published, unless another is planned.
-PATCH_PLANNED = True
+PATCH_PLANNED = False
 #: The next minor or major release's branch; its own pull request into
 #: :data:`RELEASED`, or one from a copy of it (:data:`NEXT_COPY`), is that release's
 #: merge, which ships in the next line.
