@@ -2,7 +2,7 @@
 
 * :class:`TestReleaseTags` runs each command of ``release_tags.py`` in a clone of
   a scratch bare repository, standing in for ``origin``, ``check`` on a dispatch
-  too (#614).
+  (#614) and a ``workflow_run`` (#620) too.
 * :class:`TestReleaseUpload` runs ``release_upload.py`` against a stand-in ``gh``,
   and its ``--jq`` filter with ``jq`` over a release's assets.
 * :class:`TestReleaseConda` reads stand-in Anaconda replies, retried through a
@@ -10,7 +10,8 @@
   (#425), runs ``build`` against a stand-in ``conda``, and ``downloaded`` over a
   scratch download.
 * :class:`TestReleaseStatus` runs ``release_status.py`` over the shapes a run can
-  end in, a refused dispatch and the release App's tag push included (#614).
+  end in, a refused dispatch and the release App's tag push included (#614), and
+  a ``workflow_run`` whose version is tagged already (#620).
 
 Each repository sets git's automatic maintenance off, as
 :mod:`tests.project.test_git_repo_maintenance_off` requires. The workflow's side
@@ -112,6 +113,10 @@ class Scratch(unittest.TestCase):
 
 #: The variables ``version_check``'s and ``github``'s checks pass on a dispatch on ``main`` (#614).
 DISPATCH = {'DICTDUMPER_EVENT_NAME': 'workflow_dispatch', 'DICTDUMPER_REF': 'refs/heads/main'}
+#: The variables ``github``'s check passes on a ``workflow_run``, and ``version_check``'s, which outputs whether the
+#: version is tagged (#620).
+RUN = {'DICTDUMPER_EVENT_NAME': 'workflow_run', 'DICTDUMPER_REF': 'refs/heads/main'}
+FIRST = {**RUN, 'DICTDUMPER_SKIP_TAGGED': 'true'}
 
 
 class TestReleaseTags(Scratch):
@@ -215,6 +220,65 @@ class TestReleaseTags(Scratch):
                     f'::error title=Create Release dispatched off main::This run was dispatched on {ref}, and a '
                     'dispatch creates its release tag, which Create Release does on refs/heads/main alone, so this '
                     'run releases nothing. Dispatch it on main, or push the v<version> tag.'])
+
+    def test_a_workflow_run_tagged_at_any_commit_releases_nothing(self) -> None:
+        """#620: ``version_check``'s check outputs ``DICTDUMPER_TAG_EXISTS=true`` and passes, for a tag here or at
+        another commit, annotated or not, as every push after a release still reads the released version. On a
+        dispatch or a tag push the flag changes nothing: a tag elsewhere is refused, and no output is written."""
+        for commit, message in ((self.run_sha, ('-m', 'v1.0.0')), (self.first, ('-m', 'v1.0.0')), (self.first, ())):
+            with self.subTest(commit=commit, annotated=bool(message)):
+                self.git('tag', '-f', *message, 'v1.0.0', commit, cwd=self.origin)
+                self.output.unlink(missing_ok=True)
+                result = self.tags('check', DICTDUMPER_TAGS='v1.0.0', **FIRST)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(outputs(self.output), {'DICTDUMPER_TAG_EXISTS': 'true'})
+                self.assertEqual(result.stdout.splitlines(), [
+                    f'::notice title=v1.0.0 is released already::v1.0.0 already names {commit}, so that release is '
+                    'done and this run releases nothing: the gate and every publisher skip.'])
+        self.output.unlink()
+        for env in (DISPATCH, {'DICTDUMPER_EVENT_NAME': 'push', 'DICTDUMPER_REF': 'refs/tags/v1.0.0'}):
+            with self.subTest(env=env):
+                result = self.tags('check', DICTDUMPER_TAGS='v1.0.0', DICTDUMPER_SKIP_TAGGED='true', **env)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"v1.0.0 resolves to '{self.first}'", result.stdout)
+                self.assertFalse(self.output.exists())
+
+    def test_a_workflow_run_untagged_outputs_false_and_passes(self) -> None:
+        """#620: ``github`` creates the tag, as on a dispatch. A tag whose name merely ends in it is another tag."""
+        self.tag_origin('x/refs/tags/v1.0.1', self.first)
+        result = self.tags('check', DICTDUMPER_TAGS='v1.0.1', **FIRST)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(outputs(self.output), {'DICTDUMPER_TAG_EXISTS': 'false'})
+        self.assertEqual(result.stdout.splitlines(), [
+            f'::notice title=v1.0.1 is not tagged yet::v1.0.1 does not exist yet, so github creates it at '
+            f'{self.run_sha} once the release is approved.'])
+        self.assertNotIn('refs/tags/v1.0.1', self.remote_refs())
+
+    def test_a_workflow_run_that_cannot_read_origin_fails_and_outputs_nothing(self) -> None:
+        """#620: a tag it cannot see may exist, so a failed read is never taken for an untagged version, which
+        would ask for the approval of a release that is done."""
+        self.tag_origin('v1.0.0', self.run_sha)
+        self.git('remote', 'set-url', 'origin', str(self.root / 'gone.git'))
+        result = self.tags('check', DICTDUMPER_TAGS='v1.0.0', **FIRST)
+        self.assertEqual(result.returncode, 128, result.stdout + result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(result.stdout.splitlines(), [
+            '::error title=v1.0.0 could not be read::git ls-remote could not read v1.0.0 on origin, status 128, so '
+            'whether that version is released already is unknown and this run releases nothing. Re-run it once '
+            'origin answers.'])
+
+    def test_githubs_check_on_a_workflow_run_keeps_a_dispatchs_rules(self) -> None:
+        """#620: without ``DICTDUMPER_SKIP_TAGGED``, a tag missing passes, one here passes and one elsewhere is
+        refused, and no output is written."""
+        self.tag_origin('v1.0.0', self.run_sha)
+        self.tag_origin('v1.0.2', self.first)
+        for tags, status in (('v1.0.0', 0), ('v1.0.1', 0), ('v1.0.2', 1)):
+            with self.subTest(tags=tags):
+                result = self.tags('check', DICTDUMPER_TAGS=tags, **RUN)
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertFalse(self.output.exists())
+        self.assertIn(f"::error title=v1.0.2 is not this run's commit::v1.0.2 resolves to '{self.first}'",
+                      result.stdout)
 
     def test_an_unresolvable_run_sha_ends_with_gits_status(self) -> None:
         for command in ('check', 'conda'):
@@ -685,12 +749,16 @@ COMPLETE = {'DICTDUMPER_VERSION_CHECK': 'success', 'DICTDUMPER_UNIT_TESTS': 'suc
             'DICTDUMPER_CONDA_BUILD_JOB': 'success', 'DICTDUMPER_CONDA_TEST_JOB': 'success',
             'DICTDUMPER_CONDA_JOB': 'success', 'DICTDUMPER_VERSION': '1.0.0', 'DICTDUMPER_DEV_RELEASE': 'false',
             'DICTDUMPER_EVENT_NAME': 'push', 'DICTDUMPER_REF': 'refs/tags/v1.0.0', 'DICTDUMPER_ACTOR_ID': '1000001',
-            'DICTDUMPER_RELEASE_APP_BOT_ID': '2000002'}
+            'DICTDUMPER_RELEASE_APP_BOT_ID': '2000002', 'DICTDUMPER_TAG_EXISTS': ''}
 #: A dispatch on ``main``, and one elsewhere, which ``version_check`` refuses (#614).
 ON_MAIN = {'DICTDUMPER_EVENT_NAME': 'workflow_dispatch', 'DICTDUMPER_REF': 'refs/heads/main'}
 OFF_MAIN = {'DICTDUMPER_EVENT_NAME': 'workflow_dispatch', 'DICTDUMPER_REF': 'refs/heads/develop'}
 #: The release App's push of the tag ``github`` created, which the gate skips (#614).
 APP_PUSH = {'DICTDUMPER_ACTOR_ID': '2000002', 'DICTDUMPER_UNIT_TESTS': 'skipped'}
+#: A ``workflow_run`` on ``main``, and one whose version is tagged already, which the gate skips (#620).
+ON_RUN = {'DICTDUMPER_EVENT_NAME': 'workflow_run', 'DICTDUMPER_REF': 'refs/heads/main',
+          'DICTDUMPER_TAG_EXISTS': 'false'}
+TAGGED = {**ON_RUN, 'DICTDUMPER_TAG_EXISTS': 'true', 'DICTDUMPER_UNIT_TESTS': 'skipped'}
 SKIPPED = {name: 'skipped'
            for name in ('DICTDUMPER_GITHUB_JOB', 'DICTDUMPER_TAG_JOB', 'DICTDUMPER_PYPI_JOB',
                         'DICTDUMPER_CONDA_BUILD_JOB', 'DICTDUMPER_CONDA_TEST_JOB', 'DICTDUMPER_CONDA_JOB')}
@@ -731,6 +799,12 @@ STATUS_CASES = (
     ({**APP_PUSH, **SKIPPED}, 'notice', 'Nothing to release', 0),
     ({**APP_PUSH, **SKIPPED, 'DICTDUMPER_RELEASE_APP_BOT_ID': ''}, 'error', 'Release skipped without a cause', 1),
     ({**APP_PUSH, **SKIPPED, **ON_MAIN}, 'error', 'Release skipped without a cause', 1),
+    # #620: a workflow_run tagged already, and no other skip; untagged, as a dispatch.
+    ({**TAGGED, **SKIPPED}, 'notice', 'Nothing to release', 0),
+    ({**TAGGED, **SKIPPED, 'DICTDUMPER_TAG_EXISTS': ''}, 'error', 'Release skipped without a cause', 1),
+    ({**TAGGED, **SKIPPED, 'DICTDUMPER_EVENT_NAME': 'push'}, 'error', 'Release skipped without a cause', 1),
+    (ON_RUN, 'notice', 'Release complete', 0),
+    ({**ON_RUN, 'DICTDUMPER_GITHUB_JOB': 'failure', **CONDA_SKIPPED}, 'warning', 'Release did not complete', 0),
 )
 
 
@@ -776,6 +850,12 @@ class TestReleaseStatus(Scratch):
                                         'refs/heads/develop, and Create Release releases a dispatch from '
                                         'refs/heads/main alone, so version_check refused it and nothing was '
                                         'released. Dispatch it on main.\n')
+
+    def test_a_tagged_workflow_run_says_why(self) -> None:
+        result = self.script('release_status', **{**COMPLETE, **TAGGED, **SKIPPED})
+        self.assertEqual(result.stdout, '::notice title=Nothing to release::v1.0.0 is tagged already, so its release '
+                                        'is done and the gate and every publisher skipped on purpose. A version bump '
+                                        'on main releases the next.\n')
 
     def test_an_unset_variable_is_unbound(self) -> None:
         for name in COMPLETE:

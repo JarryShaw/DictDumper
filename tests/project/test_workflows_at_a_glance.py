@@ -398,14 +398,15 @@ class GraphTests(_PageTests):
         self.assertEqual(graph_problems(self.page, self.documents), [])
 
     def test_a_dropped_edge_is_caught(self) -> None:
-        """An edge turned into a layout link leaves its node without one, too."""
+        """An edge turned into a layout link leaves its node without one, too, but Create Release's, which Unit
+        Tests' ``workflow_run`` still reaches (#620)."""
         cases = {
             'workflow_run': ('PC["Python Compatibility"] ==>|"workflow_run"| CR', 'Python Compatibility',
                              "ci-reports.yml: no graph edge 'Python Compatibility ==>|workflow_run| CI Reports'"),
             'workflow_dispatch': ('PSR -->|"workflow_dispatch"| PS', 'Project Status',
                                   'project-status-on-release.yml: no graph edge '
                                   "'Project Status on Release -->|workflow_dispatch| Project Status'"),
-            'release': ('REL["Create Release"] -->|"release"| PSR', 'Create Release',
+            'release': ('REL["Create Release"] -->|"release"| PSR', None,
                         "create-release.yml: no graph edge 'Create Release -->|release| Project Status on Release'"),
             'pull_request': ('PV["Python Versions"] -->|"pull_request"| PRC', 'Python Versions',
                              f"cron-python-versions.yml: no graph edge 'Python Versions -->|pull_request| {RUNS}'"),
@@ -414,7 +415,7 @@ class GraphTests(_PageTests):
             with self.subTest(case):
                 hidden = self.edited(edge, re.sub(r' (?:==>|-->)\|"[^"]*"\| ', f' {HIDDEN} ', edge))
                 self.assertEqual(graph_problems(hidden, self.documents),
-                                 [f'a graph node {alone!r} with no edge', problem])
+                                 [f'a graph node {alone!r} with no edge', problem] if alone else [problem])
 
     def test_an_edge_the_files_do_not_give_is_caught(self) -> None:
         """An edge the page adds, or one whose cause leaves the files."""

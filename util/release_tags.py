@@ -12,12 +12,21 @@ on ``python3``, in these forms:
     exits 1; each that does prints ``<tag> -> <commit>``.
 
     ``version_check`` and ``github``, which run before ``github`` creates the
-    tag, also pass ``DICTDUMPER_EVENT_NAME``. Where it is ``workflow_dispatch``
-    (#614), a run on a ref but :data:`BRANCH`, ``DICTDUMPER_REF``, gets an
-    ``::error`` and exits 1 before any tag is read, and a tag that does not
-    exist yet passes with a ``::notice``, since ``github`` creates it at the
-    run's commit. The checks after ``github`` leave it unset, so require each
-    tag.
+    tag, also pass ``DICTDUMPER_EVENT_NAME``. Where it is one of
+    :data:`UNTAGGED` (#614, #620), a tag that does not exist yet passes with a
+    ``::notice``, since ``github`` creates it at the run's commit, and on a
+    ``workflow_dispatch`` a run on a ref but :data:`BRANCH`,
+    ``DICTDUMPER_REF``, gets an ``::error`` and exits 1 before any tag is read.
+    The checks after ``github`` leave it unset, so require each tag.
+
+    ``version_check``'s also sets ``DICTDUMPER_SKIP_TAGGED`` to ``true``. On a
+    ``workflow_run`` it then reads each tag on ``origin`` (:func:`released`) and
+    writes ``DICTDUMPER_TAG_EXISTS`` to ``$GITHUB_OUTPUT``: ``true`` where one
+    names any commit, with a ``::notice`` and status 0, as that version is
+    released already and the gate and ``github`` skip; ``false`` where none
+    exists, before the checks above (#620). A read that fails gets an
+    ``::error`` and ends the script with ``git``'s status, no output written,
+    since a tag it cannot see may exist.
 ``python3 util/release_tags.py conda``
     The step "Create Tag" of ``tag``. With ``v<DICTDUMPER_VERSION>`` naming the
     run's commit, it creates the annotated tag ``conda-<DICTDUMPER_VERSION>+0``
@@ -25,10 +34,10 @@ on ``python3``, in these forms:
     naming the commit is a re-run's, left alone with a ``::notice``; naming
     another commit, it is never moved, and gets an ``::error``.
 
-Each tag is fetched from ``origin`` first, a failed fetch ignored, since the
-checkout may already hold it; a tag that does not resolve names no commit. A
-run commit that does not resolve ends the script with ``git``'s status, as a
-shell step's ``set -e`` would.
+Each tag the other checks read is fetched from ``origin`` first, a failed fetch
+ignored, since the checkout may already hold it; a tag that does not resolve
+names no commit. A run commit that does not resolve ends the script with
+``git``'s status, as a shell step's ``set -e`` would.
 
 Every job but ``version_check``, which runs it after setup-python, runs it on the
 image's ``python3``, so it is standard library only.
@@ -48,10 +57,13 @@ try:  # run as `python util/release_tags.py`, with util/ first on sys.path
 except ImportError:  # imported as util.release_tags, or loaded by path
     from util import _actions
 
-__all__ = ['BRANCH', 'REFUSAL', 'git', 'run_commit', 'resolve', 'names', 'check', 'conda', 'main']
+__all__ = ['BRANCH', 'UNTAGGED', 'REFUSAL', 'git', 'run_commit', 'resolve', 'released', 'names', 'check', 'conda',
+           'main']
 
 #: The one ref a dispatch releases from, since it creates the release tag (#614).
 BRANCH = 'refs/heads/main'
+#: The events that start a run before its release tag exists, which ``github`` creates (#614, #620).
+UNTAGGED = ('workflow_dispatch', 'workflow_run')
 #: What a refusal adds after naming the tag and what it resolves to.
 REFUSAL = ("Every file of a release comes from its tag's commit, so this run publishes nothing under it; "
            'release from the run that tag started.')
@@ -88,6 +100,19 @@ def resolve(tag: str) -> str:
     return tagged
 
 
+def released(tag: str) -> tuple[int, str]:
+    """``tag`` on ``origin``, unfetched: ``(0, commit)`` where it exists, ``(2, '')`` where it does not, and otherwise
+    ``git ls-remote``'s status and ``''``, a failed read never taken for a missing tag (#620)."""
+    ref = f'refs/tags/{tag}'
+    status, listed = git('ls-remote', '--exit-code', 'origin', ref, f'{ref}^{{}}', capture=True)
+    if status:
+        return status, ''
+    # A pattern matches a ref's tail, refs/tags/x/<ref> too, so only the ref and its peeled commit count.
+    refs = {name: sha for sha, _, name in (line.partition('\t') for line in listed.splitlines())}
+    tagged = refs.get(f'{ref}^{{}}') or refs.get(ref, '')
+    return (0 if tagged else 2), tagged
+
+
 def names(tag: str, commit: str, *, untagged: bool = False) -> bool:
     """Whether ``tag`` names ``commit``, or with ``untagged`` does not exist yet; an ``::error`` where neither holds."""
     tagged = resolve(tag)
@@ -104,20 +129,38 @@ def names(tag: str, commit: str, *, untagged: bool = False) -> bool:
 
 
 def check() -> int:
-    """Require each of ``$DICTDUMPER_TAGS`` to name the run's commit, or on a dispatch not to exist yet; the exit
+    """Require each of ``$DICTDUMPER_TAGS`` to name the run's commit, or off a tag push not to exist yet; the exit
     status."""
     status, commit = run_commit()
     if status:
         return status
-    untagged = os.environ.get('DICTDUMPER_EVENT_NAME', '') == 'workflow_dispatch'
-    if untagged and (ref := os.environ['DICTDUMPER_REF']) != BRANCH:
+    event = os.environ.get('DICTDUMPER_EVENT_NAME', '')
+    if event == 'workflow_dispatch' and (ref := os.environ['DICTDUMPER_REF']) != BRANCH:
         _actions.annotate('error', f'This run was dispatched on {ref}, and a dispatch creates its release tag, which '
                                    f'Create Release does on {BRANCH} alone, so this run releases nothing. Dispatch '
                                    'it on main, or push the v<version> tag.',
                           title='Create Release dispatched off main', escape=False)
         return 1
-    for tag in os.environ['DICTDUMPER_TAGS'].split():
-        if not names(tag, commit, untagged=untagged):
+    tags = os.environ['DICTDUMPER_TAGS'].split()
+    if event == 'workflow_run' and os.environ.get('DICTDUMPER_SKIP_TAGGED') == 'true':
+        for tag in tags:
+            status, tagged = released(tag)
+            if status == 2:
+                continue
+            if status:
+                _actions.annotate('error', f'git ls-remote could not read {tag} on origin, status {status}, so '
+                                           'whether that version is released already is unknown and this run '
+                                           'releases nothing. Re-run it once origin answers.',
+                                  title=f'{tag} could not be read', escape=False)
+                return status
+            _actions.set_output('DICTDUMPER_TAG_EXISTS', 'true')
+            _actions.annotate('notice', f'{tag} already names {tagged}, so that release is done and this run '
+                                        'releases nothing: the gate and every publisher skip.',
+                              title=f'{tag} is released already', escape=False)
+            return 0
+        _actions.set_output('DICTDUMPER_TAG_EXISTS', 'false')
+    for tag in tags:
+        if not names(tag, commit, untagged=event in UNTAGGED):
             return 1
     return 0
 

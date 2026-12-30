@@ -6,11 +6,14 @@ and on a pull request changing what they read.
 
 * :class:`TestTheJobsAreCreateReleases`: each job is Create Release's job of the
   same id, compared whole, less each step checking the release tags, which name no
-  commit before the release, and less its needs on the jobs no dry run has: the
-  release test gate, the approval and ``tag``. A change to any key of any step of
-  either copy fails here until the other follows. Neither copy of a job or of any
-  of its steps has an ``if:``, which the comparison passes when both carry it, but
-  a checkout's second attempt, which runs only where the first failed (#466).
+  commit before the release, and the outputs those steps write, less its needs on
+  the jobs no dry run has: the release test gate, the approval and ``tag``, and
+  less the ``if:`` of Create Release's ``python-versions``, which filters a
+  ``workflow_run`` alone and holds on every event the dry run runs on (#620). A
+  change to any key of any step of either copy fails here until the other
+  follows. Neither copy of a job or of any of its steps has another ``if:``,
+  which the comparison passes when both carry it, but a checkout's second
+  attempt, which runs only where the first failed (#466).
 * :class:`TestItPublishesNothing`: nothing tags, pushes, uploads to an index or a
   release, posts, or refers to a secret or the job's token (by name, by index or
   whole) in a step, a job's other keys or the workflow's own, as its ``env:``; no
@@ -61,6 +64,11 @@ CHECK_STEP = "Check the release tags name this run's commit"
 #: The one step with an ``if:``, by its name and its ``if:``: a checkout's second attempt (#466), which
 #: skips only where the first attempt succeeded and fails its job where it fails too.
 RETRY = ('Retry the checkout', "${{ steps.checkout.outcome == 'failure' }}")
+#: The one job with an ``if:``, Create Release's ``python-versions``, by its id: it filters a ``workflow_run`` of
+#: Unit Tests, which never starts the dry run, and holds on each of :data:`DRY_EVENTS` (#620).
+FILTERED = 'python-versions'
+#: The events the dry run runs on.
+DRY_EVENTS = ('workflow_dispatch', 'pull_request')
 #: What a step that tags, pushes, uploads to an index or a release, posts, or refers
 #: to a secret or the job's token (by name, by index or whole) runs or uses, a
 #: reference as :data:`tests._workflows.READ` finds it.
@@ -107,12 +115,19 @@ def needs(job: dict[str, Any]) -> list[str]:
     return [value] if isinstance(value, str) else list(value)
 
 
-def shared(job: dict[str, Any]) -> dict[str, Any]:
-    """Create Release's ``job`` as the dry run runs it: less its tag checks and its needs on :data:`RELEASE_ONLY`."""
+def shared(job: dict[str, Any], job_id: str = '') -> dict[str, Any]:
+    """Create Release's ``job`` as the dry run runs it: less its tag checks and the outputs they write, its needs on
+    :data:`RELEASE_ONLY`, and for :data:`FILTERED` its ``if:``."""
     job = copy.deepcopy(job)
+    dropped = [step.get('id') for step in job['steps'] if step.get('run') == TAG_CHECK]
     job['steps'] = [step for step in job['steps'] if step.get('run') != TAG_CHECK]
+    if 'outputs' in job:
+        job['outputs'] = {name: value for name, value in job['outputs'].items()
+                          if not any(step and f'steps.{step}.outputs.' in str(value) for step in dropped)}
     if 'needs' in job:
         job['needs'] = [name for name in needs(job) if name not in RELEASE_ONLY]
+    if job_id == FILTERED:
+        job.pop('if', None)
     return job
 
 
@@ -203,7 +218,7 @@ class TestTheJobsAreCreateReleases(unittest.TestCase):
         dry, release = workflow(NAME)['jobs'], workflow(RELEASE)['jobs']
         for job_id in SHARED:
             with self.subTest(job=job_id):
-                self.assertEqual(dry[job_id], shared(release[job_id]))
+                self.assertEqual(dry[job_id], shared(release[job_id], job_id))
 
     def test_only_the_tag_checks_and_the_release_jobs_are_left_out(self) -> None:
         """What :func:`shared` takes away is every tag check and every need of a job no dry run has, and no more."""
@@ -224,11 +239,28 @@ class TestTheJobsAreCreateReleases(unittest.TestCase):
         for name in (RELEASE, NAME):
             jobs = workflow(name)['jobs']
             with self.subTest(workflow=name):
-                found = [job_id for job_id in SHARED if 'if' in jobs[job_id]]
+                found = [job_id for job_id in SHARED if 'if' in jobs[job_id] and (name, job_id) != (RELEASE, FILTERED)]
                 found += [f'{job_id}: {step.get("name") or step.get("uses")}' for job_id in SHARED
                           for step in jobs[job_id].get('steps') or []
                           if 'if' in step and (step.get('name'), step['if']) != RETRY]
                 self.assertEqual(found, [])
+
+    def test_the_one_job_if_left_out_holds_on_the_dry_runs_events(self) -> None:
+        """#620: Create Release's ``python-versions`` skips a ``workflow_run`` that releases nothing, and holds on
+        each event the dry run runs on, so leaving it out drops nothing the dry run would skip."""
+        condition = workflow(RELEASE)['jobs'][FILTERED]['if']
+        self.assertIn('workflow_run', condition)
+        self.assertEqual(set(workflow(NAME)['on']), set(DRY_EVENTS))
+        for event in DRY_EVENTS:
+            with self.subTest(event=event):
+                self.assertTrue(_workflows.evaluate_condition(condition, {'github': {
+                    'event_name': event, 'sha': 'f' * 40, 'event': {}}}))
+
+    def test_only_the_tag_checks_outputs_are_left_out(self) -> None:
+        """#620: ``version_check``'s ``DICTDUMPER_TAG_EXISTS`` comes from its tag check, which the dry run drops."""
+        release = workflow(RELEASE)['jobs']['version_check']
+        self.assertEqual(set(release['outputs']) - set(shared(release, 'version_check')['outputs']),
+                         {'DICTDUMPER_TAG_EXISTS'})
 
 
 class TestItPublishesNothing(unittest.TestCase):

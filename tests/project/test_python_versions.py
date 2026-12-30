@@ -476,12 +476,17 @@ class TestTheVersionsJobs(unittest.TestCase):
     WORKFLOWS = ('unit-tests.yml', 'python-compatibility.yml', 'create-release.yml')
 
     def test_each_reads_the_three_files_it_needs(self) -> None:
+        """Each runs on every path but Create Release's, whose ``if:`` skips a ``workflow_run`` of Unit Tests that
+        releases nothing, and every job with it (#620)."""
         for name in self.WORKFLOWS:
             spec = workflow(name)
             job = spec['jobs']['python-versions']
             with self.subTest(workflow=name):
                 self.assertEqual(job['name'], 'Read the Python versions')
-                self.assertNotIn('if', job)
+                if name == 'create-release.yml':
+                    self.assertTrue(job['if'].startswith("${{ github.event_name != 'workflow_run' || ("), job['if'])
+                else:
+                    self.assertNotIn('if', job)
                 self.assertNotIn('needs', job)
                 permissions = job.get('permissions', spec.get('permissions'))
                 self.assertEqual(permissions, {'contents': 'read'})
