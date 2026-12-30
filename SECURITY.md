@@ -6,7 +6,8 @@ Security fixes land on the current stable line. Older lines are not patched; upg
 
 | Version | Supported | Notes             |
 | ------- | --------- | ----------------- |
-| 1.0.x   | ✅        | current stable    |
+| 1.1.x   | ✅        | current stable    |
+| 1.0.x   | ❌        | no longer patched |
 | 0.x     | ❌        | no longer patched |
 
 Supported interpreters are the ones CI tests: CPython 3.11 through 3.15, and PyPy 3.12. A report
