@@ -1,4 +1,4 @@
-## 1.1.1 -- unreleased
+## 1.1.1 -- 2026-12-30
 
 A patch release: Create Release can start from a dispatch on `main`, with no tag pushed first. The package itself behaves as 1.1.0 does.
 
