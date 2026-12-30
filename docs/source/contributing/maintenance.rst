@@ -110,9 +110,9 @@ only once that sweep's enumeration has returned.
    Versions from ``bot/python-versions`` and Issue and PR Kinds from
    ``bot/issue-pr-kinds`` included -- except Dependabot's, which take no type label,
    only the labels Dependabot puts on them. **A worker's**: check its
-   base is ``main`` for a fix to the released line or a change for a patch release,
-   and ``develop`` for a minor or major release (:ref:`process`), its head sha, and
-   that its diff touches only the files its brief gave it; set its
+   base is ``main`` for a fix to the released line or ``main``'s CI and release
+   upkeep, and ``develop`` for a minor or major release (:ref:`process`), its head
+   sha, and that its diff touches only the files its brief gave it; set its
    milestone; link each issue it closes (`Label State Machines`_); set
    ``review: running`` for the cross-review begun on the worker's first sha,
    dispatching one on its head where none was begun. **A fix round's squashed push**,
@@ -225,14 +225,14 @@ The Pull Request Lifecycle
 
    flowchart TD
        accTitle: Pull request lifecycle, issue to cross-review or direct push
-       accDescr: Flowchart: from a pending issue, a dispatched worker's commits go on top in its own worktree, each sha sent before its report. A change that may go straight to main or develop goes to the coordinator, which verifies it and either pushes it straight to the branch it targets, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the coordinator checks merge-tree, rebasing only on a conflict, and the worker squashes its commits, pushes its branch and opens a pull request into main for a fix to the released line or a change for a patch release, or into develop for a minor or major release, where CI runs. The coordinator verifies it, then labels and links the pull request, whose cross-review began on the first sha, unless new tests that neither fail on the base nor, where the behaviour already holds, catch a named mutation send it back to the original worker, which adds commits on top in its kept worktree. The cross-review, CI and that fix round continue in the next flowchart.
+       accDescr: Flowchart: from a pending issue, a dispatched worker's commits go on top in its own worktree, each sha sent before its report. A change that may go straight to main or develop goes to the coordinator, which verifies it and either pushes it straight to the branch it targets, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the coordinator checks merge-tree, rebasing only on a conflict, and the worker squashes its commits, pushes its branch and opens a pull request into main for a fix to the released line or main's CI and release upkeep, or into develop for a minor or major release, where CI runs. The coordinator verifies it, then labels and links the pull request, whose cross-review began on the first sha, unless new tests that neither fail on the base nor, where the behaviour already holds, catch a named mutation send it back to the original worker, which adds commits on top in its kept worktree. The cross-review, CI and that fix round continue in the next flowchart.
 
        I["Issue labelled pending"] --> D["Dispatch a worker<br/>issue becomes wip"]
        D --> W["Worker: commits on<br/>top in its worktree,<br/>new tests, each sha<br/>sent, then a report"]
        W --> K{"May it go straight<br/>to main or develop?"}
        K -->|no| Q{"Actions queue<br/>under 20?"}
        Q -->|no| H["Worker reports held"] --> Q
-       Q -->|yes| P["Coordinator checks<br/>merge-tree, rebasing<br/>only on a conflict;<br/>worker squashes, pushes<br/>its branch and opens<br/>the pull request<br/>into main for a fix<br/>to the released line<br/>or a patch release,<br/>or into develop for<br/>a minor or major one,<br/>from the repository<br/>template"]
+       Q -->|yes| P["Coordinator checks<br/>merge-tree, rebasing<br/>only on a conflict;<br/>worker squashes, pushes<br/>its branch and opens<br/>the pull request<br/>into main for a fix<br/>to the released line<br/>or main's CI and<br/>release upkeep, or<br/>into develop for a<br/>minor or major release,<br/>from the repository<br/>template"]
        P --> V{"Coordinator verifies<br/>the diff and the tests;<br/>do the new tests fail<br/>on the base, or catch<br/>a named mutation<br/>where the behaviour<br/>already holds?"}
        K -->|yes| V
        V -->|"no, a pull request"| FX["The original worker<br/>adds commits on top<br/>in its kept worktree"]
@@ -287,8 +287,8 @@ release's central changelog pull request (:ref:`release-lines`). A change to
 comments qualifies where only comment lines change and the file parses the same, a
 workflow's ``run:`` script compared without its comment lines. A direct change
 needs no issue and no pull request: the coordinator alone pushes it straight to the
-branch it targets, ``main`` for a fix to the released line or a change for a patch
-release, ``develop`` for a minor or major release,
+branch it targets, ``main`` for a fix to the released line or ``main``'s CI and
+release upkeep, ``develop`` for a minor or major release,
 first checking that no open pull request edits the same hunk, and closes any issue it
 covers; every other change goes through a pull request. Sync Develop carries a push to
 ``main`` into ``develop`` (:doc:`workflows`). A red ``main`` is fixed on the same sweep
@@ -313,8 +313,8 @@ worker's report, since no pull request carries it.
    base, re-running its tests from inside its tree, and watching the new tests fail
    on the base, or catch a named mutation where the behaviour already holds, as
    :ref:`test-coverage` asks.
-*  **The pull request** targets ``main`` for a fix to the released line or a change
-   for a patch release, and ``develop`` for a minor or major release
+*  **The pull request** targets ``main`` for a fix to the released line or ``main``'s
+   CI and release upkeep, and ``develop`` for a minor or major release
    (:ref:`process`), follows :file:`.github/PULL_REQUEST_TEMPLATE.md` verbatim,
    ticking only what holds and exactly one commit type, and ends with a
    ``Closes #N`` line per issue, which a pull request into ``develop`` keeps for the
@@ -496,8 +496,8 @@ its conventional subject ending ``(#N)``, or ``(#A, #B)`` for a pair, later comm
 a fix round's included, going on top until whoever pushes squashes them into it just
 before the push, so a delta review reads a fix round's alone, the queue
 threshold before the push and the pull request from the template into ``main`` for
-a fix to the released line or a change for a patch release, or into ``develop`` for
-a minor or major release
+a fix to the released line or ``main``'s CI and release upkeep, or into ``develop``
+for a minor or major release
 (a direct change stops at its local commits), and no label, link, comment or
 sub-agent, and no changelog edit outside the release's central changelog pull
 request or a direct change fixing a nit in it; the files each parallel worker owns,
