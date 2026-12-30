@@ -206,11 +206,11 @@
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.1.0 (stable)</strong></p>
+  <p>Version <strong>1.1.1 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/maintenance.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/maintenance.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/maintenance.html">v1.1.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.1/contributing/maintenance.html">v1.1.1</a></li>
     <li><a href="../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -265,7 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – unreleased</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
@@ -463,8 +463,9 @@ once it opens, whoever opened it – Sync Develop from <code class="docutils lit
 Versions from <code class="docutils literal notranslate"><span class="pre">bot/python-versions</span></code> and Issue and PR Kinds from
 <code class="docutils literal notranslate"><span class="pre">bot/issue-pr-kinds</span></code> included – except Dependabot’s, which take no type label,
 only the labels Dependabot puts on them. <strong>A worker’s</strong>: check its
-base is <code class="docutils literal notranslate"><span class="pre">develop</span></code>, or <code class="docutils literal notranslate"><span class="pre">main</span></code> for a fix to the released line (<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>),
-its head sha, and that its diff touches only the files its brief gave it; set its
+base is <code class="docutils literal notranslate"><span class="pre">main</span></code> for a fix to the released line or a change for a patch release,
+and <code class="docutils literal notranslate"><span class="pre">develop</span></code> for a minor or major release (<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>), its head sha, and
+that its diff touches only the files its brief gave it; set its
 milestone; link each issue it closes (<a class="reference internal" href="#label-state-machines">Label State Machines</a>); set
 <code class="docutils literal notranslate"><span class="pre">review:</span> <span class="pre">running</span></code> for the cross-review begun on the worker’s first sha,
 dispatching one on its head where none was begun. <strong>A fix round’s squashed push</strong>,
@@ -570,14 +571,14 @@ where it drifts, the coordinator dispatches Project Status rather than correctin
 <pre  class="mermaid">
         flowchart TD
     accTitle: Pull request lifecycle, issue to cross-review or direct push
-    accDescr: Flowchart: from a pending issue, a dispatched worker's commits go on top in its own worktree, each sha sent before its report. A change that may go straight to main or develop goes to the coordinator, which verifies it and either pushes it straight to the branch it targets, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the coordinator checks merge-tree, rebasing only on a conflict, and the worker squashes its commits, pushes its branch and opens a pull request into develop, or into main for a fix to the released line, where CI runs. The coordinator verifies it, then labels and links the pull request, whose cross-review began on the first sha, unless new tests that neither fail on the base nor, where the behaviour already holds, catch a named mutation send it back to the original worker, which adds commits on top in its kept worktree. The cross-review, CI and that fix round continue in the next flowchart.
+    accDescr: Flowchart: from a pending issue, a dispatched worker's commits go on top in its own worktree, each sha sent before its report. A change that may go straight to main or develop goes to the coordinator, which verifies it and either pushes it straight to the branch it targets, closing any issue, or sends it back to the worker. For any other change, once the Actions queue is under 20, the coordinator checks merge-tree, rebasing only on a conflict, and the worker squashes its commits, pushes its branch and opens a pull request into main for a fix to the released line or a change for a patch release, or into develop for a minor or major release, where CI runs. The coordinator verifies it, then labels and links the pull request, whose cross-review began on the first sha, unless new tests that neither fail on the base nor, where the behaviour already holds, catch a named mutation send it back to the original worker, which adds commits on top in its kept worktree. The cross-review, CI and that fix round continue in the next flowchart.
 
     I[&quot;Issue labelled pending&quot;] --&gt; D[&quot;Dispatch a worker&lt;br/&gt;issue becomes wip&quot;]
     D --&gt; W[&quot;Worker: commits on&lt;br/&gt;top in its worktree,&lt;br/&gt;new tests, each sha&lt;br/&gt;sent, then a report&quot;]
     W --&gt; K{&quot;May it go straight&lt;br/&gt;to main or develop?&quot;}
     K --&gt;|no| Q{&quot;Actions queue&lt;br/&gt;under 20?&quot;}
     Q --&gt;|no| H[&quot;Worker reports held&quot;] --&gt; Q
-    Q --&gt;|yes| P[&quot;Coordinator checks&lt;br/&gt;merge-tree, rebasing&lt;br/&gt;only on a conflict;&lt;br/&gt;worker squashes, pushes&lt;br/&gt;its branch and opens&lt;br/&gt;the pull request&lt;br/&gt;into develop, or main&lt;br/&gt;for a fix to the&lt;br/&gt;released line, from&lt;br/&gt;the repository template&quot;]
+    Q --&gt;|yes| P[&quot;Coordinator checks&lt;br/&gt;merge-tree, rebasing&lt;br/&gt;only on a conflict;&lt;br/&gt;worker squashes, pushes&lt;br/&gt;its branch and opens&lt;br/&gt;the pull request&lt;br/&gt;into main for a fix&lt;br/&gt;to the released line&lt;br/&gt;or a patch release,&lt;br/&gt;or into develop for&lt;br/&gt;a minor or major one,&lt;br/&gt;from the repository&lt;br/&gt;template&quot;]
     P --&gt; V{&quot;Coordinator verifies&lt;br/&gt;the diff and the tests;&lt;br/&gt;do the new tests fail&lt;br/&gt;on the base, or catch&lt;br/&gt;a named mutation&lt;br/&gt;where the behaviour&lt;br/&gt;already holds?&quot;}
     K --&gt;|yes| V
     V --&gt;|&quot;no, a pull request&quot;| FX[&quot;The original worker&lt;br/&gt;adds commits on top&lt;br/&gt;in its kept worktree&quot;]
@@ -626,7 +627,8 @@ release’s central changelog pull request (<a class="reference internal" href="
 comments qualifies where only comment lines change and the file parses the same, a
 workflow’s <code class="docutils literal notranslate"><span class="pre">run:</span></code> script compared without its comment lines. A direct change
 needs no issue and no pull request: the coordinator alone pushes it straight to the
-branch it targets, <code class="docutils literal notranslate"><span class="pre">main</span></code> for the released line or <code class="docutils literal notranslate"><span class="pre">develop</span></code> for the next release,
+branch it targets, <code class="docutils literal notranslate"><span class="pre">main</span></code> for a fix to the released line or a change for a patch
+release, <code class="docutils literal notranslate"><span class="pre">develop</span></code> for a minor or major release,
 first checking that no open pull request edits the same hunk, and closes any issue it
 covers; every other change goes through a pull request. Sync Develop carries a push to
 <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>). A red <code class="docutils literal notranslate"><span class="pre">main</span></code> is fixed on the same sweep
@@ -651,8 +653,9 @@ worker’s report, since no pull request carries it.</p>
 base, re-running its tests from inside its tree, and watching the new tests fail
 on the base, or catch a named mutation where the behaviour already holds, as
 <a class="reference internal" href="conventions/test-coverage.html#test-coverage"><span class="std std-ref">Testing a Change</span></a> asks.</p></li>
-<li><p><strong>The pull request</strong> targets <code class="docutils literal notranslate"><span class="pre">develop</span></code>, or <code class="docutils literal notranslate"><span class="pre">main</span></code> for a fix to the released
-line (<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>), follows <code class="file docutils literal notranslate"><span class="pre">.github/PULL_REQUEST_TEMPLATE.md</span></code> verbatim,
+<li><p><strong>The pull request</strong> targets <code class="docutils literal notranslate"><span class="pre">main</span></code> for a fix to the released line or a change
+for a patch release, and <code class="docutils literal notranslate"><span class="pre">develop</span></code> for a minor or major release
+(<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>), follows <code class="file docutils literal notranslate"><span class="pre">.github/PULL_REQUEST_TEMPLATE.md</span></code> verbatim,
 ticking only what holds and exactly one commit type, and ends with a
 <code class="docutils literal notranslate"><span class="pre">Closes</span> <span class="pre">#N</span></code> line per issue, which a pull request into <code class="docutils literal notranslate"><span class="pre">develop</span></code> keeps for the
 reader rather than for GitHub.</p></li>
@@ -847,8 +850,9 @@ behaviour already holds; the rules – one commit on its own branch,
 its conventional subject ending <code class="docutils literal notranslate"><span class="pre">(#N)</span></code>, or <code class="docutils literal notranslate"><span class="pre">(#A,</span> <span class="pre">#B)</span></code> for a pair, later commits,
 a fix round’s included, going on top until whoever pushes squashes them into it just
 before the push, so a delta review reads a fix round’s alone, the queue
-threshold before the push and the pull request from the template into <code class="docutils literal notranslate"><span class="pre">develop</span></code>,
-or <code class="docutils literal notranslate"><span class="pre">main</span></code> for a fix to the released line
+threshold before the push and the pull request from the template into <code class="docutils literal notranslate"><span class="pre">main</span></code> for
+a fix to the released line or a change for a patch release, or into <code class="docutils literal notranslate"><span class="pre">develop</span></code> for
+a minor or major release
 (a direct change stops at its local commits), and no label, link, comment or
 sub-agent, and no changelog edit outside the release’s central changelog pull
 request or a direct change fixing a nit in it; the files each parallel worker owns,
@@ -993,7 +997,7 @@ its own (<a class="reference internal" href="#the-board-sweep">The Board Sweep</
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=2a705162"></script>
+</div><script src="../_static/documentation_options.js?v=83302504"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

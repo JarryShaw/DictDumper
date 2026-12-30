@@ -206,11 +206,11 @@
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.1.0 (stable)</strong></p>
+  <p>Version <strong>1.1.1 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/workflows.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/workflows.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/workflows.html">v1.1.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.1/contributing/workflows.html">v1.1.1</a></li>
     <li><a href="../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -265,7 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – unreleased</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
@@ -491,8 +491,8 @@ repository-wide picture; the release pipeline, job by job, is on
 </table>
 </div>
 <p>Every schedule runs on <code class="docutils literal notranslate"><span class="pre">main</span></code>, the default branch, and the times are UTC. The test
-workflows run on both branches, since <code class="docutils literal notranslate"><span class="pre">develop</span></code> carries the next release
-(<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>).</p>
+workflows run on both branches, since <code class="docutils literal notranslate"><span class="pre">develop</span></code> carries the next minor or major
+release (<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>).</p>
 </section>
 <section id="the-graph">
 <h2>The Graph<a class="headerlink" href="#the-graph" title="Link to this heading">¶</a></h2>
@@ -1135,13 +1135,13 @@ and pushes it afresh, which closes its open pull request, if any, and opens a ne
 </section>
 <section id="sync-develop">
 <h2>Sync Develop<a class="headerlink" href="#sync-develop" title="Link to this heading">¶</a></h2>
-<p><strong>Sync Develop</strong> keeps <code class="docutils literal notranslate"><span class="pre">develop</span></code> level with <code class="docutils literal notranslate"><span class="pre">main</span></code>, so a fix merged to the
-released line reaches the next release (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/158">#158</a>). On each push to <code class="docutils literal notranslate"><span class="pre">main</span></code>, its
-<code class="docutils literal notranslate"><span class="pre">check</span></code> job compares the two with a read-only token. Where <code class="docutils literal notranslate"><span class="pre">develop</span></code> lacks commits
-of <code class="docutils literal notranslate"><span class="pre">main</span></code>, <code class="docutils literal notranslate"><span class="pre">merge</span></code> merges <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> with a merge commit,
-<code class="docutils literal notranslate"><span class="pre">chore:</span> <span class="pre">merge</span> <span class="pre">main</span> <span class="pre">into</span> <span class="pre">develop</span></code>, and pushes it through the maintenance deploy key,
-which bypasses <code class="docutils literal notranslate"><span class="pre">develop</span></code>’s ruleset, so no pull request opens. A push refused because
-<code class="docutils literal notranslate"><span class="pre">develop</span></code> moved is merged afresh and retried once.</p>
+<p><strong>Sync Develop</strong> keeps <code class="docutils literal notranslate"><span class="pre">develop</span></code> level with <code class="docutils literal notranslate"><span class="pre">main</span></code>, so a change merged to the
+released line reaches the next minor or major release (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/158">#158</a>). On each push to
+<code class="docutils literal notranslate"><span class="pre">main</span></code>, its <code class="docutils literal notranslate"><span class="pre">check</span></code> job compares the two with a read-only token. Where <code class="docutils literal notranslate"><span class="pre">develop</span></code>
+lacks commits of <code class="docutils literal notranslate"><span class="pre">main</span></code>, <code class="docutils literal notranslate"><span class="pre">merge</span></code> merges <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> with a merge
+commit, <code class="docutils literal notranslate"><span class="pre">chore:</span> <span class="pre">merge</span> <span class="pre">main</span> <span class="pre">into</span> <span class="pre">develop</span></code>, and pushes it through the maintenance
+deploy key, which bypasses <code class="docutils literal notranslate"><span class="pre">develop</span></code>’s ruleset, so no pull request opens. A push
+refused because <code class="docutils literal notranslate"><span class="pre">develop</span></code> moved is merged afresh and retried once.</p>
 <p><strong>Only a merge that conflicts opens a pull request.</strong> <code class="docutils literal notranslate"><span class="pre">pr</span></code> resets <code class="docutils literal notranslate"><span class="pre">sync/main</span></code> to
 <code class="docutils literal notranslate"><span class="pre">main</span></code>’s head, unless <code class="docutils literal notranslate"><span class="pre">sync/main</span></code> already holds it, so a resolution pushed there
 survives until <code class="docutils literal notranslate"><span class="pre">main</span></code> moves, and opens or updates the one pull request from it into
@@ -1360,7 +1360,7 @@ it.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=2a705162"></script>
+</div><script src="../_static/documentation_options.js?v=83302504"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://jarryshaw.github.io/DictDumper/contributing/releasing.html" />
 <meta property="og:site_name" content="DictDumper" />
-<meta property="og:description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship fixes to it. A line is planned on its milestone and its scope issue ( Running the Repository). main is the r..." />
-<meta name="description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship fixes to it. A line is planned on its milestone and its scope issue ( Running the Repository). main is the r..." />
+<meta property="og:description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship further changes to it. A line is planned on its milestone and its scope issue ( Running the Repository). mai..." />
+<meta name="description" content="Release Lines: A minor release, X.Y.0, opens a line, and its patch releases, X.Y.Z, ship further changes to it. A line is planned on its milestone and its scope issue ( Running the Repository). mai..." />
 <link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="GitHub Actions Workflows" href="workflows.html"><link rel="prev" title="Member Sections" href="conventions/member-sections.html">
         <link rel="canonical" href="https://jarryshaw.github.io/DictDumper/contributing/releasing.html">
         <link rel="prefetch" href="../_static/DictDumper.svg" as="image">
@@ -206,11 +206,11 @@
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.1.0 (stable)</strong></p>
+  <p>Version <strong>1.1.1 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/releasing.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/releasing.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/releasing.html">v1.1.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.1/contributing/releasing.html">v1.1.1</a></li>
     <li><a href="../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -265,7 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – unreleased</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.1.html">1.1.1 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
@@ -369,10 +369,12 @@ produces. It always builds conda build <code class="docutils literal notranslate
 <section id="release-lines">
 <span id="id1"></span><h2>Release Lines<a class="headerlink" href="#release-lines" title="Link to this heading">¶</a></h2>
 <p>A minor release, <code class="docutils literal notranslate"><span class="pre">X.Y.0</span></code>, opens a line, and its patch releases, <code class="docutils literal notranslate"><span class="pre">X.Y.Z</span></code>, ship
-fixes to it. A line is planned on its milestone and its scope issue
-(<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>is the released line, and</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>carries the
-next release</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>): a fix merges to <code class="docutils literal notranslate"><span class="pre">main</span></code>, and Sync Develop merges
-<code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
+further changes to it. A line is planned on its milestone and its scope issue
+(<a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>is the released line, and</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>carries only
+the next minor or major release</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/613">#613</a>): a fix for the
+released line, and every other change for a patch release, merges to <code class="docutils literal notranslate"><span class="pre">main</span></code>, and
+Sync Develop merges <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>); <code class="docutils literal notranslate"><span class="pre">develop</span></code> merges
+into <code class="docutils literal notranslate"><span class="pre">main</span></code> only at a minor or major release.</p>
 <p><strong>A major release may bundle several changes.</strong> 1.0.0 carries the fixes, the
 infrastructure ported from PyPCAPKit and the raised Python floor together, as the
 owner ruled on <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>, where PyPCAPKit keeps a major release to one change to its
@@ -390,8 +392,9 @@ changelog already has, its wording or a claim the entry gets wrong (<a class="ex
 <li><p><strong>A docs sweep</strong> runs once they have closed and before the bump: the documentation
 re-checked against the code and the rules on <a class="reference internal" href="conventions/documentation.html#documentation"><span class="std std-ref">Writing the Documentation</span></a>.</p>
 <p id="sweep-rounds">It runs in rounds over the scope the release’s scope issue sets, each on
-<code class="docutils literal notranslate"><span class="pre">develop</span></code>’s tip once the previous round’s fixes have landed, and each reviewing
-those fixes too. The rounds end at the first one that finds nothing, or once two
+<code class="docutils literal notranslate"><span class="pre">develop</span></code>’s tip, <code class="docutils literal notranslate"><span class="pre">main</span></code>’s for a patch release, once the previous round’s
+fixes have landed, and each reviewing those fixes too. The rounds end at the
+first one that finds nothing, or once two
 rounds in a row find only nits, whose nits are fixed before the release goes on
 (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/550">#550</a>). A finding is <strong>substantive</strong> when the package, CI, a workflow, a
 bot or the release does the wrong thing; when a user page, docstring or changelog
@@ -844,7 +847,7 @@ through the release App, which needs a bypass entry of its own (<a class="refere
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=2a705162"></script>
+</div><script src="../_static/documentation_options.js?v=83302504"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

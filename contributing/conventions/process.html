@@ -206,11 +206,11 @@
   <span class="sidebar-brand-text">DictDumper</span>
   
 </a><nav class="sidebar-versions" aria-label="Documentation versions">
-  <p>Version <strong>1.1.0 (stable)</strong></p>
+  <p>Version <strong>1.1.1 (stable)</strong></p>
   <ul>
     <li><a href="https://dictdumper.jarryshaw.me/en/stable/contributing/conventions/process.html">stable</a></li>
     <li><a href="https://dictdumper.jarryshaw.me/en/latest/contributing/conventions/process.html">latest (develop)</a></li>
-    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.0/contributing/conventions/process.html">v1.1.0</a></li>
+    <li><a href="https://dictdumper.jarryshaw.me/en/v1.1.1/contributing/conventions/process.html">v1.1.1</a></li>
     <li><a href="../../changelog.html">all releases</a></li>
   </ul>
   <p class="sidebar-versions-note">latest and each release are on Read the Docs</p>
@@ -265,7 +265,7 @@
 <p class="caption" role="heading"><span class="caption-text">Changelog</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../changelog.html">Changelog</a><input aria-label="Toggle navigation of Changelog" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.1.html">1.1.1 – unreleased</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.1.html">1.1.1 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/1.1.0.html">1.1.0 – 2026-12-30</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/1.0.0.html">1.0.0 – 2026-12-24</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../changelog/0.8.5.html">0.8.5 – 2026-10-30</a></li>
@@ -538,10 +538,14 @@ review of <a class="extlink-pr reference external" href="https://github.com/Jarr
 </section>
 <section id="branches">
 <h2>Branches<a class="headerlink" href="#branches" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">main</span></code> is the released line and the default branch, and <code class="docutils literal notranslate"><span class="pre">develop</span></code> carries the
-next release (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>). <strong>A pull request targets</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code>, <strong>except a fix
-for the released line</strong>, which targets <code class="docutils literal notranslate"><span class="pre">main</span></code>. Sync Develop merges <code class="docutils literal notranslate"><span class="pre">main</span></code> into
-<code class="docutils literal notranslate"><span class="pre">develop</span></code> after every push to <code class="docutils literal notranslate"><span class="pre">main</span></code> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/158">#158</a>, <a class="reference internal" href="../workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">main</span></code> is the released line and the default branch, and <code class="docutils literal notranslate"><span class="pre">develop</span></code> carries only
+the next minor or major release (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/126">#126</a>, <a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/613">#613</a>). <strong>A fix for the
+released line, and every other change for a patch release,</strong> <code class="docutils literal notranslate"><span class="pre">X.Y.Z</span></code>, <strong>targets</strong>
+<code class="docutils literal notranslate"><span class="pre">main</span></code>, through a pull request or a direct push; <strong>only a change for a minor,</strong>
+<code class="docutils literal notranslate"><span class="pre">X.Y.0</span></code>, <strong>or major,</strong> <code class="docutils literal notranslate"><span class="pre">N.0.0</span></code>, <strong>release targets</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code>. <code class="docutils literal notranslate"><span class="pre">develop</span></code>
+merges into <code class="docutils literal notranslate"><span class="pre">main</span></code> only at a minor or major release (<a class="reference internal" href="../releasing.html#release-lines"><span class="std std-ref">Release Lines</span></a>), and
+Sync Develop merges <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> after every push to <code class="docutils literal notranslate"><span class="pre">main</span></code>
+(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/158">#158</a>, <a class="reference internal" href="../workflows.html"><span class="doc">GitHub Actions Workflows</span></a>).</p>
 <p><strong>A pull request into</strong> <code class="docutils literal notranslate"><span class="pre">develop</span></code> <strong>is linked to its issues, and they are closed,
 by hand.</strong> GitHub acts on a closing keyword only in a pull request into the default
 branch, so one into <code class="docutils literal notranslate"><span class="pre">develop</span></code> creates no link and closes nothing. Each issue is
@@ -730,7 +734,7 @@ files: both are tracking metadata that changes as work moves.</p>
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=2a705162"></script>
+</div><script src="../../_static/documentation_options.js?v=83302504"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
