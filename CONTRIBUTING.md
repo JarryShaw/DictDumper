@@ -3,9 +3,10 @@
 This document covers the development workflow, the commit message format, and the repository rules
 that are easy to trip over. The README covers installation; the *Contributing* pages of the
 documentation, under `docs/source/contributing/`, cover the conventions, the workflows and the
-release process. [`maintaining.md`](https://github.com/JarryShaw/.github/blob/main/docs/maintaining.md) in `JarryShaw/.github`
-summarises the conventions shared with the maintainer's other repositories; this repository's
-documentation wins where the two differ.
+release process.
+[`maintaining.md`](https://github.com/JarryShaw/.github/blob/main/docs/maintaining.md) in
+`JarryShaw/.github` summarises the conventions DictDumper shares with PyPCAPKit and lorem; this
+repository's documentation wins where the two differ.
 
 ## Getting Started
 
