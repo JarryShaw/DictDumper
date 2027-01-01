@@ -193,18 +193,18 @@ class TestTOMLFile(unittest.TestCase):
         """A key whose value is ``None`` is left out, at any depth, and so is ``None`` in an array, with one warning
         for the block, at the caller's line, naming where each is, a quoted key's surrogate as the text of its escape
         with no warning of its own (#623)."""
-        block = {'a': None, 'b': [None, 1, None], 'c': {'d': None}, 'e': [{'f': None}], 'g': [None], 'h': [[None]],
-                 'i': {'j': [None, {'k': None}]}, 'x y': None, 't': [{'u': 1}, None, {'v': None}],
-                 'w': [1, {'z': None}], 'a\ud800': None}
+        block = {'a': None, 'b': [None, 1, None], 'c': {'d': None}, 'e': [{'f': None}], 'g': [None],
+                 'h': [None, [None]], 'i': {'j': [None, {'k': None}]}, 'x y': None, 't': [{'u': 1}, None, {'v': None}],
+                 'w': [1, {'z': None, 'y': {'q': None}}], 'a\ud800': None}
         with warnings.catch_warnings(record=True, action='always') as caught:
             dictdumper.TOML(self.path)(block, name='block')
         self.assertEqual([(item.category, item.filename) for item in caught], [(UserWarning, __file__)])
         self.assertEqual(str(caught[0].message), 'TOML has no null, so the block leaves out None at a, "x y", '
-                                                 '"a\\\\ud800", b[0], b[2], g[0], h[0][0], t[1], w[1].z, c.d, e[0].f, '
-                                                 'i.j[0], i.j[1].k, t[2].v')
+                                                 '"a\\\\ud800", b[0], b[2], g[0], h[0], h[1][0], t[1], w[1].z, '
+                                                 'w[1].y.q, c.d, e[0].f, i.j[0], i.j[1].k, t[2].v')
         self.assertEqual(load(self.path), {'block': dropped(block)})
         self.assertEqual(dropped(block), {'b': [1], 'c': {}, 'e': [{}], 'g': [], 'h': [[]], 'i': {'j': [{}]},
-                                          't': [{'u': 1}, {}], 'w': [1, {}]})
+                                          't': [{'u': 1}, {}], 'w': [1, {'y': {}}]})
 
     def test_none_key_that_cannot_be_spelt(self) -> None:
         """A key left out for its ``None`` is spelt only for the warning, so one whose spelling raises, an ``int`` past
@@ -227,7 +227,7 @@ class TestTOMLFile(unittest.TestCase):
                                  f'TOML has no null, so the block leaves out None at {name}, t[0].{name}')
                 self.assertEqual(load(self.path), {'r': {'a': 1, 't': [{}, {'b': 2}]}})
 
-    def test_none_warning_only_for_a_block_written(self) -> None:
+    def test_none_warning_only_for_a_block_encoded(self) -> None:
         """A block holding no ``None`` does not warn, and one refused while it is encoded, after a ``None`` is found,
         warns of none; a warning raised as an error refuses the block, leaving the file and the dumper as they were and
         its name free (#623)."""
@@ -266,6 +266,24 @@ class TestTOMLFile(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'is named first already'):
                     dumper({}, name='first')
                 self.assertEqual(load(self.path), {'first': {}, 'second': {'a': 2}})
+
+    def test_names_read_none_of_them_per_block(self) -> None:
+        """Checking a block's name against those written, and trimming them after a failed block, iterates none of
+        them, so a dump of N blocks takes work linear in N (#624)."""
+        class Counted(dict):
+            reads = 0
+
+            def __iter__(self) -> Any:
+                Counted.reads += 1
+                return super().__iter__()
+
+        dumper = dictdumper.TOML(self.path)
+        dumper._names._keys = Counted()  # pylint: disable=protected-access
+        for index in range(50):
+            dumper({'a': index}, name=f'b{index}')
+        with self.assertRaises(DumperError):
+            dumper({'a': object()}, name='bad')
+        self.assertEqual(Counted.reads, 0)
 
     def test_strings_read_back_as_strings(self) -> None:
         """A string is quoted, and a key or a block name quoted unless TOML reads it bare, so each reads back as
@@ -317,15 +335,18 @@ class TestTOMLFile(unittest.TestCase):
         self.assertRegex(str(caught[0].message), re.escape(f'TOML text {masked!r} holds'))
 
     def test_warning_skips_only_the_package(self) -> None:
-        """The surrogate warning points at the first frame outside :mod:`dictdumper`, so a caller in a module whose
-        name only starts with ``dictdumper`` is the one named, and so is code run with no ``__name__``."""
-        caller = compile("dictdumper.TOML(path)({'v': chr(0xD800)}, name='x')", 'dictdumper_ext.py', 'exec')
-        for extra in ({'__name__': 'dictdumper_ext'}, {}):
-            with self.subTest(extra=extra):
-                namespace = {**extra, 'dictdumper': dictdumper, 'path': self.path}
-                with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate') as caught:
-                    exec(caller, namespace)  # pylint: disable=exec-used  # nosec: B102
-                self.assertEqual(caught.filename, 'dictdumper_ext.py')
+        """The surrogate warning and the ``None`` one point at the first frame outside :mod:`dictdumper`, so a caller
+        in a module whose name only starts with ``dictdumper`` is the one named, and so is code run with no
+        ``__name__``."""
+        for value, category, match in (('chr(0xD800)', UnicodeWarning, 'holds a surrogate'),
+                                       ('None', UserWarning, 'leaves out None at v$')):
+            caller = compile(f"dictdumper.TOML(path)({{'v': {value}}}, name='x')", 'dictdumper_ext.py', 'exec')
+            for extra in ({'__name__': 'dictdumper_ext'}, {}):
+                with self.subTest(category=category.__name__, extra=extra):
+                    namespace = {**extra, 'dictdumper': dictdumper, 'path': self.path}
+                    with self.assertWarnsRegex(category, match) as caught:
+                        exec(caller, namespace)  # pylint: disable=exec-used  # nosec: B102
+                    self.assertEqual(caught.filename, 'dictdumper_ext.py')
 
     def test_surrogate_pair_written_as_escapes(self) -> None:
         """A high surrogate directly before a low one, whose escapes ``tomllib`` refuses too, is two escapes, warning
