@@ -75,7 +75,7 @@ UNTAGGED = {'DICTDUMPER_EVENT_NAME': '${{ github.event_name }}', 'DICTDUMPER_REF
 #: What ``version_check``'s check alone also passes, by which a ``workflow_run``'s tag at any commit outputs
 #: ``DICTDUMPER_TAG_EXISTS`` (#620).
 SKIP_TAGGED = {'DICTDUMPER_SKIP_TAGGED': 'true'}
-#: ``github``'s check, after "Create Release", of the tag a dispatch's release created.
+#: ``github``'s check, after "Create Release", of the tag the release created off a tag push.
 CREATED_STEP = "Check the created tag names this run's commit"
 #: ``github``'s ``target_commitish``: the run's commit off a tag push, where the step
 #: creates the tag, and ``''``, unset, on a tag push, where it exists.
