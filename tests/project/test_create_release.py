@@ -622,7 +622,7 @@ class TestTheSteps(unittest.TestCase):
         self.assertIn('Contents and Workflows read and write and is installed on this repository', message)
         self.assertNotIn('GITHUB_TOKEN', message)
 
-    def test_a_refused_release_on_a_dispatch_names_the_tag_ruleset(self) -> None:
+    def test_a_refused_release_on_a_dispatch_or_a_workflow_run_names_the_tag_ruleset(self) -> None:
         """#614, #620: on a dispatch or a ``workflow_run`` the release creates the tag, which the release tags ruleset
         leaves to its bypass actors."""
         ruleset = ('Off a tag push this creates v1.0.0 too, so a refusal citing repository rules is the release '
