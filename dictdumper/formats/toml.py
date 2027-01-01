@@ -184,8 +184,10 @@ class TOML(Dumper):
     .. versionchanged:: 1.2.0
 
        Writes :obj:`None` as a ``NoneType`` record, with no warning, where it
-       left out a key whose value is :obj:`None` and :obj:`None` in an array
-       (:issue:`626`).
+       left out a key whose value is :obj:`None` and :obj:`None` in an array.
+       Such a key is spelt and checked as any other, so ``{1: None, '1': 2}``
+       raises :exc:`ValueError`, and one whose spelling raises refuses the
+       block (:issue:`626`).
 
     .. versionremoved:: 1.2.0
 
@@ -270,7 +272,9 @@ class TOML(Dumper):
 
         .. versionchanged:: 1.2.0
 
-           Writes :obj:`None` as a record, with no warning (:issue:`626`).
+           Writes :obj:`None` as a record, with no warning, so a key whose
+           value is :obj:`None` is checked as any other: ``{1: None, '1': 2}``
+           raises :exc:`ValueError` (:issue:`626`).
 
         """
         key = _key(name)
