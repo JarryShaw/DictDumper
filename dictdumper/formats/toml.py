@@ -347,15 +347,16 @@ class TOML(Dumper):
             The dumper itself, to support chain calling.
 
         Notes:
-            A block that raises leaves no trace, as on
-            :meth:`Dumper.__call__ <dictdumper.dumper.Dumper.__call__>`, its name
-            included: the names written sit in an object that snapshot keeps
-            rather than copies, and this drops the failed block's.
+            A block that raises leaves no trace, its name included, as on
+            :meth:`Dumper.__call__ <dictdumper.dumper.Dumper.__call__>`. That
+            restores the instance attributes without copying the object that
+            holds the names written, so this drops the failed block's name from
+            it.
 
         .. versionchanged:: 1.1.2
 
-           Takes time linear in the blocks dumped, where each call took time in
-           the blocks before it (:issue:`624`).
+           Takes time independent of the blocks dumped before it, where each call
+           took time linear in them (:issue:`624`).
 
         """
         size = len(self._names)

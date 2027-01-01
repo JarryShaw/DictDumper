@@ -3,7 +3,8 @@
 
 :mod:`dictdumper.toolkit.plist` holds the encoders
 :class:`~dictdumper.formats.plist.PLIST` registers for the values a property list
-has no element for.
+has no element for. :class:`~dictdumper.formats.yaml.YAML` registers
+:func:`encode_buffer` too.
 
 """
 from typing import Any
