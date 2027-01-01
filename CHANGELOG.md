@@ -1,4 +1,4 @@
-## 1.1.2 -- unreleased
+## 1.1.2 -- 2027-01-01
 
 A patch release: TOML warns where it leaves out `None`, and dumps N blocks in time linear in N. Create Release also starts once Unit Tests passes on a push to `main`.
 
