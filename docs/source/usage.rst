@@ -159,12 +159,11 @@ and each :class:`list` of them as an array of tables:
 
 TOML has no null, so ``manager`` is left out, with a :exc:`UserWarning` naming
 it: a key whose value is :obj:`None` is not written, and neither is :obj:`None` in
-an array (:doc:`formats`). Nor does
-TOML define a table or a key twice, so the dumper refuses a block named as an
-earlier one, or holding two keys written alike, such as ``1`` and ``'1'``, with
-:exc:`ValueError`. An :class:`int` past 64 bits is written as it is: :mod:`tomllib`
-reads it, but TOML specifies 64-bit signed integers, so another reader may refuse
-it.
+an array (:doc:`formats`). Nor does TOML define a table or a key twice, so the
+dumper refuses a block named as an earlier one, or holding two keys written alike,
+such as ``1`` and ``'1'``, with :exc:`ValueError`. An :class:`int` past 64 bits is
+written as it is: :mod:`tomllib` reads it, but TOML specifies 64-bit signed
+integers, so another reader may refuse it.
 
 Tree View
 ---------
