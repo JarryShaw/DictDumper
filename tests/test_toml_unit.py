@@ -1,8 +1,8 @@
 """``TOML`` output: a table per block, read back with ``tomllib`` (#221).
 
-The layout is pinned by ``test_layout``; ``test_new_file_is_empty``, ``test_each_call_appends_a_table`` and
-``test_duplicates_refused`` compare bytes, a new file's and those a call leaves in place, and
-``test_escapes_spelt_by_code_point`` and ``test_in_range_date_text_bare`` a value's;
+The layout is pinned by ``test_layout``; ``test_new_file_is_empty``, ``test_each_call_appends_a_table``,
+``test_duplicates_refused`` and ``test_none_warning_only_for_a_block_encoded`` compare bytes, a new file's and those a
+call leaves in place, and ``test_escapes_spelt_by_code_point`` and ``test_in_range_date_text_bare`` a value's;
 ``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a frozendict
 gives, on ``TOML`` and on a subclass replacing the dict entry, against the file ``TOML`` writes for the same dict
 (#584); every other case compares what ``tomllib`` reads back, a value of each type the registry takes against its
@@ -268,8 +268,8 @@ class TestTOMLFile(unittest.TestCase):
                 self.assertEqual(load(self.path), {'first': {}, 'second': {'a': 2}})
 
     def test_names_read_none_of_them_per_block(self) -> None:
-        """Checking a block's name against those written, and trimming them after a failed block, iterates none of
-        them, so a dump of N blocks takes work linear in N (#624)."""
+        """Checking a block's name against those written, and trimming them after a failed block, reads none of them and
+        keeps the dict that holds them, so a dump of N blocks takes work linear in N (#624)."""
         class Counted(dict):
             reads = 0
 
@@ -277,13 +277,30 @@ class TestTOMLFile(unittest.TestCase):
                 Counted.reads += 1
                 return super().__iter__()
 
-        dumper = dictdumper.TOML(self.path)
-        dumper._names._keys = Counted()  # pylint: disable=protected-access
+            def keys(self) -> Any:
+                Counted.reads += 1
+                return super().keys()
+
+            def items(self) -> Any:
+                Counted.reads += 1
+                return super().items()
+
+            def values(self) -> Any:
+                Counted.reads += 1
+                return super().values()
+
+            def __reversed__(self) -> Any:
+                Counted.reads += 1
+                return super().__reversed__()
+
+        dumper, names = dictdumper.TOML(self.path), Counted()
+        dumper._names._keys = names  # pylint: disable=protected-access
         for index in range(50):
             dumper({'a': index}, name=f'b{index}')
         with self.assertRaises(DumperError):
             dumper({'a': object()}, name='bad')
         self.assertEqual(Counted.reads, 0)
+        self.assertIs(dumper._names._keys, names)  # pylint: disable=protected-access
 
     def test_strings_read_back_as_strings(self) -> None:
         """A string is quoted, and a key or a block name quoted unless TOML reads it bare, so each reads back as
@@ -497,8 +514,9 @@ class TestTOMLFile(unittest.TestCase):
         self.assertEqual(self.dump(Day(2020, 1, 1)), datetime.date(2020, 12, 31))
 
     def test_duplicates_refused(self) -> None:
-        """A block named as an earlier one, as spelt, is refused, and so is a table holding two keys of one
-        spelling; each leaves the file and the dumper as they were."""
+        """A block named as an earlier one, as spelt, is refused, and so is a table holding two keys of one spelling;
+        each leaves the file and the dumper as they were. A key left out for its ``None`` is not written, so it clashes
+        with none, and the warning names each such key, two of one spelling included (#623)."""
         dumper = dictdumper.TOML(self.path)
         dumper({'a': 1}, name=1)
         written = read_bytes(self.path)
@@ -515,7 +533,9 @@ class TestTOMLFile(unittest.TestCase):
                 self.assertEqual(read_bytes(self.path), written)
         with self.assertWarnsRegex(UserWarning, 'leaves out None at 1$'):
             dumper({1: None, '1': 2}, name='other')
-        self.assertEqual(load(self.path), {'1': {'a': 1}, 'other': {'1': 2}})
+        with self.assertWarnsRegex(UserWarning, 'leaves out None at 1, 1$'):
+            dumper({1: None, '1': None}, name='both')
+        self.assertEqual(load(self.path), {'1': {'a': 1}, 'other': {'1': 2}, 'both': {}})
 
     def test_hooks_and_registry(self) -> None:
         """A value passes through ``object_hook`` and the registry before TOML writes it, a ``None`` they give
