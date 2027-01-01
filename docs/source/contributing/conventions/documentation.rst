@@ -186,6 +186,19 @@ The rest of the Mermaid mechanics:
    :file:`tests/project/test_docs_mermaid_text_unit.py` fails on a diagram missing
    either.
 
+API Page Paths
+~~~~~~~~~~~~~~
+
+**The API reference mirrors the package in folders**, as PyPCAPKit's does, which the
+owner asked for on :issue:`611`. A package's page is the ``index.rst`` of its folder
+under :file:`docs/source/`, and a module's page is named after the module in its
+package's folder: :mod:`dictdumper.formats` is
+:file:`docs/source/dictdumper/formats/index.rst`, and :mod:`dictdumper.formats.json` is
+:file:`docs/source/dictdumper/formats/json.rst`. The root toctree names
+``dictdumper/index``, and a package page's toctree names its pages relative to it, as
+``json`` or ``formats/index``. :file:`tests/project/test_docs_config.py` fails on a
+module declared anywhere else.
+
 Toctree Captions
 ~~~~~~~~~~~~~~~~
 
@@ -194,13 +207,13 @@ document renders into the global sidebar, so its caption is visible from every p
 a **nested** toctree renders only in its own page's body. So the root toctrees in
 :file:`docs/source/index.rst` carry captions, and are ``:hidden:`` so that each
 caption does not render twice on the root page, in the body and in the sidebar; a
-nested toctree, as on :doc:`/dictdumper` or :doc:`index`, takes none.
+nested toctree, as on :doc:`/dictdumper/index` or :doc:`index`, takes none.
 
 For the same reason, add no inline ``.. contents::``: ``furo`` already renders a
 sticky page-local table of contents on every page. The one in
 :file:`docs/source/index.rst` is commented out and stays so.
 
-**The toctree on** :doc:`/dictdumper` **takes** ``:maxdepth: 1``, so it lists only
+**The toctree on** :doc:`/dictdumper/index` **takes** ``:maxdepth: 1``, so it lists only
 the pages it names: furo's sidebar already lists every page under them
 (:issue:`363`).
 

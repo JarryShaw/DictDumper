@@ -41,13 +41,13 @@ Built-in Formats
 
 .. toctree::
 
-   dictdumper.formats.json
-   dictdumper.formats.jsonl
-   dictdumper.formats.plist
-   dictdumper.formats.toml
-   dictdumper.formats.tree
-   dictdumper.formats.xml
-   dictdumper.formats.yaml
+   json
+   jsonl
+   plist
+   toml
+   tree
+   xml
+   yaml
 
 Lookup and Registration
 -----------------------
