@@ -196,7 +196,8 @@ package's folder: :mod:`dictdumper.formats` is
 :file:`docs/source/dictdumper/formats/index.rst`, and :mod:`dictdumper.formats.json` is
 :file:`docs/source/dictdumper/formats/json.rst`. The root toctree names
 ``dictdumper/index``, and a package page's toctree names its pages relative to it, as
-``json`` or ``formats/index``.
+``json`` or ``formats/index``. :file:`tests/project/test_docs_config.py` fails on a
+module declared anywhere else.
 
 Toctree Captions
 ~~~~~~~~~~~~~~~~
