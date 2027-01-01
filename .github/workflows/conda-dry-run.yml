@@ -3,11 +3,14 @@ name: Conda Dry Run
 # Create Release's conda build and install test, before a release, publishing
 # nothing (#389). Its jobs are Create Release's `python-versions`,
 # `version_check`, `conda-build` and `conda-test`, less the steps checking the
-# release tags, which name no commit before the release, and less the jobs no
-# dry run has: the release test gate, `github`'s approval and `tag`.
+# release tags, which name no commit before the release, and the output they
+# write, less `python-versions`' filter of a `workflow_run`, which never starts
+# the dry run (#620), and less the jobs no dry run has: the release test gate,
+# `github`'s approval and `tag`.
 # tests/project/test_conda_dry_run.py holds each job to Create Release's, so an
-# edit to one goes in both and an `if:` on a job or step in neither but the
-# checkout's second attempt, which runs only when the first fails (#466).
+# edit to one goes in both and an `if:` on a job or step in neither but that
+# filter and the checkout's second attempt, which runs only when the first
+# fails (#466).
 # Nothing, in a step or outside one, tags, pushes, uploads to an index or a
 # release, posts or refers to a secret or the job's token (by name, by index or
 # whole), no job names an environment or passes on secrets, and each only
