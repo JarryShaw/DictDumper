@@ -10,10 +10,10 @@
 * :class:`TestTheWorkflowRun`: a ``workflow_run`` of Unit Tests goes ahead only for
   a green push run of ``main`` that tested ``github.sha``; any other skips every
   job, ``release_status`` included, and is keyed on its own run id (#620).
-* :class:`TestOneCommit`: every job checks out ``github.sha``, and each publisher
-  checks that the tags it publishes under name it before it publishes. Off a tag
-  push (#614, #620), the checks before ``github`` pass a tag not created yet,
-  ``github`` creates it at the run's commit, and checks it after.
+* :class:`TestOneCommit`: every checkout takes ``github.sha``, and each publisher
+  checks that the tags it publishes under name it before it publishes. On a dispatch
+  or a ``workflow_run`` (#614, #620), the checks before ``github`` pass a tag not
+  created yet, ``github`` creates it at the run's commit, and checks it after.
 * :class:`TestNoBranchPush`: no step pushes a branch, force-pushes or reads a
   personal token; ``tag``'s one push is :mod:`tests.project.test_release_scripts`'s.
 * :class:`TestHardening`: commit pins, as
@@ -75,10 +75,10 @@ UNTAGGED = {'DICTDUMPER_EVENT_NAME': '${{ github.event_name }}', 'DICTDUMPER_REF
 #: What ``version_check``'s check alone also passes, by which a ``workflow_run``'s tag at any commit outputs
 #: ``DICTDUMPER_TAG_EXISTS`` (#620).
 SKIP_TAGGED = {'DICTDUMPER_SKIP_TAGGED': 'true'}
-#: ``github``'s check, after "Create Release", of the tag the release created off a tag push.
+#: ``github``'s check, after "Create Release", of the tag the release created on a dispatch or a ``workflow_run``.
 CREATED_STEP = "Check the created tag names this run's commit"
-#: ``github``'s ``target_commitish``: the run's commit off a tag push, where the step
-#: creates the tag, and ``''``, unset, on a tag push, where it exists.
+#: ``github``'s ``target_commitish``: the run's commit on a dispatch or a ``workflow_run``, where the step creates the
+#: tag, and ``''``, unset, on a tag push, where it exists.
 TARGET = "${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run') && github.sha || '' }}"
 #: The events that start a run before its tag exists (#614, #620).
 UNTAGGED_EVENTS = "${{ github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run' }}"
@@ -397,9 +397,9 @@ class TestOneCommit(unittest.TestCase):
                 self.assertTrue([step for step in spec[job_id]['steps'] if PUBLISHING.search(text(step))])
 
     def test_a_dispatch_creates_its_tag_at_the_runs_commit(self) -> None:
-        """#614, #620: off a tag push ``action-gh-release`` creates the missing tag at ``target_commitish``, whose
-        default is the default branch as it is by the approval; on a tag push the tag exists, and GitHub's
-        workflow-file rule checks a given target, so it is unset."""
+        """#614, #620: on a dispatch or a ``workflow_run``, ``action-gh-release`` creates the missing tag at
+        ``target_commitish``, whose default is the default branch as it is by the approval; on a tag push the tag
+        exists, and GitHub's workflow-file rule checks a given target, so it is unset."""
         steps = jobs()['github']['steps']
         names = [step.get('name') for step in steps]
         release = steps[names.index('Create Release')]
@@ -410,8 +410,8 @@ class TestOneCommit(unittest.TestCase):
         self.assertEqual(evaluate(TARGET), '')
 
     def test_a_dispatchs_created_tag_is_checked_before_any_job_publishes(self) -> None:
-        """#614, #620: after "Create Release", off a tag push alone, without :data:`UNTAGGED`, so the tag must
-        exist."""
+        """#614, #620: after "Create Release", on a dispatch or a ``workflow_run`` alone, without :data:`UNTAGGED`, so
+        the tag must exist."""
         steps = jobs()['github']['steps']
         names = [step.get('name') for step in steps]
         self.assertEqual(names.index(CREATED_STEP), names.index('Create Release') + 1)
@@ -623,8 +623,8 @@ class TestTheSteps(unittest.TestCase):
         self.assertNotIn('GITHUB_TOKEN', message)
 
     def test_a_refused_release_on_a_dispatch_names_the_tag_ruleset(self) -> None:
-        """#614, #620: off a tag push the release creates the tag, which the release tags ruleset leaves to its
-        bypass actors."""
+        """#614, #620: on a dispatch or a ``workflow_run`` the release creates the tag, which the release tags ruleset
+        leaves to its bypass actors."""
         ruleset = ('Off a tag push this creates v1.0.0 too, so a refusal citing repository rules is the release '
                    'tags ruleset, which needs the release App as a bypass actor.')
         for outcome in ('success', 'skipped'):
