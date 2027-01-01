@@ -13,10 +13,15 @@ below.
     ............
 
 """
+# NOTE: Python 3.15 imports these on first use (PEP 810); earlier Pythons ignore the name.
+__lazy_modules__ = ['inspect']
+
 import datetime
+import inspect
 import re
 import types
-from typing import Any, Literal, TextIO
+import warnings
+from typing import Any, Literal, Self, TextIO
 
 from dictdumper.dumper import _FROZENDICT, Dumper, _Writer
 from dictdumper.toolkit.json import encode_bytes
@@ -43,7 +48,7 @@ _TIME = re.compile(r'(?P<hour>\d\d):(?P<minute>\d\d):(?P<second>\d\d)(?:\.\d+)?'
 _SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
-def _quote(value: object) -> str:
+def _quote(value: object, *, quiet: bool = False) -> str:
     """``value`` as a basic string.
 
     Args:
@@ -51,6 +56,7 @@ def _quote(value: object) -> str:
             be one already; a subclass of :obj:`str`, as ``value`` or as the text
             its ``str()`` returns, is read by its characters, whatever methods it
             overrides
+        quiet: whether to leave out the warning, for text the file does not hold
 
     Returns:
         The text in quotes, a backslash, a quote and each character
@@ -60,33 +66,72 @@ def _quote(value: object) -> str:
 
     Warns:
         UnicodeWarning: ``value`` holds a surrogate, a high one directly
-            before a low one included: each is written as the text of its
-            ``\\uXXXX`` escape, and the warning names ``value`` and what it is
-            written as.
+            before a low one included, and ``quiet`` is false: each is written as
+            the text of its ``\\uXXXX`` escape, and the warning names ``value``
+            and what it is written as.
 
     """
     text = str.__str__(value if isinstance(value, str) else str(value))
     safe, count = _SURROGATE.subn(lambda match: f'\\u{ord(match[0]):04x}', text)
-    if count:
+    if count and not quiet:
         warn(f'TOML text {text!r} holds a surrogate, written as {safe!r}')
     return '"' + ''.join([ESCAPE_DCT.get(char) or (char if char.isprintable() else
                                                    f'\\u{ord(char):04x}' if ord(char) <= 0xFFFF else
                                                    f'\\U{ord(char):08x}') for char in safe]) + '"'
 
 
-def _key(value: object) -> str:
+def _key(value: object, *, quiet: bool = False) -> str:
     """``value`` as a key: bare where TOML reads it so, else quoted.
 
     Args:
         value: key or block name, spelt as
             :func:`~dictdumper.utilities.spelling.spell` spells it
+        quiet: whether to leave out :func:`_quote`'s warning, for a key the file
+            does not hold
 
     Returns:
         The key as written.
 
     """
     text = spell(value)
-    return text if _BARE.fullmatch(text) else _quote(text)
+    return text if _BARE.fullmatch(text) else _quote(text, quiet=quiet)
+
+
+def _named(value: object) -> str:
+    """``value``, a key left out for its :obj:`None`, as the warning names it.
+
+    Args:
+        value: key left out
+
+    Returns:
+        The key as :func:`_key` writes it, or, where spelling it raises, as for
+        an :obj:`int` past the digits :func:`str` converts, its type's name in
+        angle brackets, such as ``<int>``.
+
+    """
+    # NOTE: the file never holds the key, so it is spelt only for the warning, and one that cannot be is named by its
+    # type rather than refusing the block.
+    try:
+        return _key(value, quiet=True)
+    except Exception:
+        return f'<{type(value).__name__}>'
+
+
+def _warn(message: str) -> None:
+    """Issue ``message`` as a :exc:`UserWarning` from the first caller outside :mod:`dictdumper`.
+
+    Args:
+        message: warning message
+
+    Notes:
+        :func:`~dictdumper.utilities.warnings.warn` walks the frames so too, for a
+        :exc:`UnicodeWarning` alone.
+
+    """
+    level, frame = 1, inspect.currentframe()
+    while frame is not None and frame.f_globals.get('__name__', '').partition('.')[0] == 'dictdumper':
+        level, frame = level + 1, frame.f_back
+    warnings.warn(message, UserWarning, stacklevel=level)
 
 
 def _in_range(match: re.Match[str] | None) -> bool:
@@ -116,6 +161,38 @@ def _in_range(match: re.Match[str] | None) -> bool:
     return fields.get('offset_hour', 0) < 24 and fields.get('offset_minute', 0) < 60
 
 
+class _Names:
+    """The names of the blocks a :class:`TOML` dumper writes, as keys, in the order written.
+
+    No :obj:`dict`, :obj:`list` or :obj:`set`, so the snapshot
+    :meth:`Dumper.__call__ <dictdumper.dumper.Dumper.__call__>` takes for each
+    block keeps it rather than copying it; :meth:`TOML.__call__` drops what a
+    failed block adds.
+
+    """
+
+    def __init__(self) -> None:
+        self._keys: dict[str, None] = {}
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._keys
+
+    def __len__(self) -> int:
+        return len(self._keys)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Names) and list(self._keys) == list(other._keys)
+
+    def add(self, key: str) -> None:
+        """Add ``key``, after the names already held."""
+        self._keys[key] = None
+
+    def trim(self, size: int) -> None:
+        """Drop the names added after the first ``size``."""
+        while len(self._keys) > size:
+            self._keys.popitem()
+
+
 class TOML(Dumper):
     """Dump TOML format file.
 
@@ -133,14 +210,20 @@ class TOML(Dumper):
     :obj:`dict` in an array is an inline table.
 
     TOML has no null, so a key whose value is :obj:`None` is left out, and so is
-    :obj:`None` in an array. Nor does it define a table or a key twice, so a block
-    named as an earlier one is refused, and so is one holding two keys of one
-    spelling in a table, such as ``1`` and ``'1'``. A surrogate, which no TOML
-    string holds, is written as the text of its ``\\uXXXX`` escape, warning
-    with :exc:`UnicodeWarning`, so a high surrogate directly before a low one
-    is two escapes.
+    :obj:`None` in an array, with one :exc:`UserWarning` per block naming where
+    each was. Nor does it define a table or a key twice, so a block named as an
+    earlier one is refused, and so is one holding two keys of one spelling in a
+    table, such as ``1`` and ``'1'``. A surrogate, which no TOML string holds,
+    is written as the text of its ``\\uXXXX`` escape, warning with
+    :exc:`UnicodeWarning`, so a high surrogate directly before a low one is two
+    escapes.
 
     .. versionadded:: 1.1.0
+
+    .. versionchanged:: 1.1.2
+
+       Warns with :exc:`UserWarning` on leaving out :obj:`None`, where it was
+       silent (:issue:`623`).
 
     """
 
@@ -207,22 +290,36 @@ class TOML(Dumper):
             ValueError: an earlier block has the name, as spelt, or a table in
                 the block holds two keys of one spelling
 
+        Warns:
+            UserWarning: the block holds :obj:`None`, which is left out; one
+                warning names where each is, as a dotted key with each array
+                index in brackets, such as ``a.b[0]``
+
+        .. versionchanged:: 1.1.2
+
+           Warns on leaving out :obj:`None` (:issue:`623`).
+
         """
         key = _key(name)
         if key in self._names:
             raise ValueError(f'TOML defines a table once, and a block is named {key} already')
         self._names.add(key)
-        self._path = [key]
+        self._path, self._nulls = [key], []
         self._write_table(value, file, header='[{}]')
+        if self._nulls:
+            _warn(f'TOML has no null, so the block leaves out None at {", ".join(self._nulls)}')
 
     ##########################################################################
     # Attributes.
     ##########################################################################
 
     #: Names of the blocks written, as keys.
-    _names: set[str]
-    #: Keys of the table being written, from its block's name.
-    _path: list[str]
+    _names: _Names
+    #: Keys to the value being written, from its block's name, with the index
+    #: of each array item on the way.
+    _path: list[str | int]
+    #: Where in the block each :obj:`None` left out is, for the warning.
+    _nulls: list[str]
 
     ##########################################################################
     # Data models.
@@ -235,9 +332,38 @@ class TOML(Dumper):
             fname: output file name
 
         """
-        self._names = set()
-        self._path = []
+        self._names = _Names()
+        self._path, self._nulls = [], []
         super().__init__(fname)
+
+    def __call__(self, value: dict[Any, Any], *, name: object = None) -> Self:
+        """Dump a new block.
+
+        Args:
+            value: content to be dumped
+            name: name of current content block
+
+        Returns:
+            The dumper itself, to support chain calling.
+
+        Notes:
+            A block that raises leaves no trace, as on
+            :meth:`Dumper.__call__ <dictdumper.dumper.Dumper.__call__>`, its name
+            included: the names written sit in an object that snapshot keeps
+            rather than copies, and this drops the failed block's.
+
+        .. versionchanged:: 1.1.2
+
+           Takes time linear in the blocks dumped, where each call took time in
+           the blocks before it (:issue:`624`).
+
+        """
+        size = len(self._names)
+        try:
+            return super().__call__(value, name=name)
+        except BaseException:
+            self._names.trim(size)
+            raise
 
     ##########################################################################
     # Utilities.
@@ -257,29 +383,29 @@ class TOML(Dumper):
 
         """
         gap = '\n' if file.tell() else ''
-        file.write(f'{gap}{header.format(".".join(self._path))}\n')
-        later: list[tuple[str, str, list[Any]]] = []
+        file.write(f'{gap}{header.format(".".join(key for key in self._path if isinstance(key, str)))}\n')
+        later: list[tuple[list[str | int], str, dict[Any, Any]]] = []
         for key, text, writer in self._entries(value):
-            if writer == self._append_array:
-                items = self._items(text)
-                if items and all(item_writer == self._append_table for _, item_writer in items):
-                    later.append((key, '[[{}]]', [item for item, _ in items]))
-                    continue
-                text, writer = items, self._write_array
-            if writer == self._append_table:
-                later.append((key, '[{}]', [text]))
-                continue
-            file.write(f'{key} =')
-            writer(text, file)
-            file.write('\n')
-        for key, form, tables in later:
             self._path.append(key)
-            for table in tables:
-                self._write_table(table, file, header=form)
+            if writer == self._append_array:
+                text, writer = self._items(text), self._write_array
+            if writer == self._write_array and text and all(item_writer == self._append_table
+                                                            for *_, item_writer in text):
+                later.extend(([key, index], '[[{}]]', table) for index, table, _ in text)
+            elif writer == self._append_table:
+                later.append(([key], '[{}]', text))
+            else:
+                file.write(f'{key} =')
+                writer(text, file)
+                file.write('\n')
             self._path.pop()
+        for steps, form, table in later:
+            self._path.extend(steps)
+            self._write_table(table, file, header=form)
+            del self._path[-len(steps):]
 
     def _entries(self, value: dict[Any, Any]) -> list[tuple[str, Any, _Writer]]:
-        """The keys of a table, each with its value encoded and its writer, a :obj:`None` value's left out.
+        """The keys of a table, each with its value encoded and its writer, a :obj:`None` value's left out and noted.
 
         Args:
             value: content to be dumped
@@ -295,6 +421,7 @@ class TOML(Dumper):
         for item, text in value.items():
             encoded, writer = self.encode(text)
             if writer == self._append_null:
+                self._nulls.append(self._where(_named(item)))
                 continue
             key = _key(item)
             if key in keys:
@@ -303,39 +430,57 @@ class TOML(Dumper):
             entries.append((key, encoded, writer))
         return entries
 
-    def _items(self, value: list[Any]) -> list[tuple[Any, _Writer]]:
-        """The items of an array, each encoded, with its writer, a :obj:`None` left out.
+    def _items(self, value: list[Any]) -> list[tuple[int, Any, _Writer]]:
+        """The items of an array, each encoded, with its writer, a :obj:`None` left out and noted.
 
         Args:
             value: content to be dumped
 
         Returns:
-            Each item kept, encoded, and its writer.
+            Each item kept, as its index in ``value``, the item encoded and its
+            writer.
 
         """
         items = []
-        for item in value:
+        for index, item in enumerate(value):
             encoded, writer = self.encode(item)
             if writer == self._append_null:
-                # NOTE: TOML has no null, so a None in an array is dropped (#221); a TypeError raised here instead
-                # would refuse the block.
+                # NOTE: TOML has no null, so a None in an array is dropped (#221) and named in a warning (#623); a
+                # TypeError raised here instead would refuse the block.
+                self._nulls.append(self._where(index))
                 continue
-            items.append((encoded, writer))
+            items.append((index, encoded, writer))
         return items
 
-    def _write_array(self, items: list[tuple[Any, _Writer]], file: TextIO) -> None:
+    def _write_array(self, items: list[tuple[int, Any, _Writer]], file: TextIO) -> None:
         """Write an inline array of the items :meth:`_items` gives.
 
         Args:
-            items: encoded items, each with its writer
+            items: encoded items, each with its index and its writer
             file: text stream the block goes to
 
         """
         file.write(' [')
-        for index, (item, writer) in enumerate(items):
-            file.write(',' if index else '')
+        for count, (index, item, writer) in enumerate(items):
+            file.write(',' if count else '')
+            self._path.append(index)
             writer(item, file)
+            self._path.pop()
         file.write(' ]' if items else ']')
+
+    def _where(self, step: str | int) -> str:
+        """Where ``step`` is in the block, from the value being written.
+
+        Args:
+            step: a key, as written, or an array index
+
+        Returns:
+            The keys to it from the block, each after a dot but the first, and
+            each array index in brackets, such as ``a.b[0]``.
+
+        """
+        return ''.join(f'[{part}]' if isinstance(part, int) else f'.{part}'
+                       for part in [*self._path[1:], step]).removeprefix('.')
 
     ##########################################################################
     # Functions.
@@ -356,7 +501,9 @@ class TOML(Dumper):
         entries = self._entries(value)
         for index, (key, text, writer) in enumerate(entries):
             file.write(f'{"," if index else ""} {key} =')
+            self._path.append(key)
             writer(text, file)
+            self._path.pop()
         file.write(' }' if entries else '}')
 
     def _append_array(self, value: list[Any], file: TextIO) -> None:
