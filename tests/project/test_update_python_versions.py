@@ -131,7 +131,7 @@ REFUSING_HOOK = textwrap.dedent('''\
 #: A ``pre-receive`` hook for the scratch ``origin`` refusing every push, for a reason other than the workflows
 #: permission.
 STALE_HOOK = "#!/bin/sh\necho 'rejected: stale info' >&2\nexit 1\n"
-#: GitHub's committer on what its web UI writes, on its "Update branch" merge and on its "Update with rebase".
+#: GitHub's committer on what its web UI writes and on its "Update branch" merge.
 GITHUB_COMMITTER = ('-c', 'user.name=GitHub', '-c', 'user.email=noreply@github.com')
 #: A maintainer's committer, on a fix amended into the proposal's commit.
 MAINTAINER = ('-c', 'user.email=maintainer@example.invalid')
@@ -1319,11 +1319,11 @@ class TestTheCommands(_Tree):
         self.rewrite_holds_the_branch(lambda: self.amend(*GITHUB_COMMITTER))
 
     def test_an_update_with_rebase_holds_the_branch(self) -> None:
-        """GitHub's "Update with rebase" re-commits the proposal onto a moved ``main`` as ``noreply@github.com``,
-        with no hand edit."""
+        """GitHub's "Update with rebase" re-commits the proposal onto a moved ``main`` under whoever clicks it, not
+        the App, with no hand edit."""
         def rebase() -> str:
             self.move_main()
-            return self.on_the_branch(*GITHUB_COMMITTER, 'rebase', '--quiet', 'main')
+            return self.on_the_branch(*MAINTAINER, 'rebase', '--quiet', 'main')
         self.rewrite_holds_the_branch(rebase)
 
     def test_githubs_update_branch_merge_is_still_left_out(self) -> None:
