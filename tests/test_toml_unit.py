@@ -1,8 +1,8 @@
 """``TOML`` output: a table per block, read back with ``tomllib`` (#221).
 
-The layout is pinned by ``test_layout``; ``test_new_file_is_empty``, ``test_each_call_appends_a_table`` and
-``test_duplicates_refused`` compare bytes, a new file's and those a call leaves in place,
-``test_escapes_spelt_by_code_point`` and ``test_in_range_date_text_bare`` a value's, and
+The layout is pinned by ``test_layout``; ``test_new_file_is_empty``, ``test_each_call_appends_a_table``,
+``test_duplicates_refused`` and ``test_none_valued_key_spelt_as_any_other`` compare bytes, a new file's and those a call
+leaves in place, ``test_escapes_spelt_by_code_point`` and ``test_in_range_date_text_bare`` a value's, and
 ``test_none_placed_as_a_dict`` a ``None`` record's in each place a dict takes (#626);
 ``test_frozendict_written_as_a_dict`` and ``test_frozendict_keeps_the_format_writer`` compare the file a frozendict
 gives, on ``TOML`` and on a subclass replacing the dict entry, against the file ``TOML`` writes for the same dict
