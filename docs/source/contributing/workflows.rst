@@ -232,9 +232,9 @@ both. Rulesets ``30719515`` on ``main`` and ``30719513`` on ``develop`` refuse a
 force-push or a deletion of their branch too, and only a deploy key and the admin role
 bypass them, so the App can push to either branch but neither force-push nor delete
 it (:issue:`601`). Ruleset ``30719516`` leaves creating, moving and deleting a ``v*``
-tag to the admin role and the agent App; Create Release's ``github`` creates one off a
-tag push through the release App, which needs a bypass entry of its own
-(:doc:`releasing`).
+tag to the admin role and the agent App; Create Release's ``github`` creates one on a
+dispatch or a ``workflow_run`` through the release App, which needs a bypass entry of
+its own (:doc:`releasing`).
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
    ``changes``, ``test``, ``coverage``, ``project-tests``, ``docs``, ``sdist-tests``,
@@ -782,14 +782,14 @@ commit carries the ``Python-Versions-Proposal`` trailer and the release App's
 committer, so a fix amended into it, or GitHub's "Update with rebase" of it, is a
 commit it did not make, though its trailer still says what the pull request already
 proposes (:issue:`627`). Where the rewrite changes something and
-``bot/python-versions`` holds a commit Python Versions did not make and its open
-pull request does not already propose the rewrite,
-``detect`` fails rather than overwrite the branch, and ``pr`` does not run until that
-pull request is merged or closed or the branch is deleted. Where no pull request from
-the branch is open, as its last was merged or closed, ``pr`` restarts it from
-``main``. Where moving the branch would change a workflow file ``main`` changed since,
-which the App's token cannot push, ``pr`` deletes the branch and pushes it afresh,
-which closes its open pull request and opens a new one.
+``bot/python-versions`` holds a commit Python Versions did not make and its open pull
+request does not already propose the rewrite, ``detect`` fails rather than overwrite
+the branch, and ``pr`` does not run until that pull request is merged or closed or the
+branch is deleted. Where no pull request from the branch is open, as its last was
+merged or closed, ``pr`` restarts it from ``main``. Where moving the branch would
+change a workflow file ``main`` changed since, which the App's token cannot push,
+``pr`` deletes the branch and pushes it afresh, which closes its open pull request and
+opens a new one.
 
 Issue and PR Kinds
 ------------------
@@ -849,11 +849,11 @@ Create Release
 --------------
 
 **Create Release** publishes a release from a ``v*`` tag push, from Unit Tests
-passing on a push to ``main``, or from a dispatch on ``main``. Off a tag push its
-``github`` job creates the ``v*`` tag at the run's commit once approved
-(:issue:`614`), and a ``workflow_run`` releases only a version not tagged yet, so a
-push whose ``v<version>`` is tagged already skips the gate and asks for no approval
-(:issue:`620`); the pipeline, job by job, is on :doc:`releasing`. Its release
+passing on a push to ``main``, or from a dispatch on ``main``. On a dispatch or a
+``workflow_run`` its ``github`` job creates the ``v*`` tag at the run's commit once
+approved (:issue:`614`), and a ``workflow_run`` releases only a version not tagged
+yet, so a push whose ``v<version>`` is tagged already skips the gate and asks for no
+approval (:issue:`620`); the pipeline, job by job, is on :doc:`releasing`. Its release
 test gate calls Unit Tests with ``gate-only`` (`Project Pins`_), and no job publishes
 before its ``github`` job is approved in the ``github-release`` environment. Every job
 but ``conda-test``, which installs the package ``conda-build`` built, checks out
@@ -875,19 +875,17 @@ publishing nothing (:issue:`389`). Its jobs are Create Release's ``python-versio
 release tags, which name no commit before the release, and the output they write,
 less ``python-versions``' filter of a ``workflow_run``, which never starts the dry run,
 and with none of the jobs they wait for in a release: the test gate, ``github``'s
-approval and ``tag``. So
-``conda-build`` builds the dispatched commit, or a pull request's merge commit, as
-build ``0`` at its ``__version__``, a ``.devN`` version too, which Create Release
-never builds, and ``conda-test`` installs that package on every platform and
-CPython. :file:`tests/project/test_conda_dry_run.py` holds each job to Create
-Release's, so a change to one goes in both and an ``if:`` on a job or step in neither
-but that filter and the checkout's second attempt, which runs only when the first fails
-(:issue:`466`),
-and fails anything, in a step or outside one, that tags, pushes, uploads to an index
-or a release, posts or refers to a secret or the job's token (by name, by index or
-whole), a job naming an environment or passing on secrets, and a scope beyond
-``contents: read``. The checkouts and setup-python read the token through their
-default inputs, under ``contents: read``.
+approval and ``tag``. So ``conda-build`` builds the dispatched commit, or a pull
+request's merge commit, as build ``0`` at its ``__version__``, a ``.devN`` version
+too, which Create Release never builds, and ``conda-test`` installs that package on
+every platform and CPython. :file:`tests/project/test_conda_dry_run.py` holds each job
+to Create Release's, so a change to one goes in both and an ``if:`` on a job or step
+in neither but that filter and the checkout's second attempt, which runs only when the
+first fails (:issue:`466`), and fails anything, in a step or outside one, that tags,
+pushes, uploads to an index or a release, posts or refers to a secret or the job's
+token (by name, by index or whole), a job naming an environment or passing on secrets,
+and a scope beyond ``contents: read``. The checkouts and setup-python read the token
+through their default inputs, under ``contents: read``.
 
 It runs on a dispatch, which :doc:`releasing` asks for on ``main`` before each tag,
 and on a pull request into any branch that changes a file its jobs read:
