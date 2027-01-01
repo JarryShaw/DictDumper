@@ -19,7 +19,7 @@ Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 | 📝 **Streaming output** | A dumper [appends each `dict`](https://jarryshaw.github.io/DictDumper/usage.html#appending-blocks) to its JSON, JSON Lines, PLIST, TOML, Tree or YAML file as a named block, and a block that raises leaves the file as it was. |
 | 🔄 **Type mappings** | Each format writes [the common built-in and standard library types](https://jarryshaw.github.io/DictDumper/formats.html), `bytes`, `datetime` and `Decimal` among them, in a form of its own, as a record naming the type, as its `repr` or as its ISO 8601 text, and an `IntEnum`, `IntFlag` or `StrEnum` member, or one of an enumeration mixing in `str`, as its value. |
 | 🔧 **Type registry** | A subclass [registers how it writes a type](https://jarryshaw.github.io/DictDumper/ext.html#customising-a-type), leaving the shipped dumper as it is, and overrides `object_hook` or `default` to convert values per instance. |
-| 🧰 **Encoders** | The shipped encoders are public in [`dictdumper.toolkit`](https://jarryshaw.github.io/DictDumper/dictdumper.toolkit.html), so a subclass can register one for a type of its own. |
+| 🧰 **Encoders** | The shipped encoders are public in [`dictdumper.toolkit`](https://jarryshaw.github.io/DictDumper/dictdumper/toolkit/index.html), so a subclass can register one for a type of its own. |
 | 🧩 **New formats** | A format of your own [subclasses `Dumper`](https://jarryshaw.github.io/DictDumper/ext.html#writing-a-dumper), and `get_dumper` finds it by name, as it finds the built-in ones, once the class statement's `format` keyword or `register_dumper` registers it, or a distribution advertises it under the `dictdumper.formats` entry-point group. |
 
 ## Installation
@@ -135,14 +135,14 @@ The [official documentation](https://jarryshaw.github.io/DictDumper/) covers
 
 | Dumper | Writes |
 |---|---|
-| [`JSON`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.json.html) | JSON |
-| [`JSONL`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.jsonl.html) | JSON Lines, a block to a line |
-| [`PLIST`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.plist.html) | Apple property list, in its XML form |
-| [`TOML`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.toml.html) | TOML, a block to a table |
-| [`Tree`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.tree.html) | Tree-view text |
-| [`YAML`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.yaml.html) | A YAML stream, a block to a document |
-| [`XML`](https://jarryshaw.github.io/DictDumper/dictdumper.formats.xml.html) | Nothing itself: the base class of `PLIST`, for XML-based formats |
-| [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper.dumper.html) | Nothing itself: the base class a new format subclasses |
+| [`JSON`](https://jarryshaw.github.io/DictDumper/dictdumper/formats/json.html) | JSON |
+| [`JSONL`](https://jarryshaw.github.io/DictDumper/dictdumper/formats/jsonl.html) | JSON Lines, a block to a line |
+| [`PLIST`](https://jarryshaw.github.io/DictDumper/dictdumper/formats/plist.html) | Apple property list, in its XML form |
+| [`TOML`](https://jarryshaw.github.io/DictDumper/dictdumper/formats/toml.html) | TOML, a block to a table |
+| [`Tree`](https://jarryshaw.github.io/DictDumper/dictdumper/formats/tree.html) | Tree-view text |
+| [`YAML`](https://jarryshaw.github.io/DictDumper/dictdumper/formats/yaml.html) | A YAML stream, a block to a document |
+| [`XML`](https://jarryshaw.github.io/DictDumper/dictdumper/formats/xml.html) | Nothing itself: the base class of `PLIST`, for XML-based formats |
+| [`Dumper`](https://jarryshaw.github.io/DictDumper/dictdumper/dumper.html) | Nothing itself: the base class a new format subclasses |
 
 Release notes are in the [changelog](https://jarryshaw.github.io/DictDumper/changelog.html);
 contribution guidelines are in

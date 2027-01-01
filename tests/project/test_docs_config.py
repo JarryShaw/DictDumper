@@ -6,6 +6,9 @@ Pinned here, from the text alone:
   :file:`docs/source/` names a module of the package, and every module is named by
   one, as the *Resolvable Targets* rule of PyPCAPKit's documentation conventions has
   it;
+* each module is declared by a ``module`` directive on its own page, which mirrors the
+  package in folders: a package's is its folder's ``index.rst``, and a module's is
+  named after it in its package's folder (#632);
 * :file:`docs/source/conf.py` bounds every intersphinx inventory fetch, since
   Sphinx's default timeout is none;
 * the ``docs`` extra names the distributions :file:`docs/requirements.txt` pins;
@@ -35,6 +38,8 @@ REQUIREMENTS = DOCS / 'requirements.txt'
 
 #: A directive that names a module, capturing the dotted name.
 DIRECTIVE = re.compile(r'^\.\. +(?:py:)?(?:module|currentmodule|automodule):: +(\S+)', re.M)
+#: A directive that declares a module, capturing the dotted name.
+MODULE = re.compile(r'^\.\. +(?:py:)?module:: +(\S+)', re.M)
 #: A pinned requirement, capturing the distribution name.
 PIN = re.compile(r'^([A-Za-z0-9][A-Za-z0-9._-]*)==\S+$')
 #: A requirement's leading distribution name.
@@ -63,6 +68,25 @@ def documented() -> set[str]:
     return names
 
 
+def page(module: str) -> pathlib.Path:
+    """The page of ``module`` under :data:`SOURCE`: its folder's ``index.rst`` for a package, and otherwise its
+    name in its package's folder."""
+    parts = module.split('.')
+    if ROOT.joinpath(*parts, '__init__.py').is_file():
+        return SOURCE.joinpath(*parts, 'index.rst')
+    return SOURCE.joinpath(*parts[:-1], f'{parts[-1]}.rst')
+
+
+def declared() -> dict[str, list[str]]:
+    """The modules each page under :data:`SOURCE` declares with a ``module`` directive, by the page's path."""
+    found: dict[str, list[str]] = {}
+    for path in sorted(SOURCE.rglob('*.rst')):
+        names = MODULE.findall(path.read_text(encoding='utf-8'))
+        if names:
+            found[path.relative_to(SOURCE).as_posix()] = names
+    return found
+
+
 class TestTheModulePages(unittest.TestCase):
 
     def setUp(self) -> None:
@@ -74,6 +98,16 @@ class TestTheModulePages(unittest.TestCase):
 
     def test_every_module_is_documented(self) -> None:
         self.assertEqual(sorted(modules() - documented()), [], 'add a page or a module directive for each')
+
+    def test_each_module_is_declared_on_its_own_page(self) -> None:
+        """A page elsewhere, or one declaring another module too, breaks the layout a reader finds a page by."""
+        want = {page(module).relative_to(SOURCE).as_posix(): [module] for module in sorted(modules())}
+        self.assertEqual(declared(), want, 'move the page, or its module directive, to where the package has it')
+
+    def test_a_page_path_mirrors_the_package(self) -> None:
+        self.assertEqual([page(module).relative_to(SOURCE).as_posix()
+                          for module in ('dictdumper', 'dictdumper.formats', 'dictdumper.formats.json')],
+                         ['dictdumper/index.rst', 'dictdumper/formats/index.rst', 'dictdumper/formats/json.rst'])
 
 
 class TestTheConfiguration(unittest.TestCase):
