@@ -486,7 +486,7 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_duplicates_refused(self) -> None:
         """A block named as an earlier one, as spelt, is refused, and so is a table holding two keys of one
-        spelling; each leaves the file and the dumper as they were."""
+        spelling, whichever of them is ``None`` (#626); each leaves the file and the dumper as they were."""
         dumper = dictdumper.TOML(self.path)
         dumper({'a': 1}, name=1)
         written = read_bytes(self.path)
@@ -495,7 +495,8 @@ class TestTOMLFile(unittest.TestCase):
                  ({'t': [{True: 1, 'True': 2}]}, 'other', f'{key} True'),
                  ({'t': [1, {1: 1, '1': 2}]}, 'other', f'{key} 1'),
                  ({'t': {'a\ud800': 1, 'a\\ud800': 2}}, 'other', f'{key} "a\\\\ud800"'),
-                 ({1: None, '1': 2}, 'other', f'{key} 1')]
+                 ({1: None, '1': 2}, 'other', f'{key} 1'), ({'1': 2, 1: None}, 'other', f'{key} 1'),
+                 ({1: None, '1': None}, 'other', f'{key} 1')]
         for block, name, message in cases:
             with (self.subTest(block=block, name=name),
                   warnings.catch_warnings(action='ignore', category=UnicodeWarning)):
@@ -506,7 +507,8 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_hooks_and_registry(self) -> None:
         """A value passes through ``object_hook`` and the registry before TOML writes it, a ``None`` they give
-        written as its record, which a subclass's dict entry takes (#626)."""
+        written as its record, which a subclass's dict entry takes, and ``None`` itself reaches the hook and a
+        subclass's ``NoneType`` entry before it is a record (#626)."""
         class Hooked(dictdumper.TOML):
             __type__ = {complex: lambda value: [value.real, value.imag]}
 
@@ -519,6 +521,12 @@ class TestTOMLFile(unittest.TestCase):
         counting = type('Counting', (dictdumper.TOML,), {'__type__': {dict: lambda item: f'{len(item)} items'}})
         counting(self.path)({'a': None, 'b': [None, 1]}, name='block')
         self.assertEqual(load(self.path), {'block': {'a': '2 items', 'b': ['2 items', 1]}})
+        for hooks in ({'__type__': {type(None): lambda o: 'nil'}},
+                      {'object_hook': lambda self, o: 'nil' if o is None else o}):
+            with self.subTest(hooks=list(hooks)):
+                type('Nulled', (dictdumper.TOML,), hooks)(self.path)({'a': None, 'b': [None, 1], 'c': {'d': None}},
+                                                                     name='block')
+                self.assertEqual(load(self.path), {'block': {'a': 'nil', 'b': ['nil', 1], 'c': {'d': 'nil'}}})
 
     def test_no_null_writer(self) -> None:
         """TOML has no ``_append_null``, so a subclass naming it, in ``__type__`` or to ``register()``, raises
