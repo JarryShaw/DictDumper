@@ -625,8 +625,8 @@ class TestTheSteps(unittest.TestCase):
     def test_a_refused_release_on_a_dispatch_names_the_tag_ruleset(self) -> None:
         """#614, #620: on a dispatch or a ``workflow_run`` the release creates the tag, which the release tags ruleset
         leaves to its bypass actors."""
-        ruleset = ('Off a tag push this creates v1.0.0 too, so a refusal citing repository rules is the release '
-                   'tags ruleset, which needs the release App as a bypass actor.')
+        ruleset = ('A dispatch or a workflow_run creates a missing v1.0.0 tag too, so a refusal citing repository '
+                   'rules is the release tags ruleset, which needs the release App as a bypass actor.')
         for outcome in ('success', 'skipped'):
             for event in ('workflow_dispatch', 'workflow_run'):
                 with self.subTest(outcome=outcome, event=event):
