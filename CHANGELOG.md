@@ -1,18 +1,14 @@
-## 1.1.2 -- 2027-01-01
+## 1.2.0 -- unreleased
 
-A patch release: TOML warns where it leaves out `None`, and dumps N blocks in time linear in N. Create Release also starts once Unit Tests passes on a push to `main`.
+A minor release: TOML writes `None` as the `NoneType` record PLIST writes, where 1.1.2 left it out with a warning, and the API reference mirrors the package in folders.
 
-### Fixed
+### Breaking Changes
 
-- `TOML` warns with `UserWarning`, once per block, naming where in the block each `None` it leaves out was, where it left them out silently ([#623](https://github.com/JarryShaw/DictDumper/issues/623), [#629](https://github.com/JarryShaw/DictDumper/pull/629)).
+- `TOML` writes `None`, as a key's value or an array's item, as the `NoneType` record `PLIST` writes, `{'type': 'NoneType', 'value': 'None'}`, with no warning, where 1.1.x left it out (1.1.2 with a `UserWarning`). The record is placed as any other `dict` is, and written by the `dict` entry, a subclass's own included. A key whose value is `None` is now spelt and checked as any other, so `{1: None, '1': 2}` raises `ValueError`, and a key whose spelling raises now raises, writing none of the block. `_append_null` is gone, so a subclass that registers a type to it, by `__type__` or `register()`, raises `TypeError` ([#626](https://github.com/JarryShaw/DictDumper/issues/626), [#630](https://github.com/JarryShaw/DictDumper/pull/630)).
 
-- Dumping N blocks with `TOML` takes time linear in N, where each call copied the name of every block before it ([#624](https://github.com/JarryShaw/DictDumper/issues/624), [#629](https://github.com/JarryShaw/DictDumper/pull/629)).
+### Documentation
 
-### Project Infrastructure
-
-- Create Release also starts once Unit Tests passes on a push to `main`, for the commit that run tested while it is still `main`'s tip, where it started only from a pushed `v*` tag or a dispatch on `main`. After a version bump it creates the missing `v<version>` tag there once the release is approved; where `v<version>` is tagged already, at any commit, it skips its gate and every publisher and asks for no approval. Any other Unit Tests run releases nothing ([#620](https://github.com/JarryShaw/DictDumper/issues/620), [#621](https://github.com/JarryShaw/DictDumper/pull/621)).
-
-- Python Versions counts a commit on `bot/python-versions` as its own only when it carries the `Python-Versions-Proposal` trailer and the release App's committer, so once the versions move, while the proposal's pull request is open, it refuses to force-push over a fix amended into the proposal, or over GitHub's "Update with rebase" of it, where it overwrote either ([#627](https://github.com/JarryShaw/DictDumper/issues/627), [#628](https://github.com/JarryShaw/DictDumper/pull/628)).
+- The API reference mirrors the package in folders, as PyPCAPKit's does: a package's page is its folder's `index.html`, and a module's page is named after the module inside that folder, so `dictdumper.formats.json.html` is now `dictdumper/formats/json.html`. There are no redirects, so an old URL resolves only in an earlier release's documentation ([#632](https://github.com/JarryShaw/DictDumper/issues/632), [#633](https://github.com/JarryShaw/DictDumper/pull/633)).
 
 ---
 
