@@ -91,7 +91,8 @@ What a ❌ cell's words mean:
 *  **repr** -- the value's :func:`repr`, written as text.
 *  **left out** -- TOML has no null, so a key whose value is :obj:`None` is not
    written, at any depth, and neither is :obj:`None` in an array: ``{'a': None,
-   'b': [None, 1]}`` reads back as ``{'b': [1]}``.
+   'b': [None, 1]}`` reads back as ``{'b': [1]}``, and one :exc:`UserWarning` for
+   the block names where each was, here ``a, b[0]``.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
 *  **its items** -- a :class:`frozendict` written as the :class:`dict` of its items is,
    which is what a reader reads back.

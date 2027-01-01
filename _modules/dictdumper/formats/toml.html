@@ -343,10 +343,15 @@
 <span class="sd">    ............</span>
 
 <span class="sd">"""</span>
+<span class="c1"># NOTE: Python 3.15 imports these on first use (PEP 810); earlier Pythons ignore the name.</span>
+<span class="n">__lazy_modules__</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'inspect'</span><span class="p">]</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">types</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">TextIO</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Self</span><span class="p">,</span> <span class="n">TextIO</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.dumper</span><span class="w"> </span><span class="kn">import</span> <span class="n">_FROZENDICT</span><span class="p">,</span> <span class="n">Dumper</span><span class="p">,</span> <span class="n">_Writer</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dictdumper.toolkit.json</span><span class="w"> </span><span class="kn">import</span> <span class="n">encode_bytes</span>
@@ -373,7 +378,7 @@
 <span class="n">_SURROGATE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'[\ud800-\udfff]'</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_quote</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_quote</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">quiet</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``value`` as a basic string.</span>
 
 <span class="sd">    Args:</span>
@@ -381,6 +386,7 @@
 <span class="sd">            be one already; a subclass of :obj:`str`, as ``value`` or as the text</span>
 <span class="sd">            its ``str()`` returns, is read by its characters, whatever methods it</span>
 <span class="sd">            overrides</span>
+<span class="sd">        quiet: whether to leave out the warning, for text the file does not hold</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The text in quotes, a backslash, a quote and each character</span>
@@ -390,33 +396,72 @@
 
 <span class="sd">    Warns:</span>
 <span class="sd">        UnicodeWarning: ``value`` holds a surrogate, a high one directly</span>
-<span class="sd">            before a low one included: each is written as the text of its</span>
-<span class="sd">            ``\\uXXXX`` escape, and the warning names ``value`` and what it is</span>
-<span class="sd">            written as.</span>
+<span class="sd">            before a low one included, and ``quiet`` is false: each is written as</span>
+<span class="sd">            the text of its ``\\uXXXX`` escape, and the warning names ``value``</span>
+<span class="sd">            and what it is written as.</span>
 
 <span class="sd">    """</span>
     <span class="n">text</span> <span class="o">=</span> <span class="nb">str</span><span class="o">.</span><span class="fm">__str__</span><span class="p">(</span><span class="n">value</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
     <span class="n">safe</span><span class="p">,</span> <span class="n">count</span> <span class="o">=</span> <span class="n">_SURROGATE</span><span class="o">.</span><span class="n">subn</span><span class="p">(</span><span class="k">lambda</span> <span class="n">match</span><span class="p">:</span> <span class="sa">f</span><span class="s1">'</span><span class="se">\\</span><span class="s1">u</span><span class="si">{</span><span class="nb">ord</span><span class="p">(</span><span class="n">match</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="si">:</span><span class="s1">04x</span><span class="si">}</span><span class="s1">'</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">count</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">count</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">quiet</span><span class="p">:</span>
         <span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s1">'TOML text </span><span class="si">{</span><span class="n">text</span><span class="si">!r}</span><span class="s1"> holds a surrogate, written as </span><span class="si">{</span><span class="n">safe</span><span class="si">!r}</span><span class="s1">'</span><span class="p">)</span>
     <span class="k">return</span> <span class="s1">'"'</span> <span class="o">+</span> <span class="s1">''</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="n">ESCAPE_DCT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">char</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">char</span> <span class="k">if</span> <span class="n">char</span><span class="o">.</span><span class="n">isprintable</span><span class="p">()</span> <span class="k">else</span>
                                                    <span class="sa">f</span><span class="s1">'</span><span class="se">\\</span><span class="s1">u</span><span class="si">{</span><span class="nb">ord</span><span class="p">(</span><span class="n">char</span><span class="p">)</span><span class="si">:</span><span class="s1">04x</span><span class="si">}</span><span class="s1">'</span> <span class="k">if</span> <span class="nb">ord</span><span class="p">(</span><span class="n">char</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mh">0xFFFF</span> <span class="k">else</span>
                                                    <span class="sa">f</span><span class="s1">'</span><span class="se">\\</span><span class="s1">U</span><span class="si">{</span><span class="nb">ord</span><span class="p">(</span><span class="n">char</span><span class="p">)</span><span class="si">:</span><span class="s1">08x</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span> <span class="k">for</span> <span class="n">char</span> <span class="ow">in</span> <span class="n">safe</span><span class="p">])</span> <span class="o">+</span> <span class="s1">'"'</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_key</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_key</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">quiet</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``value`` as a key: bare where TOML reads it so, else quoted.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        value: key or block name, spelt as</span>
 <span class="sd">            :func:`~dictdumper.utilities.spelling.spell` spells it</span>
+<span class="sd">        quiet: whether to leave out :func:`_quote`'s warning, for a key the file</span>
+<span class="sd">            does not hold</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The key as written.</span>
 
 <span class="sd">    """</span>
     <span class="n">text</span> <span class="o">=</span> <span class="n">spell</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">text</span> <span class="k">if</span> <span class="n">_BARE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="k">else</span> <span class="n">_quote</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">text</span> <span class="k">if</span> <span class="n">_BARE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="k">else</span> <span class="n">_quote</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">quiet</span><span class="o">=</span><span class="n">quiet</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_named</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``value``, a key left out for its :obj:`None`, as the warning names it.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        value: key left out</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The key as :func:`_key` writes it, or, where spelling it raises, as for</span>
+<span class="sd">        an :obj:`int` past the digits :func:`str` converts, its type's name in</span>
+<span class="sd">        angle brackets, such as ``&lt;int&gt;``.</span>
+
+<span class="sd">    """</span>
+    <span class="c1"># NOTE: the file never holds the key, so it is spelt only for the warning, and one that cannot be is named by its</span>
+    <span class="c1"># type rather than refusing the block.</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_key</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">quiet</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s1">'&lt;</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">&gt;'</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_warn</span><span class="p">(</span><span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Issue ``message`` as a :exc:`UserWarning` from the first caller outside :mod:`dictdumper`.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        message: warning message</span>
+
+<span class="sd">    Notes:</span>
+<span class="sd">        :func:`~dictdumper.utilities.warnings.warn` walks the frames so too, for a</span>
+<span class="sd">        :exc:`UnicodeWarning` alone.</span>
+
+<span class="sd">    """</span>
+    <span class="n">level</span><span class="p">,</span> <span class="n">frame</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="n">inspect</span><span class="o">.</span><span class="n">currentframe</span><span class="p">()</span>
+    <span class="k">while</span> <span class="n">frame</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">frame</span><span class="o">.</span><span class="n">f_globals</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'__name__'</span><span class="p">,</span> <span class="s1">''</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s1">'.'</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s1">'dictdumper'</span><span class="p">:</span>
+        <span class="n">level</span><span class="p">,</span> <span class="n">frame</span> <span class="o">=</span> <span class="n">level</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">frame</span><span class="o">.</span><span class="n">f_back</span>
+    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="ne">UserWarning</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="n">level</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_in_range</span><span class="p">(</span><span class="n">match</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">Match</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -446,6 +491,38 @@
     <span class="k">return</span> <span class="n">fields</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'offset_hour'</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">24</span> <span class="ow">and</span> <span class="n">fields</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'offset_minute'</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">60</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_Names</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The names of the blocks a :class:`TOML` dumper writes, as keys, in the order written.</span>
+
+<span class="sd">    No :obj:`dict`, :obj:`list` or :obj:`set`, so the snapshot</span>
+<span class="sd">    :meth:`Dumper.__call__ &lt;dictdumper.dumper.Dumper.__call__&gt;` takes for each</span>
+<span class="sd">    block keeps it rather than copying it; :meth:`TOML.__call__` drops what a</span>
+<span class="sd">    failed block adds.</span>
+
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_keys</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__contains__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_keys</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__len__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_keys</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__eq__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">_Names</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_keys</span><span class="p">)</span> <span class="o">==</span> <span class="nb">list</span><span class="p">(</span><span class="n">other</span><span class="o">.</span><span class="n">_keys</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Add ``key``, after the names already held."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_keys</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">trim</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Drop the names added after the first ``size``."""</span>
+        <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_keys</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">size</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_keys</span><span class="o">.</span><span class="n">popitem</span><span class="p">()</span>
+
+
 <div class="viewcode-block" id="TOML">
 <a class="viewcode-back" href="../../../dictdumper.formats.toml.html#dictdumper.formats.toml.TOML">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">TOML</span><span class="p">(</span><span class="n">Dumper</span><span class="p">):</span>
@@ -465,14 +542,20 @@
 <span class="sd">    :obj:`dict` in an array is an inline table.</span>
 
 <span class="sd">    TOML has no null, so a key whose value is :obj:`None` is left out, and so is</span>
-<span class="sd">    :obj:`None` in an array. Nor does it define a table or a key twice, so a block</span>
-<span class="sd">    named as an earlier one is refused, and so is one holding two keys of one</span>
-<span class="sd">    spelling in a table, such as ``1`` and ``'1'``. A surrogate, which no TOML</span>
-<span class="sd">    string holds, is written as the text of its ``\\uXXXX`` escape, warning</span>
-<span class="sd">    with :exc:`UnicodeWarning`, so a high surrogate directly before a low one</span>
-<span class="sd">    is two escapes.</span>
+<span class="sd">    :obj:`None` in an array, with one :exc:`UserWarning` per block naming where</span>
+<span class="sd">    each was. Nor does it define a table or a key twice, so a block named as an</span>
+<span class="sd">    earlier one is refused, and so is one holding two keys of one spelling in a</span>
+<span class="sd">    table, such as ``1`` and ``'1'``. A surrogate, which no TOML string holds,</span>
+<span class="sd">    is written as the text of its ``\\uXXXX`` escape, warning with</span>
+<span class="sd">    :exc:`UnicodeWarning`, so a high surrogate directly before a low one is two</span>
+<span class="sd">    escapes.</span>
 
 <span class="sd">    .. versionadded:: 1.1.0</span>
+
+<span class="sd">    .. versionchanged:: 1.1.2</span>
+
+<span class="sd">       Warns with :exc:`UserWarning` on leaving out :obj:`None`, where it was</span>
+<span class="sd">       silent (:issue:`623`).</span>
 
 <span class="sd">    """</span>
 
@@ -541,13 +624,24 @@
 <span class="sd">            ValueError: an earlier block has the name, as spelt, or a table in</span>
 <span class="sd">                the block holds two keys of one spelling</span>
 
+<span class="sd">        Warns:</span>
+<span class="sd">            UserWarning: the block holds :obj:`None`, which is left out; one</span>
+<span class="sd">                warning names where each is, as a dotted key with each array</span>
+<span class="sd">                index in brackets, such as ``a.b[0]``</span>
+
+<span class="sd">        .. versionchanged:: 1.1.2</span>
+
+<span class="sd">           Warns on leaving out :obj:`None` (:issue:`623`).</span>
+
 <span class="sd">        """</span>
         <span class="n">key</span> <span class="o">=</span> <span class="n">_key</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_names</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'TOML defines a table once, and a block is named </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> already'</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_names</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_path</span> <span class="o">=</span> <span class="p">[</span><span class="n">key</span><span class="p">]</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_write_table</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="s1">'[</span><span class="si">{}</span><span class="s1">]'</span><span class="p">)</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nulls</span> <span class="o">=</span> <span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_write_table</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="s1">'[</span><span class="si">{}</span><span class="s1">]'</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nulls</span><span class="p">:</span>
+            <span class="n">_warn</span><span class="p">(</span><span class="sa">f</span><span class="s1">'TOML has no null, so the block leaves out None at </span><span class="si">{</span><span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nulls</span><span class="p">)</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span></div>
 
 
     <span class="c1">##########################################################################</span>
@@ -555,9 +649,12 @@
     <span class="c1">##########################################################################</span>
 
     <span class="c1">#: Names of the blocks written, as keys.</span>
-    <span class="n">_names</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
-    <span class="c1">#: Keys of the table being written, from its block's name.</span>
-    <span class="n">_path</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+    <span class="n">_names</span><span class="p">:</span> <span class="n">_Names</span>
+    <span class="c1">#: Keys to the value being written, from its block's name, with the index</span>
+    <span class="c1">#: of each array item on the way.</span>
+    <span class="n">_path</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span><span class="p">]</span>
+    <span class="c1">#: Where in the block each :obj:`None` left out is, for the warning.</span>
+    <span class="n">_nulls</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
 
     <span class="c1">##########################################################################</span>
     <span class="c1"># Data models.</span>
@@ -572,9 +669,41 @@
 <span class="sd">            fname: output file name</span>
 
 <span class="sd">        """</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_names</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_path</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_names</span> <span class="o">=</span> <span class="n">_Names</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nulls</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">fname</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="TOML.__call__">
+<a class="viewcode-back" href="../../../dictdumper.formats.toml.html#dictdumper.formats.toml.TOML.__call__">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Dump a new block.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            value: content to be dumped</span>
+<span class="sd">            name: name of current content block</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            The dumper itself, to support chain calling.</span>
+
+<span class="sd">        Notes:</span>
+<span class="sd">            A block that raises leaves no trace, as on</span>
+<span class="sd">            :meth:`Dumper.__call__ &lt;dictdumper.dumper.Dumper.__call__&gt;`, its name</span>
+<span class="sd">            included: the names written sit in an object that snapshot keeps</span>
+<span class="sd">            rather than copies, and this drops the failed block's.</span>
+
+<span class="sd">        .. versionchanged:: 1.1.2</span>
+
+<span class="sd">           Takes time linear in the blocks dumped, where each call took time in</span>
+<span class="sd">           the blocks before it (:issue:`624`).</span>
+
+<span class="sd">        """</span>
+        <span class="n">size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_names</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__call__</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_names</span><span class="o">.</span><span class="n">trim</span><span class="p">(</span><span class="n">size</span><span class="p">)</span>
+            <span class="k">raise</span></div>
 
 
     <span class="c1">##########################################################################</span>
@@ -597,32 +726,32 @@
 
 <span class="sd">        """</span>
         <span class="n">gap</span> <span class="o">=</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span> <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">tell</span><span class="p">()</span> <span class="k">else</span> <span class="s1">''</span>
-        <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">gap</span><span class="si">}{</span><span class="n">header</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"."</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">))</span><span class="si">}</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
-        <span class="n">later</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">gap</span><span class="si">}{</span><span class="n">header</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"."</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">key</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">isinstance</span><span class="p">(</span><span class="n">key</span><span class="p">,</span><span class="w"> </span><span class="nb">str</span><span class="p">)))</span><span class="si">}</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
+        <span class="n">later</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span><span class="p">],</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">writer</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
-            <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_array</span><span class="p">:</span>
-                <span class="n">items</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_items</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">items</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">item_writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_table</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">item_writer</span> <span class="ow">in</span> <span class="n">items</span><span class="p">):</span>
-                    <span class="n">later</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">key</span><span class="p">,</span> <span class="s1">'[[</span><span class="si">{}</span><span class="s1">]]'</span><span class="p">,</span> <span class="p">[</span><span class="n">item</span> <span class="k">for</span> <span class="n">item</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">items</span><span class="p">]))</span>
-                    <span class="k">continue</span>
-                <span class="n">text</span><span class="p">,</span> <span class="n">writer</span> <span class="o">=</span> <span class="n">items</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_array</span>
-            <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_table</span><span class="p">:</span>
-                <span class="n">later</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">key</span><span class="p">,</span> <span class="s1">'[</span><span class="si">{}</span><span class="s1">]'</span><span class="p">,</span> <span class="p">[</span><span class="n">text</span><span class="p">]))</span>
-                <span class="k">continue</span>
-            <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> ='</span><span class="p">)</span>
-            <span class="n">writer</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
-            <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">form</span><span class="p">,</span> <span class="n">tables</span> <span class="ow">in</span> <span class="n">later</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_write_table</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="n">form</span><span class="p">)</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span></div>
+            <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_array</span><span class="p">:</span>
+                <span class="n">text</span><span class="p">,</span> <span class="n">writer</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_items</span><span class="p">(</span><span class="n">text</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_array</span>
+            <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_array</span> <span class="ow">and</span> <span class="n">text</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">item_writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_table</span>
+                                                            <span class="k">for</span> <span class="o">*</span><span class="n">_</span><span class="p">,</span> <span class="n">item_writer</span> <span class="ow">in</span> <span class="n">text</span><span class="p">):</span>
+                <span class="n">later</span><span class="o">.</span><span class="n">extend</span><span class="p">(([</span><span class="n">key</span><span class="p">,</span> <span class="n">index</span><span class="p">],</span> <span class="s1">'[[</span><span class="si">{}</span><span class="s1">]]'</span><span class="p">,</span> <span class="n">table</span><span class="p">)</span> <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">text</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_table</span><span class="p">:</span>
+                <span class="n">later</span><span class="o">.</span><span class="n">append</span><span class="p">(([</span><span class="n">key</span><span class="p">],</span> <span class="s1">'[</span><span class="si">{}</span><span class="s1">]'</span><span class="p">,</span> <span class="n">text</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> ='</span><span class="p">)</span>
+                <span class="n">writer</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
+                <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">steps</span><span class="p">,</span> <span class="n">form</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">later</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">steps</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_write_table</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="n">form</span><span class="p">)</span>
+            <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">[</span><span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="n">steps</span><span class="p">):]</span></div>
 
 
 <div class="viewcode-block" id="TOML._entries">
 <a class="viewcode-back" href="../../../dictdumper.formats.toml.html#dictdumper.formats.toml.TOML._entries">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">_entries</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">_Writer</span><span class="p">]]:</span>
-<span class="w">        </span><span class="sd">"""The keys of a table, each with its value encoded and its writer, a :obj:`None` value's left out.</span>
+<span class="w">        </span><span class="sd">"""The keys of a table, each with its value encoded and its writer, a :obj:`None` value's left out and noted.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            value: content to be dumped</span>
@@ -638,6 +767,7 @@
         <span class="k">for</span> <span class="n">item</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">value</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="n">encoded</span><span class="p">,</span> <span class="n">writer</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_null</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_nulls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_where</span><span class="p">(</span><span class="n">_named</span><span class="p">(</span><span class="n">item</span><span class="p">)))</span>
                 <span class="k">continue</span>
             <span class="n">key</span> <span class="o">=</span> <span class="n">_key</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
@@ -649,42 +779,63 @@
 
 <div class="viewcode-block" id="TOML._items">
 <a class="viewcode-back" href="../../../dictdumper.formats.toml.html#dictdumper.formats.toml.TOML._items">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_items</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">_Writer</span><span class="p">]]:</span>
-<span class="w">        </span><span class="sd">"""The items of an array, each encoded, with its writer, a :obj:`None` left out.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_items</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">_Writer</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""The items of an array, each encoded, with its writer, a :obj:`None` left out and noted.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            value: content to be dumped</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            Each item kept, encoded, and its writer.</span>
+<span class="sd">            Each item kept, as its index in ``value``, the item encoded and its</span>
+<span class="sd">            writer.</span>
 
 <span class="sd">        """</span>
         <span class="n">items</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">value</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
             <span class="n">encoded</span><span class="p">,</span> <span class="n">writer</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_append_null</span><span class="p">:</span>
-                <span class="c1"># NOTE: TOML has no null, so a None in an array is dropped (#221); a TypeError raised here instead</span>
-                <span class="c1"># would refuse the block.</span>
+                <span class="c1"># NOTE: TOML has no null, so a None in an array is dropped (#221) and named in a warning (#623); a</span>
+                <span class="c1"># TypeError raised here instead would refuse the block.</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_nulls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_where</span><span class="p">(</span><span class="n">index</span><span class="p">))</span>
                 <span class="k">continue</span>
-            <span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">encoded</span><span class="p">,</span> <span class="n">writer</span><span class="p">))</span>
+            <span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">index</span><span class="p">,</span> <span class="n">encoded</span><span class="p">,</span> <span class="n">writer</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">items</span></div>
 
 
 <div class="viewcode-block" id="TOML._write_array">
 <a class="viewcode-back" href="../../../dictdumper.formats.toml.html#dictdumper.formats.toml.TOML._write_array">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_write_array</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">_Writer</span><span class="p">]],</span> <span class="n">file</span><span class="p">:</span> <span class="n">TextIO</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_write_array</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">_Writer</span><span class="p">]],</span> <span class="n">file</span><span class="p">:</span> <span class="n">TextIO</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Write an inline array of the items :meth:`_items` gives.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            items: encoded items, each with its writer</span>
+<span class="sd">            items: encoded items, each with its index and its writer</span>
 <span class="sd">            file: text stream the block goes to</span>
 
 <span class="sd">        """</span>
         <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">' ['</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">writer</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">items</span><span class="p">):</span>
-            <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">','</span> <span class="k">if</span> <span class="n">index</span> <span class="k">else</span> <span class="s1">''</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">count</span><span class="p">,</span> <span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">item</span><span class="p">,</span> <span class="n">writer</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">items</span><span class="p">):</span>
+            <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">','</span> <span class="k">if</span> <span class="n">count</span> <span class="k">else</span> <span class="s1">''</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
             <span class="n">writer</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
         <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">' ]'</span> <span class="k">if</span> <span class="n">items</span> <span class="k">else</span> <span class="s1">']'</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="TOML._where">
+<a class="viewcode-back" href="../../../dictdumper.formats.toml.html#dictdumper.formats.toml.TOML._where">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_where</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Where ``step`` is in the block, from the value being written.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            step: a key, as written, or an array index</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            The keys to it from the block, each after a dot but the first, and</span>
+<span class="sd">            each array index in brackets, such as ``a.b[0]``.</span>
+
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="s1">''</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s1">'[</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s1">]'</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s1">'.</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s1">'</span>
+                       <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">step</span><span class="p">])</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s1">'.'</span><span class="p">)</span></div>
 
 
     <span class="c1">##########################################################################</span>
@@ -708,7 +859,9 @@
         <span class="n">entries</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">writer</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">entries</span><span class="p">):</span>
             <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="s2">","</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s2">""</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> ='</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
             <span class="n">writer</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
         <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">' }'</span> <span class="k">if</span> <span class="n">entries</span> <span class="k">else</span> <span class="s1">'}'</span><span class="p">)</span></div>
 
 
