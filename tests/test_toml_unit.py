@@ -186,8 +186,8 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_none_placed_as_a_dict(self) -> None:
         """A ``None`` record is written where a dict is: a sub-table as a table's value, an inline table in an array
-        holding another item and in an inline table, and one of an array of tables in an array of records and
-        tables, byte for byte as a dict of its fields, which reads back alike (#626)."""
+        holding another item and in an inline table, and one of an array of tables in an array of records, alone
+        or with tables, byte for byte as a dict of its fields, which reads back alike (#626)."""
         record = 'type = "NoneType", value = "None"'
         cases = {
             'sub-table': ({'a': None}, '[r]\n\n[r.a]\ntype = "NoneType"\nvalue = "None"\n'),
@@ -195,6 +195,7 @@ class TestTOMLFile(unittest.TestCase):
             'in an inline table': ({'w': [1, {'z': None}]}, f'[r]\nw = [ 1, {{ z = {{ {record} }} }} ]\n'),
             'array of tables': ({'g': [None, {'u': 1}]},
                                 '[r]\n\n[[r.g]]\ntype = "NoneType"\nvalue = "None"\n\n[[r.g]]\nu = 1\n'),
+            'array of records': ({'g': [None]}, '[r]\n\n[[r.g]]\ntype = "NoneType"\nvalue = "None"\n'),
         }
         for case, (block, text) in cases.items():
             for written, value in (('None', block), ('a dict of its fields', recorded(block))):
@@ -204,9 +205,10 @@ class TestTOMLFile(unittest.TestCase):
                     self.assertEqual(load(self.path), {'r': recorded(block)})
 
     def test_none_valued_key_spelt_as_any_other(self) -> None:
-        """A key whose value is ``None`` is written, so it is spelt as any other key, ``None`` as ``None``, and one
-        whose spelling raises, an ``int`` past the digits ``str()`` converts or one whose ``__str__`` raises or gives
-        no ``str``, refuses the block as it does with any other value, leaving the file as it was (#626)."""
+        """A key whose value is ``None`` is written, so it is spelt as any other key, ``None`` as ``None`` and a
+        surrogate as the text of its escape, with a warning, and one whose spelling raises, an ``int`` past the
+        digits ``str()`` converts or one whose ``__str__`` raises or gives no ``str``, refuses the block as it does
+        with any other value, leaving the file as it was (#626)."""
         class Raising:
             def __str__(self) -> str:
                 raise RuntimeError('no text')
@@ -217,8 +219,10 @@ class TestTOMLFile(unittest.TestCase):
 
         dumper = dictdumper.TOML(self.path)
         dumper({None: None}, name='r')
+        with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate'):
+            dumper({'a\ud800': None}, name='q')
         written = read_bytes(self.path)
-        self.assertEqual(load(self.path), {'r': {'None': NONE_RECORD}})
+        self.assertEqual(load(self.path), {'r': {'None': NONE_RECORD}, 'q': {'a\\ud800': NONE_RECORD}})
         for key, error in ((10 ** 5000, ValueError), (Raising(), RuntimeError), (Numbered(), TypeError)):
             for value in (None, 1):
                 for block in ({key: value}, {'a': 1, 't': [{key: value}]}):
@@ -502,7 +506,7 @@ class TestTOMLFile(unittest.TestCase):
 
     def test_hooks_and_registry(self) -> None:
         """A value passes through ``object_hook`` and the registry before TOML writes it, a ``None`` they give
-        written as its record (#626)."""
+        written as its record, which a subclass's dict entry takes (#626)."""
         class Hooked(dictdumper.TOML):
             __type__ = {complex: lambda value: [value.real, value.imag]}
 
@@ -512,6 +516,17 @@ class TestTOMLFile(unittest.TestCase):
         Hooked(self.path)({'a': 'none', 'b': [1j, 'none'], 'c': {'d': 'none'}}, name='block')
         self.assertEqual(load(self.path), {'block': {'a': NONE_RECORD, 'b': [[0.0, 1.0], NONE_RECORD],
                                                      'c': {'d': NONE_RECORD}}})
+        counting = type('Counting', (dictdumper.TOML,), {'__type__': {dict: lambda item: f'{len(item)} items'}})
+        counting(self.path)({'a': None, 'b': [None, 1]}, name='block')
+        self.assertEqual(load(self.path), {'block': {'a': '2 items', 'b': ['2 items', 1]}})
+
+    def test_no_null_writer(self) -> None:
+        """TOML has no ``_append_null``, so a subclass naming it, in ``__type__`` or to ``register()``, raises
+        ``TypeError`` (#626)."""
+        with self.assertRaisesRegex(TypeError, "has no method '_append_null'"):
+            type('Nulled', (dictdumper.TOML,), {'__type__': {int: '_append_null'}})
+        with self.assertRaisesRegex(TypeError, "has no method '_append_null'"):
+            type('Plain', (dictdumper.TOML,), {}).register(int, '_append_null')
 
     @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
     def test_frozendict_written_as_a_dict(self) -> None:
