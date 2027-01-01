@@ -629,26 +629,25 @@ comments qualifies where only comment lines change and the file parses the same,
 workflow’s <code class="docutils literal notranslate"><span class="pre">run:</span></code> script compared without its comment lines. A direct change
 needs no issue and no pull request: the coordinator alone pushes it straight to the
 branch it targets, <code class="docutils literal notranslate"><span class="pre">main</span></code> for a fix to the released line or <code class="docutils literal notranslate"><span class="pre">main</span></code>’s CI and
-release upkeep, <code class="docutils literal notranslate"><span class="pre">develop</span></code> for a minor or major release,
-first checking that no open pull request edits the same hunk, and closes any issue it
-covers; every other change goes through a pull request. Sync Develop carries a push to
-<code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code> (<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>). A red <code class="docutils literal notranslate"><span class="pre">main</span></code> is fixed on the same sweep
-(<a class="reference internal" href="#the-board-sweep">The Board Sweep</a>): straight to it where the fix is a direct change, freeze or not,
-and through a pull request otherwise. Every other direct push to <code class="docutils literal notranslate"><span class="pre">main</span></code> waits out
+release upkeep, <code class="docutils literal notranslate"><span class="pre">develop</span></code> for a minor or major release, first checking that no open
+pull request edits the same hunk, and closes any issue it covers; every other change
+goes through a pull request. Sync Develop carries a push to <code class="docutils literal notranslate"><span class="pre">main</span></code> into <code class="docutils literal notranslate"><span class="pre">develop</span></code>
+(<a class="reference internal" href="workflows.html"><span class="doc">GitHub Actions Workflows</span></a>). A red <code class="docutils literal notranslate"><span class="pre">main</span></code> is fixed on the same sweep (<a class="reference internal" href="#the-board-sweep">The Board Sweep</a>):
+straight to it where the fix is a direct change, freeze or not, and through a pull
+request otherwise. Every other direct push to <code class="docutils literal notranslate"><span class="pre">main</span></code> waits out
 <a class="reference internal" href="releasing.html#release-freeze"><span class="std std-ref">the release freeze</span></a>, which does not hold <code class="docutils literal notranslate"><span class="pre">develop</span></code>. A direct
-push lands as one
-commit per logical change, never a stack of worker or fix commits, its squashed tree
-checked against the verified tree. All of <code class="docutils literal notranslate"><span class="pre">tests/project/</span></code> runs first, not only the
-docs tests, and the Docs build (<a class="reference internal" href="testing.html"><span class="doc">Testing</span></a>) where Sphinx renders the change.
-Where it touches <code class="file docutils literal notranslate"><span class="pre">dictdumper/</span></code>, <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">pycodestyle</span></code> runs too, with <code class="docutils literal notranslate"><span class="pre">RUN=</span></code>
-outside pipenv, and where it touches a workflow, <code class="docutils literal notranslate"><span class="pre">actionlint</span></code>, as Lint runs it,
-since a comment in a <code class="docutils literal notranslate"><span class="pre">run:</span></code> script can hold a shellcheck directive: each is a
-blocking step of Lint, and no push runs Lint, so a finding of either would turn the
-next pull request’s <code class="docutils literal notranslate"><span class="pre">Lint</span></code> red. Lint lints nothing
-under <code class="file docutils literal notranslate"><span class="pre">util/</span></code>, so before the push a script there is checked by its tests in
-<code class="docutils literal notranslate"><span class="pre">tests/project/</span></code> alone. For a direct change that adds a test, the proof that it
-fails without its fix, or catches a named mutation (<a class="reference internal" href="conventions/test-coverage.html#test-coverage"><span class="std std-ref">Testing a Change</span></a>), goes in its
-worker’s report, since no pull request carries it.</p>
+push lands as one commit per logical change, never a stack of worker or fix commits,
+its squashed tree checked against the verified tree. All of <code class="docutils literal notranslate"><span class="pre">tests/project/</span></code> runs
+first, not only the docs tests, and the Docs build (<a class="reference internal" href="testing.html"><span class="doc">Testing</span></a>) where Sphinx
+renders the change. Where it touches <code class="file docutils literal notranslate"><span class="pre">dictdumper/</span></code>, <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">pycodestyle</span></code> runs
+too, with <code class="docutils literal notranslate"><span class="pre">RUN=</span></code> outside pipenv, and where it touches a workflow, <code class="docutils literal notranslate"><span class="pre">actionlint</span></code>, as
+Lint runs it, since a comment in a <code class="docutils literal notranslate"><span class="pre">run:</span></code> script can hold a shellcheck directive:
+each is a blocking step of Lint, and no push runs Lint, so a finding of either would
+turn the next pull request’s <code class="docutils literal notranslate"><span class="pre">Lint</span></code> red. Lint lints nothing under <code class="file docutils literal notranslate"><span class="pre">util/</span></code>, so
+before the push a script there is checked by its tests in <code class="docutils literal notranslate"><span class="pre">tests/project/</span></code> alone.
+For a direct change that adds a test, the proof that it fails without its fix, or
+catches a named mutation (<a class="reference internal" href="conventions/test-coverage.html#test-coverage"><span class="std std-ref">Testing a Change</span></a>), goes in its worker’s report, since no
+pull request carries it.</p>
 <ul class="simple">
 <li><p><strong>Verifying a worker</strong> means reading its diff with three dots against the merge
 base, re-running its tests from inside its tree, and watching the new tests fail
@@ -853,14 +852,12 @@ a fix round’s included, going on top until whoever pushes squashes them into i
 before the push, so a delta review reads a fix round’s alone, the queue
 threshold before the push and the pull request from the template into <code class="docutils literal notranslate"><span class="pre">main</span></code> for
 a fix to the released line or <code class="docutils literal notranslate"><span class="pre">main</span></code>’s CI and release upkeep, or into <code class="docutils literal notranslate"><span class="pre">develop</span></code>
-for a minor or major release
-(a direct change stops at its local commits), and no label, link, comment or
-sub-agent, and no changelog edit outside the release’s central changelog pull
-request or a direct change fixing a nit in it; the files each parallel worker owns,
-which are off limits; and
-what to report: each commit’s sha as soon as it exists, so the cross-review starts on
-it while the worker finishes verifying, then the report, once the work is checked
-against the reviewer’s checklist the brief carries.</p>
+for a minor or major release (a direct change stops at its local commits), and no
+label, link, comment or sub-agent, and no changelog edit outside the release’s central
+changelog pull request or a direct change fixing a nit in it; the files each parallel
+worker owns, which are off limits; and what to report: each commit’s sha as soon as it
+exists, so the cross-review starts on it while the worker finishes verifying, then the
+report, once the work is checked against the reviewer’s checklist the brief carries.</p>
 <p><strong>A reviewer brief carries</strong>: the head sha and the tree to read, read-only; a model
 other than the author’s; the load-bearing claims, ranked, with an instruction to
 falsify rather than bless; and a report that opens with <code class="docutils literal notranslate"><span class="pre">GOOD</span> <span class="pre">TO</span> <span class="pre">GO</span></code> or

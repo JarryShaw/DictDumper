@@ -591,9 +591,9 @@ both. Rulesets <code class="docutils literal notranslate"><span class="pre">3071
 force-push or a deletion of their branch too, and only a deploy key and the admin role
 bypass them, so the App can push to either branch but neither force-push nor delete
 it (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/601">#601</a>). Ruleset <code class="docutils literal notranslate"><span class="pre">30719516</span></code> leaves creating, moving and deleting a <code class="docutils literal notranslate"><span class="pre">v*</span></code>
-tag to the admin role and the agent App; Create Release’s <code class="docutils literal notranslate"><span class="pre">github</span></code> creates one off a
-tag push through the release App, which needs a bypass entry of its own
-(<a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>).</p>
+tag to the admin role and the agent App; Create Release’s <code class="docutils literal notranslate"><span class="pre">github</span></code> creates one on a
+dispatch or a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> through the release App, which needs a bypass entry of
+its own (<a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>).</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">Required</span> <span class="pre">checks</span> <span class="pre">passed</span></code>, Unit Tests’ <code class="docutils literal notranslate"><span class="pre">required-checks</span></code> job, aggregates
 <code class="docutils literal notranslate"><span class="pre">changes</span></code>, <code class="docutils literal notranslate"><span class="pre">test</span></code>, <code class="docutils literal notranslate"><span class="pre">coverage</span></code>, <code class="docutils literal notranslate"><span class="pre">project-tests</span></code>, <code class="docutils literal notranslate"><span class="pre">docs</span></code>, <code class="docutils literal notranslate"><span class="pre">sdist-tests</span></code>,
@@ -1109,14 +1109,14 @@ commit carries the <code class="docutils literal notranslate"><span class="pre">
 committer, so a fix amended into it, or GitHub’s “Update with rebase” of it, is a
 commit it did not make, though its trailer still says what the pull request already
 proposes (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/627">#627</a>). Where the rewrite changes something and
-<code class="docutils literal notranslate"><span class="pre">bot/python-versions</span></code> holds a commit Python Versions did not make and its open
-pull request does not already propose the rewrite,
-<code class="docutils literal notranslate"><span class="pre">detect</span></code> fails rather than overwrite the branch, and <code class="docutils literal notranslate"><span class="pre">pr</span></code> does not run until that
-pull request is merged or closed or the branch is deleted. Where no pull request from
-the branch is open, as its last was merged or closed, <code class="docutils literal notranslate"><span class="pre">pr</span></code> restarts it from
-<code class="docutils literal notranslate"><span class="pre">main</span></code>. Where moving the branch would change a workflow file <code class="docutils literal notranslate"><span class="pre">main</span></code> changed since,
-which the App’s token cannot push, <code class="docutils literal notranslate"><span class="pre">pr</span></code> deletes the branch and pushes it afresh,
-which closes its open pull request and opens a new one.</p>
+<code class="docutils literal notranslate"><span class="pre">bot/python-versions</span></code> holds a commit Python Versions did not make and its open pull
+request does not already propose the rewrite, <code class="docutils literal notranslate"><span class="pre">detect</span></code> fails rather than overwrite
+the branch, and <code class="docutils literal notranslate"><span class="pre">pr</span></code> does not run until that pull request is merged or closed or the
+branch is deleted. Where no pull request from the branch is open, as its last was
+merged or closed, <code class="docutils literal notranslate"><span class="pre">pr</span></code> restarts it from <code class="docutils literal notranslate"><span class="pre">main</span></code>. Where moving the branch would
+change a workflow file <code class="docutils literal notranslate"><span class="pre">main</span></code> changed since, which the App’s token cannot push,
+<code class="docutils literal notranslate"><span class="pre">pr</span></code> deletes the branch and pushes it afresh, which closes its open pull request and
+opens a new one.</p>
 </section>
 <section id="issue-and-pr-kinds">
 <h2>Issue and PR Kinds<a class="headerlink" href="#issue-and-pr-kinds" title="Link to this heading">¶</a></h2>
@@ -1171,11 +1171,11 @@ actor, so a change meant for <code class="docutils literal notranslate"><span cl
 <section id="create-release">
 <h2>Create Release<a class="headerlink" href="#create-release" title="Link to this heading">¶</a></h2>
 <p><strong>Create Release</strong> publishes a release from a <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag push, from Unit Tests
-passing on a push to <code class="docutils literal notranslate"><span class="pre">main</span></code>, or from a dispatch on <code class="docutils literal notranslate"><span class="pre">main</span></code>. Off a tag push its
-<code class="docutils literal notranslate"><span class="pre">github</span></code> job creates the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag at the run’s commit once approved
-(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/614">#614</a>), and a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> releases only a version not tagged yet, so a
-push whose <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> is tagged already skips the gate and asks for no approval
-(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/620">#620</a>); the pipeline, job by job, is on <a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>. Its release
+passing on a push to <code class="docutils literal notranslate"><span class="pre">main</span></code>, or from a dispatch on <code class="docutils literal notranslate"><span class="pre">main</span></code>. On a dispatch or a
+<code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> its <code class="docutils literal notranslate"><span class="pre">github</span></code> job creates the <code class="docutils literal notranslate"><span class="pre">v*</span></code> tag at the run’s commit once
+approved (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/614">#614</a>), and a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code> releases only a version not tagged
+yet, so a push whose <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> is tagged already skips the gate and asks for no
+approval (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/620">#620</a>); the pipeline, job by job, is on <a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a>. Its release
 test gate calls Unit Tests with <code class="docutils literal notranslate"><span class="pre">gate-only</span></code> (<a class="reference internal" href="#id1">Project Pins</a>), and no job publishes
 before its <code class="docutils literal notranslate"><span class="pre">github</span></code> job is approved in the <code class="docutils literal notranslate"><span class="pre">github-release</span></code> environment. Every job
 but <code class="docutils literal notranslate"><span class="pre">conda-test</span></code>, which installs the package <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> built, checks out
@@ -1196,19 +1196,17 @@ publishing nothing (<a class="extlink-issue reference external" href="https://gi
 release tags, which name no commit before the release, and the output they write,
 less <code class="docutils literal notranslate"><span class="pre">python-versions</span></code>’ filter of a <code class="docutils literal notranslate"><span class="pre">workflow_run</span></code>, which never starts the dry run,
 and with none of the jobs they wait for in a release: the test gate, <code class="docutils literal notranslate"><span class="pre">github</span></code>’s
-approval and <code class="docutils literal notranslate"><span class="pre">tag</span></code>. So
-<code class="docutils literal notranslate"><span class="pre">conda-build</span></code> builds the dispatched commit, or a pull request’s merge commit, as
-build <code class="docutils literal notranslate"><span class="pre">0</span></code> at its <code class="docutils literal notranslate"><span class="pre">__version__</span></code>, a <code class="docutils literal notranslate"><span class="pre">.devN</span></code> version too, which Create Release
-never builds, and <code class="docutils literal notranslate"><span class="pre">conda-test</span></code> installs that package on every platform and
-CPython. <code class="file docutils literal notranslate"><span class="pre">tests/project/test_conda_dry_run.py</span></code> holds each job to Create
-Release’s, so a change to one goes in both and an <code class="docutils literal notranslate"><span class="pre">if:</span></code> on a job or step in neither
-but that filter and the checkout’s second attempt, which runs only when the first fails
-(<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/466">#466</a>),
-and fails anything, in a step or outside one, that tags, pushes, uploads to an index
-or a release, posts or refers to a secret or the job’s token (by name, by index or
-whole), a job naming an environment or passing on secrets, and a scope beyond
-<code class="docutils literal notranslate"><span class="pre">contents:</span> <span class="pre">read</span></code>. The checkouts and setup-python read the token through their
-default inputs, under <code class="docutils literal notranslate"><span class="pre">contents:</span> <span class="pre">read</span></code>.</p>
+approval and <code class="docutils literal notranslate"><span class="pre">tag</span></code>. So <code class="docutils literal notranslate"><span class="pre">conda-build</span></code> builds the dispatched commit, or a pull
+request’s merge commit, as build <code class="docutils literal notranslate"><span class="pre">0</span></code> at its <code class="docutils literal notranslate"><span class="pre">__version__</span></code>, a <code class="docutils literal notranslate"><span class="pre">.devN</span></code> version
+too, which Create Release never builds, and <code class="docutils literal notranslate"><span class="pre">conda-test</span></code> installs that package on
+every platform and CPython. <code class="file docutils literal notranslate"><span class="pre">tests/project/test_conda_dry_run.py</span></code> holds each job
+to Create Release’s, so a change to one goes in both and an <code class="docutils literal notranslate"><span class="pre">if:</span></code> on a job or step
+in neither but that filter and the checkout’s second attempt, which runs only when the
+first fails (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/466">#466</a>), and fails anything, in a step or outside one, that tags,
+pushes, uploads to an index or a release, posts or refers to a secret or the job’s
+token (by name, by index or whole), a job naming an environment or passing on secrets,
+and a scope beyond <code class="docutils literal notranslate"><span class="pre">contents:</span> <span class="pre">read</span></code>. The checkouts and setup-python read the token
+through their default inputs, under <code class="docutils literal notranslate"><span class="pre">contents:</span> <span class="pre">read</span></code>.</p>
 <p>It runs on a dispatch, which <a class="reference internal" href="releasing.html"><span class="doc">Release Process</span></a> asks for on <code class="docutils literal notranslate"><span class="pre">main</span></code> before each tag,
 and on a pull request into any branch that changes a file its jobs read:
 <code class="file docutils literal notranslate"><span class="pre">conda/</span></code>, the <code class="file docutils literal notranslate"><span class="pre">LICENSE</span></code> the recipe names, <code class="file docutils literal notranslate"><span class="pre">pyproject.toml</span></code>, which
