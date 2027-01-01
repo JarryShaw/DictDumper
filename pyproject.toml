@@ -116,9 +116,9 @@ python_files = [
 # pytest-timeout. 300s per test is a hang backstop, not a speed limit: the
 # slowest test, test_dependency_gates'
 # test_a_flag_gated_where_it_is_not_defined_resolves_through_the_import, reads
-# the gates of every test module and takes over a minute, and each cap over a
-# pytest run, a job's or a step's, is at least twice the timeout, leaving half
-# that cap or more for the rest of the run.
+# the gates of every test module, measured locally at about 100s on 3.15, and
+# each cap over a pytest run, a job's or a step's, is at least twice the
+# timeout, leaving half that cap or more for the rest of the run.
 # ``thread``, not the POSIX default ``signal``: a hang always ends with every
 # thread's stack dumped, which a signal cannot promise while a C call blocks,
 # and ``signal`` errors every test where there is no SIGALRM, as on Windows.

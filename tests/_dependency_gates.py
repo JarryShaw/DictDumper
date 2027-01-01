@@ -5532,7 +5532,9 @@ def _scan(tree: ast.Module, own: str) -> _Module:
     :func:`_scanned` reads it, once per tree, name and :data:`ROOT` until :data:`_SCANS` is cleared. :func:`_parse`
     gives one tree for one source, and the other modules under a root, which a scan reads too, are taken not to
     change until then: ``fresh`` in :mod:`tests.project.test_dependency_gates` clears the scans at every root but
-    the repository's, which no test writes, around each test that doctors an input."""
+    the repository's, which no test writes, around each test that doctors an input, and swaps this module's
+    lru-cached readers for empty ones until that test ends, so the repository's scan is neither read nor replaced
+    there (JarryShaw/PyPCAPKit#4418)."""
     read = _SCANS.setdefault(tree, {})
     key = (own, ROOT)
     found = read.get(key)
