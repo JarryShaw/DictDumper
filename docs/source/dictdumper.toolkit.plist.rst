@@ -7,7 +7,8 @@ PLIST Records
 
 :mod:`dictdumper.toolkit.plist` holds the encoders
 :class:`~dictdumper.formats.plist.PLIST` registers for the values a property list
-has no element for.
+has no element for. :class:`~dictdumper.formats.toml.TOML` registers
+:func:`encode_none` too.
 
 .. autofunction:: dictdumper.toolkit.plist.encode_none
 .. autofunction:: dictdumper.toolkit.plist.encode_buffer

@@ -39,7 +39,6 @@ Dumper Class
    .. automethod:: _entries
    .. automethod:: _items
    .. automethod:: _write_array
-   .. automethod:: _where
 
    .. rubric:: Functions
 
@@ -49,4 +48,3 @@ Dumper Class
    .. automethod:: _append_date
    .. automethod:: _append_number
    .. automethod:: _append_bool
-   .. automethod:: _append_null
