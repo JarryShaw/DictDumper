@@ -1103,9 +1103,13 @@ rewrite changes something that no open pull request from <code class="docutils l
 already proposes: with the App’s token, it pushes that branch and opens or updates one
 pull request, whose body lists each change, why, and the ruleset contexts to edit by
 hand. Its checkout keeps no token, so the push goes through <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">setup-git</span></code>
-(<a class="reference internal" href="#workflow-hardening">Workflow Hardening</a>). It never pushes <code class="docutils literal notranslate"><span class="pre">main</span></code> or edits a ruleset. Where the
-rewrite changes something and <code class="docutils literal notranslate"><span class="pre">bot/python-versions</span></code> holds a commit Python Versions
-did not make and its open pull request does not already propose the rewrite,
+(<a class="reference internal" href="#workflow-hardening">Workflow Hardening</a>). It never pushes <code class="docutils literal notranslate"><span class="pre">main</span></code> or edits a ruleset. Its own
+commit carries the <code class="docutils literal notranslate"><span class="pre">Python-Versions-Proposal</span></code> trailer and the release App’s
+committer, so a fix amended into it, or GitHub’s “Update with rebase” of it, is a
+commit it did not make, though its trailer still says what the pull request already
+proposes (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/627">#627</a>). Where the rewrite changes something and
+<code class="docutils literal notranslate"><span class="pre">bot/python-versions</span></code> holds a commit Python Versions did not make and its open
+pull request does not already propose the rewrite,
 <code class="docutils literal notranslate"><span class="pre">detect</span></code> fails rather than overwrite the branch, and <code class="docutils literal notranslate"><span class="pre">pr</span></code> does not run until that
 pull request is merged or closed or the branch is deleted. Where no pull request from
 the branch is open, as its last was merged or closed, <code class="docutils literal notranslate"><span class="pre">pr</span></code> restarts it from
