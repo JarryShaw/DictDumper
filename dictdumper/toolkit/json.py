@@ -3,7 +3,7 @@
 
 :mod:`dictdumper.toolkit.json` holds the encoders
 :class:`~dictdumper.formats.json.JSON` registers for the values JSON has no form
-for.
+for. :class:`~dictdumper.formats.toml.TOML` registers :func:`encode_bytes` too.
 
 """
 from typing import Any
