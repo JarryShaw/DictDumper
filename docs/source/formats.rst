@@ -33,7 +33,7 @@ since a value takes the entry of the first type in its MRO that has one
    :class:`float`, ✅ number, ✅ real, ✅ float, ✅ number, ✅ float
    ":class:`float`, NaN or infinite", ❌ record, ✅ real, ✅ float, ✅ number, ✅ float
    :class:`complex`, ❌ record, ❌ record, ❌ record, ✅ number, ❌ record
-   :obj:`None`, ✅ null, ❌ record, ❌ left out, ✅ NIL, ✅ null
+   :obj:`None`, ✅ null, ❌ record, ❌ record, ✅ NIL, ✅ null
    :class:`list`, ✅ array, ✅ array, ✅ array, ✅ list, ✅ sequence
    :class:`dict` keyed by :class:`str`, ✅ object, ✅ dict, ✅ table, ✅ branch, ✅ mapping
    :class:`dict` keyed by :class:`str` holding a lone surrogate, ✅ object, "❌ dict, keys escaped", "❌ table, keys escaped", "❌ branch, keys escaped", "❌ mapping, keys escaped"
@@ -74,8 +74,8 @@ What a ❌ cell's words mean:
 *  **record** -- a :func:`~dictdumper.utilities.encoding.make_object` record: the
    value's type name as ``type``, then its ``value``, then the fields that rebuild
    it, from the type's encoder in :mod:`dictdumper.toolkit`. The ``value`` of
-   :data:`Ellipsis`, :data:`NotImplemented` or a :class:`sentinel`, which no text
-   builds, is its :func:`repr`, which names it. JSON's record of bytes,
+   :obj:`None`, :data:`Ellipsis`, :data:`NotImplemented` or a :class:`sentinel`,
+   which no text builds, is its :func:`repr`, which names it. JSON's record of bytes,
    for one, keeps their ``hex`` beside their text, which has U+FFFD for what does
    not decode as UTF-8. Tree's record of a :class:`bytearray` or :class:`memoryview`
    holds that text too, as ``text`` after the bytes in its ``value``, a field that
@@ -83,16 +83,11 @@ What a ❌ cell's words mean:
    ``value`` null and its number in ``number``, as ``NaN``, ``Infinity`` or
    ``-Infinity``. Each dumper writes a record as it writes a :class:`dict` of the
    same fields, Tree as a branch, so the two are written alike, as ``(1, 2)`` and
-   ``{'type': 'tuple', 'value': [1, 2]}``. TOML leaves out a record's field that is
-   :obj:`None`, as **left out** says, such as an open slice's ``start``. In a JSON
-   array, a NaN or infinite float's record keeps the items inline, where a
-   :class:`dict` of its fields puts each on a row of its own, though
-   :func:`json.load` reads the two back as the same data.
+   ``{'type': 'tuple', 'value': [1, 2]}``. In a JSON array, a NaN or infinite
+   float's record keeps the items inline, where a :class:`dict` of its fields puts
+   each on a row of its own, though :func:`json.load` reads the two back as the
+   same data.
 *  **repr** -- the value's :func:`repr`, written as text.
-*  **left out** -- TOML has no null, so a key whose value is :obj:`None` is not
-   written, at any depth, and neither is :obj:`None` in an array: ``{'a': None,
-   'b': [None, 1]}`` reads back as ``{'b': [1]}``, and one :exc:`UserWarning` for
-   the block names where each was, here ``a, b[0]``.
 *  **its value** -- an enumeration member written as its value, by its mixin's form.
 *  **its items** -- a :class:`frozendict` written as the :class:`dict` of its items is,
    which is what a reader reads back.
