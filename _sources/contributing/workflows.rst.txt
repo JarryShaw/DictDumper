@@ -232,8 +232,8 @@ both. Rulesets ``30719515`` on ``main`` and ``30719513`` on ``develop`` refuse a
 force-push or a deletion of their branch too, and only a deploy key and the admin role
 bypass them, so the App can push to either branch but neither force-push nor delete
 it (:issue:`601`). Ruleset ``30719516`` leaves creating, moving and deleting a ``v*``
-tag to the admin role and the agent App; Create Release's ``github`` creates one on a
-dispatch through the release App, which needs a bypass entry of its own
+tag to the admin role and the agent App; Create Release's ``github`` creates one off a
+tag push through the release App, which needs a bypass entry of its own
 (:doc:`releasing`).
 
 *  ``Required checks passed``, Unit Tests' ``required-checks`` job, aggregates
@@ -852,7 +852,7 @@ Create Release
 passing on a push to ``main``, or from a dispatch on ``main``. Off a tag push its
 ``github`` job creates the ``v*`` tag at the run's commit once approved
 (:issue:`614`), and a ``workflow_run`` releases only a version not tagged yet, so a
-push leaving ``__version__`` alone skips the gate and asks for no approval
+push whose ``v<version>`` is tagged already skips the gate and asks for no approval
 (:issue:`620`); the pipeline, job by job, is on :doc:`releasing`. Its release
 test gate calls Unit Tests with ``gate-only`` (`Project Pins`_), and no job publishes
 before its ``github`` job is approved in the ``github-release`` environment. Every job

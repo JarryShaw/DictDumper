@@ -433,16 +433,20 @@ starts Create Release once it passes Unit Tests, then a Conda Dry Run dispatch o
 <code class="docutils literal notranslate"><span class="pre">main</span></code> <strong>and, once its run and that commit’s Python Compatibility run are green,
 the owner’s approval</strong> (<a class="reference internal" href="#starting-a-release">Starting a Release</a>), since the start waits on Unit Tests
 alone.</p>
-<p id="release-freeze"><strong>The release freeze</strong> holds <code class="docutils literal notranslate"><span class="pre">main</span></code> from that push until Create Release starts:
-nothing else lands on it. The start picks the commit Create Release ships, whose Unit
-Tests, Python Compatibility and Conda Dry Run runs must be green
-(<a class="reference internal" href="#starting-a-release">Starting a Release</a>), so a push between the two either ships without the docs
-sweep or forces a choice of commit. If the bump leaves <code class="docutils literal notranslate"><span class="pre">main</span></code> red, its fix goes
-straight to it where it is <a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a> and
-through a pull request otherwise, and the freeze restarts from that fix. Once the
-release has started, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves freely: a release ships the commit its run was
-created for, however long its approval waits (<a class="reference internal" href="#one-commit-per-release">One Commit per Release</a>), so a
-later push ships in the next one.</p>
+<p id="release-freeze"><strong>The release freeze</strong> holds <code class="docutils literal notranslate"><span class="pre">main</span></code> from that push until Create Release has
+started and Conda Dry Run is dispatched: nothing else lands on it. Create Release
+ships the commit whose Unit Tests run started it, and Conda Dry Run builds
+<code class="docutils literal notranslate"><span class="pre">main</span></code>’s tip at its dispatch, so a push before both either ships without the docs
+sweep or leaves the release’s commit without its dry run. That commit’s Unit Tests,
+Python Compatibility and Conda Dry Run runs must be green (<a class="reference internal" href="#starting-a-release">Starting a Release</a>).
+If the bump leaves <code class="docutils literal notranslate"><span class="pre">main</span></code> red, reject the approval its run waits on, if it has
+one, since the next run on <code class="docutils literal notranslate"><span class="pre">main</span></code> waits behind it. The fix goes straight to
+<code class="docutils literal notranslate"><span class="pre">main</span></code> where it is <a class="reference internal" href="maintenance.html#maintenance-direct-changes"><span class="std std-ref">a direct change</span></a> and through
+a pull request otherwise, and the freeze restarts from that fix. Once the release
+has started and the dry run is dispatched, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves freely: a release ships
+the commit its run was created for, however long its approval waits
+(<a class="reference internal" href="#one-commit-per-release">One Commit per Release</a>), so a later push ships in the next one. Re-run a failed
+dry run rather than dispatching another, which would build the later tip.</p>
 </li>
 <li><p><strong>At a minor or major release, the line’s milestone closes once the release is
 published</strong> (<a class="extlink-issue reference external" href="https://github.com/JarryShaw/DictDumper/issues/295">#295</a>, <a class="reference internal" href="conventions/process.html#process"><span class="std std-ref">Running the Repository</span></a>). The published release also dispatches
@@ -515,10 +519,11 @@ commit it tested, which goes ahead only while that commit is still <code class="
 otherwise it skips, and the newer commit’s own Unit Tests run starts another. It
 releases a <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> not tagged yet, which <code class="docutils literal notranslate"><span class="pre">github</span></code> creates there once
 approved, so a version bump waits for the approval. Where <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> is
-tagged already, at any commit, as on every push after a release, the gate and
-every publisher skip, nothing asks for an approval, and <code class="docutils literal notranslate"><span class="pre">release_status</span></code> reports
-<em>Nothing to release</em>. Any other Unit Tests run, a pull request’s, <code class="docutils literal notranslate"><span class="pre">develop</span></code>’s or
-one that did not pass, skips every job at once.</p></li>
+tagged already, at any commit, as on a push after a release that leaves
+<code class="docutils literal notranslate"><span class="pre">__version__</span></code> alone, the gate and every publisher skip, nothing asks for an
+approval, and <code class="docutils literal notranslate"><span class="pre">release_status</span></code> reports <em>Nothing to release</em>. Any other Unit
+Tests run, a pull request’s, <code class="docutils literal notranslate"><span class="pre">develop</span></code>’s or one that did not pass, skips every
+job at once.</p></li>
 <li><p><strong>A tag push</strong> releases the tagged commit, so name the tag <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code>: a run
 whose <code class="docutils literal notranslate"><span class="pre">v&lt;version&gt;</span></code> tag is missing or names another commit fails in
 <code class="docutils literal notranslate"><span class="pre">version_check</span></code>, before anything publishes.</p></li>

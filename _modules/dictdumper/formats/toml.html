@@ -688,15 +688,16 @@
 <span class="sd">            The dumper itself, to support chain calling.</span>
 
 <span class="sd">        Notes:</span>
-<span class="sd">            A block that raises leaves no trace, as on</span>
-<span class="sd">            :meth:`Dumper.__call__ &lt;dictdumper.dumper.Dumper.__call__&gt;`, its name</span>
-<span class="sd">            included: the names written sit in an object that snapshot keeps</span>
-<span class="sd">            rather than copies, and this drops the failed block's.</span>
+<span class="sd">            A block that raises leaves no trace, its name included, as on</span>
+<span class="sd">            :meth:`Dumper.__call__ &lt;dictdumper.dumper.Dumper.__call__&gt;`. That</span>
+<span class="sd">            restores the instance attributes without copying the object that</span>
+<span class="sd">            holds the names written, so this drops the failed block's name from</span>
+<span class="sd">            it.</span>
 
 <span class="sd">        .. versionchanged:: 1.1.2</span>
 
-<span class="sd">           Takes time linear in the blocks dumped, where each call took time in</span>
-<span class="sd">           the blocks before it (:issue:`624`).</span>
+<span class="sd">           Takes time independent of the blocks dumped before it, where each call</span>
+<span class="sd">           took time linear in them (:issue:`624`).</span>
 
 <span class="sd">        """</span>
         <span class="n">size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_names</span><span class="p">)</span>
