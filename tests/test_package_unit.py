@@ -209,7 +209,7 @@ class TestLazyImports(unittest.TestCase):
                 self.assertEqual(sorted(ast.literal_eval(listed[0].value)), wanted)
                 first = min(node.lineno for node in body if isinstance(node, (ast.Import, ast.ImportFrom)))
                 self.assertLess(listed[0].lineno, first)
-        self.assertEqual(users, ['dictdumper.formats', 'dictdumper.utilities.warnings'])
+        self.assertEqual(users, ['dictdumper.formats', 'dictdumper.formats.toml', 'dictdumper.utilities.warnings'])
 
     @unittest.skipIf(sys.version_info < (3, 15), 'Python 3.15 implements PEP 810')
     def test_loaded_on_first_use(self) -> None:

@@ -31,6 +31,7 @@ Dumper Class
    .. rubric:: Data Models
 
    .. automethod:: __init__
+   .. automethod:: __call__
 
    .. rubric:: Utilities
 
@@ -38,6 +39,7 @@ Dumper Class
    .. automethod:: _entries
    .. automethod:: _items
    .. automethod:: _write_array
+   .. automethod:: _where
 
    .. rubric:: Functions
 

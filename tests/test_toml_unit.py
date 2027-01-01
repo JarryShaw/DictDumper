@@ -11,6 +11,8 @@ the text ``JSON`` spells it as.
 
 """
 
+import contextlib
+import copy
 import datetime
 import decimal
 import math
@@ -20,9 +22,11 @@ import tomllib
 import unittest
 import warnings
 from typing import Any
+from unittest import mock
 
 import dictdumper
 from dictdumper.dumper import Dumper
+from dictdumper.formats.toml import TOML
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
                             ROUND_TRIP, TYPE_MIXIN_MEMBERS, dict_entry_replaced, frozen, golden_blocks, load_json,
@@ -147,9 +151,10 @@ class TestTOMLFile(unittest.TestCase):
         """A table's other keys first, then its sub-tables and arrays of tables, each after a blank line; a key
         bare where TOML reads it so; an array, and a table in one, inline; each value one space after its ``=``."""
         dumper = dictdumper.TOML(self.path)
-        dumper({'t': {'u': 1}, 'a': [{'b': 1}, {}], 'c d': [1, {'e': [], 'f': {}}], 'g': None, 'h': [], 's': 'v',
-                'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=datetime.UTC),
-                'K_9-z': 1, 'f': False}, name='x')
+        with self.assertWarnsRegex(UserWarning, 'leaves out None at g$'):
+            dumper({'t': {'u': 1}, 'a': [{'b': 1}, {}], 'c d': [1, {'e': [], 'f': {}}], 'g': None, 'h': [], 's': 'v',
+                    'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=datetime.UTC),
+                    'K_9-z': 1, 'f': False}, name='x')
         dumper({}, name='Frame 2')
         self.assertEqual(read_text(self.path), '[x]\n"c d" = [ 1, { e = [], f = {} } ]\nh = []\ns = "v"\nk = true\n'
                                                'd = 2020-01-31\nz = "01:02:03+00:00"\nK_9-z = 1\nf = false\n\n'
@@ -167,9 +172,11 @@ class TestTOMLFile(unittest.TestCase):
         dumper = dictdumper.TOML(self.path)
         written, names = b'', []
         for name, value in golden_blocks():
-            dumper(value, name=name)
+            with warnings.catch_warnings(record=True, action='always') as caught:
+                dumper(value, name=name)
             names.append(name)
             with self.subTest(name=name):
+                self.assertEqual([item.category for item in caught], [UserWarning] * holds_none(value))
                 text = read_bytes(self.path)
                 self.assertTrue(text.startswith(written))
                 self.assertEqual(list(load(self.path)), names)
@@ -183,12 +190,82 @@ class TestTOMLFile(unittest.TestCase):
                 self.assertTrue(same(back := self.dump(value), value), f'{back!r} != {value!r}')
 
     def test_none_is_left_out(self) -> None:
-        """A key whose value is ``None`` is left out, at any depth, and so is ``None`` in an array."""
+        """A key whose value is ``None`` is left out, at any depth, and so is ``None`` in an array, with one warning
+        for the block, at the caller's line, naming where each is, a quoted key's surrogate as the text of its escape
+        with no warning of its own (#623)."""
         block = {'a': None, 'b': [None, 1, None], 'c': {'d': None}, 'e': [{'f': None}], 'g': [None], 'h': [[None]],
-                 'i': {'j': [None, {'k': None}]}}
-        dictdumper.TOML(self.path)(block, name='block')
+                 'i': {'j': [None, {'k': None}]}, 'x y': None, 't': [{'u': 1}, None, {'v': None}],
+                 'w': [1, {'z': None}], 'a\ud800': None}
+        with warnings.catch_warnings(record=True, action='always') as caught:
+            dictdumper.TOML(self.path)(block, name='block')
+        self.assertEqual([(item.category, item.filename) for item in caught], [(UserWarning, __file__)])
+        self.assertEqual(str(caught[0].message), 'TOML has no null, so the block leaves out None at a, "x y", '
+                                                 '"a\\\\ud800", b[0], b[2], g[0], h[0][0], t[1], w[1].z, c.d, e[0].f, '
+                                                 'i.j[0], i.j[1].k, t[2].v')
         self.assertEqual(load(self.path), {'block': dropped(block)})
-        self.assertEqual(dropped(block), {'b': [1], 'c': {}, 'e': [{}], 'g': [], 'h': [[]], 'i': {'j': [{}]}})
+        self.assertEqual(dropped(block), {'b': [1], 'c': {}, 'e': [{}], 'g': [], 'h': [[]], 'i': {'j': [{}]},
+                                          't': [{'u': 1}, {}], 'w': [1, {}]})
+
+    def test_none_key_that_cannot_be_spelt(self) -> None:
+        """A key left out for its ``None`` is spelt only for the warning, so one whose spelling raises, an ``int`` past
+        the digits ``str()`` converts or one whose ``__str__`` raises or gives no ``str``, is named by its type, at any
+        depth, and the block is written as for any other key left out (#623)."""
+        class Raising:
+            def __str__(self) -> str:
+                raise RuntimeError('no text')
+
+        class Numbered:
+            def __str__(self) -> str:
+                return 1  # type: ignore[return-value]
+
+        for key in (10 ** 5000, Raising(), Numbered()):
+            name = f'<{type(key).__name__}>'
+            with self.subTest(key=name):
+                with self.assertWarns(UserWarning) as caught:
+                    dictdumper.TOML(self.path)({key: None, 'a': 1, 't': [{key: None}, {'b': 2}]}, name='r')
+                self.assertEqual(str(caught.warning),
+                                 f'TOML has no null, so the block leaves out None at {name}, t[0].{name}')
+                self.assertEqual(load(self.path), {'r': {'a': 1, 't': [{}, {'b': 2}]}})
+
+    def test_none_warning_only_for_a_block_written(self) -> None:
+        """A block holding no ``None`` does not warn, and one refused while it is encoded, after a ``None`` is found,
+        warns of none; a warning raised as an error refuses the block, leaving the file and the dumper as they were and
+        its name free (#623)."""
+        dumper = dictdumper.TOML(self.path)
+        with warnings.catch_warnings(action='error'):
+            dumper({'a': 1, 'b': [1, {'c': []}]}, name='first')
+        written, state = read_bytes(self.path), copy.deepcopy(vars(dumper))
+        with warnings.catch_warnings(record=True, action='always') as caught:
+            with self.assertRaises(DumperError):
+                dumper({'a': None, 'b': object()}, name='refused')
+        self.assertEqual(caught, [])
+        with warnings.catch_warnings(action='error', category=UserWarning):
+            with self.assertRaisesRegex(UserWarning, 'leaves out None at a$'):
+                dumper({'a': None}, name='second')
+        self.assertEqual(read_bytes(self.path), written)
+        self.assertEqual(vars(dumper), state)
+        with self.assertWarnsRegex(UserWarning, 'leaves out None at a$'):
+            dumper({'a': None}, name='second')
+        self.assertEqual(load(self.path), {'first': {'a': 1, 'b': [1, {'c': []}]}, 'second': {}})
+
+    def test_failed_block_forgets_its_name(self) -> None:
+        """A block that raises, while it is encoded or once it is in the file, leaves its name free for the next, and
+        the names written before it taken (#624)."""
+        def stop(dumper: TOML, text: str, file: object) -> None:
+            raise OSError('stop')
+
+        cases = {'encoded': ({'a': object()}, DumperError, contextlib.nullcontext()),
+                 'in the file': ({'a': 1}, OSError, mock.patch.object(TOML, '_append', stop))}
+        for where, (bad, error, context) in cases.items():
+            with self.subTest(where=where):
+                dumper = dictdumper.TOML(self.path)
+                dumper({}, name='first')
+                with self.assertRaises(error), context:
+                    dumper(bad, name='second')
+                dumper({'a': 2}, name='second')
+                with self.assertRaisesRegex(ValueError, 'is named first already'):
+                    dumper({}, name='first')
+                self.assertEqual(load(self.path), {'first': {}, 'second': {'a': 2}})
 
     def test_strings_read_back_as_strings(self) -> None:
         """A string is quoted, and a key or a block name quoted unless TOML reads it bare, so each reads back as
@@ -276,7 +353,8 @@ class TestTOMLFile(unittest.TestCase):
         self.assertEqual(registered - covered, set())
         plain = os.path.join(self.tmpdir, 'out.json')
         for case, value in corpus.items():
-            with self.subTest(case=case):
+            # the None a record holds warns (#623)
+            with self.subTest(case=case), warnings.catch_warnings(action='ignore', category=UserWarning):
                 back = self.dump(value)
                 if isinstance(value, (bytes, bytearray, memoryview)):
                     self.assertEqual(back, {'type': type(value).__name__,
@@ -414,7 +492,8 @@ class TestTOMLFile(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f'^TOML defines a {re.escape(message)} already$'):
                     dumper(block, name=name)
                 self.assertEqual(read_bytes(self.path), written)
-        dumper({1: None, '1': 2}, name='other')
+        with self.assertWarnsRegex(UserWarning, 'leaves out None at 1$'):
+            dumper({1: None, '1': 2}, name='other')
         self.assertEqual(load(self.path), {'1': {'a': 1}, 'other': {'1': 2}})
 
     def test_hooks_and_registry(self) -> None:
@@ -426,7 +505,8 @@ class TestTOMLFile(unittest.TestCase):
             def object_hook(self, o: Any) -> Any:
                 return None if o == 'drop' else o
 
-        Hooked(self.path)({'a': 'drop', 'b': [1j, 'drop'], 'c': {'d': 'drop'}}, name='block')
+        with self.assertWarnsRegex(UserWarning, 'leaves out None at a, b\\[1\\], c.d$'):
+            Hooked(self.path)({'a': 'drop', 'b': [1j, 'drop'], 'c': {'d': 'drop'}}, name='block')
         self.assertEqual(load(self.path), {'block': {'b': [[0.0, 1.0]], 'c': {}}})
 
     @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
@@ -434,7 +514,8 @@ class TestTOMLFile(unittest.TestCase):
         """A frozendict is written byte for byte as the same dict, at any depth, as a sub-table, an inline table and
         an array of tables, and as a block (#584)."""
         for case, value in DICT_SHAPES.items():
-            with self.subTest(case=case):
+            # the None a shape holds warns (#623)
+            with self.subTest(case=case), warnings.catch_warnings(action='ignore', category=UserWarning):
                 self.assertEqual(*written_alike(dictdumper.TOML, self.tmpdir, value))
 
     @unittest.skipIf(FROZENDICT is None, NO_FROZENDICT)
@@ -442,7 +523,8 @@ class TestTOMLFile(unittest.TestCase):
         """A subclass registering only dict leaves a frozendict to the format's own writer, so it is written byte for
         byte as ``TOML`` writes the same dict, which the subclass writes its own way (#584)."""
         for case, value in DICT_SHAPES.items():
-            with self.subTest(case=case):
+            # the None a shape holds warns (#623)
+            with self.subTest(case=case), warnings.catch_warnings(action='ignore', category=UserWarning):
                 frozen_file, plain_file, base_file = dict_entry_replaced(dictdumper.TOML, self.tmpdir, value)
                 self.assertEqual(frozen_file, base_file)
                 self.assertNotEqual(plain_file, base_file)
