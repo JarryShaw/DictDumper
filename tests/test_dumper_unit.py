@@ -206,6 +206,9 @@ class TestDumperHelpers(unittest.TestCase):
 DUMPERS = ((dictdumper.JSON, 'json'), (dictdumper.JSONL, 'jsonl'), (dictdumper.PLIST, 'plist'),
            (dictdumper.TOML, 'toml'), (dictdumper.Tree, 'txt'), (dictdumper.YAML, 'yaml'), (Lines, 'lines'))
 
+#: Blocks ``test_snapshot_does_not_grow_with_the_blocks`` dumps: enough that a copy growing with them stands out.
+SNAPSHOT_BLOCKS = 200
+
 #: Every dumper dictdumper ships, abstract ones included.
 SHIPPED = (Dumper, dictdumper.XML, dictdumper.JSON, dictdumper.JSONL, dictdumper.PLIST, dictdumper.TOML,
            dictdumper.Tree, dictdumper.YAML)
@@ -339,6 +342,26 @@ class TestFailedBlock(unittest.TestCase):
                 super().write_block(value, file, name=name)
 
         self.check(Tally, 'lines', {'ok': 1, 'bad': 2.5}, DumperError)
+
+    def test_snapshot_does_not_grow_with_the_blocks(self) -> None:
+        """The snapshot a call takes copies no more for the last of many blocks than for the second, so a dump of N
+        blocks takes work linear in N, where TOML copied the name of every block before it (#624). It counts the
+        items copied rather than timing the calls, which a loaded runner would make flaky."""
+        copied: list[int] = []
+
+        def counted(value: object) -> object:
+            copied.append(len(value))  # type: ignore[arg-type]
+            return copy.copy(value)
+
+        for dumper_cls, ext in DUMPERS:
+            with (self.subTest(dumper=dumper_cls.__name__),
+                  mock.patch('dictdumper.dumper.copy', types.SimpleNamespace(copy=counted))):
+                dumper, sizes = dumper_cls(os.path.join(self.tmpdir, f'blocks.{ext}')), []
+                for index in range(SNAPSHOT_BLOCKS):
+                    copied.clear()
+                    dumper({'n': index}, name=f'b{index}')
+                    sizes.append(sum(copied))
+                self.assertEqual(sizes[-1], sizes[1])
 
     def test_any_other_attribute_comes_back_as_it_was(self) -> None:
         """An attribute that is no dict, list or set comes back as the same object, never copied, so one no copy can
