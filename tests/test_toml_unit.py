@@ -246,8 +246,8 @@ class TestTOMLFile(unittest.TestCase):
                 self.assertEqual(load(self.path), {'first': {}, 'second': {'a': 2}})
 
     def test_names_read_none_of_them_per_block(self) -> None:
-        """Checking a block's name against those written, and trimming them after a failed block, iterates none of
-        them, so a dump of N blocks takes work linear in N (#624)."""
+        """Checking a block's name against those written, and trimming them after a failed block, reads none of them and
+        keeps the dict that holds them, so a dump of N blocks takes work linear in N (#624)."""
         class Counted(dict):
             reads = 0
 
@@ -255,13 +255,30 @@ class TestTOMLFile(unittest.TestCase):
                 Counted.reads += 1
                 return super().__iter__()
 
-        dumper = dictdumper.TOML(self.path)
-        dumper._names._keys = Counted()  # pylint: disable=protected-access
+            def keys(self) -> Any:
+                Counted.reads += 1
+                return super().keys()
+
+            def items(self) -> Any:
+                Counted.reads += 1
+                return super().items()
+
+            def values(self) -> Any:
+                Counted.reads += 1
+                return super().values()
+
+            def __reversed__(self) -> Any:
+                Counted.reads += 1
+                return super().__reversed__()
+
+        dumper, names = dictdumper.TOML(self.path), Counted()
+        dumper._names._keys = names  # pylint: disable=protected-access
         for index in range(50):
             dumper({'a': index}, name=f'b{index}')
         with self.assertRaises(DumperError):
             dumper({'a': object()}, name='bad')
         self.assertEqual(Counted.reads, 0)
+        self.assertIs(dumper._names._keys, names)  # pylint: disable=protected-access
 
     def test_strings_read_back_as_strings(self) -> None:
         """A string is quoted, and a key or a block name quoted unless TOML reads it bare, so each reads back as

@@ -19,10 +19,9 @@ Release Process
    (`Starting a Release`_); and a reviewer of the ``github-release`` environment
    approves the release once its test gate has passed and that commit's Python
    Compatibility run and Conda Dry Run, dispatched on ``main``, are green. Everything
-   after that -- the GitHub Release,
-   the PyPI, TestPyPI and Anaconda uploads, the ``conda-*`` tag -- the workflow
-   produces. It always builds conda build ``0``, from the ``DICTDUMPER_BUILD`` its
-   ``conda-build`` job sets.
+   after that -- the GitHub Release, the PyPI, TestPyPI and Anaconda uploads, the
+   ``conda-*`` tag -- the workflow produces. It always builds conda build ``0``, from
+   the ``DICTDUMPER_BUILD`` its ``conda-build`` job sets.
 
 .. _release-lines:
 
@@ -177,8 +176,8 @@ table as it is.
 Starting a Release
 ------------------
 
-**Create Release has three starts:** Unit Tests passing on a push to ``main``, a
-pushed ``v*`` tag, or a dispatch on ``main``, as
+**Create Release starts from** Unit Tests passing on a push to ``main``, a pushed
+``v*`` tag, or a dispatch on ``main``, as
 ``gh workflow run create-release.yml --ref main``. Each chooses **which commit** to
 release, not which version: ``version_check`` reads ``__version__`` from the run's
 tree, and every tag and release name downstream comes from its ``DICTDUMPER_VERSION``
@@ -252,10 +251,9 @@ itself, and each after ``github`` but ``conda-test`` needs ``unit-tests`` and
 but ``python-versions``. ``python-versions`` skips a ``workflow_run`` that does not go
 ahead, and so every job; a ``.devN`` version, and a ``workflow_run`` whose
 ``v<version>`` is tagged already, skip ``unit-tests`` and ``github``, and so every job
-after them. No job's ``if:`` calls a
-status-check function but ``release_status``'s ``!cancelled()``, so GitHub's implicit
-``success()`` holds each publisher until the gate and the approval have both
-succeeded.
+after them. No job's ``if:`` calls a status-check function but ``release_status``'s
+``!cancelled()``, so GitHub's implicit ``success()`` holds each publisher until the
+gate and the approval have both succeeded.
 
 *  ``version_check`` reads ``__version__`` through :file:`util/bump_version.py`'s
    :mod:`ast` reader, and outputs it with whether it is a pre-release or a ``.devN``
@@ -265,12 +263,13 @@ succeeded.
 *  ``unit-tests`` calls Unit Tests with ``gate-only: true``, which runs its ``gate``
    job alone: the full suite on ``latest`` (:doc:`workflows`).
 *  ``github`` creates the release ``DictDumper v<version>`` on the ``v<version>`` tag,
-   a pre-release where the version is one. Off a tag push it creates a missing tag
-   through ``action-gh-release``'s ``tag_name``, with ``target_commitish`` the run's
-   commit, never whatever ``main`` is by the approval. Where :file:`CHANGELOG.md`'s
-   heading names this version, the entry leads the body; GitHub's generated notes
-   follow, filed under :file:`.github/release.yml`'s categories, and are the whole
-   body otherwise, with a warning. An undated entry, headed ``unreleased``, warns too.
+   a pre-release where the version is one. For a dispatch or a ``workflow_run`` it
+   creates a missing tag through ``action-gh-release``'s ``tag_name``, with
+   ``target_commitish`` the run's commit, never whatever ``main`` is by the approval.
+   Where :file:`CHANGELOG.md`'s heading names this version, the entry leads the body;
+   GitHub's generated notes follow, filed under :file:`.github/release.yml`'s
+   categories, and are the whole body otherwise, with a warning. An undated entry,
+   headed ``unreleased``, warns too.
 *  ``tag`` runs :file:`util/release_tags.py` ``conda``, which tags the run's commit
    ``conda-<version>+0`` and pushes that tag alone through the maintenance deploy
    key. A ``conda-<version>+0`` already naming the commit gets a notice and no push;
@@ -328,10 +327,10 @@ tag, and each publisher runs :file:`util/release_tags.py` before it publishes, a
 from ``origin`` afresh, so a tag moved while the run waited fails the job rather than
 being published from. ``github`` checks before it creates the release because
 ``action-gh-release`` creates it on the existing ``v<version>`` wherever that tag
-points. Off a tag push, that check passes a ``v<version>`` not created yet, and a
-second, after the release, checks the tag it created. On a ``workflow_run`` the run's
-commit is the one Unit Tests tested, since the run goes ahead only where that is
-``github.sha``.
+points. For a dispatch or a ``workflow_run``, that check passes a ``v<version>`` not
+created yet, and a second, after the release, checks the tag it created. On a
+``workflow_run`` the run's commit is the one Unit Tests tested, since the run goes
+ahead only where that is ``github.sha``.
 
 The Release App
 ---------------
@@ -361,12 +360,12 @@ Versions', Issue and PR Kinds' and Sync Develop's ``pr`` and Stable Branch's
    and PR Kinds' ``pr`` write into the author email of their commits, and leave out
    while unset, and by which Create Release skips the App's push of a ``v*`` tag.
 #. The release App as a bypass actor of the *release tags* ruleset, an entry of its
-   own: off a tag push, ``github``'s "Create Release" creates the ``v*`` tag with
-   the token minted from ``RELEASE_APP_CLIENT_ID``, and the ruleset leaves creating
-   one to its bypass actors (:doc:`workflows`). Another App on that list, the agent
-   App included, does not stand in for it, nor does the ``GITHUB_TOKEN`` fallback, so
-   a run off a tag push without the entry is refused when it creates the tag. A tag
-   push needs no bypass.
+   own: for a dispatch or a ``workflow_run``, ``github``'s "Create Release" creates
+   the ``v*`` tag with the token minted from ``RELEASE_APP_CLIENT_ID``, and the
+   ruleset leaves creating one to its bypass actors (:doc:`workflows`). Another App on
+   that list, the agent App included, does not stand in for it, nor does the
+   ``GITHUB_TOKEN`` fallback, so a dispatch or a ``workflow_run`` without the entry is
+   refused when it creates the tag. A tag push needs no bypass.
 #. The App's private key as the ``RELEASE_APP_PRIVATE_KEY`` secret of each
    environment below, the same value in each, since an environment's secrets reach
    only the jobs naming it:
@@ -418,11 +417,11 @@ Settings no test can check (:issue:`426`):
 *  **Create each environment before the first tag**, ``github-release`` with its
    required reviewer: an ``environment:`` naming one that does not exist creates
    it with no protection rules, and its job runs unapproved.
-*  **Leave each one's** *Deployment branches and tags* **at** *No restriction*:
-   these jobs run on the ``v*`` tag, and on ``main`` off a tag push, and a policy not
-   listing it fails the job rather than holding it for approval. ``conda-tag`` runs on
-   ``main`` too, for Sync Develop's ``merge``, so it cannot take ``release-app``'s
-   ``main``-only policy (`The Release App`_).
+*  **Leave each one's** *Deployment branches and tags* **at** *No restriction*: these
+   jobs run on the ``v*`` tag, and on ``main`` for a dispatch or a ``workflow_run``,
+   and a policy not listing it fails the job rather than holding it for approval.
+   ``conda-tag`` runs on ``main`` too, for Sync Develop's ``merge``, so it cannot take
+   ``release-app``'s ``main``-only policy (`The Release App`_).
 
 The Release's Documentation
 ---------------------------
@@ -460,7 +459,8 @@ part-way through its uploads has to finish them. Only a dispatch on another ref 
 ``workflow_run`` that skips every job at once, which release nothing, get a group of
 their own, so neither displaces a run pending on ``main``.
 
-**A release writes one ref, or two off a tag push.** ``tag`` pushes
-``conda-<version>+0`` alone, and no job pushes a branch. A ``v*`` tag pushed to start
-a release needs a bypass actor's push, and one ``github`` creates off a tag push goes
-through the release App, which needs a bypass entry of its own (:doc:`workflows`).
+**A release writes one ref, or two where** ``github`` **creates the** ``v*`` **tag.**
+``tag`` pushes ``conda-<version>+0`` alone, and no job pushes a branch. A ``v*`` tag
+pushed to start a release needs a bypass actor's push, and one ``github`` creates, on
+a dispatch or a ``workflow_run``, goes through the release App, which needs a bypass
+entry of its own (:doc:`workflows`).

@@ -288,26 +288,25 @@ comments qualifies where only comment lines change and the file parses the same,
 workflow's ``run:`` script compared without its comment lines. A direct change
 needs no issue and no pull request: the coordinator alone pushes it straight to the
 branch it targets, ``main`` for a fix to the released line or ``main``'s CI and
-release upkeep, ``develop`` for a minor or major release,
-first checking that no open pull request edits the same hunk, and closes any issue it
-covers; every other change goes through a pull request. Sync Develop carries a push to
-``main`` into ``develop`` (:doc:`workflows`). A red ``main`` is fixed on the same sweep
-(`The Board Sweep`_): straight to it where the fix is a direct change, freeze or not,
-and through a pull request otherwise. Every other direct push to ``main`` waits out
+release upkeep, ``develop`` for a minor or major release, first checking that no open
+pull request edits the same hunk, and closes any issue it covers; every other change
+goes through a pull request. Sync Develop carries a push to ``main`` into ``develop``
+(:doc:`workflows`). A red ``main`` is fixed on the same sweep (`The Board Sweep`_):
+straight to it where the fix is a direct change, freeze or not, and through a pull
+request otherwise. Every other direct push to ``main`` waits out
 :ref:`the release freeze <release-freeze>`, which does not hold ``develop``. A direct
-push lands as one
-commit per logical change, never a stack of worker or fix commits, its squashed tree
-checked against the verified tree. All of ``tests/project/`` runs first, not only the
-docs tests, and the Docs build (:doc:`testing`) where Sphinx renders the change.
-Where it touches :file:`dictdumper/`, ``make pycodestyle`` runs too, with ``RUN=``
-outside pipenv, and where it touches a workflow, ``actionlint``, as Lint runs it,
-since a comment in a ``run:`` script can hold a shellcheck directive: each is a
-blocking step of Lint, and no push runs Lint, so a finding of either would turn the
-next pull request's ``Lint`` red. Lint lints nothing
-under :file:`util/`, so before the push a script there is checked by its tests in
-``tests/project/`` alone. For a direct change that adds a test, the proof that it
-fails without its fix, or catches a named mutation (:ref:`test-coverage`), goes in its
-worker's report, since no pull request carries it.
+push lands as one commit per logical change, never a stack of worker or fix commits,
+its squashed tree checked against the verified tree. All of ``tests/project/`` runs
+first, not only the docs tests, and the Docs build (:doc:`testing`) where Sphinx
+renders the change. Where it touches :file:`dictdumper/`, ``make pycodestyle`` runs
+too, with ``RUN=`` outside pipenv, and where it touches a workflow, ``actionlint``, as
+Lint runs it, since a comment in a ``run:`` script can hold a shellcheck directive:
+each is a blocking step of Lint, and no push runs Lint, so a finding of either would
+turn the next pull request's ``Lint`` red. Lint lints nothing under :file:`util/`, so
+before the push a script there is checked by its tests in ``tests/project/`` alone.
+For a direct change that adds a test, the proof that it fails without its fix, or
+catches a named mutation (:ref:`test-coverage`), goes in its worker's report, since no
+pull request carries it.
 
 *  **Verifying a worker** means reading its diff with three dots against the merge
    base, re-running its tests from inside its tree, and watching the new tests fail
@@ -497,14 +496,12 @@ a fix round's included, going on top until whoever pushes squashes them into it 
 before the push, so a delta review reads a fix round's alone, the queue
 threshold before the push and the pull request from the template into ``main`` for
 a fix to the released line or ``main``'s CI and release upkeep, or into ``develop``
-for a minor or major release
-(a direct change stops at its local commits), and no label, link, comment or
-sub-agent, and no changelog edit outside the release's central changelog pull
-request or a direct change fixing a nit in it; the files each parallel worker owns,
-which are off limits; and
-what to report: each commit's sha as soon as it exists, so the cross-review starts on
-it while the worker finishes verifying, then the report, once the work is checked
-against the reviewer's checklist the brief carries.
+for a minor or major release (a direct change stops at its local commits), and no
+label, link, comment or sub-agent, and no changelog edit outside the release's central
+changelog pull request or a direct change fixing a nit in it; the files each parallel
+worker owns, which are off limits; and what to report: each commit's sha as soon as it
+exists, so the cross-review starts on it while the worker finishes verifying, then the
+report, once the work is checked against the reviewer's checklist the brief carries.
 
 **A reviewer brief carries**: the head sha and the tree to read, read-only; a model
 other than the author's; the load-bearing claims, ranked, with an instruction to

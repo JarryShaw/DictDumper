@@ -323,8 +323,8 @@ class TOML(Dumper):
 
         .. versionchanged:: 1.1.2
 
-           Takes time independent of the blocks dumped before it, where each call
-           took time linear in them (:issue:`624`).
+           Takes time independent of how many blocks were dumped before it,
+           where each call took time linear in their number (:issue:`624`).
 
         """
         size = len(self._names)
