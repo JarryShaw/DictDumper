@@ -777,9 +777,13 @@ rewrite changes something that no open pull request from ``bot/python-versions``
 already proposes: with the App's token, it pushes that branch and opens or updates one
 pull request, whose body lists each change, why, and the ruleset contexts to edit by
 hand. Its checkout keeps no token, so the push goes through ``gh auth setup-git``
-(`Workflow Hardening`_). It never pushes ``main`` or edits a ruleset. Where the
-rewrite changes something and ``bot/python-versions`` holds a commit Python Versions
-did not make and its open pull request does not already propose the rewrite,
+(`Workflow Hardening`_). It never pushes ``main`` or edits a ruleset. Its own
+commit carries the ``Python-Versions-Proposal`` trailer and the release App's
+committer, so a fix amended into it, or GitHub's "Update with rebase" of it, is a
+commit it did not make, though its trailer still says what the pull request already
+proposes (:issue:`627`). Where the rewrite changes something and
+``bot/python-versions`` holds a commit Python Versions did not make and its open
+pull request does not already propose the rewrite,
 ``detect`` fails rather than overwrite the branch, and ``pr`` does not run until that
 pull request is merged or closed or the branch is deleted. Where no pull request from
 the branch is open, as its last was merged or closed, ``pr`` restarts it from
