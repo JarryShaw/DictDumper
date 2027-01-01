@@ -129,8 +129,9 @@ def names(tag: str, commit: str, *, untagged: bool = False) -> bool:
 
 
 def check() -> int:
-    """Require each of ``$DICTDUMPER_TAGS`` to name the run's commit, or off a tag push not to exist yet; the exit
-    status."""
+    """Require each of ``$DICTDUMPER_TAGS`` to name the run's commit, or off a tag push be missing, and on a
+    ``workflow_run`` with ``$DICTDUMPER_SKIP_TAGGED`` pass where one exists, at any commit (:func:`released`); the
+    exit status."""
     status, commit = run_commit()
     if status:
         return status
@@ -195,7 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run the subcommand ``argv`` names; the exit status."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('command', choices=('check', 'conda'),
-                        help="check: every $DICTDUMPER_TAGS names the run's commit; conda: tag it conda-<version>+0")
+                        help="check: each $DICTDUMPER_TAGS names the run's commit, or off a tag push "
+                             'is missing; conda: tag it conda-<version>+0')
     args = parser.parse_args(argv)
     return check() if args.command == 'check' else conda()
 

@@ -245,6 +245,24 @@ class TestTOMLFile(unittest.TestCase):
                     dumper({}, name='first')
                 self.assertEqual(load(self.path), {'first': {}, 'second': {'a': 2}})
 
+    def test_names_read_none_of_them_per_block(self) -> None:
+        """Checking a block's name against those written, and trimming them after a failed block, iterates none of
+        them, so a dump of N blocks takes work linear in N (#624)."""
+        class Counted(dict):
+            reads = 0
+
+            def __iter__(self) -> Any:
+                Counted.reads += 1
+                return super().__iter__()
+
+        dumper = dictdumper.TOML(self.path)
+        dumper._names._keys = Counted()  # pylint: disable=protected-access
+        for index in range(50):
+            dumper({'a': index}, name=f'b{index}')
+        with self.assertRaises(DumperError):
+            dumper({'a': object()}, name='bad')
+        self.assertEqual(Counted.reads, 0)
+
     def test_strings_read_back_as_strings(self) -> None:
         """A string is quoted, and a key or a block name quoted unless TOML reads it bare, so each reads back as
         itself, as a value, a key and a block name alike."""

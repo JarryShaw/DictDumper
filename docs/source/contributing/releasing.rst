@@ -99,16 +99,20 @@ A final release runs these steps in order (:issue:`126`):
 
    .. _release-freeze:
 
-   **The release freeze** holds ``main`` from that push until Create Release starts:
-   nothing else lands on it. The start picks the commit Create Release ships, whose Unit
-   Tests, Python Compatibility and Conda Dry Run runs must be green
-   (`Starting a Release`_), so a push between the two either ships without the docs
-   sweep or forces a choice of commit. If the bump leaves ``main`` red, its fix goes
-   straight to it where it is :ref:`a direct change <maintenance-direct-changes>` and
-   through a pull request otherwise, and the freeze restarts from that fix. Once the
-   release has started, ``main`` moves freely: a release ships the commit its run was
-   created for, however long its approval waits (`One Commit per Release`_), so a
-   later push ships in the next one.
+   **The release freeze** holds ``main`` from that push until Create Release has
+   started and Conda Dry Run is dispatched: nothing else lands on it. Create Release
+   ships the commit whose Unit Tests run started it, and Conda Dry Run builds
+   ``main``'s tip at its dispatch, so a push before both either ships without the docs
+   sweep or leaves the release's commit without its dry run. That commit's Unit Tests,
+   Python Compatibility and Conda Dry Run runs must be green (`Starting a Release`_).
+   If the bump leaves ``main`` red, reject the approval its run waits on, if it has
+   one, since the next run on ``main`` waits behind it. The fix goes straight to
+   ``main`` where it is :ref:`a direct change <maintenance-direct-changes>` and through
+   a pull request otherwise, and the freeze restarts from that fix. Once the release
+   has started and the dry run is dispatched, ``main`` moves freely: a release ships
+   the commit its run was created for, however long its approval waits
+   (`One Commit per Release`_), so a later push ships in the next one. Re-run a failed
+   dry run rather than dispatching another, which would build the later tip.
 #. **At a minor or major release, the line's milestone closes once the release is
    published** (:issue:`295`, :ref:`process`). The published release also dispatches
    the Project Status reconcile, which moves the next line's issues to *Todo*
@@ -185,10 +189,11 @@ output.
    otherwise it skips, and the newer commit's own Unit Tests run starts another. It
    releases a ``v<version>`` not tagged yet, which ``github`` creates there once
    approved, so a version bump waits for the approval. Where ``v<version>`` is
-   tagged already, at any commit, as on every push after a release, the gate and
-   every publisher skip, nothing asks for an approval, and ``release_status`` reports
-   *Nothing to release*. Any other Unit Tests run, a pull request's, ``develop``'s or
-   one that did not pass, skips every job at once.
+   tagged already, at any commit, as on a push after a release that leaves
+   ``__version__`` alone, the gate and every publisher skip, nothing asks for an
+   approval, and ``release_status`` reports *Nothing to release*. Any other Unit
+   Tests run, a pull request's, ``develop``'s or one that did not pass, skips every
+   job at once.
 *  **A tag push** releases the tagged commit, so name the tag ``v<version>``: a run
    whose ``v<version>`` tag is missing or names another commit fails in
    ``version_check``, before anything publishes.

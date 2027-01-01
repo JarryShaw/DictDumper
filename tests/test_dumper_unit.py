@@ -345,8 +345,8 @@ class TestFailedBlock(unittest.TestCase):
 
     def test_snapshot_does_not_grow_with_the_blocks(self) -> None:
         """The snapshot a call takes copies no more for the last of many blocks than for the second, so a dump of N
-        blocks takes work linear in N, where TOML copied the name of every block before it (#624). It counts the
-        items copied rather than timing the calls, which a loaded runner would make flaky."""
+        blocks takes work linear in N, TOML's included (#624). It counts the items copied rather than timing the
+        calls, which a loaded runner would make flaky."""
         copied: list[int] = []
 
         def counted(value: object) -> object:
