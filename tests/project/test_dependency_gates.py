@@ -22,6 +22,7 @@ A test reading :file:`.github/` skips in the source distribution, which does not
 from __future__ import annotations
 
 import ast
+import functools
 import itertools
 import pathlib
 import re
@@ -46,10 +47,10 @@ JOBS = {
     'gate': Job('gate', ('test', 'docs'), ('tests',)),
     'sdist-tests': Job('sdist-tests', ('test',), ('tests',)),
 }
-#: The lru-cached readers, cleared around a test that doctors an input, as :func:`fresh` clears the scans of
-#: ``_SCANS``, which read the other modules at their root too, at every root but the repository's, which no test
-#: writes. ``_parsed`` is keyed by the source it parses, and ``_BINDINGS``, ``_ALIASES`` and ``_TOPS`` by a tree no
-#: reader changes, so they are never stale and are left out.
+#: The lru-cached readers, each swapped for an empty cache around a test that doctors an input, as :func:`fresh`
+#: clears the scans of ``_SCANS``, which read the other modules at their root too, at every root but the
+#: repository's, which no test writes. ``_parsed`` is keyed by the source it parses, and ``_BINDINGS``,
+#: ``_ALIASES`` and ``_TOPS`` by a tree no reader changes, so they are never stale and are left out.
 CACHED = ('declared_requirements', 'extras_providing', '_suite_readings', 'flag_requirements',
           'flag_alternatives', 'gated_scopes', '_repository_owners', '_repository_writes', '_imported_sources',
           '_own_writes', '_self_set', '_set_on', '_spellings', '_patcher_free', '_def_names', '_getattr_bound')
@@ -129,17 +130,44 @@ def write_module(directory: pathlib.Path, name: str, source: str) -> pathlib.Pat
     return path
 
 
+def emptied(case: unittest.TestCase, name: str) -> None:
+    """Swap reader ``name`` of :data:`CACHED` for an empty cache of its size until ``case`` ends."""
+    cached = getattr(_dependency_gates, name)
+    empty = functools.lru_cache(maxsize=cached.cache_info().maxsize)(cached.__wrapped__)
+    case.enterContext(mock.patch.object(_dependency_gates, name, empty))
+
+
 def fresh(case: unittest.TestCase) -> None:
-    """Clear the readers' caches now and once ``case`` ends, so a doctored input neither reads stale nor leaks."""
-    def clear() -> None:
-        for name in CACHED:
-            getattr(_dependency_gates, name).cache_clear()
+    """Swap each reader of :data:`CACHED` for an empty cache of its size until ``case`` ends, and clear the scans of
+    ``_SCANS`` at every root but the repository's now and once it ends, so a doctored input neither reads stale nor
+    leaks; called again, it empties them again. Each reader's own cache, the suite's scan among it, is back once
+    ``case`` ends: clearing it instead throws that scan away, and the next test reading the suite scans it again
+    (JarryShaw/PyPCAPKit#4418)."""
+    def prune() -> None:
         for scans in _dependency_gates._SCANS.values():
             for key in [key for key in scans if key[1] != _workflows.ROOT]:
                 del scans[key]
 
-    clear()
-    case.addCleanup(clear)
+    prune()
+    case.addCleanup(prune)
+    # Each by name: the gate scan reads a patch by a name it cannot spell as one of any name here, the flags this
+    # module imports among them, which it then cannot resolve.
+    emptied(case, 'declared_requirements')
+    emptied(case, 'extras_providing')
+    emptied(case, '_suite_readings')
+    emptied(case, 'flag_requirements')
+    emptied(case, 'flag_alternatives')
+    emptied(case, 'gated_scopes')
+    emptied(case, '_repository_owners')
+    emptied(case, '_repository_writes')
+    emptied(case, '_imported_sources')
+    emptied(case, '_own_writes')
+    emptied(case, '_self_set')
+    emptied(case, '_set_on')
+    emptied(case, '_spellings')
+    emptied(case, '_patcher_free')
+    emptied(case, '_def_names')
+    emptied(case, '_getattr_bound')
 
 
 def patch(case: unittest.TestCase, name: str, value: object) -> None:
@@ -2956,6 +2984,51 @@ class DependencyGateScanTests(unittest.TestCase):
                 fresh(self)
                 self.assertEqual(_dependency_gates.module_flag_requirements(module),
                                  {'HAS_X': frozenset({'furo'}) if reads else frozenset()})
+
+    def test_a_suite_neither_reads_nor_replaces_the_scan_cached_around_it(self) -> None:
+        """A :func:`suite` reads each reader of :data:`CACHED` through an empty cache of its size, so one read
+        within another reads its own scan, and the scan cached around it, each module's readings among it, is still
+        cached once it ends, not read again, with ``ROOT`` and ``TESTS`` back, so a test reading the real suite after
+        one reuses its scan (JarryShaw/PyPCAPKit#4418). Each suite ends with a case of its own, and the outer one is a
+        scratch suite too, so that this test reads no real suite and leaves each reader as it found it."""
+        flag = ("import unittest\nfrom importlib.util import find_spec\n{0} = find_spec('furo') is not None\n\n\n"
+                "@unittest.skipUnless({0}, 'skip')\nclass Tests(unittest.TestCase):\n    pass\n")
+        module, readers = 'tests/test_gated.py', ('_suite_readings', 'gated_scopes', 'flag_requirements')
+        found = {name: getattr(_dependency_gates, name) for name in CACHED}
+        roots = (_dependency_gates.ROOT, _dependency_gates.TESTS)
+        outer, inner = unittest.TestCase(), unittest.TestCase()
+        self.addCleanup(outer.doCleanups)
+        self.addCleanup(inner.doCleanups)
+
+        def scan() -> tuple[list[str], dict[tuple[str, str], frozenset[str]], list[str]]:
+            return ([gate.flag for gate in _dependency_gates.gated_scopes()], _dependency_gates.flag_requirements(),
+                    sorted(_dependency_gates._suite_readings()[module]))
+
+        def misses() -> list[int]:
+            return [getattr(_dependency_gates, name).cache_info().misses for name in readers]
+
+        root = suite(outer, {'test_gated.py': flag.format('HAS_OUTER')})
+        for name, reader in found.items():
+            with self.subTest(reader=name):
+                empty = getattr(_dependency_gates, name)
+                self.assertIsNot(empty, reader)
+                self.assertEqual((empty.__wrapped__, empty.cache_info().currsize, empty.cache_info().maxsize),
+                                 (reader.__wrapped__, 0, reader.cache_info().maxsize))
+        before = scan()
+        suite(inner, {'test_gated.py': flag.format('HAS_INNER')})
+        within = scan()
+        inner.doCleanups()
+        self.assertEqual((_dependency_gates.ROOT, _dependency_gates.TESTS), (root, root / 'tests'))
+        missed = misses()
+        after = scan()
+        self.assertEqual(misses(), missed)
+        outer.doCleanups()
+        self.assertEqual((_dependency_gates.ROOT, _dependency_gates.TESTS), roots)
+        for name, reader in found.items():
+            with self.subTest(reader=name):
+                self.assertIs(getattr(_dependency_gates, name), reader)
+        self.assertEqual((before, within, after), tuple(([name], {(module, name): frozenset({'furo'})}, [name])
+                                                        for name in ('HAS_OUTER', 'HAS_INNER', 'HAS_OUTER')))
 
     def test_a_percent_target_raises_only_where_whatever_it_cannot_spell_holds_would(self) -> None:
         """A string target built by ``%`` names nothing only where it raises whatever holds what this scan cannot
