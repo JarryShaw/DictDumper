@@ -61,7 +61,7 @@ def _name(cls: type) -> str:
 
 
 def _target(cls: type) -> str:
-    """The ``click`` target of the entry of ``cls`` from :data:`PAGE`, for a class a module of a subpackage defines."""
+    """The ``click`` target of the entry of ``cls`` from :data:`PAGE`, for a class defined outside an ``__init__``."""
     return f'{cls.__module__.removeprefix("dictdumper.").replace(".", "/")}.html#{_name(cls)}'
 
 
@@ -174,7 +174,8 @@ class DiagramTests(unittest.TestCase):
         diagram behind the code."""
         docs()
         charts = flowcharts(PAGE)
-        self.assertEqual(len(charts), 1, f'draw the class hierarchy on {PAGE.name} as one Mermaid flowchart')
+        where = PAGE.relative_to(SOURCE_DIR).as_posix()
+        self.assertEqual(len(charts), 1, f'draw the class hierarchy on {where} as one Mermaid flowchart')
         self.assertEqual(faults(charts[0], hierarchy(), entries(PAGE, SOURCE_DIR)), [])
 
 

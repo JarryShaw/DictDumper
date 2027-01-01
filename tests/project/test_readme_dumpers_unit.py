@@ -133,7 +133,7 @@ def dead(text: str, source: pathlib.Path) -> list[str]:
         names = [title['title'] for title in TITLE.finditer(body)] + TARGET.findall(body)
         ids = {section_id(each) for each in names}
         if anchor and anchor not in ids:
-            found.append(f'{url}: names no section or target on {page.name}')
+            found.append(f'{url}: names no section or target on {page.relative_to(source).as_posix()}')
     return found
 
 

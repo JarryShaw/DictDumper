@@ -87,11 +87,18 @@ def declared() -> dict[str, list[str]]:
     return found
 
 
+def sphinx_project(path: pathlib.Path = SOURCE / 'conf.py') -> None:
+    """Skip the caller where ``path`` and :file:`.github/` are both missing, as in the source distribution; a
+    checkout without ``path`` runs it, and fails."""
+    if not path.is_file() and not _workflows.WORKFLOWS.is_dir():
+        raise unittest.SkipTest(f'{path.relative_to(ROOT).as_posix()} is not shipped in the source distribution')
+
+
 class TestTheModulePages(unittest.TestCase):
 
     def setUp(self) -> None:
-        checkout()
-        self.assertTrue(SOURCE.is_dir(), f'{SOURCE.relative_to(ROOT)} is missing')
+        sphinx_project()
+        self.assertTrue((SOURCE / 'conf.py').is_file(), 'docs/source/conf.py is missing')
 
     def test_every_directive_names_a_module(self) -> None:
         self.assertEqual(sorted(documented() - modules()), [], 'a dangling target: fix the directive')
@@ -104,6 +111,10 @@ class TestTheModulePages(unittest.TestCase):
         want = {page(module).relative_to(SOURCE).as_posix(): [module] for module in sorted(modules())}
         self.assertEqual(declared(), want, 'move the page, or its module directive, to where the package has it')
 
+
+class TestThePagePath(unittest.TestCase):
+    """Reads only :file:`dictdumper/`, so it runs in the source distribution too."""
+
     def test_a_page_path_mirrors_the_package(self) -> None:
         self.assertEqual([page(module).relative_to(SOURCE).as_posix()
                           for module in ('dictdumper', 'dictdumper.formats', 'dictdumper.formats.json')],
@@ -112,10 +123,8 @@ class TestTheModulePages(unittest.TestCase):
 
 class TestTheConfiguration(unittest.TestCase):
 
-    def setUp(self) -> None:
-        checkout()
-
     def test_every_inventory_fetch_is_bounded(self) -> None:
+        sphinx_project()
         tree = ast.parse((SOURCE / 'conf.py').read_text(encoding='utf-8'))
         (bound,) = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
                     and any(isinstance(target, ast.Name) and target.id == 'intersphinx_timeout'
@@ -125,6 +134,7 @@ class TestTheConfiguration(unittest.TestCase):
         self.assertTrue(math.isfinite(bound) and bound > 0, f'intersphinx_timeout = {bound!r} bounds nothing')
 
     def test_the_extra_names_what_the_build_pins(self) -> None:
+        sphinx_project(REQUIREMENTS)
         pins: set[str] = set()
         for line in REQUIREMENTS.read_text(encoding='utf-8').splitlines():
             if line.strip() and not line.lstrip().startswith('#'):

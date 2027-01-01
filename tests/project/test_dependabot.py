@@ -231,7 +231,8 @@ class TestPyUpOpensNoUpdates(unittest.TestCase):
     """PyUp's update pull requests are off, and nothing in its file turns one back on."""
 
     def setUp(self) -> None:
-        checkout()
+        if not PYUP.is_file() and not _workflows.WORKFLOWS.is_dir():
+            raise unittest.SkipTest(f'{PYUP.name} is not shipped in the source distribution')
         self.assertTrue(PYUP.is_file(), f'{PYUP.name} is missing, so PyUp runs on its defaults')
         self.config = _workflows.loads(PYUP.read_text(encoding='utf-8'))
 
