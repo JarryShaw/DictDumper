@@ -11,15 +11,16 @@ rebuilt, against its own type and ``repr``, and a key or a block name against th
 
 """
 
+from __future__ import annotations
+
 import contextlib
 import datetime
 import decimal
 import math
 import os
 import re
-import tomllib
+import sys
 import unittest
-import warnings
 from typing import Any
 from unittest import mock
 
@@ -28,10 +29,17 @@ from dictdumper.dumper import Dumper
 from dictdumper.formats.toml import TOML
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
-                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, dict_entry_replaced, frozen, golden_blocks, load_json,
-                            make_tempdir, read_bytes, read_text, rebuild, thawed, written_alike)
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, UTC, catch_warnings, dict_entry_replaced, frozen,
+                            golden_blocks, load_json, make_tempdir, read_bytes, read_text, rebuild, thawed,
+                            written_alike)
 from tests.test_json_unit import DATE_TEXTS, JSON_STRINGS, dated
 from tests.test_plist_unit import NONE_RECORD
+
+# NOTE: the standard library reads TOML from Python 3.11, and ``tomli``, the project it came from, before it (#639).
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 #: Strings TOML would read as another type, or not at all, written bare, each read back as itself.
 LOOKALIKES = ['true', 'false', 'nan', 'inf', '-inf', '+inf', '1', '-1', '1e3', '0x1F', '0o17', '0b1', '1_000',
@@ -135,7 +143,7 @@ class TestTOMLFile(unittest.TestCase):
         bare where TOML reads it so; an array, and a table in one, inline; each value one space after its ``=``."""
         dumper = dictdumper.TOML(self.path)
         dumper({'t': {'u': 1}, 'a': [{'b': 1}, {}], 'c d': [1, {'e': [], 'f': {}}], 'g': None, 'h': [], 's': 'v',
-                'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=datetime.UTC),
+                'k': True, 'd': datetime.date(2020, 1, 31), 'z': datetime.time(1, 2, 3, tzinfo=UTC),
                 'K_9-z': 1, 'f': False}, name='x')
         dumper({}, name='Frame 2')
         self.assertEqual(read_text(self.path), '[x]\n"c d" = [ 1, { e = [], f = {} } ]\nh = []\ns = "v"\nk = true\n'
@@ -156,7 +164,7 @@ class TestTOMLFile(unittest.TestCase):
         dumper = dictdumper.TOML(self.path)
         written, names = b'', []
         for name, value in golden_blocks():
-            with warnings.catch_warnings(record=True, action='always') as caught:
+            with catch_warnings(record=True, action='always') as caught:
                 dumper(value, name=name)
             names.append(name)
             with self.subTest(name=name):
@@ -179,7 +187,7 @@ class TestTOMLFile(unittest.TestCase):
         block = {'a': None, 'b': [None, 1, None], 'c': {'d': None}, 'e': [{'f': None}], 'g': [None], 'h': [[None]],
                  'i': {'j': [None, {'k': None}]}, 'x y': None, 't': [{'u': 1}, None, {'v': None}],
                  'w': [1, {'z': None}]}
-        with warnings.catch_warnings(action='error'):
+        with catch_warnings(action='error'):
             dictdumper.TOML(self.path)(block, name='block')
         self.assertEqual(load(self.path), {'block': recorded(block)})
         self.assertEqual(rebuild(load(self.path)['block']), block)
@@ -318,7 +326,7 @@ class TestTOMLFile(unittest.TestCase):
             dictdumper.TOML(self.path)({text: [text]}, name=text)
         self.assertEqual(caught.filename, __file__)
         self.assertEqual(load(self.path), {safe: {safe: [safe]}})
-        with warnings.catch_warnings(action='error'):
+        with catch_warnings(action='error'):
             dictdumper.TOML(self.path)({safe: safe}, name='plain')
         with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate'):
             dictdumper.TOML(self.path)({'v': '\ud800'}, name='one')
@@ -328,7 +336,7 @@ class TestTOMLFile(unittest.TestCase):
                 return 'Masked()'
 
         masked = 'a' + chr(0xD800)
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             dictdumper.TOML(self.path)({'v': Masked(masked)}, name='masked')
         self.assertEqual(len(caught), 1)
         self.assertRegex(str(caught[0].message), re.escape(f'TOML text {masked!r} holds'))
@@ -349,7 +357,7 @@ class TestTOMLFile(unittest.TestCase):
         that the text holds a surrogate, in a value, a key and a block name alike (#596)."""
         text = 'a' + chr(0xD83D) + chr(0xDE00) + 'b'
         safe = text.encode('ascii', 'backslashreplace').decode()
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             dictdumper.TOML(self.path)({text: [text]}, name=text)
         self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
         self.assertEqual({str(item.message) for item in caught},
@@ -498,11 +506,11 @@ class TestTOMLFile(unittest.TestCase):
                  ({1: None, '1': 2}, 'other', f'{key} 1'), ({'1': 2, 1: None}, 'other', f'{key} 1'),
                  ({1: None, '1': None}, 'other', f'{key} 1')]
         for block, name, message in cases:
-            with (self.subTest(block=block, name=name),
-                  warnings.catch_warnings(action='ignore', category=UnicodeWarning)):
-                with self.assertRaisesRegex(ValueError, f'^TOML defines a {re.escape(message)} already$'):
-                    dumper(block, name=name)
-                self.assertEqual(read_bytes(self.path), written)
+            with self.subTest(block=block, name=name):
+                with catch_warnings(action='ignore', category=UnicodeWarning):
+                    with self.assertRaisesRegex(ValueError, f'^TOML defines a {re.escape(message)} already$'):
+                        dumper(block, name=name)
+                    self.assertEqual(read_bytes(self.path), written)
         self.assertEqual(load(self.path), {'1': {'a': 1}})
 
     def test_hooks_and_registry(self) -> None:

@@ -4,15 +4,17 @@ other cases are in ``tests.test_json_unit`` and ``tests.test_plist_unit``.
 
 """
 
+from __future__ import annotations
+
 import enum
 import json
 import unittest
-import warnings
 from collections.abc import Iterator
-from typing import Self, SupportsIndex
+from typing import SupportsIndex
 from xml.sax.saxutils import escape  # nosec: B406 # escape() quotes text and parses no XML
 
 from dictdumper.utilities.escape import encode_string, encode_xml, escape_key
+from tests._support import Self, catch_warnings
 
 
 class Escaping(str):
@@ -90,7 +92,7 @@ class TestStrSubclasses(unittest.TestCase):
         escaped = 'a\\u0000b'
         for value in (Representing(text), Spelt(Representing(text))):
             with self.subTest(type=type(value).__name__):
-                with warnings.catch_warnings(record=True, action='always') as caught:
+                with catch_warnings(record=True, action='always') as caught:
                     self.assertEqual(escape_key(value), escaped)
                 self.assertEqual(len(caught), 1)
                 self.assertIs(caught[0].category, UnicodeWarning)

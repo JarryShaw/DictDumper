@@ -4,13 +4,18 @@
 compares each step against ``tests/fixtures/<format>/``. After an intended
 output change, ``python -m tests._support`` rewrites the golden files from the
 current dumpers; review the diff before committing it. ``BASH_STARTUP`` and
-``bash_argv`` are :mod:`tests._bash`'s.
+``bash_argv`` are :mod:`tests._bash`'s. The helpers after them port what the tests
+use of a Python newer than 3.8, each taking the standard library's own where the
+interpreter has it (#639).
 
 """
+
+from __future__ import annotations
 
 import array
 import builtins
 import collections
+import contextlib
 import datetime
 import decimal
 import enum
@@ -23,18 +28,66 @@ import pathlib
 import plistlib
 import shutil
 import struct
+import sys
 import tempfile
 import types
 import unittest
 import uuid
-import zoneinfo
-from collections.abc import Callable
-from typing import Any, Self
+import warnings
+from collections.abc import Callable, Iterator
+from typing import Any, TypeVar
 
 import dictdumper
 # NOTE: a project pin imports these from tests._bash, since importing this module
 # imports dictdumper, which makes the pin none (#252).
 from tests._bash import BASH_STARTUP, bash_argv
+
+#: A context manager's type, for :func:`enter_context`.
+_T = TypeVar('_T')
+
+# NOTE: each name is the standard library's own from the Python that added it, and a port before it (#639).
+if sys.version_info >= (3, 11):
+    from typing import Self
+
+    UTC = datetime.UTC
+    StrEnum = enum.StrEnum
+    catch_warnings = warnings.catch_warnings
+
+    def enter_context(test: unittest.TestCase, manager: contextlib.AbstractContextManager[_T]) -> _T:
+        """Enter ``manager`` and exit it once ``test`` finishes."""
+        return test.enterContext(manager)
+else:
+    from typing_extensions import Self
+
+    UTC = datetime.timezone.utc
+
+    class StrEnum(str, enum.Enum):
+        """A ``str`` enumeration whose member's ``str()`` is its value, as :class:`enum.StrEnum`'s."""
+
+        __str__ = str.__str__  # type: ignore[assignment]
+
+    @contextlib.contextmanager
+    def catch_warnings(*, record: bool = False, action: str | None = None, category: type[Warning] = Warning,
+                       lineno: int = 0, append: bool = False) -> Iterator[list[warnings.WarningMessage] | None]:
+        """:class:`warnings.catch_warnings`, applying ``action`` on entry as it does from Python 3.11."""
+        with warnings.catch_warnings(record=record) as caught:
+            if action is not None:
+                warnings.simplefilter(action, category, lineno, append)  # type: ignore[arg-type]
+            yield caught
+
+    def enter_context(test: unittest.TestCase, manager: contextlib.AbstractContextManager[_T]) -> _T:
+        """Enter ``manager`` and exit it once ``test`` finishes, as ``test.enterContext()`` does from Python 3.11."""
+        result = type(manager).__enter__(manager)
+        test.addCleanup(type(manager).__exit__, manager, None, None, None)
+        return result
+
+if sys.version_info >= (3, 9):
+    import zoneinfo
+else:
+    from backports import zoneinfo
+
+#: An IPv6 address with a scope, which :mod:`ipaddress` reads from Python 3.9, and without one before it.
+IPV6_ADDRESS = 'fe80::1%eth0' if sys.version_info >= (3, 9) else 'fe80::1'
 
 #: Directory holding the golden files, one subdirectory per format.
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
@@ -138,7 +191,7 @@ class Part(float):
 #: alike, since each is a ``str`` or a number (#248).
 MIXIN_MEMBERS = {
     'str_mixin': Text.B,
-    'str_enum': enum.StrEnum('Name', {'B': 'b'}).B,
+    'str_enum': StrEnum('Name', {'B': 'b'}).B,
     'int_mixin': Number.A,
     'int_enum': enum.IntEnum('Code', {'A': 1}).A,
     'int_flags': Bits.A | Bits.B,
@@ -271,7 +324,7 @@ ATOMS = {
     'pure_windows_path': pathlib.PureWindowsPath('C:/a/b'),
     'path': pathlib.Path('a/b'),
     'ipv4_address': ipaddress.IPv4Address('192.0.2.1'),
-    'ipv6_address': ipaddress.IPv6Address('fe80::1%eth0'),
+    'ipv6_address': ipaddress.IPv6Address(IPV6_ADDRESS),
     'ipv4_network': ipaddress.IPv4Network('192.0.2.0/24'),
     'ipv6_network': ipaddress.IPv6Network('2001:db8::/32'),
     'ipv4_interface': ipaddress.IPv4Interface('192.0.2.1/24'),
@@ -466,7 +519,7 @@ def golden_path(fmt: str, step: int) -> str:
 
 def make_tempdir(test: unittest.TestCase) -> str:
     """Create a temporary directory, removed once ``test`` finishes."""
-    return test.enterContext(tempfile.TemporaryDirectory())
+    return enter_context(test, tempfile.TemporaryDirectory())
 
 
 def read_text(path: str) -> str:

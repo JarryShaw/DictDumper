@@ -10,6 +10,8 @@ gives, on ``JSONL`` and on a subclass replacing the dict entry, against the file
 
 """
 
+from __future__ import annotations
+
 import json
 import math
 import os
