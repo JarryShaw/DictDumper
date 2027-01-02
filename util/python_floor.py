@@ -19,16 +19,16 @@ runs only where ``below`` is not ``true``, and every later step waits on the
 install's ``outcome``, so the rest of the leg is skipped and the job succeeds. A
 tree with no ``requires-python`` has no floor.
 
-It fails open: where the floor cannot be read -- no ``packaging`` imports,
-:file:`pyproject.toml` is missing, unreadable or not TOML, or its
-``requires-python`` is no specifier -- it writes one ``::warning`` naming what
-could not be read, sets ``below=false`` and exits 0, so the install runs as it
-would without this step, and no leg is failed by the helper itself.
+It fails open: where the floor cannot be read -- no TOML reader or no
+``packaging`` imports, :file:`pyproject.toml` is missing, unreadable or not TOML,
+or its ``requires-python`` is no specifier -- it writes one ``::warning`` naming
+what could not be read, sets ``below=false`` and exits 0, so the install runs as
+it would without this step, and no leg is failed by the helper itself.
 
 It runs before anything is installed, on every interpreter a matrix holds, so it
 keeps to the floor of :file:`util/` (:file:`tests/_util_floors.py`) and takes
-``packaging`` where the interpreter has it, and otherwise the copy pip vendors,
-which setup-python leaves on every leg.
+:mod:`tomllib` and ``packaging`` where the interpreter has them, and otherwise the
+copies pip vendors, which setup-python leaves on every leg.
 
 """
 
@@ -38,14 +38,17 @@ import argparse
 import os
 import pathlib
 import sys
-import tomllib
+from typing import TYPE_CHECKING
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
     from util import _actions
 
-__all__ = ['PYPROJECT', 'TITLE', 'UNREAD_TITLE', 'Unreadable', 'requires_python', 'running_version',
+if TYPE_CHECKING:
+    from typing import Any
+
+__all__ = ['PYPROJECT', 'TITLE', 'UNREAD_TITLE', 'Unreadable', 'load', 'requires_python', 'running_version',
            'below_floor', 'main']
 
 #: The file the floor is read from, under the checkout's root.
@@ -60,12 +63,25 @@ class Unreadable(Exception):
     """The floor could not be read; the message says what."""
 
 
+def load(text: str, path: str = PYPROJECT) -> dict[str, Any]:
+    """``text``, read from ``path``, as TOML, through :mod:`tomllib` or, below 3.11, the ``tomli`` pip vendors."""
+    # pylint: disable=import-outside-toplevel
+    try:
+        import tomllib
+    except ImportError:  # below 3.11: the tomli pip vendors
+        try:
+            from pip._vendor import tomli as tomllib  # type: ignore[no-redef]
+        except ImportError as error:
+            raise Unreadable('neither tomllib nor the tomli pip vendors imports') from error
+    try:
+        return tomllib.loads(text)
+    except ValueError as error:  # tomllib.TOMLDecodeError
+        raise Unreadable(f'{path} is not TOML: {error}') from error
+
+
 def requires_python(text: str, path: str = PYPROJECT) -> str | None:
     """``[project] requires-python`` of ``text``, read from ``path``, or :data:`None` where it has none."""
-    try:
-        project = tomllib.loads(text).get('project', {})
-    except tomllib.TOMLDecodeError as error:
-        raise Unreadable(f'{path} is not TOML: {error}') from error
+    project = load(text, path).get('project', {})
     spec = project.get('requires-python') if isinstance(project, dict) else None
     return (spec.strip() or None) if isinstance(spec, str) else None
 

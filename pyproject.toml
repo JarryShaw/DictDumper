@@ -19,10 +19,11 @@ maintainers = [
 ]
 license = "BSD-3-Clause"
 license-files = [ "LICENSE" ]
-# 1.0.0 supports CPython 3.11-3.15 and PyPy 3.12 only (#126); an older
-# interpreter pins ``dictdumper<1``. No upper bound: a cap here is copied into
-# the metadata of every project that depends on this one.
-requires-python = ">=3.11"
+# The oldest Python whose parser reads the code, dictdumper.utilities.compat
+# porting what its standard library lacks (#639); the classifiers claim the
+# supported tier alone (#638). No upper bound: a cap here is copied into the
+# metadata of every project that depends on this one.
+requires-python = ">=3.8"
 description = "DictDumper: stream formatted output dumper"
 readme = "README.md"
 keywords = [ "formatting", "dumper", "stream" ]
@@ -49,7 +50,11 @@ classifiers = [
     "Topic :: Utilities",
     "Typing :: Typed",
 ]
-dependencies = []
+dependencies = [
+    # What dictdumper.utilities.compat ports from a newer standard library.
+    "typing-extensions; python_version < '3.11'",
+    "backports.zoneinfo; python_version < '3.9'",
+]
 
 [project.urls]
 homepage = "https://jarryshaw.github.io/DictDumper/"
@@ -91,6 +96,8 @@ test = [
     # ``util/wheel_rename.py`` retags through ``python -m wheel tags``, and its
     # tests run it.
     "wheel",
+    # The tests read TOML with ``tomllib``, which is 3.11's.
+    "tomli; python_version < '3.11'",
     # Windows has no time zone database, and the tests build zones by key, which
     # ``zoneinfo`` then reads from this package.
     "tzdata; sys_platform == 'win32'",

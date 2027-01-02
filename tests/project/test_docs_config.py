@@ -24,11 +24,15 @@ import math
 import pathlib
 import re
 import shlex
-import tomllib
 import unittest
 
 from tests import _workflows
 from tests.project.test_python_versions import checkout
+
+try:
+    import tomllib
+except ImportError:  # below 3.11, where a KTLO leg imports this module (#639)
+    import tomli as tomllib
 
 ROOT = _workflows.ROOT
 PACKAGE = ROOT / 'dictdumper'

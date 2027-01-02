@@ -43,7 +43,6 @@ import subprocess  # nosec: B404
 import sys
 import tempfile
 import textwrap
-import tomllib
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -51,6 +50,11 @@ from unittest import mock
 from tests import _workflows
 from tests._bash import bash_argv
 from tests.project.test_sync_develop import BASH, CHECK_ENV, CHECK_STEP, MINT_STEP, evaluate_condition
+
+try:
+    import tomllib
+except ImportError:  # below 3.11, where a KTLO leg imports this module (#639)
+    import tomli as tomllib
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -324,6 +328,12 @@ class _Tree(unittest.TestCase):
                 text, problems = upv.regenerate(path, (ROOT / path).read_text(encoding='utf-8'), facts)
                 self.assertEqual(problems, [])
                 (self.root / path).write_text(text, encoding='utf-8')
+        # The fixtures are written for a floor of 3.11, where no end-of-life version joins.
+        pyproject = self.root / 'pyproject.toml'
+        floor = re.compile(r'^requires-python = "[^"]*"$', re.MULTILINE)
+        text, count = floor.subn('requires-python = ">=3.11"', pyproject.read_text(encoding='utf-8'))
+        self.assertEqual(count, 1)
+        pyproject.write_text(text, encoding='utf-8')
         self.sources = upv.parse_sources(upv.read_sources(FIXTURES))
 
     def status(self, version: str, status: str) -> None:
@@ -466,6 +476,61 @@ class TestTheRules(_Tree):
             ('3.10', {'tier': 'ktlo'}, 'end-of-life, at or above requires-python, with a stable setup-python '
                                        'build for each supported label')])
         self.assertEqual(plan['title'], 'ci(python): 3.10 joins CI as KTLO (#162)')
+
+    def test_an_end_of_life_version_runs_on_the_newest_image_with_a_build_of_it(self) -> None:
+        """#639: where ubuntu-latest may mean an image with no build of it, its ``runner`` names the newest that
+        has one, until every image has one; with none, it is not written."""
+        pyproject = self.root / 'pyproject.toml'
+        pyproject.write_text(pyproject.read_text(encoding='utf-8').replace('">=3.11"', '">=3.9"'), encoding='utf-8')
+        ktlo = ('3.10', None, {'tier': 'ktlo'})
+        plan, _ = self.plan()
+        self.assertEqual([(c['version'], c['before'], c['after']) for c in plan['changes']], [ktlo])
+        self.build('3.9.25', targets=(('linux', '22.04', 'x64'), ('linux', '24.04', 'x64')))
+        plan, texts = self.plan()
+        runner = {'tier': 'ktlo', 'runner': 'ubuntu-24.04'}
+        self.assertEqual([(c['version'], c['before'], c['after']) for c in plan['changes']],
+                         [('3.9', None, runner), ktlo])
+        self.assertEqual(plan['changes'][0]['reason'], 'end-of-life, at or above requires-python, with a stable '
+                                                       'setup-python build for ubuntu-24.04 but not for linux 26.04 '
+                                                       'x64')
+        self.assertIn('"3.9" = { tier = "ktlo", runner = "ubuntu-24.04" }\n"3.10" = { tier = "ktlo" }\n',
+                      texts[upv.TIER_FILE])
+        self.assertEqual(plan['required'], {'remove': [], 'add': []})
+        self.assertIn('| `3.9` | -- | KTLO on `ubuntu-24.04` |', upv.describe_plan(plan, ('success', []), ''))
+        # Once ubuntu-latest has a build of it, the runner goes.
+        (self.root / upv.TIER_FILE).write_text(texts[upv.TIER_FILE], encoding='utf-8')
+        self.build('3.9.26', targets=(('linux', '26.04', 'x64'),))
+        plan, texts = self.plan()
+        self.assertEqual([(c['version'], c['before'], c['after']) for c in plan['changes']],
+                         [('3.9', runner, {'tier': 'ktlo'})])
+        self.assertEqual(plan['title'], 'ci(python): 3.9 runs on ubuntu-latest (#162)')
+        self.assertIn('"3.9" = { tier = "ktlo" }\n', texts[upv.TIER_FILE])
+        # With no build on any image, it leaves.
+        (self.root / upv.TIER_FILE).write_text(texts[upv.TIER_FILE], encoding='utf-8')
+        self.drop_builds('3.9', 'linux')
+        plan, _ = self.plan()
+        self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']], [
+            ('3.9', None, 'end-of-life, and setup-python has no stable build of it for linux 26.04 x64, nor for any '
+                          'hosted Ubuntu image')])
+
+    def test_each_checked_in_ktlo_version_runs_where_setup_python_builds_it(self) -> None:
+        """#639: a KTLO CPython version the checked-in file names no ``runner`` for has a build recorded for each
+        supported label, and one it names a runner for has one on that image, so dropping 3.8's runner fails. The
+        manifest fixture starts at 3.10, so 3.8's and 3.9's builds are PyPCAPKit's fixture's of the same source,
+        which records neither for 26.04."""
+        self.build('3.8.18', targets=(('linux', '20.04', 'x64'), ('linux', '22.04', 'x64'), ('linux', '24.04', 'x64')))
+        self.build('3.9.25', targets=(('linux', '22.04', 'x64'), ('linux', '24.04', 'x64')))
+        builds = upv.cpython_builds(self.sources['manifest'])
+        images = upv.parse_images(self.sources['runner-images'])
+        targets = upv.Context(self.sources, images, upv.workflow_labels(upv.load_workflows(ROOT))).targets()
+        [arch] = {target.arch for target in targets if target.platform == 'linux'}
+        runners = {label: upv.target_of(image) for image, label in upv.runner_images(images, arch)}
+        for version, entry in upv.pv.load(ROOT / upv.TIER_FILE)['versions']['cpython'].items():
+            runner = entry.get('runner')
+            if entry['tier'] == 'ktlo':
+                with self.subTest(version=version, runner=runner):
+                    where = targets if runner is None else [runners[runner]]
+                    self.assertTrue(upv.has(builds, version, where), 'no build of it is recorded where it runs')
 
     def test_a_gap_is_left_for_a_hand_edit(self) -> None:
         """A span cannot say a version in its middle is gone, so the sentence is not rewritten."""
@@ -690,6 +755,25 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         jobs = {'both': {'runs-on': 'ubuntu-latest', 'steps': [{'id': 'v', 'run': upv.SCRIPT_STEP}, *setup]}}
         self.assertEqual(upv.workflow_labels({'w.yml': {'jobs': jobs}}), {'supported': ['ubuntu-latest'], 'latest': []})
 
+    def test_a_runs_on_falling_back_to_a_label_counts_that_label(self) -> None:
+        """#639: ``matrix.os`` there is a KTLO version's ``runner``, which Python Versions checks by itself."""
+        setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}]
+        jobs = {'tests': {'runs-on': "${{ matrix.os || 'ubuntu-22.04' }}", 'steps': setup}}
+        self.assertEqual(upv.workflow_labels({'w.yml': {'jobs': jobs}}), {'supported': ['ubuntu-22.04'], 'latest': []})
+
+    def test_a_runner_is_the_newest_ubuntu_image_of_the_architecture_with_a_build(self) -> None:
+        """#639: by its ``ubuntu-YY.04`` label, which ``ubuntu-slim`` and a ``-latest`` label are not."""
+        images = upv.parse_images(self.TABLE)
+        self.assertEqual([(image.version, label) for image, label in upv.runner_images(images, 'x64')],
+                         [('28.04', 'ubuntu-28.04'), ('26.04', 'ubuntu-26.04'), ('24.04', 'ubuntu-24.04')])
+        self.assertEqual([label for _, label in upv.runner_images(images, 'arm64')], [])
+        linux = [upv.Target('linux', '26.04', 'x64'), upv.Target('darwin', None, 'arm64')]
+        builds = {'3.9': {upv.Target('linux', '24.04', 'x64'): True, upv.Target('linux', '26.04', 'x64'): False}}
+        self.assertEqual(upv.newest_runner(builds, '3.9', images, linux), 'ubuntu-24.04')
+        self.assertIsNone(upv.newest_runner(builds, '3.8', images, linux))
+        with self.assertRaisesRegex(ValueError, re.escape("no one Linux architecture, but ['arm64', 'x64']")):
+            upv.newest_runner(builds, '3.9', images, linux + [upv.Target('linux', '26.04', 'arm64')])
+
     def test_a_runs_on_expression_is_refused_by_name(self) -> None:
         """Beside a job it can read, too: left out, its runner's builds would go unchecked."""
         setup = [{'uses': 'actions/setup-python@x', 'with': {'python-version': '${{ matrix.python-version }}'}}]
@@ -789,11 +873,11 @@ class TestTheImageTableAndTheLabels(unittest.TestCase):
         (root / upv.TIER_FILE).write_text('latest = "3.14"\n\n[versions.cpython]\n"3.14" = { tier = "supported" }\n\n'
                                           '[versions.pypy]\n"pypy3.12" = { tier = "supported" }\n', encoding='utf-8')
         # The images and the labels compute_plan reads from the tree, as the context above holds them.
-        with (mock.patch.object(upv, 'parse_images', return_value=images),
-              mock.patch.object(upv, 'load_workflows', return_value={}),
-              mock.patch.object(upv, 'workflow_labels', return_value=labels),
-              self.assertRaisesRegex(ValueError, 'no version would be supported')):
-            upv.compute_plan(root, sources)
+        with mock.patch.object(upv, 'parse_images', return_value=images):
+            with mock.patch.object(upv, 'load_workflows', return_value={}):
+                with mock.patch.object(upv, 'workflow_labels', return_value=labels):
+                    with self.assertRaisesRegex(ValueError, 'no version would be supported'):
+                        upv.compute_plan(root, sources)
 
 
 class TestTheDescription(unittest.TestCase):
@@ -1246,9 +1330,9 @@ class TestTheCommands(_Tree):
             with self.subTest(committer=committer, reads=reads, opened=opened):
                 read = mock.Mock(side_effect=reads)
                 lookup = mock.Mock(return_value=committer)
-                with (mock.patch.object(upv, 'app_committer', lookup), mock.patch.object(upv, 'proposed', read),
-                      mock.patch.object(upv, 'open_pull_requests', return_value=opened)):
-                    found, printed = self.update()
+                with mock.patch.object(upv, 'app_committer', lookup), mock.patch.object(upv, 'proposed', read):
+                    with mock.patch.object(upv, 'open_pull_requests', return_value=opened):
+                        found, printed = self.update()
                 self.assertEqual(found, status, printed)
                 self.assertEqual(self.outputs()['publish'], publish)
                 self.assertEqual(read.call_args_list, calls)
@@ -1751,10 +1835,10 @@ class TestTheGitAndGhChecks(unittest.TestCase):
     def test_a_repository_that_names_none_is_refused_by_name(self) -> None:
         for env in ({}, {'GITHUB_REPOSITORY': 'x'}, {'GITHUB_REPOSITORY': 'a/b/c'}):
             repo = env.get('GITHUB_REPOSITORY', '')
-            with (self.subTest(repo=repo), self.environ(**env),
-                  self.assertRaisesRegex(RuntimeError, '^' + re.escape(f'$GITHUB_REPOSITORY {repo!r} names no '
-                                                                       'repository') + '$')):
-                upv.repository()
+            with self.subTest(repo=repo), self.environ(**env):
+                with self.assertRaisesRegex(RuntimeError, '^' + re.escape(f'$GITHUB_REPOSITORY {repo!r} names no '
+                                                                          'repository') + '$'):
+                    upv.repository()
         with self.environ(GITHUB_REPOSITORY=REPO):
             self.assertEqual(upv.repository(), REPO)
 
@@ -1772,9 +1856,9 @@ class TestTheAppCommitter(unittest.TestCase):
                                  'dictdumper-release[bot]@users.noreply.github.com')
 
     def test_update_reads_the_bots_login_by_its_id(self) -> None:
-        with (mock.patch.dict(os.environ, {'APP_BOT_ID': '42'}),
-              mock.patch.object(upv, 'gh', return_value='dictdumper-release[bot]\n') as gh):
-            self.assertEqual(upv.app_committer(), '42+dictdumper-release[bot]@users.noreply.github.com')
+        with mock.patch.dict(os.environ, {'APP_BOT_ID': '42'}):
+            with mock.patch.object(upv, 'gh', return_value='dictdumper-release[bot]\n') as gh:
+                self.assertEqual(upv.app_committer(), '42+dictdumper-release[bot]@users.noreply.github.com')
         self.assertEqual(gh.call_args_list, [mock.call('api', 'user/42', '--jq', '.login')])
 
     def test_with_no_bot_id_only_the_trailer_counts(self) -> None:
@@ -1789,10 +1873,11 @@ class TestTheAppCommitter(unittest.TestCase):
 
     def test_a_login_that_is_no_app_bot_is_refused_by_name(self) -> None:
         for login in ('octocat', '[bot]', 'a b[bot]', ''):
-            with (self.subTest(login=login), mock.patch.dict(os.environ, {'APP_BOT_ID': '42'}),
-                  mock.patch.object(upv, 'gh', return_value=login + '\n'),
-                  self.assertRaisesRegex(ValueError, '^' + re.escape(f'user 42 is {login!r}, not an App bot') + '$')):
-                upv.app_committer()
+            with self.subTest(login=login), mock.patch.dict(os.environ, {'APP_BOT_ID': '42'}):
+                with mock.patch.object(upv, 'gh', return_value=login + '\n'):
+                    with self.assertRaisesRegex(ValueError,
+                                                '^' + re.escape(f'user 42 is {login!r}, not an App bot') + '$'):
+                        upv.app_committer()
 
 
 class TestFetching(unittest.TestCase):

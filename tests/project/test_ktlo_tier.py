@@ -5,24 +5,32 @@ Ported from PyPCAPKit's :file:`tests/project/test_python_floor_3699.py`,
 less their engine, conda and release cases. Pinned here:
 
 * :file:`util/python_floor.py` reads ``requires-python`` as pip does, through the
-  ``packaging`` pip vendors too, sets ``below`` and fails open;
+  ``packaging`` and the ``tomli`` pip vendors too, sets ``below`` and fails open;
 * :file:`util/leg_summary.py` warns of each failed step, and of nothing else;
+* :file:`util/ktlo_install.py` installs ``[project] dependencies`` and each extra named,
+  as written, on the leg's own interpreter, and refuses what it cannot read before pip
+  runs (#639);
 * no gating job of Unit Tests waits on ``test-ktlo``, whose steps are ``test``'s, by
   YAML alias, with the job-level backstop, and no required context names a KTLO leg;
 * an empty tier skips ``test-ktlo``, as Actions rejects a matrix with no legs, while
   Compat's KTLO legs join a supported axis the version file never leaves empty;
-* a KTLO leg annotates at ``warning`` and a supported leg at ``error``;
+* a KTLO leg annotates at ``warning`` and a supported leg at ``error``, and runs on its
+  version's ``runner`` where the version file names one, as ``os`` (#639);
 * in ``test`` and ``compatibility``, each step that can fail continues on error on a
   KTLO leg, the floor step runs before the install, which waits on it, and the ``KTLO
-  summary`` ends the leg, before the job summary's copy.
+  summary`` ends the leg, before the job summary's copy;
+* a KTLO leg's install runs :file:`util/ktlo_install.py`, ``test``'s with the ``test``
+  extra, and builds nothing, while a supported leg installs the checkout (#639).
 
 """
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import pathlib
+import shutil
 import subprocess  # nosec: B404
 import sys
 import tempfile
@@ -31,8 +39,9 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._bash import bash_argv
 from tests.project.test_python_versions import FIXTURE, checkout, toml
-from util import python_floor, python_versions
+from util import ktlo_install, python_floor, python_versions
 from util import update_python_versions as upv
 
 if TYPE_CHECKING:
@@ -40,6 +49,7 @@ if TYPE_CHECKING:
 
 ROOT = _workflows.ROOT
 FLOOR, SUMMARY = ROOT / 'util' / 'python_floor.py', ROOT / 'util' / 'leg_summary.py'
+INSTALL = ROOT / 'util' / 'ktlo_install.py'
 LEG = 'Python 3.11 (KTLO, non-blocking)'
 KTLO = '${{ matrix.ktlo == true }}'
 #: The jobs holding KTLO legs, and the steps that need no ``continue-on-error``: an echo, the coverage
@@ -47,6 +57,14 @@ KTLO = '${{ matrix.ktlo == true }}'
 JOBS = (('unit-tests.yml', 'test'), ('python-compatibility.yml', 'compatibility'))
 EXEMPT = {'Skip on a docs-only or test-only diff', "Record the tests' outcome", 'Upload coverage data', 'KTLO summary',
           'Name the job summary', 'Upload the job summary'}
+#: What each job's install step runs, past the interpreter, on a KTLO leg and on a supported one (#639).
+INSTALLS = {'test': ('util/ktlo_install.py test', '-m pip install -e .[test]'),
+            'compatibility': ('util/ktlo_install.py', '-m pip install -e .')}
+#: A stand-in ``python``, first on the step's ``PATH``, which logs each call's arguments as a line of ``$CALLS``.
+LOGGING_PYTHON = '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$CALLS"\n'
+#: A :file:`pyproject.toml` holding requirements with markers, in the project table and two extras.
+REQUIRING = ('[project]\nname = "x"\ndependencies = ["a>=1", "b; python_version < \'3.9\'"]\n\n'
+             '[project.optional-dependencies]\ntest = ["c", "d; sys_platform == \'win32\'"]\ndocs = ["e"]\n')
 
 
 def run(script: pathlib.Path, *argv: str, **env: str) -> tuple[subprocess.CompletedProcess[str], str, str]:
@@ -94,6 +112,18 @@ class TestTheVerdict(unittest.TestCase):
         for text in ('[project]\nname = "x"\n', '[tool.x]\nrequires-python = ">=3.11"\n'):
             self.assertIsNone(python_floor.requires_python(text))
 
+    def test_the_tomli_pip_vendors_reads_it_below_3_11(self) -> None:
+        """#639: a KTLO leg below 3.11 has no :mod:`tomllib`, and nothing installed but pip."""
+        text = '[project]\nrequires-python = ">=3.8"\n'
+        with mock.patch.dict(sys.modules, {'tomllib': None}):
+            self.assertEqual(python_floor.requires_python(text), '>=3.8')
+            with self.assertRaisesRegex(python_floor.Unreadable, 'not TOML'):
+                python_floor.requires_python('not = [toml')
+            with mock.patch.dict(sys.modules, {'pip': None, 'pip._vendor': None, 'pip._vendor.tomli': None}):
+                with self.assertRaisesRegex(python_floor.Unreadable,
+                                            '^neither tomllib nor the tomli pip vendors imports$'):
+                    python_floor.requires_python(text)
+
 
 class TestTheScripts(unittest.TestCase):
 
@@ -133,6 +163,83 @@ class TestTheScripts(unittest.TestCase):
         self.assertEqual((proc.returncode, proc.stdout, summary), (0, f'{LEG}: no step failed.\n', ''))
 
 
+class TestTheInstall(unittest.TestCase):
+    """#639: :file:`util/ktlo_install.py` installs a KTLO leg's requirements as written, building nothing."""
+
+    DEPENDENCIES = ['a>=1', "b; python_version < '3.9'"]
+    TEST = ['c', "d; sys_platform == 'win32'"]
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix='dictdumper-639-')
+        self.addCleanup(tmp.cleanup)
+        self.pyproject = pathlib.Path(tmp.name, 'pyproject.toml')
+
+    def main(self, text: str | None, *argv: str) -> tuple[int, str, str, mock.MagicMock]:
+        """:func:`ktlo_install.main` on ``text`` as :file:`pyproject.toml`, or on none, with pip stood in for."""
+        if text is not None:
+            self.pyproject.write_text(text, encoding='utf-8')
+        out, err, done = io.StringIO(), io.StringIO(), subprocess.CompletedProcess([], 3)
+        with mock.patch.object(ktlo_install.subprocess, 'run', return_value=done) as run, \
+                mock.patch.object(sys, 'stdout', out), mock.patch.object(sys, 'stderr', err):
+            status = ktlo_install.main([*argv, '--pyproject', str(self.pyproject)])
+        return status, out.getvalue(), err.getvalue(), run
+
+    def test_the_dependencies_then_each_extra_as_written(self) -> None:
+        self.assertEqual(ktlo_install.requirements(REQUIRING), self.DEPENDENCIES)
+        self.assertEqual(ktlo_install.requirements(REQUIRING, ('test',)), self.DEPENDENCIES + self.TEST)
+        self.assertEqual(ktlo_install.requirements(REQUIRING, ('docs', 'test')), [*self.DEPENDENCIES, 'e', *self.TEST])
+        self.assertEqual(ktlo_install.requirements('[project]\nname = "x"\n'), [])
+
+    def test_what_it_cannot_read_is_refused(self) -> None:
+        cases = {
+            'no project table': ('[tool.x]\nname = "x"\n', (), '^pyproject.toml has no \\[project\\] table$'),
+            'an extra it does not declare': (REQUIRING, ('cli',), "^pyproject.toml declares no extra 'cli'$"),
+            'no extras at all': ('[project]\nname = "x"\n', ('test',), "^pyproject.toml declares no extra 'test'$"),
+            'dependencies that are no list': ('[project]\ndependencies = "a"\n', (), r'^pyproject.toml \[project\] '
+                                              'dependencies is not a list of requirement strings$'),
+            'an extra holding no string': ('[project.optional-dependencies]\ntest = [1]\n', ('test',),
+                                           "^pyproject.toml extra 'test' is not a list of requirement strings$"),
+            'not TOML': ('not = [toml', (), '^pyproject.toml is not TOML: '),
+        }
+        for label, (text, extras, message) in cases.items():
+            with self.subTest(case=label), self.assertRaisesRegex(ktlo_install.python_floor.Unreadable, message):
+                ktlo_install.requirements(text, extras)
+
+    def test_it_runs_pip_on_its_own_interpreter_and_exits_with_its_status(self) -> None:
+        status, out, err, run = self.main(REQUIRING, 'test')
+        self.assertEqual((status, err), (3, ''))
+        run.assert_called_once_with([sys.executable, '-m', 'pip', 'install', *self.DEPENDENCIES, *self.TEST],
+                                    check=False)
+        self.assertEqual(out.splitlines(), ['Installing, with nothing built:',
+                                            *(f'  {item}' for item in self.DEPENDENCIES + self.TEST)])
+
+    def test_what_it_cannot_read_exits_1_before_pip(self) -> None:
+        for label, text, argv, message in (
+                ('no file', None, (), 'pyproject.toml could not be read: '),
+                ('an extra it does not declare', REQUIRING, ('cli',), "pyproject.toml declares no extra 'cli'")):
+            with self.subTest(case=label):
+                status, out, err, run = self.main(text, *argv)
+                self.assertEqual((status, out), (1, ''))
+                self.assertTrue(err.startswith(f'ktlo_install.py: {self.pyproject.parent}{os.sep}{message}'), err)
+                run.assert_not_called()
+
+    def test_nothing_to_install_runs_no_pip(self) -> None:
+        status, out, err, run = self.main('[project]\nname = "x"\n')
+        self.assertEqual((status, out, err), (0, 'Nothing to install.\n', ''))
+        run.assert_not_called()
+
+    def test_run_as_the_step_runs_it(self) -> None:
+        """By path, from the root, where it imports :file:`util/python_floor.py` as a sibling."""
+        for text, argv, status, stdout, stderr in (
+                ('[project]\nname = "x"\n', (), 0, 'Nothing to install.\n', ''),
+                (REQUIRING, ('cli',), 1, '', f"ktlo_install.py: {self.pyproject} declares no extra 'cli'\n")):
+            self.pyproject.write_text(text, encoding='utf-8')
+            with self.subTest(argv=argv):
+                proc = subprocess.run([sys.executable, '-B', str(INSTALL), *argv, '--pyproject', str(self.pyproject)],
+                                      cwd=ROOT, capture_output=True, text=True, check=False, timeout=60)  # nosec
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (status, stdout, stderr))
+
+
 @unittest.skipUnless(_workflows.HAS_YAML, _workflows.NO_YAML)
 class TestTheWorkflows(unittest.TestCase):
 
@@ -153,6 +260,23 @@ class TestTheWorkflows(unittest.TestCase):
         self.assertIs(ktlo['steps'], test['steps'], 'one YAML node, by alias')
         self.assertEqual((ktlo['name'], ktlo['continue-on-error']), (test['name'], True))
         self.assertEqual(ktlo['strategy']['matrix'], '${{ fromJSON(needs.python-versions.outputs.test-ktlo) }}')
+
+    def test_a_ktlo_leg_runs_on_its_versions_runner(self) -> None:
+        """#639: ``os``, a version's ``runner``, where the version file names one; ``ubuntu-latest`` otherwise."""
+        data = python_versions.load()
+        runners = {version: entry.get('runner') for impl in ('cpython', 'pypy')
+                   for version, entry in data['versions'][impl].items()}
+        found = python_versions.outputs(data)
+        for name, job_id, impls in (('unit-tests.yml', 'test-ktlo', ('cpython', 'pypy')),
+                                    ('python-compatibility.yml', 'compatibility', ('cpython',))):
+            with self.subTest(job=job_id):
+                self.assertEqual(self.documents[name]['jobs'][job_id]['runs-on'],
+                                 "${{ matrix.os || 'ubuntu-latest' }}")
+                self.assertEqual([(leg['python-version'], leg.get('os')) for leg in json.loads(found[job_id])['include']
+                                  if leg.get('ktlo')],
+                                 [(version, runners[version]) for impl in impls
+                                  for version in python_versions.tier(data, impl, 'ktlo')])
+        self.assertEqual(self.jobs['test']['runs-on'], 'ubuntu-latest')
 
     def test_an_empty_tier_skips_test_ktlo(self) -> None:
         held = dict(FIXTURE['versions'], pypy={'pypy3.10': {'tier': 'ktlo'}, **FIXTURE['versions']['pypy']})
@@ -219,6 +343,27 @@ class TestTheWorkflows(unittest.TestCase):
             for step in steps[ids.index('install') + 1:]:
                 if step.get('id') in ('tests', 'verify'):
                     self.assertEqual(step['if'], "${{ steps.install.outcome == 'success' }}")
+
+    @unittest.skipIf(shutil.which('bash') is None or os.name == 'nt', 'needs bash and a POSIX shell')
+    def test_a_ktlo_leg_installs_its_requirements_and_builds_nothing(self) -> None:
+        """#639: each install step run as on a KTLO leg and on a supported one, with a stand-in ``python`` logging
+        each call."""
+        for name, job_id in JOBS:
+            [install] = [step for step in self.documents[name]['jobs'][job_id]['steps'] if step.get('id') == 'install']
+            for matrix, expected in zip(({'python-version': '3.8', 'ktlo': True}, {'python-version': '3.12'}),
+                                        INSTALLS[job_id]):
+                ktlo = 'true' if _workflows.evaluate_condition(install['env']['KTLO'], {'matrix': matrix}) else 'false'
+                with self.subTest(job=job_id, matrix=matrix), tempfile.TemporaryDirectory() as tmp:
+                    stand_in, calls = pathlib.Path(tmp, 'python'), pathlib.Path(tmp, 'calls')
+                    stand_in.write_text(LOGGING_PYTHON, encoding='utf-8')
+                    stand_in.chmod(0o755)
+                    proc = subprocess.run(bash_argv('-e', '-o', 'pipefail', '-c', install['run'],  # nosec: B603
+                                                    executable=str(shutil.which('bash'))),
+                                          cwd=tmp, capture_output=True, text=True, check=False, timeout=60,
+                                          env=dict(os.environ, KTLO=ktlo, CALLS=str(calls),
+                                                   PATH=os.pathsep.join((tmp, os.environ.get('PATH', '')))))
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(calls.read_text(encoding='utf-8').splitlines(), [expected])
 
     def test_the_ktlo_summary_ends_each_ktlo_leg(self) -> None:
         for name, job_id in JOBS:

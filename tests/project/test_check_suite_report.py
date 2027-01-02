@@ -320,10 +320,10 @@ class TestTheDownload(unittest.TestCase):
         self.assertEqual(found, [('Cov' + chr(0xFFFD), 'caf' + chr(0xFFFD))])
 
     def test_gh_that_cannot_run_is_the_reason(self) -> None:
-        with (tempfile.TemporaryDirectory() as directory,
-              mock.patch.object(csr.subprocess, 'run', side_effect=OSError('no gh on PATH'))):
-            self.assertEqual(csr.download('JarryShaw/DictDumper', '99', '1', pathlib.Path(directory)),
-                             ([], 'gh could not run: no gh on PATH'))
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(csr.subprocess, 'run', side_effect=OSError('no gh on PATH')):
+                self.assertEqual(csr.download('JarryShaw/DictDumper', '99', '1', pathlib.Path(directory)),
+                                 ([], 'gh could not run: no gh on PATH'))
 
     def test_a_failed_download_gives_ghs_last_line_as_the_reason(self) -> None:
         """gh ends a failure with its reason; one that writes nothing is ``gh failed``."""

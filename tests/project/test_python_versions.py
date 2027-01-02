@@ -31,12 +31,16 @@ import re
 import subprocess  # nosec: B404
 import sys
 import tempfile
-import tomllib
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+
+try:
+    import tomllib
+except ImportError:  # below 3.11, where a KTLO leg imports this module (#639)
+    import tomli as tomllib
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -247,8 +251,10 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'an unknown tier': "cpython 3.14: tier 'blocking' is not one of",
             'a misspelt version': 'cpython 3.14.0: not spelt as',
             'a free-threaded build': 'cpython 3.14t: not spelt as',
-            'an unknown key': 'cpython 3.13: an entry is {"tier": ...}, and nothing else',
-            'an entry that is no table': 'cpython 3.13: an entry is {"tier": ...}, and nothing else',
+            'an unknown key': 'cpython 3.13: an entry is {"tier": ...}, with an optional "runner"',
+            'an entry that is no table': 'cpython 3.13: an entry is {"tier": ...}, with an optional "runner"',
+            'a misspelt runner': "cpython 3.13: runner 'ubuntu-latest' is not an ubuntu-YY.04 image",
+            'a supported version with a runner': 'cpython 3.13: only a KTLO version takes a runner',
             'out of order': 'cpython: list the versions oldest first',
             'latest is not supported': "latest '3.11' is not a supported CPython version",
             'latest is not the newest': "latest '3.12' is not the newest supported CPython version",
@@ -265,7 +271,10 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'an unknown tier': dict(cpython, **{'3.14': {'tier': 'blocking'}}),
             'a misspelt version': dict(cpython, **{'3.14.0': {'tier': 'supported'}}),
             'a free-threaded build': dict(cpython, **{'3.14t': {'tier': 'supported'}}),
-            'an unknown key': dict(cpython, **{'3.13': {'tier': 'supported', 'runner': 'ubuntu-24.04'}}),
+            'an unknown key': dict(cpython, **{'3.13': {'tier': 'supported', 'os': 'ubuntu-24.04'}}),
+            'a misspelt runner': dict(cpython, **{'3.13': {'tier': 'ktlo', 'runner': 'ubuntu-latest'}}),
+            'a supported version with a runner': dict(cpython, **{
+                '3.13': {'tier': 'supported', 'runner': 'ubuntu-24.04'}}),
             'an entry that is no table': dict(cpython, **{'3.13': 1}),
             'out of order': dict(reversed(list(cpython.items()))),
         }
@@ -311,16 +320,20 @@ class TestTheFileAndTheScript(unittest.TestCase):
         self.assertEqual(python_versions.outputs(python_versions.load(self.write(FIXTURE))), dict(
             supported, **{'test-ktlo': '{"python-version":[],"include":[]}',
                           'compatibility': '{"python-version":["3.12","3.13"],"include":[]}'}))
-        # #638: a KTLO version is in its own matrix and Compat's, never a supported one's.
+        # #638: a KTLO version is in its own matrix and Compat's, never a supported one's, with
+        # its runner as `os` where it names one (#639).
         ktlo = {'tier': 'ktlo'}
-        versions = {'cpython': {'3.11': ktlo, **FIXTURE['versions']['cpython']},
+        versions = {'cpython': {'3.10': dict(ktlo, runner='ubuntu-24.04'), '3.11': ktlo,
+                                **FIXTURE['versions']['cpython']},
                     'pypy': {'pypy3.10': ktlo, **FIXTURE['versions']['pypy']}}
         self.assertEqual(python_versions.outputs(python_versions.load(self.write(dict(FIXTURE, versions=versions)))),
                          dict(supported, **{
-                             'test-ktlo': '{"python-version":["3.11","pypy3.10"],"include":[{"python-version":"3.11",'
+                             'test-ktlo': '{"python-version":["3.10","3.11","pypy3.10"],"include":[{"python-version":'
+                                          '"3.10","ktlo":true,"os":"ubuntu-24.04"},{"python-version":"3.11",'
                                           '"ktlo":true},{"python-version":"pypy3.10","ktlo":true}]}',
-                             'compatibility': '{"python-version":["3.12","3.13"],'
-                                              '"include":[{"python-version":"3.11","ktlo":true}]}'}))
+                             'compatibility': '{"python-version":["3.12","3.13"],"include":[{"python-version":"3.10",'
+                                              '"ktlo":true,"os":"ubuntu-24.04"},{"python-version":"3.11",'
+                                              '"ktlo":true}]}'}))
 
     def test_the_command_line_writes_each_output_as_the_runner_reads_it(self) -> None:
         checkout()

@@ -181,12 +181,23 @@ jobs:
           JOB_SUMMARY_COPY: ${{ runner.temp }}/job-summary.md
         run: python util/python_floor.py
 
+      # #639: a KTLO leg builds nothing, as [build-system]'s setuptools has no
+      # release for the oldest KTLO versions. util/ktlo_install.py installs the
+      # requirement strings of [project] dependencies and the test extra, and
+      # the tests import dictdumper from the checkout.
       - name: Install package and test dependencies
         id: install
         if: ${{ steps.python.outcome == 'success' && steps.floor.outputs.below != 'true' }}
         continue-on-error: ${{ matrix.ktlo == true }}
         timeout-minutes: ${{ matrix.ktlo && 3 || 15 }}
-        run: python -m pip install -e '.[test]'
+        env:
+          KTLO: ${{ matrix.ktlo == true }}
+        run: |
+          if [ "$KTLO" = true ]; then
+            python util/ktlo_install.py test
+          else
+            python -m pip install -e '.[test]'
+          fi
 
       # The project pins run in `project-tests`, not on each leg, so each leg
       # passes each one tests/_pins.py's project_pin_paths() prints as an
@@ -279,12 +290,14 @@ jobs:
   # The steps are `test`'s, by YAML alias, so a leg concludes success and `KTLO
   # summary` warns of each failed step. A test-only diff skips it, as `test`
   # then runs `latest` alone, and so does an empty tier, whose matrix Actions
-  # rejects as having no legs.
+  # rejects as having no legs. `matrix.os` is a version's `runner`, where
+  # ubuntu-latest has no build of it, and a leg builds nothing: its install
+  # step runs util/ktlo_install.py (#639).
   test-ktlo:
     name: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}
     if: ${{ inputs.gate-only != true && needs.changes.outputs.code != 'false' && needs.changes.outputs.test-only != 'true' && needs.python-versions.outputs.test-ktlo != '{"python-version":[],"include":[]}' }}
     needs: [changes, python-versions]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 15
     continue-on-error: true
     env:

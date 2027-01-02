@@ -12,18 +12,21 @@ the original wording.
 Supported Pythons
 ~~~~~~~~~~~~~~~~~
 
-**DictDumper supports the Pythons that are not end-of-life, and no others**: for
-1.0.0, CPython 3.11 to 3.15 and PyPy 3.12. Code that keeps an older Python working
-is deleted, never maintained, and an older interpreter installs ``dictdumper<1``.
-Ruled on :issue:`126`.
+**DictDumper supports the Pythons that are not end-of-life**: CPython 3.11 to 3.15
+and PyPy 3.12 (:issue:`126`). **It installs on every Python from the oldest whose
+parser reads its code**, 3.8, with :mod:`dictdumper.utilities.compat` porting what an
+older standard library lacks, rather than giving up the newer grammar or features the
+code uses (:issue:`639`). An older interpreter installs ``dictdumper<1``.
 
 :file:`.github/python-versions.toml` lists the versions CI runs, in two tiers. The
 supported tier blocks, and is what the classifiers claim. The KTLO tier holds every
 end-of-life CPython version at or above ``requires-python`` with a stable setup-python
-build on every image ``ubuntu-latest`` may mean, in legs that never block
-(:issue:`638`), so it follows the floor. A PyPy version is KTLO where it is at or
-above ``requires-python``, is not in PyPy's newest stable release, and has a stable
-Linux x64 build. Python Versions proposes each change (:doc:`../workflows`).
+build on a hosted Ubuntu image, in legs that never block (:issue:`638`), so it follows
+the floor. A version without one for every image ``ubuntu-latest`` may mean names the
+newest image that has one as its ``runner``, which its legs run on (:issue:`639`). A
+PyPy version is KTLO where it is at or above ``requires-python``, is not in PyPy's
+newest stable release, and has a stable Linux x64 build. Python Versions proposes
+each change (:doc:`../workflows`).
 
 Issue and Pull Request Labels
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

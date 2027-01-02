@@ -16,10 +16,11 @@ output per name below to ``$GITHUB_OUTPUT``. So it is standard library only:
     ``test``'s ``latest`` leg alone, for a test-only pull request.
 ``test-ktlo``
     unit-tests.yml's ``test-ktlo``: each KTLO version, CPython's then PyPy's, as
-    a leg carrying ``ktlo: true``. Nothing gating needs that job (#638).
+    a leg carrying ``ktlo: true``, and ``os``, its ``runner``, where it has one.
+    Nothing gating needs that job (#638).
 ``compatibility``
     python-compatibility.yml's ``compatibility``: CPython's supported versions,
-    and each KTLO one added by ``include`` as a leg carrying ``ktlo: true``.
+    and each KTLO one added by ``include`` as a ``test-ktlo`` leg.
 ``pypi``
     create-release.yml's ``pypi``: a wheel per supported CPython and PyPy version.
 ``conda``
@@ -63,6 +64,9 @@ SPELLING = {'cpython': re.compile(r'3\.(\d+)'), 'pypy': re.compile(r'pypy3\.(\d+
 #: The tiers a version may take: ``supported`` blocks, and ``ktlo``, an
 #: end-of-life version at or above ``requires-python``, never does (#638).
 TIERS = ('supported', 'ktlo')
+#: The images a KTLO version may name as its ``runner``, where ``ubuntu-latest``
+#: has no build of it (#639, after PyPCAPKit's file).
+RUNNER = re.compile(r'ubuntu-\d{2}\.04')
 
 
 def key(version: str) -> tuple[int, int]:
@@ -77,8 +81,8 @@ def load(path: pathlib.Path = FILE) -> dict[str, Any]:
     """The version file, validated.
 
     Raises :exc:`ValueError` naming the first problem: invalid TOML, an unknown
-    key or tier, a misspelt version, versions out of order, or a ``latest`` that
-    is not a supported CPython.
+    key or tier, a misspelt version or runner, a runner on a supported version,
+    versions out of order, or a ``latest`` that is not a supported CPython.
 
     """
     data = tomllib.loads(pathlib.Path(path).read_text(encoding='utf-8'))
@@ -94,10 +98,15 @@ def load(path: pathlib.Path = FILE) -> dict[str, Any]:
             where = f'{impl} {version}'
             if not SPELLING[impl].fullmatch(version):
                 raise ValueError(f'{where}: not spelt as {SPELLING[impl].pattern}')
-            if not isinstance(entry, dict) or set(entry) != {'tier'}:
-                raise ValueError(f'{where}: an entry is {{"tier": ...}}, and nothing else')
+            if not isinstance(entry, dict) or 'tier' not in entry or set(entry) - {'tier', 'runner'}:
+                raise ValueError(f'{where}: an entry is {{"tier": ...}}, with an optional "runner"')
             if entry['tier'] not in TIERS:
                 raise ValueError(f'{where}: tier {entry["tier"]!r} is not one of {TIERS}')
+            if 'runner' in entry and not RUNNER.fullmatch(str(entry['runner'])):
+                raise ValueError(f'{where}: runner {entry["runner"]!r} is not an ubuntu-YY.04 image')
+            # The supported legs' jobs run on ubuntu-latest alone, so a runner there would go unread.
+            if 'runner' in entry and entry['tier'] != 'ktlo':
+                raise ValueError(f'{where}: only a KTLO version takes a runner')
         if list(entries) != sorted(entries, key=key):
             raise ValueError(f'{impl}: list the versions oldest first')
     if data['latest'] not in tier(data, 'cpython'):
@@ -119,8 +128,14 @@ def test_matrix(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def ktlo_legs(data: dict[str, Any], *impls: str) -> list[dict[str, Any]]:
-    """Each KTLO version of ``impls``, in their order, as a leg carrying ``ktlo: true`` (#638)."""
-    return [{'python-version': version, 'ktlo': True} for impl in impls for version in tier(data, impl, 'ktlo')]
+    """Each KTLO version of ``impls``, in their order, as a leg carrying ``ktlo: true`` (#638), and ``os``, the image
+    it needs, where it names a ``runner`` (#639)."""
+    found = []
+    for impl in impls:
+        for version in tier(data, impl, 'ktlo'):
+            runner = data['versions'][impl][version].get('runner')
+            found.append({'python-version': version, 'ktlo': True, **({'os': runner} if runner else {})})
+    return found
 
 
 def ktlo_matrix(data: dict[str, Any]) -> dict[str, Any]:

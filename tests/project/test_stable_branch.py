@@ -381,10 +381,9 @@ class TestTheScript(unittest.TestCase):
     def run_script(self, refs: dict[str, str], fail: str = '',
                    env: dict[str, str] | None = None) -> tuple[int, str, FakeGh]:
         fake = FakeGh(refs, fail)
-        with (mock.patch.object(stable_branch.sync_develop, 'run', fake),
-              mock.patch.dict(os.environ, env or {}),
-              mock.patch('sys.stdout', new_callable=io.StringIO) as stdout):
-            code = stable_branch.main(['--repo', REPO])
+        with mock.patch.object(stable_branch.sync_develop, 'run', fake), mock.patch.dict(os.environ, env or {}):
+            with mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+                code = stable_branch.main(['--repo', REPO])
         return code, stdout.getvalue(), fake
 
     def test_a_missing_stable_is_created_at_mains_head(self) -> None:
@@ -457,9 +456,9 @@ class TestTheScript(unittest.TestCase):
                     calls.append(argv)
                     return done(1, stderr='gh: Server Error (HTTP 502)')
 
-                with (mock.patch.object(stable_branch.sync_develop, 'run', refuse),
-                      mock.patch.dict(os.environ, env), mock.patch('sys.stdout', new_callable=io.StringIO)):
-                    self.assertEqual(stable_branch.main([]), 1)
+                with mock.patch.object(stable_branch.sync_develop, 'run', refuse), mock.patch.dict(os.environ, env):
+                    with mock.patch('sys.stdout', new_callable=io.StringIO):
+                        self.assertEqual(stable_branch.main([]), 1)
                 self.assertEqual([call[2] for call in calls], [f'repos/{expected}/git/ref/heads/main'])
 
     def test_run_as_the_step_runs_it(self) -> None:

@@ -395,8 +395,7 @@ class TestTheRule(unittest.TestCase):
         (root / 'tests' / _pins.PROJECT_PINS_DIR).mkdir(parents=True)
         probe = f'tests/{_pins.PROJECT_PINS_DIR}/test_probe.py'
         (root / probe).write_text('VALUE = 1\n', encoding='utf-8')
-        with (classifying(root), mock.patch.object(_pins, 'TESTS_ROOT', root / 'tests'),
-              contextlib.chdir(scratch(self))):
+        with classifying(root), mock.patch.object(_pins, 'TESTS_ROOT', root / 'tests'), contextlib.chdir(scratch(self)):
             with self.subTest(call='varies_by_interpreter'):
                 self.assertIs(_pins.varies_by_interpreter(probe), False)
             with self.subTest(call='is_project_pin'):

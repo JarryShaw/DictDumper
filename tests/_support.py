@@ -20,6 +20,7 @@ import datetime
 import decimal
 import enum
 import fractions
+import importlib.metadata
 import io
 import ipaddress
 import json
@@ -342,6 +343,15 @@ SENTINELS: dict[str, Any] = {}
 if SENTINEL is not None:
     SENTINELS.update((repr(item), item) for item in (SENTINEL('MISSING'), SENTINEL('Unset', repr='<unset>')))
     ATOMS.update(sentinel=SENTINELS['MISSING'], sentinel_of_its_own_repr=SENTINELS['<unset>'])
+
+#: The installed ``dictdumper`` distribution, or None where the tests run from a tree with none, as a KTLO leg's do:
+#: it builds nothing (#639).
+try:
+    DISTRIBUTION: importlib.metadata.Distribution | None = importlib.metadata.distribution('dictdumper')
+except importlib.metadata.PackageNotFoundError:
+    DISTRIBUTION = None
+#: Why a case reading the distribution's metadata skips where there is none.
+NO_DISTRIBUTION = 'needs dictdumper installed, for its metadata; a KTLO leg runs the tests from the tree (#639)'
 
 #: Values holding a dict where each format lays one out, which :func:`frozen` gives with a frozendict for each (#584).
 DICT_SHAPES = {

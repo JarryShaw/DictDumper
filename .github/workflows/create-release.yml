@@ -484,7 +484,7 @@ jobs:
   pypi-ktlo:
     name: Wheel install on Python ${{ matrix.python-version }} (KTLO)
     if: ${{ needs.python-versions.outputs.test-ktlo != '{"python-version":[],"include":[]}' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 15
     continue-on-error: true
     permissions:

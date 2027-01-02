@@ -1,8 +1,9 @@
-"""#129: 1.0.0 requires Python 3.11, and claims the supported tier only.
+"""#639: DictDumper requires Python 3.8, and claims the supported tier only.
 
-1.0.0 supports CPython 3.11-3.15 and PyPy 3.12 (#126). Pinned here:
+It supports CPython 3.11-3.15 and PyPy 3.12 (#126), and installs from the oldest
+Python whose parser reads its code (#639). Pinned here:
 
-* ``requires-python`` is floored at 3.11, and at nothing else;
+* ``requires-python`` is floored at 3.8, and at nothing else;
 * the version classifiers name the supported tier, with ``3 :: Only`` and both
   implementations;
 * no requirement carries a ``python_version`` marker that reads the same on every
@@ -59,8 +60,8 @@ if TYPE_CHECKING:
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-#: The floor #129 set.
-FLOOR = (3, 11)
+#: The floor #639 set.
+FLOOR = (3, 8)
 
 #: The supported CPython tier (#126).
 SUPPORTED = ('3.11', '3.12', '3.13', '3.14', '3.15')
@@ -359,7 +360,7 @@ def constant_from_floor(operator: str, version: tuple[int, int]) -> bool:
 
 
 class RequiresPythonFloorTests(unittest.TestCase):
-    """``requires-python``, the classifiers and the requirements agree on 3.11."""
+    """``requires-python``, the classifiers and the requirements agree on 3.8."""
 
     def setUp(self) -> None:
         self.pyproject = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
@@ -373,10 +374,10 @@ class RequiresPythonFloorTests(unittest.TestCase):
             found += [(f'project.optional-dependencies.{extra}', text) for text in texts]
         return found
 
-    def test_requires_python_is_floored_at_3_11(self) -> None:
+    def test_requires_python_is_floored_at_3_8(self) -> None:
         clauses = [clause.strip() for clause in self.project['requires-python'].split(',')]
         floors = [clause for clause in clauses if clause.startswith('>')]
-        self.assertEqual(floors, ['>=3.11'])
+        self.assertEqual(floors, ['>=3.8'])
 
     def test_version_classifiers_are_the_supported_tier(self) -> None:
         versions = tuple(match.group(1) for match in map(VERSION_CLASSIFIER.match, self.project['classifiers'])
@@ -425,7 +426,7 @@ class RequiresPythonFloorTests(unittest.TestCase):
         self.assertIsNotNone(run, f'no run requirements in {recipe}')
         assert run is not None
         pythons = [line.strip()[2:] for line in run.group(1).splitlines() if re.match(r'\s*- python\b', line)]
-        self.assertEqual(pythons, ['python >=3.11'])
+        self.assertEqual(pythons, [f'python >={FLOOR[0]}.{FLOOR[1]}'])
 
 
 class VerminTargetTests(unittest.TestCase):

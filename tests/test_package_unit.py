@@ -20,6 +20,7 @@ from typing import Any
 import dictdumper
 import dictdumper.dumper
 import dictdumper.utilities.registry
+from tests._support import DISTRIBUTION, NO_DISTRIBUTION
 
 
 def package_files(package: str) -> Any:
@@ -383,6 +384,7 @@ class TestTyped(unittest.TestCase):
     def test_py_typed_marker(self) -> None:
         self.assertTrue(package_files('dictdumper').joinpath('py.typed').is_file())
 
+    @unittest.skipIf(DISTRIBUTION is None, NO_DISTRIBUTION)
     def test_classified_as_typed(self) -> None:
         """The distribution's classifiers include ``Typing :: Typed``, which PyPI's search filters on (#383)."""
         self.assertIn('Typing :: Typed', importlib.metadata.metadata('dictdumper').get_all('Classifier', []))

@@ -28,9 +28,13 @@ requirements:
     # pyproject.toml's build floor, past setuptools' advisories (#557).
     - setuptools>=84.1.0
   # requires-python's floor, which a noarch package keeps as written, so the one
-  # build installs on every Python from it.
+  # build installs on every Python from it. It takes no python_version marker,
+  # so typing_extensions, needed below 3.11, is required on every Python, and
+  # backports.zoneinfo, needed on 3.8 alone, is left out: there, with none
+  # installed, no zone type is ported.
   run:
-    - python >=3.11
+    - python >=3.8
+    - typing_extensions
   # pypcapkit up to 1.11.2 declares no dictdumper, so an installed 1.0 shadows the
   # one it vendors; its later builds constrain dictdumper <1 (PyPCAPKit#3732).
   run_constrained:
