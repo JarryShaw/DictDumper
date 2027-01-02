@@ -590,17 +590,17 @@ class RefreshScriptTests(unittest.TestCase):
         for done, reason in ((subprocess.CompletedProcess([], 1, stdout='', stderr='HTTP 401'), 'failed (1): HTTP 401'),
                              (subprocess.CompletedProcess([], 0, stdout='', stderr=''),
                               'returned no issue or pull request of o/r')):
-            with (self.subTest(returncode=done.returncode),
-                  mock.patch.object(issue_pr_kinds.subprocess, 'run', return_value=done),
-                  self.assertRaisesRegex(RuntimeError, re.escape(reason))):
-                issue_pr_kinds.fetch('o/r')
+            with self.subTest(returncode=done.returncode):
+                with mock.patch.object(issue_pr_kinds.subprocess, 'run', return_value=done):
+                    with self.assertRaisesRegex(RuntimeError, re.escape(reason)):
+                        issue_pr_kinds.fetch('o/r')
 
     def test_main_writes_the_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = pathlib.Path(tmp, 'kinds.json')
-            with (mock.patch.object(issue_pr_kinds, 'fetch', return_value={3: 'pr', 2: 'issue'}),
-                  mock.patch('sys.stdout', new_callable=io.StringIO)):
-                self.assertEqual(issue_pr_kinds.main(['--output', str(output)]), 0)
+            with mock.patch.object(issue_pr_kinds, 'fetch', return_value={3: 'pr', 2: 'issue'}):
+                with mock.patch('sys.stdout', new_callable=io.StringIO):
+                    self.assertEqual(issue_pr_kinds.main(['--output', str(output)]), 0)
             self.assertEqual(json.loads(output.read_text('utf-8')), {'issue': [2], 'pr': [3]})
 
 

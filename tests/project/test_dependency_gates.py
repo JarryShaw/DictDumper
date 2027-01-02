@@ -283,8 +283,11 @@ class DependencyRequirementTests(unittest.TestCase):
                          ['pkg @ https://example.com/pkg.zip#sha256=0'])
 
     def test_the_core_dependencies_are_read_from_project_not_build_system(self) -> None:
-        """``[build-system] requires`` holds ``setuptools``; ``[project] dependencies`` is empty."""
-        self.assertEqual(_dependency_gates.declared_requirements()[_dependency_gates.CORE], ())
+        """``[build-system] requires`` holds ``setuptools``; ``[project] dependencies``, the backports (#639)."""
+        self.assertEqual([(found.name, found.marker) for found in
+                          _dependency_gates.declared_requirements()[_dependency_gates.CORE]],
+                         [('typing-extensions', "python_version < '3.11'"),
+                          ('backports-zoneinfo', "python_version < '3.9'")])
 
     def test_every_extra_any_pytest_job_installs_is_declared(self) -> None:
         workflow()

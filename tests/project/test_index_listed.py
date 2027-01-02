@@ -107,10 +107,10 @@ class TestTheCheck(unittest.TestCase):
         """The exit status, the output, the URLs read and the waits, with ``fetch`` answering ``replies``."""
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': index, 'DICTDUMPER_FILES': files, 'ANNOTATION_LEVEL': level}
-        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
-              mock.patch.object(index_listed, 'fetch', side_effect=replies) as fetch,
-              mock.patch.object(index_listed.time, 'sleep') as sleep):
-            status = index_listed.main([])
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed):
+            with mock.patch.object(index_listed, 'fetch', side_effect=replies) as fetch:
+                with mock.patch.object(index_listed.time, 'sleep') as sleep:
+                    status = index_listed.main([])
         for call in sleep.call_args_list:
             self.assertEqual(call, mock.call(index_listed.DELAY))
         return status, printed.getvalue(), [call.args[0] for call in fetch.call_args_list], sleep.call_count
@@ -198,11 +198,11 @@ class TestTheCheck(unittest.TestCase):
 
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl', **LEVEL}
-        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
-              mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch,
-              mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]),
-              mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep):
-            status = index_listed.main([])
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed):
+            with mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch:
+                with mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]):
+                    with mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep:
+                        status = index_listed.main([])
         self.assertEqual((status, [call.args[0] for call in fetch.call_args_list], sleep.call_count), (1, [URL], 0))
         self.assertIn(f"::error title={WHEEL} unchecked on pypi.org::{URL}: the check's {index_listed.DEADLINE} s "
                       f'ran out after 1 of {index_listed.ATTEMPTS} reads, so whether the index will list the file is '
@@ -224,12 +224,12 @@ class TestTheCheck(unittest.TestCase):
 
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*.whl', **LEVEL}
-        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
-              mock.patch.object(index_listed, 'fetch', side_effect=lagging),
-              mock.patch.object(index_listed, 'read', wraps=index_listed.read) as read,
-              mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]),
-              mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep):
-            status = index_listed.main([])
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed):
+            with mock.patch.object(index_listed, 'fetch', side_effect=lagging):
+                with mock.patch.object(index_listed, 'read', wraps=index_listed.read) as read:
+                    with mock.patch.object(index_listed.time, 'monotonic', side_effect=lambda: clock[0]):
+                        with mock.patch.object(index_listed.time, 'sleep', side_effect=wait) as sleep:
+                            status = index_listed.main([])
         self.assertEqual([call.args[1] for call in read.call_args_list], [deadline, deadline - cost - delay])
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [delay, deadline - 2 * cost - delay])
         self.assertEqual((status, clock[0]), (1, deadline))
@@ -284,12 +284,12 @@ class TestTheCheck(unittest.TestCase):
 
         printed = io.StringIO()
         env = {'DICTDUMPER_INDEX_URL': 'https://pypi.org/simple/', 'DICTDUMPER_FILES': 'dist/*', **LEVEL}
-        with (mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed),
-              mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch,
-              mock.patch.object(index_listed, 'DEADLINE', 0.5)):
-            start = time.monotonic()
-            status = index_listed.main([])
-            elapsed = time.monotonic() - start
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed):
+            with mock.patch.object(index_listed, 'fetch', side_effect=stalled) as fetch:
+                with mock.patch.object(index_listed, 'DEADLINE', 0.5):
+                    start = time.monotonic()
+                    status = index_listed.main([])
+                    elapsed = time.monotonic() - start
         self.assertEqual((status, fetch.call_count), (1, 1))
         self.assertLess(elapsed, 10)
         self.assertEqual(printed.getvalue().count(f"::{URL}: the check's 0.5 s ran out after 1 of "
@@ -341,9 +341,9 @@ class TestFetch(unittest.TestCase):
         cut = mock.MagicMock(status=200)
         cut.__enter__.return_value = cut
         cut.read.side_effect = http.client.IncompleteRead(b'{"files": [', 89)
-        with (self.subTest(error='IncompleteRead'),
-              mock.patch.object(index_listed.urllib.request, 'urlopen', return_value=cut)):
-            self.assertEqual(index_listed.fetch(URL), (0, None))
+        with self.subTest(error='IncompleteRead'):
+            with mock.patch.object(index_listed.urllib.request, 'urlopen', return_value=cut):
+                self.assertEqual(index_listed.fetch(URL), (0, None))
         with tempfile.TemporaryDirectory(prefix='dictdumper-230-') as tmp:
             garbled = pathlib.Path(tmp) / 'page'
             garbled.write_text('<html>', encoding='utf-8')

@@ -2,7 +2,8 @@
 
 See :func:`is_project_pin`. The workflow asks at run time, through
 :data:`PROJECT_PINS_SELECTOR`, so no workflow lists the pins. Ported from PyPCAPKit's
-:file:`tests/_tiers.py` (its #1954), less its test tiers; standard library only.
+:file:`tests/_tiers.py` (its #1954), less its test tiers; standard library only, and
+3.8's, as every leg's Python runs it (#639).
 :func:`call_aliases`, which names a call is made by, serves
 :mod:`tests._dependency_gates` too.
 
@@ -13,7 +14,6 @@ from __future__ import annotations
 import ast
 import collections
 import functools
-import itertools
 import pathlib
 import re
 from typing import TYPE_CHECKING
@@ -90,10 +90,10 @@ _LATEST_SKIPS = {'tests/_util_floors.py': frozenset({'skip_unless_util_latest'})
 #: One unit of :func:`varies_by_interpreter`'s search: a file, and the top-level names of it
 #: that run -- :data:`None` for the whole file, as when it is the test module itself,
 #: is loaded by path, or is imported as a module object.
-_Region: TypeAlias = tuple[pathlib.Path, frozenset[str] | None]
+_Region: TypeAlias = 'tuple[pathlib.Path, frozenset[str] | None]'
 #: What a followed call binds: each parameter, by its function's scope and its name, to
 #: the string literal the call passes it. See :func:`_executed_nodes`.
-_Binding: TypeAlias = frozenset[tuple[tuple[int, str], ast.Constant]]
+_Binding: TypeAlias = 'frozenset[tuple[tuple[int, str], ast.Constant]]'
 #: The binding of code no call runs: the module's own, or a definition's.
 _UNBOUND: _Binding = frozenset()
 
@@ -117,7 +117,7 @@ def _loadable_names() -> tuple[tuple[str, pathlib.Path], ...]:
     return tuple(('/' + path.relative_to(ROOT).as_posix(), path) for path in _loadable_files())
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _paths_named(text: str) -> frozenset[pathlib.Path]:
     """The loadable files a path string names: the files whose path ends with it,
     e.g. ``conf.py``, or every file under the directory it is, e.g. ``tests/project``.
@@ -139,7 +139,7 @@ def _paths_named(text: str) -> frozenset[pathlib.Path]:
     return frozenset(path for name, path in _loadable_names() if name.startswith(below))
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _module_file(name: str) -> pathlib.Path | None:
     """The file of the repository module ``name``, e.g. ``tests._workflows``, if there is one.
 
@@ -155,7 +155,7 @@ def _module_file(name: str) -> pathlib.Path | None:
     return None
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _parse_module(path: pathlib.Path) -> ast.Module | None:
     """The tree of ``path``, or :data:`None` where it cannot be read or parsed."""
     try:
@@ -170,8 +170,15 @@ def _called(call: ast.Call) -> str | None:
     return func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
 
 
-#: The type parameters of a generic ``def``, ``class`` or ``type``, from Python 3.12.
+#: The type parameters of a generic ``def``, ``class`` or ``type``, from Python 3.12, and the
+#: ``case`` captures, from 3.10: what :func:`_rebinds` reads by ``name``.
 _TYPE_PARAMS = tuple(getattr(ast, kind) for kind in ('TypeVar', 'ParamSpec', 'TypeVarTuple') if hasattr(ast, kind))
+_CAPTURES = tuple(getattr(ast, kind) for kind in ('MatchAs', 'MatchStar') if hasattr(ast, kind))
+#: A ``case`` mapping pattern, whose ``rest`` it binds, from 3.10; nothing matches it before.
+_MAPPING_PATTERN = getattr(ast, 'MatchMapping', ())
+#: A ``match`` statement's ``case``, from 3.10, and the ``try`` statements, ``try``/``except*`` from 3.11.
+_CASE = getattr(ast, 'match_case', ())
+_TRIES = tuple(getattr(ast, kind) for kind in ('Try', 'TryStar') if hasattr(ast, kind))
 
 
 def _rebinds(node: ast.AST) -> Iterator[str]:
@@ -180,10 +187,10 @@ def _rebinds(node: ast.AST) -> Iterator[str]:
     if isinstance(node, ast.arg):
         yield node.arg
     elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler,
-                           ast.MatchAs, ast.MatchStar, *_TYPE_PARAMS)):
+                           *_CAPTURES, *_TYPE_PARAMS)):
         if node.name is not None:
             yield node.name
-    elif isinstance(node, ast.MatchMapping) and node.rest is not None:
+    elif isinstance(node, _MAPPING_PATTERN) and node.rest is not None:
         yield node.rest
 
 
@@ -271,7 +278,7 @@ def call_aliases(tree: ast.Module, functions: frozenset[str]) -> dict[str, froze
         aliases.update(found)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _calls(tree: ast.Module) -> dict[str, frozenset[str]]:
     """The :func:`call_aliases` of ``tree`` for :data:`_CALLS`."""
     return call_aliases(tree, _CALLS)
@@ -280,7 +287,7 @@ def _calls(tree: ast.Module) -> dict[str, frozenset[str]]:
 def _defined_names(node: ast.stmt) -> set[str]:
     """The top-level names a module-level statement binds, in a block it holds too:
     ``if sys.version_info >= (3, 13): import x`` binds ``x``."""
-    if isinstance(node, (ast.If, ast.Try, ast.TryStar, ast.With, ast.For, ast.While)):
+    if isinstance(node, (ast.If, *_TRIES, ast.With, ast.For, ast.While)):
         return {name for field in ('body', 'orelse', 'finalbody', 'handlers')
                 for child in getattr(node, field, ()) for name in _defined_names(child)}
     if isinstance(node, ast.ExceptHandler):
@@ -297,7 +304,7 @@ def _defined_names(node: ast.stmt) -> set[str]:
     return {name.id for target in targets for name in ast.walk(target) if isinstance(name, ast.Name)}
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _definitions(tree: ast.Module) -> dict[str, tuple[tuple[ast.stmt, tuple[str, ...]], ...]]:
     """For each top-level name, the statements of ``tree`` that bind it, in file order,
     each with the names it reads: :func:`_executed_nodes`' index."""
@@ -313,7 +320,7 @@ def _definitions(tree: ast.Module) -> dict[str, tuple[tuple[ast.stmt, tuple[str,
     return {name: tuple(entries) for name, entries in found.items()}
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _import_time_nodes(scope: ast.Module | ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[ast.AST, ...]:
     """Every import and call that runs when ``scope`` runs, on import for a module: those
     outside the bodies of the functions it holds, and each decorator named bare, a call too."""
@@ -338,7 +345,7 @@ def _import_time_nodes(scope: ast.Module | ast.FunctionDef | ast.AsyncFunctionDe
     return tuple(found)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _functions(tree: ast.Module) -> dict[str, tuple[ast.FunctionDef | ast.AsyncFunctionDef, ...]]:
     """Each function ``tree`` defines outside a function or class, in a block such as
     ``if`` or ``try`` too, by name."""
@@ -350,11 +357,11 @@ def _functions(tree: ast.Module) -> dict[str, tuple[ast.FunctionDef | ast.AsyncF
             found.setdefault(node.name, []).append(node)
         elif not isinstance(node, ast.ClassDef):
             todo.extend(child for child in ast.iter_child_nodes(node)
-                        if isinstance(child, (ast.stmt, ast.excepthandler, ast.match_case)))
+                        if isinstance(child, (ast.stmt, ast.excepthandler, _CASE)))
     return {name: tuple(functions) for name, functions in found.items()}
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _assigned(tree: ast.Module, function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
     """The names ``function`` of ``tree`` assigns or deletes in its own scope."""
     scope_of = _scopes(tree)[0]
@@ -460,7 +467,7 @@ def _compares_interpreter(node: ast.AST) -> bool:
 _SELF = -1
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _scopes(tree: ast.Module) -> tuple[dict[int, int], dict[int, int]]:
     """Each node's scope in ``tree``, and each scope's enclosing one, by ``id``.
 
@@ -483,7 +490,7 @@ def _scopes(tree: ast.Module) -> tuple[dict[int, int], dict[int, int]]:
     return scope_of, parent
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _bindings(tree: ast.Module) -> dict[tuple[int, str], tuple[ast.AST, ...]]:
     """What each name of each scope of ``tree``, and each ``self.`` attribute, is bound to.
 
@@ -639,7 +646,7 @@ def _flowing_strings(expressions: Iterable[ast.AST], path: pathlib.Path,
             if text is not None:
                 strings.add(text)
                 continue
-            for before, after in itertools.pairwise(node.values):
+            for before, after in zip(node.values, node.values[1:]):
                 # ``f'{name}.py'``: a file whose name is computed.
                 if (isinstance(before, ast.FormattedValue) and isinstance(after, ast.Constant)
                         and str(after.value).startswith('.py')):
@@ -687,7 +694,7 @@ def _flowing_strings(expressions: Iterable[ast.AST], path: pathlib.Path,
     return strings, False
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _name_uses(tree: ast.Module) -> dict[str, frozenset[str] | None]:
     """For each name ``tree`` reads, the attributes it reads off it, :data:`None` once it is
     used bare."""
@@ -751,7 +758,7 @@ def _latest_skip_comparisons(path: pathlib.Path, tree: ast.Module) -> frozenset[
                      if isinstance(node, ast.Compare) and _interpreter_reads(node) == {'sys.version_info'})
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[bool, frozenset[_Region]]:
     """Whether the region of ``path`` that ``names`` runs varies by interpreter itself,
     and the regions of other repository files it runs.
@@ -828,7 +835,7 @@ def _region_reach(path: pathlib.Path, names: frozenset[str] | None) -> tuple[boo
     return False, frozenset(regions)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def varies_by_interpreter(path: pathlib.Path | str) -> bool:
     """Whether running the module at ``path``, absolute or relative to :data:`ROOT`, may
     give another answer on another interpreter.

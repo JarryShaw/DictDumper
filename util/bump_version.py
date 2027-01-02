@@ -105,15 +105,16 @@ def bump(version: str) -> str:
     ver_obj = Version(version)
     base_version = ver_obj.base_version
 
-    match ver_obj:
-        case Version(dev=int(dev), pre=pre, post=post):
-            pre_str = '' if pre is None else f'{pre[0]}{pre[1]}'
-            post_str = '' if post is None else f'.post{post}'
-            return f'{base_version}{pre_str}{post_str}.dev{dev + 1}'
-        case Version(pre=(letter, number)):
-            return f'{base_version}{letter}{number + 1}'
-        case Version(post=int(post)):
-            return f'{base_version}.post{post + 1}'
+    # No ``match``, which 3.8 cannot parse: every util/ script keeps to its grammar (#639).
+    dev, pre, post = ver_obj.dev, ver_obj.pre, ver_obj.post
+    if dev is not None:
+        pre_str = '' if pre is None else f'{pre[0]}{pre[1]}'
+        post_str = '' if post is None else f'.post{post}'
+        return f'{base_version}{pre_str}{post_str}.dev{dev + 1}'
+    if pre is not None:
+        return f'{base_version}{pre[0]}{pre[1] + 1}'
+    if post is not None:
+        return f'{base_version}.post{post + 1}'
 
     return f'{base_version}.post1'
 

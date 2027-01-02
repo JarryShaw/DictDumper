@@ -10,7 +10,7 @@ stream of named blocks, in JSON, JSON Lines, Apple property list, TOML, tree-vie
 YAML. The file is a complete document after every block. [PyPCAPKit](https://github.com/JarryShaw/PyPCAPKit)
 uses it as its output dumper.
 
-Requires **Python 3.11** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
+Requires **Python 3.8** or later; CI tests CPython 3.11–3.15 and PyPy 3.12.
 
 ## Features
 

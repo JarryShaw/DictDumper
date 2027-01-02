@@ -365,17 +365,28 @@ runs ``test``'s steps, by YAML alias, on :file:`.github/python-versions.toml`'s
 ``ktlo`` versions, and Python Compatibility adds each KTLO CPython to
 ``compatibility``. On ``test-ktlo``'s legs, Create Release's ``pypi-ktlo`` builds,
 installs and imports the wheel, testing the install alone, and uploads nothing
-(:doc:`releasing`). Each step that can fail continues on error on a KTLO leg, with
-warnings for annotations, so the leg concludes success, and ``KTLO summary``, ahead of
-any copy of the job summary, runs :file:`util/leg_summary.py`, which warns of each step
-that failed. On a KTLO leg, setup-python, the install and the tests or checks each take
-a cap under the job's. Nothing gating ``needs:`` ``test-ktlo`` or ``pypi-ktlo``, each of
-which continues on error as a whole, so a lost runner or the job's cap fails no run,
-and an empty tier skips each, as Actions rejects a matrix with no legs. Ahead of each
-install, ``Check the tree's Python floor`` runs :file:`util/python_floor.py` on the
-leg's Python: below the checked-out :file:`pyproject.toml`'s ``requires-python``, it
-writes a notice and the leg skips the rest. :file:`tests/project/test_ktlo_tier.py`
-pins the legs, and :file:`tests/project/test_release_ktlo.py` ``pypi-ktlo``.
+(:doc:`releasing`). A leg runs on its version's ``runner`` where the file names one,
+as ``ubuntu-latest`` has no build of that version (:issue:`639`), and on
+``ubuntu-latest`` otherwise. Each step that can fail continues on error on a KTLO leg,
+with warnings for annotations, so the leg concludes success, and ``KTLO summary``,
+ahead of any copy of the job summary, runs :file:`util/leg_summary.py`, which warns of
+each step that failed. On a KTLO leg, setup-python, the install and the tests or checks
+each take a cap under the job's. Nothing gating ``needs:`` ``test-ktlo`` or
+``pypi-ktlo``, each of which continues on error as a whole, so a lost runner or the
+job's cap fails no run, and an empty tier skips each, as Actions rejects a matrix with
+no legs. Ahead of each install, ``Check the tree's Python floor`` runs
+:file:`util/python_floor.py` on the leg's Python: below the checked-out
+:file:`pyproject.toml`'s ``requires-python``, it writes a notice and the leg skips the
+rest. :file:`tests/project/test_ktlo_tier.py` pins the legs, and
+:file:`tests/project/test_release_ktlo.py` ``pypi-ktlo``.
+
+**A KTLO leg builds nothing**, as ``[build-system]``'s setuptools has no release for the
+oldest KTLO versions (:issue:`639`). Its install step runs :file:`util/ktlo_install.py`,
+which installs the requirement strings of :file:`pyproject.toml`'s
+``[project] dependencies``, and on ``test-ktlo`` the ``test`` extra's, as written, so
+pip evaluates their markers on the leg. The tests and ``Verify package`` then import
+:mod:`dictdumper` from the checkout, and a test reading the installed distribution's
+metadata skips, saying why.
 
 Changelog Drift
 ---------------
@@ -567,31 +578,31 @@ gives every matrix and every single-interpreter job its version, from
 
 :file:`util/` has two floors, set by the Python each script runs on (:issue:`586`,
 PyPCAPKit's design). A script that a matrix leg's own Python runs, or a runner image's
-own ``python3`` before any setup-python, or conda's base ``python``, keeps to 3.11's
-syntax, the oldest version :file:`.github/python-versions.toml` holds, and imports
-only the standard library and other such scripts, with one exception:
+own ``python3`` before any setup-python, or conda's base ``python``, keeps to 3.8's
+syntax, the oldest version :file:`.github/python-versions.toml` holds (:issue:`639`),
+and imports only the standard library and other such scripts, with one exception:
 :file:`util/update_python_versions.py` imports ``requests`` and ``yaml`` in the
 functions its ``update`` command calls, which only setup-python's ``latest`` runs. The
 images' Pythons differ by label, and a ``-latest`` label can name the older image
 while it migrates.
 :file:`util/_actions.py` is one, as they import it. Every other script runs only on
 setup-python's ``latest``, or by hand, and may use that Python's standard library and
-typing but no syntax 3.11 cannot parse, since :file:`tests/_pins.py` and the
+typing but no syntax 3.8 cannot parse, since :file:`tests/_pins.py` and the
 dependency reader in :file:`tests/_dependency_gates.py` take a script they cannot
 parse on a leg's Python for one that varies or reaches anything, without a word; a
 test that loads or runs one calls ``skip_unless_util_latest()`` from
 :file:`tests/_util_floors.py`, which skips it on an older Python.
-``UTIL_FLOOR_SCRIPTS`` there lists the 3.11 scripts, each with its reason;
+``UTIL_FLOOR_SCRIPTS`` there lists the 3.8 scripts, each with its reason;
 :file:`tests/project/test_requires_python_floor.py` derives the set from the
 workflows, so a workflow running a script outside it on such a Python fails it, as
 does a step running one on a Python the derivation cannot place (:issue:`593`); the
-module also parses each script at the 3.11 floor with
+module also parses each script at the 3.8 floor with
 ``ast.parse(..., feature_version=...)``. That is best-effort on a newer interpreter,
 which reads :pep:`701`'s f-strings, so the authoritative check of every script's
 grammar is ``Compile the util scripts`` in ``python-compatibility.yml``'s
 ``compatibility`` job: on every leg, once the install succeeded, it runs
 ``python -m compileall -q -f util``, as ``Verify package`` compiles :mod:`dictdumper`
-(:issue:`428`), so 3.11's own parser reads each script (:issue:`595`), and
+(:issue:`428`), so 3.8's own parser reads each script (:issue:`595`), and
 :file:`tests/project/test_compat_util_floor.py` fails if the step leaves one out.
 Both steps set ``PYTHONWARNINGS=error::SyntaxWarning``, so a ``SyntaxWarning`` fails
 the compile (:issue:`585`): an invalid escape does from 3.12, and a ``return`` in

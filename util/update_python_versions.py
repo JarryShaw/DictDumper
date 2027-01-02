@@ -17,11 +17,11 @@ these sources:
     images.
 
 The labels whose builds count are read from the workflows, not written here: the
-``runs-on`` of each job whose setup-python installs a version from the file, and
-each label of a literal ``os`` axis such a job runs on, but for a job with
-``continue-on-error: true``, whose failure fails no run (#434). A ``-latest`` label
-counts as its image and every newer one in the table, since GitHub moves the label
-to the newest image.
+``runs-on`` of each job whose setup-python installs a version from the file, the
+label its ``matrix.os || '...'`` falls back to, and each label of a literal ``os``
+axis such a job runs on, but for a job with ``continue-on-error: true``, whose
+failure fails no run (#434). A ``-latest`` label counts as its image and every
+newer one in the table, since GitHub moves the label to the newest image.
 
 The tiers are ``supported`` (#126) and ``ktlo`` (#638), so the rules are:
 
@@ -36,8 +36,10 @@ supported
 KTLO
     ``end-of-life``, at or above the checked-out :file:`pyproject.toml`'s
     ``requires-python`` (:data:`BASE`'s, on the schedule), once setup-python has a
-    stable build of it for every ``supported`` label (#638). So the tier follows
-    the floor: lowering it adds each end-of-life version it reaches.
+    stable build of it for every ``supported`` label (#638), or else for a hosted
+    Ubuntu image of their architecture, the newest of which it names as its
+    ``runner`` (#639, as PyPCAPKit's file does). So the tier follows the floor:
+    lowering it adds each end-of-life version it reaches.
 dropped
     ``end-of-life`` otherwise: the version leaves the file, or is not added.
 pre-release
@@ -147,6 +149,8 @@ SCRIPT_STEP = 'python3 util/python_versions.py --github-output'
 READ = re.compile(r'\$\{\{\s*(fromJSON\(\s*)?((?:needs|steps)\.[\w-]+\.outputs\.[\w-]+)\s*\)?\s*\}\}')
 REF = re.compile(r'(needs|steps)\.([\w-]+)\.outputs\.([\w-]+)')
 AXIS_LABEL = re.compile(r'\$\{\{\s*matrix\.os\s*\}\}')
+#: A ``runs-on`` taking a leg's ``os``, a KTLO version's ``runner``, over the label it falls back to (#639).
+DEFAULT_LABEL = re.compile(r"\$\{\{\s*matrix\.os\s*\|\|\s*'([\w.-]+)'\s*\}\}")
 LEG = re.compile(r'\$\{\{\s*matrix\.python-version\s*\}\}')
 #: The suffix a KTLO leg's name takes, empty on a supported leg (#638).
 KTLO_NAME = re.compile(r"\$\{\{\s*matrix\.ktlo\s*&&\s*' \(KTLO\)'\s*\|\|\s*''\s*\}\}")
@@ -339,6 +343,16 @@ def label_targets(label: str, images: list[Image]) -> list[Target]:
     return sorted({target_of(found) for found in chosen}, key=lambda t: (t.platform, t.version or '', t.arch))
 
 
+def runner_images(images: list[Image], arch: str) -> list[tuple[Image, str]]:
+    """The hosted Ubuntu images of ``arch`` a version may name as its ``runner``, newest first, with that label."""
+    found = []
+    for image in images:
+        label = next((name for name in image.labels if pv.RUNNER.fullmatch(name)), None)
+        if image.family == 'ubuntu' and image.arch == arch and label is not None:
+            found.append((image, label))
+    return sorted(found, key=lambda pair: numeric(pair[0].version), reverse=True)
+
+
 def describe(target: Target) -> str:
     return f'{target.platform} {target.version} {target.arch}' if target.version else \
         f'{target.platform} {target.arch}'
@@ -405,9 +419,11 @@ def workflow_labels(workflows: dict[str, Any]) -> dict[str, list[str]]:
     ``latest``
         Where a job installs ``latest`` alone, which holds that version alone (#434).
 
-    A literal ``runs-on``, or each label of the literal ``os`` axis a ``runs-on:
-    ${{ matrix.os }}`` reads. A job pinning its own version is not one of them, nor
-    one with ``continue-on-error: true``, whose failure fails no run (#434).
+    A literal ``runs-on``, the label a ``runs-on: ${{ matrix.os || '...' }}`` falls
+    back to, whose ``os`` is a KTLO version's ``runner`` (#639), or each label of the
+    literal ``os`` axis a ``runs-on: ${{ matrix.os }}`` reads. A job pinning its own
+    version is not one of them, nor one with ``continue-on-error: true``, whose
+    failure fails no run (#434).
 
     """
     labels: dict[str, set[str]] = {'supported': set(), 'latest': set()}
@@ -418,7 +434,10 @@ def workflow_labels(workflows: dict[str, Any]) -> dict[str, list[str]]:
                 continue
             found = labels['latest' if installs == {'latest'} else 'supported']
             runs_on = str(job.get('runs-on', ''))
-            if AXIS_LABEL.fullmatch(runs_on):
+            fallback = DEFAULT_LABEL.fullmatch(runs_on)
+            if fallback:
+                found.add(fallback.group(1))
+            elif AXIS_LABEL.fullmatch(runs_on):
                 axis = ((job.get('strategy') or {}).get('matrix') or {}).get('os')
                 if not isinstance(axis, list) or any('${{' in str(label) for label in axis):
                     raise ValueError(f'{name} {job_id} runs on matrix.os, which is not a literal list')
@@ -519,12 +538,17 @@ def compute_cpython(current: dict[str, dict[str, str]], context: Context) -> Res
         elif status == 'end-of-life':
             if python_floor.below_floor(context.floor, version):
                 reasons[version] = f'end-of-life, and below requires-python `{context.floor}`'
-            elif missing:
-                reasons[version] = f'end-of-life, and setup-python has no stable build of it for {missing}'
-            else:
+            elif not missing:
                 entries[version] = {'tier': 'ktlo'}
                 reasons[version] = ('end-of-life, at or above requires-python, with a stable setup-python build '
                                     'for each supported label')
+            elif (image := newest_runner(builds, version, context.images, targets)) is None:
+                reasons[version] = (f'end-of-life, and setup-python has no stable build of it for {missing}, '
+                                    'nor for any hosted Ubuntu image')
+            else:
+                entries[version] = {'tier': 'ktlo', 'runner': image}
+                reasons[version] = (f'end-of-life, at or above requires-python, with a stable setup-python build '
+                                    f'for {image} but not for {missing}')
         elif status in ('feature', 'prerelease'):
             if has(builds, version, targets, stable=False):
                 notes.append(Note('held', f'{version} (python.org status `{status}`) is a pre-release, which no '
@@ -544,6 +568,17 @@ def compute_cpython(current: dict[str, dict[str, str]], context: Context) -> Res
             notes.append(Note('warning', f'setup-python has no stable build of `latest` {version} for {missing}'))
         break
     return Result(entries, reasons, notes)
+
+
+def newest_runner(builds: dict[str, dict[Target, bool]], version: str, images: list[Image],
+                  targets: list[Target]) -> str | None:
+    """The newest hosted Ubuntu image, of the one architecture the Linux ``targets`` run on, with a stable build of
+    ``version``, as its ``runner`` names it (#639); :data:`None` where none has one."""
+    arch = {target.arch for target in targets if target.platform == 'linux'}
+    if len(arch) != 1:
+        raise ValueError(f'the supported labels hold no one Linux architecture, but {sorted(arch)}')
+    return next((label for image, label in runner_images(images, arch.pop())
+                 if has(builds, version, [target_of(image)])), None)
 
 
 def supported(entries: dict[str, dict[str, str]]) -> list[str]:
@@ -623,8 +658,11 @@ LATEST = re.compile(r'^latest = "[^"]*"(?P<rest>.*)$')
 
 
 def entry_line(version: str, entry: dict[str, str], comment: str = '') -> str:
-    """One version's line, as the file spells it: ``"3.12" = { tier = "supported" }``."""
-    return f'"{version}" = {{ tier = {json.dumps(entry["tier"])} }}{comment}'
+    """One version's line, as the file spells it: ``"3.8" = { tier = "ktlo", runner = "ubuntu-24.04" }``."""
+    fields = [f'tier = {json.dumps(entry["tier"])}']
+    if 'runner' in entry:
+        fields.append(f'runner = {json.dumps(entry["runner"])}')
+    return f'"{version}" = {{ {", ".join(fields)} }}{comment}'
 
 
 def render_tier_file(text: str, latest: str, versions: dict[str, dict[str, dict[str, str]]]) -> str:
@@ -882,6 +920,8 @@ def phrase(change: dict[str, Any]) -> str:
         return f'{change["version"]} leaves CI'
     if change['before'] is None:
         return f'{change["version"]} joins CI' + (' as KTLO' if change['after']['tier'] == 'ktlo' else '')
+    if change['before']['tier'] == change['after']['tier']:
+        return f'{change["version"]} runs on {change["after"].get("runner", "ubuntu-latest")}'
     return f'{change["version"]} moves to {tier_text(change["after"])}'
 
 
@@ -970,7 +1010,10 @@ def commit_message(plan: dict[str, Any]) -> str:
 
 
 def tier_text(entry: dict[str, str] | None) -> str:
-    return '--' if entry is None else 'KTLO' if entry['tier'] == 'ktlo' else entry['tier']
+    if entry is None:
+        return '--'
+    name = 'KTLO' if entry['tier'] == 'ktlo' else entry['tier']
+    return f'{name} on `{entry["runner"]}`' if 'runner' in entry else name
 
 
 def rulesets() -> str:

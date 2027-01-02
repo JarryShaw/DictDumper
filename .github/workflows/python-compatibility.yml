@@ -103,11 +103,13 @@ jobs:
     # it, and never blocks, as in unit-tests.yml's `test` job: each step that
     # can fail continues on error there, its annotations are warnings, its
     # setup-python, install and checks are capped at PyPCAPKit's 2, 2, 1 and 1
-    # minutes, and `KTLO summary` warns of each failed step.
+    # minutes, and `KTLO summary` warns of each failed step. `matrix.os` is a
+    # KTLO version's `runner`, where ubuntu-latest has no build of it, and a
+    # KTLO leg builds nothing (#639).
     name: Compat Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}
     needs: [python-versions, changes]
     if: ${{ !cancelled() && needs.python-versions.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
       ANNOTATION_LEVEL: ${{ matrix.ktlo && 'warning' || 'error' }}
@@ -152,12 +154,22 @@ jobs:
           JOB_SUMMARY_COPY: ${{ runner.temp }}/job-summary.md
         run: python util/python_floor.py
 
+      # #639: a KTLO leg builds nothing, as in unit-tests.yml's `test`:
+      # util/ktlo_install.py installs [project] dependencies, and Verify package
+      # compiles and imports dictdumper from the checkout.
       - name: Install package
         id: install
         if: ${{ steps.python.outcome == 'success' && steps.floor.outputs.below != 'true' }}
         continue-on-error: ${{ matrix.ktlo == true }}
         timeout-minutes: ${{ matrix.ktlo && 2 || 10 }}
-        run: python -m pip install -e .
+        env:
+          KTLO: ${{ matrix.ktlo == true }}
+        run: |
+          if [ "$KTLO" = true ]; then
+            python util/ktlo_install.py
+          else
+            python -m pip install -e .
+          fi
 
       # One annotation saying why, so a failed leg -- an install that succeeds
       # with sources that do not compile -- is legible from the run summary.

@@ -28,7 +28,7 @@ from dictdumper.formats import register_dumper
 from dictdumper.utilities.exceptions import FormatError
 from dictdumper.utilities.registry import hold
 from dictdumper.utilities.warnings import RegistryWarning
-from tests._support import catch_warnings, enter_context, make_tempdir, read_text
+from tests._support import DISTRIBUTION, NO_DISTRIBUTION, catch_warnings, enter_context, make_tempdir, read_text
 
 #: Source of a module defining a third-party format, and names that are no dumper: a class, and no class at all.
 FORMAT_SOURCE = '''\
@@ -90,6 +90,7 @@ class TestBuiltInFormats(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIs(dictdumper.get_dumper(name), dumper_cls)
 
+    @unittest.skipIf(DISTRIBUTION is None, NO_DISTRIBUTION)
     def test_advertised_as_entry_points(self) -> None:
         """The distribution advertises every built-in format, under the name ``get_dumper`` knows it by."""
         if sys.version_info >= (3, 10):

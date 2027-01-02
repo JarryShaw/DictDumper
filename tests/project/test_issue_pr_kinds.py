@@ -206,21 +206,21 @@ class TestDeciding(unittest.TestCase):
     def test_main_writes_the_decision(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output, kinds = pathlib.Path(tmp, 'out'), pathlib.Path(tmp, 'kinds.json')
-            with (mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}),
-                  mock.patch.object(issue_pr_kinds, 'fetch', return_value={2: 'issue', 3: 'pr'}),
-                  mock.patch.object(issue_pr_kinds, 'should_publish', return_value=True) as decide,
-                  mock.patch('sys.stdout', new_callable=io.StringIO)):
-                self.assertEqual(issue_pr_kinds.main(['--github-output', '--output', str(kinds)]), 0)
+            with mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}):
+                with mock.patch.object(issue_pr_kinds, 'fetch', return_value={2: 'issue', 3: 'pr'}):
+                    with mock.patch.object(issue_pr_kinds, 'should_publish', return_value=True) as decide:
+                        with mock.patch('sys.stdout', new_callable=io.StringIO):
+                            self.assertEqual(issue_pr_kinds.main(['--github-output', '--output', str(kinds)]), 0)
             self.assertEqual(output.read_text('utf-8'), 'publish=true\n')
             self.assertEqual(decide.call_args.args[1], TEXT)
 
     def test_the_repo_is_github_repository_else_this_one(self) -> None:
         for env, expected in (({'GITHUB_REPOSITORY': 'o/r'}, 'o/r'), ({'GITHUB_REPOSITORY': ''}, issue_pr_kinds.REPO)):
             with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
-                with (mock.patch.dict(os.environ, env),
-                      mock.patch.object(issue_pr_kinds, 'fetch', return_value={2: 'issue'}) as fetch,
-                      mock.patch('sys.stdout', new_callable=io.StringIO)):
-                    self.assertEqual(issue_pr_kinds.main(['--output', str(pathlib.Path(tmp, 'kinds.json'))]), 0)
+                with mock.patch.dict(os.environ, env):
+                    with mock.patch.object(issue_pr_kinds, 'fetch', return_value={2: 'issue'}) as fetch:
+                        with mock.patch('sys.stdout', new_callable=io.StringIO):
+                            self.assertEqual(issue_pr_kinds.main(['--output', str(pathlib.Path(tmp, 'kinds.json'))]), 0)
                 fetch.assert_called_once_with(expected)
 
 
@@ -249,13 +249,13 @@ class TestPublishing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source = pathlib.Path(tmp, 'kinds.json')
             source.write_text(TEXT, encoding='utf-8')
-            with (mock.patch.object(issue_pr_kinds, 'run', fake),
-                  mock.patch.object(issue_pr_kinds, 'OUTPUT', pathlib.Path(tmp, 'out.json')),
-                  mock.patch.object(issue_pr_kinds, 'body', side_effect=lambda text, url: f'{url}\n{text}'),
-                  mock.patch.dict(os.environ, {'APP_SLUG': 'dictdumper-release', 'APP_BOT_ID': bot_id}),
-                  mock.patch('sys.stdout', new_callable=io.StringIO) as out):
-                self.assertEqual(issue_pr_kinds.publish('o/r', source, 'https://run'), 0)
-                self.assertEqual(pathlib.Path(tmp, 'out.json').read_text('utf-8'), TEXT)
+            with mock.patch.object(issue_pr_kinds, 'run', fake):
+                with mock.patch.object(issue_pr_kinds, 'OUTPUT', pathlib.Path(tmp, 'out.json')):
+                    with mock.patch.object(issue_pr_kinds, 'body', side_effect=lambda text, url: f'{url}\n{text}'):
+                        with mock.patch.dict(os.environ, {'APP_SLUG': 'dictdumper-release', 'APP_BOT_ID': bot_id}):
+                            with mock.patch('sys.stdout', new_callable=io.StringIO) as out:
+                                self.assertEqual(issue_pr_kinds.publish('o/r', source, 'https://run'), 0)
+                                self.assertEqual(pathlib.Path(tmp, 'out.json').read_text('utf-8'), TEXT)
             fake.printed = out.getvalue()
         return fake
 
@@ -315,23 +315,23 @@ class TestPublishing(unittest.TestCase):
                 self.assertIn(f'user.email={email}@users.noreply.github.com', commit)
         for slug in ('', 'not a slug', None):
             fake = FakeRun(lambda argv: done())
-            with (self.subTest(slug=slug), mock.patch.object(issue_pr_kinds, 'run', fake),
-                  mock.patch.dict(os.environ, {'APP_SLUG': slug or ''}), self.assertRaises(ValueError)):
-                if slug is None:
-                    del os.environ['APP_SLUG']
-                issue_pr_kinds.publish('o/r', pathlib.Path('unread.json'), 'https://run')
+            with self.subTest(slug=slug), mock.patch.object(issue_pr_kinds, 'run', fake):
+                with mock.patch.dict(os.environ, {'APP_SLUG': slug or ''}), self.assertRaises(ValueError):
+                    if slug is None:
+                        del os.environ['APP_SLUG']
+                    issue_pr_kinds.publish('o/r', pathlib.Path('unread.json'), 'https://run')
             self.assertEqual(fake.calls, [])
 
     def test_main_publishes_and_fetches_nothing(self) -> None:
         argv = ['--repo', 'o/r', '--publish', 'kinds.json', '--run-url', 'https://run']
-        with (mock.patch.object(issue_pr_kinds, 'fetch', side_effect=AssertionError('fetched')),
-              mock.patch.object(issue_pr_kinds, 'publish', return_value=0) as publish):
-            self.assertEqual(issue_pr_kinds.main(argv), 0)
+        with mock.patch.object(issue_pr_kinds, 'fetch', side_effect=AssertionError('fetched')):
+            with mock.patch.object(issue_pr_kinds, 'publish', return_value=0) as publish:
+                self.assertEqual(issue_pr_kinds.main(argv), 0)
         publish.assert_called_once_with('o/r', pathlib.Path('kinds.json'), 'https://run')
         # With no --run-url, it names no run.
-        with (mock.patch.object(issue_pr_kinds, 'fetch', side_effect=AssertionError('fetched')),
-              mock.patch.object(issue_pr_kinds, 'publish', return_value=0) as publish):
-            self.assertEqual(issue_pr_kinds.main(argv[:-2]), 0)
+        with mock.patch.object(issue_pr_kinds, 'fetch', side_effect=AssertionError('fetched')):
+            with mock.patch.object(issue_pr_kinds, 'publish', return_value=0) as publish:
+                self.assertEqual(issue_pr_kinds.main(argv[:-2]), 0)
         publish.assert_called_once_with('o/r', pathlib.Path('kinds.json'), '')
 
     def test_another_push_failure_raises(self) -> None:

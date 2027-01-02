@@ -11,7 +11,7 @@ TOML, tree-view text or YAML. The file is a complete document after every block.
 
 .. important::
 
-   DictDumper requires **Python 3.11** or later. CI tests CPython 3.11–3.15 and
+   DictDumper requires **Python 3.8** or later. CI tests CPython 3.11–3.15 and
    PyPy 3.12.
 
 .. .. contents::
@@ -149,7 +149,7 @@ The extras are for working on :mod:`dictdumper` itself, installed from a clone a
      - building these docs, and the tests gated on Sphinx, furo or Jinja2
    * - ``test``
      - ``pytest``, ``pytest-timeout``, ``coverage``, ``isort``, ``PyYAML``, ``packaging``,
-       ``wheel`` and ``tzdata; sys_platform == 'win32'``
+       ``wheel``, ``tomli; python_version < '3.11'`` and ``tzdata; sys_platform == 'win32'``
      - running :doc:`the test suite <contributing/testing>`
 
 Indices and Tables
