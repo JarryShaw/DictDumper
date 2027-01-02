@@ -152,18 +152,22 @@ and each :class:`list` of them as an array of tables:
    joined = 2020-01-31T20:15:10
    notes = "Moved to the Paris office after two years in the London one."
 
+   [alice.manager]
+   type = "NoneType"
+   value = "None"
+
    [alice.key]
    type = "bytes"
    value = "\u0000�"
    hex = "00ff"
 
-TOML has no null, so ``manager`` is left out, with a :exc:`UserWarning` naming
-it: a key whose value is :obj:`None` is not written, and neither is :obj:`None` in
-an array (:doc:`formats`). Nor does TOML define a table or a key twice, so the
-dumper refuses a block named as an earlier one, or holding two keys written alike,
-such as ``1`` and ``'1'``, with :exc:`ValueError`. An :class:`int` past 64 bits is
-written as it is: :mod:`tomllib` reads it, but TOML specifies 64-bit signed
-integers, so another reader may refuse it.
+TOML has no null, so ``manager`` is written as the ``NoneType`` record PLIST
+writes, a sub-table here, as any other :class:`dict` value is (:doc:`formats`). Nor
+does TOML define a table or a key twice, so the dumper refuses a block named as an
+earlier one, or holding two keys written alike, such as ``1`` and ``'1'``, with
+:exc:`ValueError`. An :class:`int` past 64 bits is written as it is: :mod:`tomllib`
+reads it, but TOML specifies 64-bit signed integers, so another reader may refuse
+it.
 
 Tree View
 ---------

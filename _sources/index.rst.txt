@@ -23,7 +23,7 @@ TOML, tree-view text or YAML. The file is a complete document after every block.
    :caption: API Reference
    :hidden:
 
-   dictdumper
+   dictdumper/index
 
 .. toctree::
    :maxdepth: 1
