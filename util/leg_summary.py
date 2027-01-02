@@ -4,8 +4,9 @@ Ported from PyPCAPKit's (its #1672). Each step that can fail on a KTLO leg carri
 an ``id`` and a ``continue-on-error`` that holds on that leg, so its failure leaves
 the job at success. This script makes the failure visible again. The ``KTLO
 summary`` steps of :file:`.github/workflows/unit-tests.yml`'s ``test`` and
-``test-ktlo`` jobs and :file:`.github/workflows/python-compatibility.yml`'s
-``compatibility`` job each run::
+``test-ktlo`` jobs, :file:`.github/workflows/python-compatibility.yml`'s
+``compatibility`` job and :file:`.github/workflows/create-release.yml`'s ``pypi-ktlo``
+job each run::
 
     /usr/bin/python3 util/leg_summary.py ktlo
 

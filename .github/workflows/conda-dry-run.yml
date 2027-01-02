@@ -64,6 +64,7 @@ jobs:
     outputs:
       latest: ${{ steps.read.outputs.latest }}
       pypi: ${{ steps.read.outputs.pypi }}
+      test-ktlo: ${{ steps.read.outputs.test-ktlo }}
       conda: ${{ steps.read.outputs.conda }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -85,7 +85,8 @@ UNTAGGED_EVENTS = "${{ github.event_name == 'workflow_dispatch' || github.event_
 #: Each job's ``needs``: what it reads, and for a publisher the gate and the approval.
 #: ``conda-build`` and ``conda`` check the ``conda-<version>+0`` that ``tag`` pushes,
 #: so each needs ``tag``; ``conda`` publishes the package ``conda-build`` built once
-#: every ``conda-test`` leg installed it (#384).
+#: every ``conda-test`` leg installed it (#384). ``pypi-ktlo`` needs what ``pypi`` does,
+#: so it runs when ``pypi`` does (#638).
 NEEDS = {
     'python-versions': set(),
     'version_check': {'python-versions'},
@@ -93,6 +94,7 @@ NEEDS = {
     'github': {'unit-tests', 'version_check'},
     'tag': {'github', 'unit-tests', 'version_check'},
     'pypi': {'github', 'python-versions', 'unit-tests', 'version_check'},
+    'pypi-ktlo': {'github', 'python-versions', 'unit-tests', 'version_check'},
     'conda-build': {'github', 'python-versions', 'tag', 'unit-tests', 'version_check'},
     'conda-test': {'conda-build', 'python-versions', 'version_check'},
     'conda': {'conda-build', 'conda-test', 'github', 'tag', 'unit-tests', 'version_check'},

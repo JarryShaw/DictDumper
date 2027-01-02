@@ -31,6 +31,8 @@ name: Create Release
 #   refused rather than published from.
 # * Nothing here pushes a branch. `tag` pushes `conda-<version>+0` alone,
 #   through the maintenance deploy key, and never moves an existing tag.
+# * `pypi-ktlo`, `pypi`'s build on the KTLO tier (#638), installs and imports
+#   each wheel and uploads nothing, and no job needs it.
 #
 # Each publisher names the environment holding its credential: `github`
 # `github-release`, `tag` `conda-tag`, `pypi` `pypi`, whose name PyPI's trusted
@@ -79,8 +81,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The `pypi` and `conda-test` matrices, from .github/python-versions.toml, as
-  # unit-tests.yml's job of the same name reads them.
+  # The `pypi`, `pypi-ktlo` and `conda-test` matrices, from
+  # .github/python-versions.toml, as unit-tests.yml's job of the same name
+  # reads them.
   #
   # Its `if:` skips the run at once for a `workflow_run` but a green push run of
   # `main` that tested `github.sha`, the commit every checkout takes: each job
@@ -100,6 +103,7 @@ jobs:
     outputs:
       latest: ${{ steps.read.outputs.latest }}
       pypi: ${{ steps.read.outputs.pypi }}
+      test-ktlo: ${{ steps.read.outputs.test-ktlo }}
       conda: ${{ steps.read.outputs.conda }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -466,6 +470,109 @@ jobs:
           DICTDUMPER_FILES: dist/*
           ANNOTATION_LEVEL: warning
         run: python3 util/index_listed.py
+
+  # #638: `pypi`'s build on each KTLO version, testing the install alone: the
+  # wheel goes into a venv of its own and imports, under `-I` outside the
+  # checkout, at the version being released, as `conda-test` checks its
+  # package. It uploads nothing, names no environment and reads no secret, and
+  # no job needs it. Its legs and runner are Unit Tests' `test-ktlo`'s, and it
+  # never fails the run, as that job: each step continues on error, `KTLO
+  # summary` warns of each that failed, and the job-level `continue-on-error`
+  # covers a lost runner or the job's cap. An empty tier skips it, as Actions
+  # rejects a matrix with no legs. Each step before `KTLO summary` is capped at
+  # 2 minutes, or 1 for the floor check and the import, so a hang fails a step.
+  pypi-ktlo:
+    name: Wheel install on Python ${{ matrix.python-version }} (KTLO)
+    if: ${{ needs.python-versions.outputs.test-ktlo != '{"python-version":[],"include":[]}' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+    needs: [ github, python-versions, unit-tests, version_check ]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.python-versions.outputs.test-ktlo) }}
+    steps:
+      - name: Checkout code
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # unit-tests.yml `test`'s step of the same name: below the checked-out
+      # tree's requires-python, the leg skips the rest by name.
+      - name: Check the tree's Python floor
+        id: floor
+        if: ${{ steps.python.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          LEG: Python ${{ matrix.python-version }} (KTLO, non-blocking)
+        run: python util/python_floor.py
+
+      # `pypi`'s, and its build, the retag included.
+      - name: Install and Setup
+        id: install
+        if: ${{ steps.python.outcome == 'success' && steps.floor.outputs.below != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m pip install -U pip build wheel
+
+      - name: Build Package
+        id: build
+        if: ${{ steps.install.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          python -m build
+          python util/wheel_rename.py dist/*.whl
+
+      - name: Install the wheel
+        id: wheel
+        if: ${{ steps.build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          python -m venv "$RUNNER_TEMP/ktlo"
+          "$RUNNER_TEMP/ktlo/bin/python" -m pip install dist/*.whl
+
+      # `conda-test`'s check of the installed package.
+      - name: Test the installed wheel
+        id: import
+        if: ${{ steps.wheel.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DICTDUMPER_VERSION: ${{ needs.version_check.outputs.DICTDUMPER_VERSION }}
+        run: |
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/ktlo/bin/python" -I - "$DICTDUMPER_VERSION" <<'EOF'
+          import sys
+          import dictdumper
+          print(f'dictdumper {dictdumper.__version__} from {dictdumper.__file__}')
+          if dictdumper.__version__ != sys.argv[1]:
+              sys.exit(f'dictdumper {dictdumper.__version__} is installed, not {sys.argv[1]}')
+          EOF
+
+      # unit-tests.yml `test`'s: a warning and a summary line per failed step.
+      - name: KTLO summary
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          LEG: Python ${{ matrix.python-version }} (KTLO, non-blocking)
+          STEPS: ${{ toJSON(steps) }}
+        run: /usr/bin/python3 util/leg_summary.py ktlo
 
   # The one `noarch: python` package, for every platform and Python (#384),
   # which `conda-test` installs and `conda` publishes. No `environment:`: it
