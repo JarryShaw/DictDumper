@@ -8,8 +8,9 @@
 * no requirement carries a ``python_version`` marker that reads the same on every
   version from the floor up;
 * the conda recipe's ``python`` run requirement names the same floor;
-* the workflows test and build the supported tier and PyPy 3.12, and nothing else,
-  as :file:`.github/python-versions.toml` lists them (#149);
+* the workflows build the supported tier and PyPy 3.12, and test them and the
+  KTLO tier (#638), and nothing else, as :file:`.github/python-versions.toml` lists
+  them (#149);
 * the license is an SPDX expression with no license classifier, and setuptools is
   floored at the first release on PyPI that reads one, in the conda recipe too;
 * :file:`vermin.ini` targets the ``requires-python`` floor with a ``-``, and no
@@ -95,6 +96,8 @@ VERMIN_OVERRIDE = re.compile(r'(?<!\S)(?:-t=\S*|--target=\S*|--no-target|--no-co
 
 #: The modules outside the standard library a floor script may import, each with the reason.
 FLOOR_THIRD_PARTY = {
+    'util/python_floor.py': dict.fromkeys(
+        ('packaging', 'pip'), "imported lazily, where the leg's Python has it, or pip's vendored copy"),
     'util/update_python_versions.py': dict.fromkeys(
         ('requests', 'yaml'), "imported lazily by `update`, which detect runs on setup-python's latest"),
 }
@@ -144,6 +147,21 @@ READS_ONLY = {
     'tests/project/test_project_pins.py': "a scratch module's text",
     'tests/project/test_pytest_timeout.py': "a step's command line",
 }
+
+
+def version_of(version: str) -> tuple[int, ...]:
+    """``'3.11'`` or ``'pypy3.11'`` as ``(3, 11)``."""
+    return tuple(map(int, version.removeprefix('pypy').split('.')))
+
+
+def ktlo(impl: str) -> tuple[str, ...]:
+    """``impl``'s KTLO tier, as :file:`.github/python-versions.toml` lists it (#638)."""
+    return tuple(python_versions.tier(python_versions.load(), impl, 'ktlo'))
+
+
+def read_project() -> dict[str, Any]:
+    """:file:`pyproject.toml`'s ``[project]`` table."""
+    return tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']
 
 
 def requires_python_floor(requires_python: str) -> str:
@@ -504,13 +522,29 @@ class WorkflowMatrixTests(unittest.TestCase):
         self.assertEqual(tuple(python_versions.tier(data, 'cpython')), SUPPORTED)
         self.assertEqual(tuple(python_versions.tier(data, 'pypy')), PYPY)
 
+    def test_each_ktlo_version_is_at_or_above_the_floor_and_older_than_its_supported(self) -> None:
+        """#638's option B: the tier follows ``requires-python``, so no version of it is below the floor."""
+        floor = version_of(requires_python_floor(read_project()['requires-python']))
+        for impl, supported in (('cpython', SUPPORTED), ('pypy', PYPY)):
+            for version in ktlo(impl):
+                with self.subTest(version=version):
+                    self.assertGreaterEqual(version_of(version), floor)
+                    self.assertLess(version_of(version), version_of(supported[0]))
+
+    def test_the_ktlo_legs_are_test_ktlos(self) -> None:
+        found = [(leg['python-version'], leg.get('ktlo')) for leg in legs(matrix('unit-tests.yml', 'test-ktlo'))]
+        self.assertEqual(found, [(version, True) for version in ktlo('cpython') + ktlo('pypy')])
+
     def test_unit_tests_run_the_supported_tier_and_pypy(self) -> None:
         self.assertMatrix('unit-tests.yml', 'test', SUPPORTED + PYPY)
         self.assertEqual(tuple(leg['python-version'] for leg in legs(matrix('unit-tests.yml', 'test'))),
                          SUPPORTED + PYPY)
 
-    def test_compatibility_checks_the_supported_tier(self) -> None:
-        self.assertMatrix('python-compatibility.yml', 'compatibility', SUPPORTED)
+    def test_compatibility_checks_the_supported_tier_and_ktlo_cpython(self) -> None:
+        spec = matrix('python-compatibility.yml', 'compatibility')
+        found = [(leg['python-version'], leg.get('ktlo') is True) for leg in legs(spec)]
+        self.assertEqual(found, [(version, False) for version in SUPPORTED]
+                         + [(version, True) for version in ktlo('cpython')])
 
     def test_wheels_are_built_for_the_supported_tier_and_pypy(self) -> None:
         self.assertMatrix('create-release.yml', 'pypi', SUPPORTED + PYPY)
@@ -540,8 +574,11 @@ class UtilFloorTests(unittest.TestCase):
         self.assertEqual(read_latest(VERSIONS.with_name('missing.toml')), UTIL_LATEST, 'the sdist reads the same')
         self.assertLess(UTIL_FLOOR, UTIL_LATEST)
 
-    def test_util_floor_is_the_oldest_supported_cpython(self) -> None:
-        self.assertEqual(f'{UTIL_FLOOR[0]}.{UTIL_FLOOR[1]}', SUPPORTED[0])
+    def test_util_floor_is_the_oldest_version_a_matrix_holds(self) -> None:
+        """Of either tier (#638): the lowest KTLO version's interpreter runs the floor scripts too."""
+        if not (ROOT / '.github').is_dir():
+            self.skipTest('.github/ is not shipped in the source distribution')
+        self.assertEqual(UTIL_FLOOR, min(map(version_of, SUPPORTED + PYPY + ktlo('cpython') + ktlo('pypy'))))
 
     def test_the_floor_scripts_parse_at_the_util_floor(self) -> None:
         for name in sorted(UTIL_FLOOR_SCRIPTS):

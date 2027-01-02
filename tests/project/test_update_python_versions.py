@@ -77,6 +77,7 @@ TIER_TEXT = textwrap.dedent('''\
     "3.15" = { tier = "supported" }
 
     [versions.pypy]
+    "pypy3.11" = { tier = "ktlo" }
     "pypy3.12" = { tier = "supported" }
 ''')
 #: Every build target the scratch tree's labels mean: the live workflows'
@@ -431,18 +432,40 @@ class TestTheRules(_Tree):
         self.assertEqual(self.notes(plan, 'warning'),
                          ['setup-python has no stable build of supported 3.12 for darwin arm64'])
 
-    def test_an_end_of_life_branch_leaves(self) -> None:
+    def test_an_end_of_life_branch_at_or_above_the_floor_moves_to_ktlo(self) -> None:
+        """#638: its Compat leg leaves the required contexts, and the prose names the supported tier alone."""
         self.status('3.11', 'end-of-life')
         plan, texts = self.plan()
         [change] = plan['changes']
-        self.assertEqual((change['version'], change['after']), ('3.11', None))
-        self.assertEqual(change['reason'], 'end-of-life, and the file keeps no end-of-life tier (#126)')
-        self.assertEqual(plan['title'], 'ci(python): 3.11 leaves CI (#162)')
+        self.assertEqual((change['version'], change['after']), ('3.11', {'tier': 'ktlo'}))
+        self.assertEqual(change['reason'], 'end-of-life, at or above requires-python, with a stable setup-python '
+                                           'build for each supported label')
+        self.assertEqual(plan['title'], 'ci(python): 3.11 moves to KTLO (#162)')
         self.assertEqual(plan['required'], {'remove': ['Compat Python 3.11'], 'add': []})
-        self.assertNotIn('"3.11"', texts[upv.TIER_FILE])
+        self.assertIn('"3.11" = { tier = "ktlo" }\n', texts[upv.TIER_FILE])
         self.assertIn('CI tests CPython 3.12–3.15 and PyPy 3.12.', texts['README.md'])
         self.assertIn('CI tests CPython 3.12–3.15 and\n   PyPy 3.12.', texts['docs/source/index.rst'])
         self.assertIn('[e.g. 3.15, 3.14, 3.12]', texts['.github/ISSUE_TEMPLATE/bug_report.md'])
+
+    def test_the_ktlo_tier_follows_the_floor(self) -> None:
+        """#638: each end-of-life version at or above ``requires-python`` with a stable setup-python build, no other."""
+        pyproject = self.root / 'pyproject.toml'
+        text = pyproject.read_text(encoding='utf-8')
+        self.assertIn('requires-python = ">=3.11"', text)
+        pyproject.write_text(text.replace('requires-python = ">=3.11"', 'requires-python = ">=3.12"'),
+                             encoding='utf-8')
+        plan, _ = self.plan()
+        self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']],
+                         [('pypy3.11', None, 'not in PyPy 8.1.1, and below requires-python `>=3.12`')])
+        self.status('3.10', 'end-of-life')
+        self.build('3.10.22')
+        pyproject.write_text(text.replace('requires-python = ">=3.11"', 'requires-python = ">=3.10"'),
+                             encoding='utf-8')
+        plan, _ = self.plan()
+        self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']], [
+            ('3.10', {'tier': 'ktlo'}, 'end-of-life, at or above requires-python, with a stable setup-python '
+                                       'build for each supported label')])
+        self.assertEqual(plan['title'], 'ci(python): 3.10 joins CI as KTLO (#162)')
 
     def test_a_gap_is_left_for_a_hand_edit(self) -> None:
         """A span cannot say a version in its middle is gone, so the sentence is not rewritten."""
@@ -476,7 +499,7 @@ class TestTheRules(_Tree):
 
     def test_a_listed_pypy_without_a_stable_build_leaves(self) -> None:
         (self.root / upv.TIER_FILE).write_text(
-            TIER_TEXT.replace('"pypy3.12"', '"pypy3.10" = { tier = "supported" }\n"pypy3.12"'), encoding='utf-8')
+            TIER_TEXT.replace('"pypy3.11"', '"pypy3.10" = { tier = "supported" }\n"pypy3.11"'), encoding='utf-8')
         plan, _ = self.plan()
         self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']],
                          [('pypy3.10', None, 'PyPy has no stable Linux x64 build of it')])
@@ -485,7 +508,7 @@ class TestTheRules(_Tree):
         self.pypy('8.2.0', '3.13.1')
         plan, texts = self.plan()
         self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']], [
-            ('pypy3.12', None, 'not in PyPy 8.2.0; its newest stable build is PyPy 8.1.1'),
+            ('pypy3.12', {'tier': 'ktlo'}, 'not in PyPy 8.2.0; its newest stable build is PyPy 8.1.1'),
             ('pypy3.13', {'tier': 'supported'}, 'in PyPy 8.2.0, the newest stable release'),
         ])
         self.assertEqual(plan['required'], {'remove': [], 'add': []})
@@ -499,7 +522,7 @@ class TestTheRules(_Tree):
         self.pypy('8.9.0', '3.13.1')
         plan, _ = self.plan()
         self.assertEqual([(c['version'], c['after'], c['reason']) for c in plan['changes']], [
-            ('pypy3.12', None, 'not in PyPy 8.10.0; its newest stable build is PyPy 8.1.1'),
+            ('pypy3.12', {'tier': 'ktlo'}, 'not in PyPy 8.10.0; its newest stable build is PyPy 8.1.1'),
             ('pypy3.13', {'tier': 'supported'}, 'in PyPy 8.10.0, the newest stable release'),
         ])
 
@@ -871,7 +894,7 @@ class TestTheVersionFile(unittest.TestCase):
     VERSIONS = {'cpython': {'3.11': {'tier': 'supported'}, '3.12': {'tier': 'supported'},
                             '3.13': {'tier': 'supported'}, '3.14': {'tier': 'supported'},
                             '3.15': {'tier': 'supported'}},
-                'pypy': {'pypy3.12': {'tier': 'supported'}}}
+                'pypy': {'pypy3.11': {'tier': 'ktlo'}, 'pypy3.12': {'tier': 'supported'}}}
 
     def test_unchanged_is_byte_for_byte(self) -> None:
         """In LF and in CRLF, ending in a line ending or not (#319)."""
@@ -884,7 +907,7 @@ class TestTheVersionFile(unittest.TestCase):
 
     def test_a_version_written_after_a_last_line_without_an_ending_gives_it_its_blocks(self) -> None:
         """The last line takes its block's line ending, LF or CRLF, as the new version's line does (#319)."""
-        versions = dict(self.VERSIONS, pypy={'pypy3.12': {'tier': 'supported'}, 'pypy3.13': {'tier': 'supported'}})
+        versions = dict(self.VERSIONS, pypy=dict(self.VERSIONS['pypy'], **{'pypy3.13': {'tier': 'supported'}}))
         for ending in ('\n', '\r\n'):
             text = TIER_TEXT.replace('\n', ending)
             with self.subTest(ending=ending):

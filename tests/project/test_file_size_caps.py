@@ -89,7 +89,7 @@ class TestTheSteps(unittest.TestCase):
 
     def test_the_scan_finds_each_test_step(self) -> None:
         self.assertEqual(running_tests(self.documents), {('unit-tests.yml', job) for job in (
-            'test', 'coverage', 'platforms', 'project-tests', 'gate', 'sdist-tests')})
+            'test', 'test-ktlo', 'coverage', 'platforms', 'project-tests', 'gate', 'sdist-tests')})
 
     def test_the_windows_branch_alone_runs_uncapped(self) -> None:
         [step] = [step for step in self.documents['unit-tests.yml']['jobs']['platforms']['steps']

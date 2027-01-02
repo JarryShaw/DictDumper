@@ -75,6 +75,7 @@ SECONDS = re.compile(r'''(['"]?)(\d+(?:\.\d+)?)\1''')
 #: starts running pytest, fails here rather than passing on what it was not shown.
 KNOWN = {
     ('unit-tests.yml', 'test', 'Run unit tests'),
+    ('unit-tests.yml', 'test-ktlo', 'Run unit tests'),
     ('unit-tests.yml', 'coverage', 'Compare with the base'),
     ('unit-tests.yml', 'platforms', 'Run unit tests'),
     ('unit-tests.yml', 'project-tests', 'Run the project pins'),
@@ -215,11 +216,16 @@ def step_timeout(document: dict[str, Any], job: dict[str, Any], step: dict[str, 
     return min(timeouts) if min(timeouts) <= 0 else max(timeouts)
 
 
+#: A cap by tier, a KTLO leg's then a supported one's (#638).
+KTLO_CAP = re.compile(r'\$\{\{ matrix\.ktlo && (\d+) \|\| (\d+) \}\}')
+
+
 def short_caps(documents: dict[str, Any], default: float) -> list[str]:
     """Each cap over a pytest step of ``documents`` that is under twice its timeout, as ``file job 'step': why``.
 
     A cap is the job's ``timeout-minutes``, which it must set, and the step's own,
-    if any: each a whole number of minutes, and each binding.
+    if any: each a whole number of minutes, or :data:`KTLO_CAP`'s choice of two,
+    and each binding.
 
     """
     found = []
@@ -237,11 +243,13 @@ def short_caps(documents: dict[str, Any], default: float) -> list[str]:
         for owner, spec in (('job', job), ('step', step)):
             if 'timeout-minutes' not in spec:
                 continue
-            minutes = spec['timeout-minutes']
-            if isinstance(minutes, bool) or not isinstance(minutes, int):
-                found.append(f'{where}: the {owner} cap {minutes!r} is not a whole number of minutes')
-            elif 60 * minutes < 2 * timeout:
-                found.append(f'{where}: the {owner} cap of {minutes} minutes is under twice the {timeout:g}s timeout')
+            choice = KTLO_CAP.fullmatch(str(spec['timeout-minutes']))
+            for minutes in map(int, choice.groups()) if choice else [spec['timeout-minutes']]:
+                if isinstance(minutes, bool) or not isinstance(minutes, int):
+                    found.append(f'{where}: the {owner} cap {minutes!r} is not a whole number of minutes')
+                elif 60 * minutes < 2 * timeout:
+                    found.append(f'{where}: the {owner} cap of {minutes} minutes is under twice the {timeout:g}s '
+                                 'timeout')
     return found
 
 

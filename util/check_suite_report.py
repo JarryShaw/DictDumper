@@ -22,11 +22,15 @@ annotation is quoted as a code span, so none renders or mentions.
 
 The status (:func:`assess`) starts from the run's conclusion (:data:`CONCLUSIONS`).
 A green run becomes ``warning`` where a job failed without failing it, as Unit
-Tests' ``platforms`` can, since it continues on error (#434), or, on a scheduled
-run, where an annotation counts. The only steps forced to succeed copy a job
-summary or are a sparse checkout's first attempt, whose job still fails where the
-second attempt fails too (#466), so on a push run a passing job's annotations
-neither count nor are listed, unless the run failed.
+Tests' ``platforms`` can, since it continues on error (#434), or where an
+annotation counts. On a push run one counts only on a KTLO leg (#638,
+:func:`nonblocking`), whose steps are forced to succeed: a ``(KTLO)`` job, or an
+annotation such a step titles ``(KTLO, non-blocking)``. The other steps forced to
+succeed copy a job summary or are a sparse checkout's first attempt, whose job
+fails where the second attempt fails too (#466), so a passing blocking job's
+annotations neither count nor are listed, unless the run failed. On a scheduled
+run every annotation counts. PyPCAPKit's rule names its experimental legs too,
+which DictDumper has none of.
 
 A run whose legs, the jobs a workflow's ``legs`` pattern names, all skipped, as
 they do where ``changes``' ``code`` is ``false``, tested nothing, so where it did
@@ -70,8 +74,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Any
 
-__all__ = ['Workflow', 'WORKFLOWS', 'CONCLUSIONS', 'LIMIT', 'TITLE', 'Assessment', 'code', 'ignored', 'assess',
-           'tested', 'thread', 'download', 'fit', 'render', 'main']
+__all__ = ['Workflow', 'WORKFLOWS', 'CONCLUSIONS', 'LIMIT', 'TITLE', 'Assessment', 'code', 'ignored', 'nonblocking',
+           'assess', 'tested', 'thread', 'download', 'fit', 'render', 'main']
 
 
 class Workflow(NamedTuple):
@@ -109,6 +113,9 @@ SUITE_QUERY = ('query($id: ID!) { node(id: $id) { ... on CheckSuite { checkRuns(
                ' nodes { name conclusion annotations(first: 20) { nodes { annotationLevel title message } } } } } } }')
 #: pip's line for a request it retries, which a problem matcher annotates.
 RETRY = re.compile(r'Retrying \(Retry\(.*\)\) after connection ')
+#: A job whose steps are forced to succeed, by its name, and an annotation such a step titles (#638).
+NONBLOCKING_JOB = re.compile(r'.*\(KTLO\)$')
+NONBLOCKING_NOTE = re.compile(r'\(KTLO, non-blocking\)')
 #: The artifacts holding the job summaries, and how one names its job and attempt.
 ARTIFACT = 'job-summary-*'
 UPLOAD = re.compile(r'job-summary-(?P<job>.+)-(?P<attempt>[1-9][0-9]*)')
@@ -153,6 +160,11 @@ def ignored(note: dict[str, Any]) -> bool:
     return bool(RETRY.search(note.get('title') or '') or RETRY.search(note.get('message') or ''))
 
 
+def nonblocking(job: str, note: dict[str, Any]) -> bool:
+    """Whether ``note``, an annotation of ``job``, is a KTLO leg's (#638)."""
+    return bool(NONBLOCKING_JOB.match(job) or NONBLOCKING_NOTE.search(note.get('title') or ''))
+
+
 def assess(nodes: list[dict[str, Any]] | None, conclusion: str, mode: str) -> Assessment:
     """The status of a run in ``mode`` that ended ``conclusion``, from its jobs ``nodes``, :data:`None` if unread."""
     status = CONCLUSIONS.get(conclusion, 'failure')
@@ -167,9 +179,10 @@ def assess(nodes: list[dict[str, Any]] | None, conclusion: str, mode: str) -> As
         flagged = [note for note in (node.get('annotations') or {}).get('nodes') or []
                    if note and note.get('annotationLevel') in ('WARNING', 'FAILURE')]
         kept = [note for note in flagged if not ignored(note)]
-        # A step forced to succeed copies a summary or is a checkout's first attempt, whose job still fails where
-        # the second fails too (#466), so on a push a passing job's annotations count for nothing.
-        counts = kept if mode != 'push' else []
+        # On a push only a KTLO leg's annotations count (#638): its steps are forced to succeed, and a blocking
+        # job's other such steps copy a summary or are a checkout's first attempt, whose job fails where the
+        # second fails too (#466).
+        counts = [note for note in kept if mode != 'push' or nonblocking(name, note)]
         listed = kept if status != 'success' else counts
         dropped = dropped or len(listed) < len(flagged)
         counted = counted or bool(counts)

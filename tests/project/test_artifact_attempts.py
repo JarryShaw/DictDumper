@@ -131,9 +131,10 @@ def reads(document: dict[str, Any]) -> list[tuple[str, int, str, str, str]]:
 
 
 def uploads(document: dict[str, Any]) -> list[str]:
-    """The name of each artifact ``document`` uploads, as written."""
-    return [str((step.get('with') or {}).get('name', 'artifact')) for job in (document.get('jobs') or {}).values()
-            for step in job.get('steps') or [] if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
+    """The name of each artifact ``document`` uploads, as written, a step two jobs share by YAML alias once (#638)."""
+    steps = {id(step): step for job in (document.get('jobs') or {}).values() for step in job.get('steps') or []}
+    return [str((step.get('with') or {}).get('name', 'artifact')) for step in steps.values()
+            if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
 
 
 def problems(found: dict[str, Any]) -> list[str]:

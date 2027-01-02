@@ -10,17 +10,21 @@ output per name below to ``$GITHUB_OUTPUT``. So it is standard library only:
 ``latest``
     The newest supported CPython, for the single-interpreter jobs.
 ``test``
-    unit-tests.yml's ``test``: CPython's versions, then PyPy's, the ``latest``
-    leg marked ``coverage: true``.
+    unit-tests.yml's ``test``: the supported tier, CPython's versions, then
+    PyPy's, the ``latest`` leg marked ``coverage: true``.
 ``test-latest``
     ``test``'s ``latest`` leg alone, for a test-only pull request.
+``test-ktlo``
+    unit-tests.yml's ``test-ktlo``: each KTLO version, CPython's then PyPy's, as
+    a leg carrying ``ktlo: true``. Nothing gating needs that job (#638).
 ``compatibility``
-    python-compatibility.yml's ``compatibility``: CPython's versions.
+    python-compatibility.yml's ``compatibility``: CPython's supported versions,
+    and each KTLO one added by ``include`` as a leg carrying ``ktlo: true``.
 ``pypi``
-    create-release.yml's ``pypi``: a wheel per CPython and PyPy version.
+    create-release.yml's ``pypi``: a wheel per supported CPython and PyPy version.
 ``conda``
     The ``conda-test`` of create-release.yml and conda-dry-run.yml: CPython's
-    versions, as one matrix axis.
+    supported versions, as one matrix axis.
 
 Each matrix is a ``python-version`` axis, then ``include``, so GitHub expands
 it in the file's order.
@@ -56,9 +60,9 @@ FILE = ROOT / '.github' / 'python-versions.toml'
 
 #: Each implementation, and how setup-python's ``python-version`` spells its versions.
 SPELLING = {'cpython': re.compile(r'3\.(\d+)'), 'pypy': re.compile(r'pypy3\.(\d+)')}
-#: The tiers a version may take. Every supported version blocks, and 1.0.0
-#: keeps no end-of-life tier (#126), so it is the only one.
-TIERS = ('supported',)
+#: The tiers a version may take: ``supported`` blocks, and ``ktlo``, an
+#: end-of-life version at or above ``requires-python``, never does (#638).
+TIERS = ('supported', 'ktlo')
 
 
 def key(version: str) -> tuple[int, int]:
@@ -93,8 +97,7 @@ def load(path: pathlib.Path = FILE) -> dict[str, Any]:
             if not isinstance(entry, dict) or set(entry) != {'tier'}:
                 raise ValueError(f'{where}: an entry is {{"tier": ...}}, and nothing else')
             if entry['tier'] not in TIERS:
-                raise ValueError(f'{where}: tier {entry["tier"]!r} is not one of {TIERS}; a version whose '
-                                 'support ends leaves the file (#126)')
+                raise ValueError(f'{where}: tier {entry["tier"]!r} is not one of {TIERS}')
         if list(entries) != sorted(entries, key=key):
             raise ValueError(f'{impl}: list the versions oldest first')
     if data['latest'] not in tier(data, 'cpython'):
@@ -115,6 +118,17 @@ def test_matrix(data: dict[str, Any]) -> dict[str, Any]:
             'include': [{'python-version': data['latest'], 'coverage': True}]}
 
 
+def ktlo_legs(data: dict[str, Any], *impls: str) -> list[dict[str, Any]]:
+    """Each KTLO version of ``impls``, in their order, as a leg carrying ``ktlo: true`` (#638)."""
+    return [{'python-version': version, 'ktlo': True} for impl in impls for version in tier(data, impl, 'ktlo')]
+
+
+def ktlo_matrix(data: dict[str, Any]) -> dict[str, Any]:
+    """unit-tests.yml's ``test-ktlo``: the KTLO legs, CPython's then PyPy's, out of ``test`` (PyPCAPKit's #1738)."""
+    found = ktlo_legs(data, 'cpython', 'pypy')
+    return {'python-version': [leg['python-version'] for leg in found], 'include': found}
+
+
 def on_latest_only(matrix: dict[str, Any], latest: str) -> dict[str, Any]:
     """``matrix`` cut to its ``latest`` leg, the ``include`` entries for that leg kept."""
     return {'python-version': [version for version in matrix['python-version'] if version == latest],
@@ -126,7 +140,8 @@ OUTPUTS: dict[str, Callable[[dict[str, Any]], Any]] = {
     'latest': lambda data: data['latest'],
     'test': test_matrix,
     'test-latest': lambda data: on_latest_only(test_matrix(data), data['latest']),
-    'compatibility': lambda data: {'python-version': tier(data, 'cpython'), 'include': []},
+    'test-ktlo': ktlo_matrix,
+    'compatibility': lambda data: {'python-version': tier(data, 'cpython'), 'include': ktlo_legs(data, 'cpython')},
     'pypi': lambda data: {'python-version': tier(data, 'cpython') + tier(data, 'pypy'), 'include': []},
     'conda': lambda data: tier(data, 'cpython'),
 }

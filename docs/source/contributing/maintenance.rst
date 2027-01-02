@@ -128,9 +128,9 @@ only once that sweep's enumeration has returned.
    review never read, so the next wave reviews the head; a fix round's delta verdict
    that lands before the round's squashed push is held for that push. **Read the
    head's checks at job level before calling it ready**: a red job means it is not,
-   whatever the verdict, but for Unit Tests' ``platforms`` legs, which are
-   non-blocking (:doc:`workflows`): a red one holds no pull request, and is named and
-   fixed in a change of its own.
+   whatever the verdict, but for Unit Tests' ``platforms`` legs and the KTLO legs,
+   which are non-blocking (:doc:`workflows`): a red one holds no pull request, and is
+   named and fixed in a change of its own.
    A ``NEEDS CHANGES`` that takes ``review: needs-changes`` goes back to the original
    worker, which holds its context, and the pull request's CI runs are cancelled
    (`After a Merge`_); one on a stack the pushed patch does not match only takes
@@ -264,7 +264,7 @@ From the cross-review to the merge:
        PE --> VD
        VD -->|"either verdict landing<br/>on a pushed head, on<br/>a stack the pushed<br/>patch does not match"| PE
        VD -->|"GOOD TO GO<br/>on the pushed patch"| GG["review: good-to-go"]
-       GG --> RDY{"Every job but the<br/>platforms legs<br/>green at the head?"}
+       GG --> RDY{"Every job but the<br/>platforms and KTLO<br/>legs green at the head?"}
        CI["CI runs"] --> RDY
        RDY -->|no| FX
        RDY -->|yes| M["Reported ready;<br/>the owner merges"]

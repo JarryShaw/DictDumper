@@ -23,8 +23,7 @@ each label of a literal ``os`` axis such a job runs on, but for a job with
 counts as its image and every newer one in the table, since GitHub moves the label
 to the newest image.
 
-1.0.0 keeps one tier, ``supported``, and no end-of-life one (#126), so the rules
-are:
+The tiers are ``supported`` (#126) and ``ktlo`` (#638), so the rules are:
 
 supported
     A CPython branch whose status is ``bugfix`` or ``security``, once setup-python
@@ -34,16 +33,22 @@ supported
 ``latest``
     The newest supported CPython, as :func:`python_versions.load` requires, so the
     newest is held the same way for every ``latest`` label too (#434).
+KTLO
+    ``end-of-life``, at or above the checked-out :file:`pyproject.toml`'s
+    ``requires-python`` (:data:`BASE`'s, on the schedule), once setup-python has a
+    stable build of it for every ``supported`` label (#638). So the tier follows
+    the floor: lowering it adds each end-of-life version it reaches.
 dropped
-    ``end-of-life``: the version leaves the file.
+    ``end-of-life`` otherwise: the version leaves the file, or is not added.
 pre-release
     ``feature`` or ``prerelease`` once setup-python has a build. No workflow runs
     pre-release legs, and :func:`python_versions.load` refuses the tier, so such a
     version is reported rather than written.
 
 PyPy has no release cycle of its own: the Python versions of its newest stable
-release are supported, any other the file lists leaves it, and one found only in
-a numbered pre-release is reported as a pre-release.
+release are supported, any older one with a stable build is KTLO where it is at
+or above the floor, and one found only in a numbered pre-release is reported as
+a pre-release.
 
 The version file is rewritten line by line: a version whose entry is unchanged
 keeps its line byte for byte, so comments and the layout survive, and a run that
@@ -106,8 +111,9 @@ from typing import TYPE_CHECKING, NamedTuple
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import _actions
+    import python_floor
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
-    from util import _actions
+    from util import _actions, python_floor
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -142,6 +148,8 @@ READ = re.compile(r'\$\{\{\s*(fromJSON\(\s*)?((?:needs|steps)\.[\w-]+\.outputs\.
 REF = re.compile(r'(needs|steps)\.([\w-]+)\.outputs\.([\w-]+)')
 AXIS_LABEL = re.compile(r'\$\{\{\s*matrix\.os\s*\}\}')
 LEG = re.compile(r'\$\{\{\s*matrix\.python-version\s*\}\}')
+#: The suffix a KTLO leg's name takes, empty on a supported leg (#638).
+KTLO_NAME = re.compile(r"\$\{\{\s*matrix\.ktlo\s*&&\s*' \(KTLO\)'\s*\|\|\s*''\s*\}\}")
 
 
 def _load_python_versions() -> Any:
@@ -450,6 +458,8 @@ class Context(NamedTuple):
     sources: dict[str, Any]
     images: list[Image]
     labels: dict[str, list[str]]
+    #: The checked-out ``requires-python``, which bounds the KTLO tier (#638); :data:`None` bounds nothing.
+    floor: str | None = None
 
     def targets(self, installs: str = 'supported') -> list[Target]:
         found: set[Target] = set()
@@ -507,8 +517,14 @@ def compute_cpython(current: dict[str, dict[str, str]], context: Context) -> Res
                 notes.append(Note('held', f'{version} ({reasons[version]}) is not added until setup-python has a '
                                           f'stable build of it for {missing}'))
         elif status == 'end-of-life':
-            if version in current:
-                reasons[version] = 'end-of-life, and the file keeps no end-of-life tier (#126)'
+            if python_floor.below_floor(context.floor, version):
+                reasons[version] = f'end-of-life, and below requires-python `{context.floor}`'
+            elif missing:
+                reasons[version] = f'end-of-life, and setup-python has no stable build of it for {missing}'
+            else:
+                entries[version] = {'tier': 'ktlo'}
+                reasons[version] = ('end-of-life, at or above requires-python, with a stable setup-python build '
+                                    'for each supported label')
         elif status in ('feature', 'prerelease'):
             if has(builds, version, targets, stable=False):
                 notes.append(Note('held', f'{version} (python.org status `{status}`) is a pre-release, which no '
@@ -517,7 +533,7 @@ def compute_cpython(current: dict[str, dict[str, str]], context: Context) -> Res
             raise ValueError(f'CPython {version}: unknown status {status!r}')
     # The newest version written is `latest`, so where a job installs `latest` alone holds it, and it alone (#434).
     newest = [target for target in context.targets('latest') if target not in targets]
-    for version in sorted(entries, key=pv.key, reverse=True):
+    for version in sorted(supported(entries), key=pv.key, reverse=True):
         missing = ', '.join(describe(target) for target in newest if not has(builds, version, [target]))
         if missing and version not in current:
             del entries[version]
@@ -530,6 +546,17 @@ def compute_cpython(current: dict[str, dict[str, str]], context: Context) -> Res
     return Result(entries, reasons, notes)
 
 
+def supported(entries: dict[str, dict[str, str]]) -> list[str]:
+    """The versions of ``entries`` in the ``supported`` tier."""
+    return [version for version, entry in entries.items() if entry['tier'] == 'supported']
+
+
+def read_floor(root: pathlib.Path) -> str | None:
+    """``requires-python`` of ``root``'s :file:`pyproject.toml`, or :data:`None` where it has none."""
+    path = root / python_floor.PYPROJECT
+    return python_floor.requires_python(path.read_text(encoding='utf-8')) if path.is_file() else None
+
+
 def pypy_line(release: dict[str, Any]) -> str | None:
     """A PyPy release's Python version as ``'3.11'``, or :data:`None` for Python 2."""
     match = re.match(r'3\.(\d+)', str(release.get('python_version', '')))
@@ -537,7 +564,7 @@ def pypy_line(release: dict[str, Any]) -> str | None:
 
 
 def compute_pypy(current: dict[str, dict[str, str]], context: Context) -> Result:
-    """PyPy's versions, from its releases: the newest stable release's are supported."""
+    """PyPy's versions, from its releases: the newest stable release's are supported, older ones KTLO."""
     def usable(release: dict[str, Any]) -> bool:
         numbered = re.fullmatch(r'\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?', str(release.get('pypy_version', '')))
         linux = any(file.get('platform') == 'linux' and file.get('arch') == 'x64' for file in release.get('files', []))
@@ -560,11 +587,14 @@ def compute_pypy(current: dict[str, dict[str, str]], context: Context) -> Result
         if numeric(pypy_version) == numeric(newest):
             entries[f'pypy{line}'] = {'tier': 'supported'}
             reasons[f'pypy{line}'] = f'in PyPy {newest}, the newest stable release'
+        elif python_floor.below_floor(context.floor, line):
+            reasons[f'pypy{line}'] = f'not in PyPy {newest}, and below requires-python `{context.floor}`'
+        else:
+            entries[f'pypy{line}'] = {'tier': 'ktlo'}
+            reasons[f'pypy{line}'] = f'not in PyPy {newest}; its newest stable build is PyPy {pypy_version}'
     for version in current:
-        line = version[len('pypy'):]
-        if version not in entries:
-            reasons[version] = f'not in PyPy {newest}; its newest stable build is PyPy {last[line]}' \
-                if line in last else 'PyPy has no stable Linux x64 build of it'
+        if version[len('pypy'):] not in last:
+            reasons[version] = 'PyPy has no stable Linux x64 build of it'
     held: set[str] = set()
     for release in releases:
         line = str(pypy_line(release))
@@ -848,7 +878,11 @@ def tier_changes(before: dict[str, Any], after: dict[str, Any],
 
 
 def phrase(change: dict[str, Any]) -> str:
-    return f'{change["version"]} {"leaves" if change["after"] is None else "joins"} CI'
+    if change['after'] is None:
+        return f'{change["version"]} leaves CI'
+    if change['before'] is None:
+        return f'{change["version"]} joins CI' + (' as KTLO' if change['after']['tier'] == 'ktlo' else '')
+    return f'{change["version"]} moves to {tier_text(change["after"])}'
 
 
 def title_of(changes: list[dict[str, Any]], latest: tuple[str, str]) -> str:
@@ -870,8 +904,9 @@ def required_contexts(workflows: dict[str, Any], data: dict[str, Any]) -> list[s
     output = None if read is None or not read.group(1) else script_output(workflows, name, job_id, read.group(2))
     if output is None or not LEG.search(template):
         raise ValueError(f'{name} {job_id} names its legs from no matrix the file writes')
+    # Its `python-version` axis is the supported tier; a KTLO leg, named with KTLO_NAME, never blocks (#638).
     legs = json.loads(pv.outputs(data)[output])['python-version']
-    return [REQUIRED_AGGREGATE] + [LEG.sub(leg, template) for leg in legs]
+    return [REQUIRED_AGGREGATE] + [LEG.sub(leg, KTLO_NAME.sub('', template)) for leg in legs]
 
 
 def compute_plan(root: pathlib.Path, sources: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -879,19 +914,19 @@ def compute_plan(root: pathlib.Path, sources: dict[str, Any]) -> tuple[dict[str,
     old_tier_text = (root / TIER_FILE).read_bytes().decode('utf-8')
     before = validate(old_tier_text)
     workflows = load_workflows(root)
-    context = Context(sources, parse_images(sources['runner-images']), workflow_labels(workflows))
+    context = Context(sources, parse_images(sources['runner-images']), workflow_labels(workflows), read_floor(root))
 
     versions: dict[str, Any] = {}
     reasons: dict[str, dict[str, str]] = {}
     notes: list[Note] = []
     for impl, compute in IMPLEMENTATIONS.items():
         result = compute(before['versions'][impl], context)
-        if not result.entries:
+        if not supported(result.entries):
             raise ValueError(f'{impl}: no version would be supported')
         versions[impl] = {version: result.entries[version] for version in sorted(result.entries, key=pv.key)}
         reasons[impl] = result.reasons
         notes.extend(result.notes)
-    latest = max(versions['cpython'], key=pv.key)
+    latest = max(supported(versions['cpython']), key=pv.key)
     after = dict(before, latest=latest, versions=versions)
     new_tier_text = render_tier_file(old_tier_text, latest, versions)
     validate(new_tier_text)
@@ -935,7 +970,7 @@ def commit_message(plan: dict[str, Any]) -> str:
 
 
 def tier_text(entry: dict[str, str] | None) -> str:
-    return '--' if entry is None else entry['tier']
+    return '--' if entry is None else 'KTLO' if entry['tier'] == 'ktlo' else entry['tier']
 
 
 def rulesets() -> str:

@@ -37,7 +37,7 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Operating System :: Unix",
     "Programming Language :: Python :: 3",
-    # The supported tier only: a version classifier is a claim of support.
+    # The supported tier only, not the KTLO one (#638): a version classifier is a claim of support.
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",

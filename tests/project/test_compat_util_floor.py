@@ -13,11 +13,12 @@ leg, as ``Verify package`` compiles :mod:`dictdumper`. Ported from PyPCAPKit's
 * it compiles all of :file:`util/`, with no ``-x`` or path leaving a script out, so
   a script off :data:`~tests._util_floors.UTIL_FLOOR_SCRIPTS` using grammar the floor
   cannot parse fails the floor's leg;
-* it runs on every leg once the install succeeded, so on no leg of a docs-only or
-  test-only diff, which skips the install;
-* it is gated and reported as ``Verify package`` is, and a script that does not
-  compile, on or off the floor set, fails it with one ``::error`` counting the
-  failures and naming the first;
+* it runs on every leg once setup-python succeeded, so on a leg below the tree's
+  floor, whose install is skipped (#638, PyPCAPKit's #4309), but on no leg of a
+  docs-only or test-only diff, which skips setup-python;
+* it is reported as ``Verify package`` is, and a script that does not compile, on
+  or off the floor set, fails it with one ``::error``, a warning on a KTLO leg,
+  counting the failures and naming the first;
 * both steps fail on a ``SyntaxWarning`` (#585), which ``PYTHONWARNINGS`` turns into
   the error: an invalid escape from CPython 3.12, a ``return`` in ``finally`` from
   3.14; and ``-f`` compiles a script whose :file:`.pyc` is fresh, which would
@@ -102,7 +103,7 @@ def run_step(spec: dict[str, Any], cwd: pathlib.Path, tmp: pathlib.Path,
         # venv's packages.
         launcher.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -B "$@"\n', encoding='utf-8')
         launcher.chmod(0o755)
-    own = dict(spec['env'], LEG=LEG)
+    own = dict(spec['env'], LEG=LEG, ANNOTATION_LEVEL='error')
     if not warnings:
         del own['PYTHONWARNINGS']
     env = {key: value for key, value in os.environ.items() if key != 'PYTHONWARNINGS'}
@@ -119,25 +120,26 @@ class TestEveryLegCompilesEveryScript(unittest.TestCase):
         calls = [shlex.split(match['args']) for match in COMPILEALL.finditer(step()['run'].replace('\\\n', ' '))]
         self.assertEqual(calls, [['-q', '-f', 'util']])
 
-    def test_it_runs_on_every_leg_once_the_install_succeeded(self) -> None:
+    def test_it_runs_on_every_leg_once_setup_python_succeeded(self) -> None:
         condition = str(step()['if'])
         versions = [leg['python-version'] for leg in legs(matrix(WORKFLOW, JOB))]
         self.assertIn(LEG.split()[-1], versions, 'the floor is one of the legs')
         for outcome in ('success', 'failure', 'skipped'):
             ran = [version for version in versions
                    if evaluate_condition(condition, {'matrix': {'python-version': version},
-                                                     'steps': {'install': {'outcome': outcome}}})]
-            with self.subTest(install=outcome):
+                                                     'steps': {'python': {'outcome': outcome},
+                                                               'install': {'outcome': 'skipped'}}})]
+            with self.subTest(python=outcome):
                 self.assertEqual(ran, versions if outcome == 'success' else [])
 
-    def test_it_follows_the_install_it_waits_on(self) -> None:
+    def test_it_follows_the_setup_python_it_waits_on(self) -> None:
         names = [spec.get('name') for spec in steps()]
-        install = next(index for index, spec in enumerate(steps()) if spec.get('id') == 'install')
-        self.assertGreater(names.index(STEP), install)
+        python = next(index for index, spec in enumerate(steps()) if spec.get('id') == 'python')
+        self.assertGreater(names.index(STEP), python)
 
-    def test_it_is_gated_and_reported_as_verify_package_is(self) -> None:
+    def test_it_is_reported_as_verify_package_is(self) -> None:
         verify, compile_util = step(VERIFY), step()
-        for key in ('if', 'env', 'shell', 'continue-on-error'):
+        for key in ('env', 'shell', 'continue-on-error', 'timeout-minutes'):
             with self.subTest(key=key):
                 self.assertEqual(compile_util.get(key), verify.get(key))
         self.assertIn('python -m compileall -q -f dictdumper', verify['run'])

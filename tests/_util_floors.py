@@ -25,7 +25,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 #: The floor of the :file:`util/` scripts a leg's own Python, a runner image's ``python3``
 #: or conda's base ``python`` runs (#586), and the grammar of every other: the oldest
-#: version a matrix holds. An image's ``python3`` differs by label, and a ``-latest``
+#: version a matrix holds, of either tier, so a script a KTLO leg runs keeps to the
+#: oldest KTLO version (#638). An image's ``python3`` differs by label, and a ``-latest``
 #: label can name the older image while it migrates.
 UTIL_FLOOR = (3, 11)
 
@@ -39,8 +40,11 @@ UTIL_FLOOR_SCRIPTS = {
     'util/discussion_report.py': "ubuntu-latest's image python3, in every discussion job",
     'util/index_listed.py': "the pypi leg's Python, in create-release.yml",
     'util/issue_pr_kinds.py': "ubuntu-latest's image python3, in cron-issue-pr-kinds.yml",
+    'util/leg_summary.py': "ubuntu-latest's image python3, in each KTLO summary",
     'util/milestone.py': "ubuntu-latest's image python3, in milestone.yml",
     'util/project_status.py': "ubuntu-latest's image python3, as the copy project-status.yml fetches",
+    'util/python_floor.py': "the leg's Python, in each Check the tree's Python floor, and imported by "
+                            'update_python_versions.py',
     'util/python_versions.py': "ubuntu-latest's image python3, in every job reading the versions",
     'util/release_conda.py': "conda's base python, for `build` in each conda-build job, and the image's python3 in "
                              "create-release.yml's conda",

@@ -274,8 +274,9 @@ gate and the approval have both succeeded.
    ``conda-<version>+0`` and pushes that tag alone through the maintenance deploy
    key. A ``conda-<version>+0`` already naming the commit gets a notice and no push;
    one naming another commit fails the job and is never moved.
-*  ``pypi`` builds on each Python of the ``pypi`` matrix, every CPython and PyPy in
-   :file:`.github/python-versions.toml`. :file:`util/wheel_rename.py` retags each
+*  ``pypi`` builds on each Python of the ``pypi`` matrix, every supported CPython and
+   PyPy in :file:`.github/python-versions.toml`; the KTLO tier has no release leg
+   (:issue:`638`). :file:`util/wheel_rename.py` retags each
    wheel for that interpreter through ``wheel tags``, in its ``WHEEL`` file and
    ``RECORD`` as well as its name, since PyPI refuses a file whose bytes it already
    holds under another name, and a rename alone can leave two legs' wheels
