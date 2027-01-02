@@ -20,7 +20,10 @@ less their engine, conda and release cases. Pinned here:
   KTLO leg, the floor step runs before the install, which waits on it, and the ``KTLO
   summary`` ends the leg, before the job summary's copy;
 * a KTLO leg's install runs :file:`util/ktlo_install.py`, ``test``'s with the ``test``
-  extra, and builds nothing, while a supported leg installs the checkout (#639).
+  extra, and builds nothing, while a supported leg installs the checkout (#639);
+* each step that reads :file:`util/` waits on a checkout that succeeded, so a leg
+  without the tree, on a light diff or after a KTLO checkout that failed, runs none
+  of them, while ``KTLO summary`` runs whatever failed once it has the tree.
 
 """
 
@@ -30,6 +33,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess  # nosec: B404
 import sys
@@ -45,6 +49,7 @@ from util import ktlo_install, python_floor, python_versions
 from util import update_python_versions as upv
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from typing import Any
 
 ROOT = _workflows.ROOT
@@ -65,6 +70,15 @@ LOGGING_PYTHON = '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$CALLS"\n'
 #: A :file:`pyproject.toml` holding requirements with markers, in the project table and two extras.
 REQUIRING = ('[project]\nname = "x"\ndependencies = ["a>=1", "b; python_version < \'3.9\'"]\n\n'
              '[project.optional-dependencies]\ntest = ["c", "d; sys_platform == \'win32\'"]\ndocs = ["e"]\n')
+#: A step reading the tree's :file:`util/`: it runs a script there, or names the directory, as ``compileall`` does
+#: (#638); an annotation's text naming it reads nothing.
+READS_UTIL = re.compile(r'(?<![\w/.-])util(?:/[\w-]+\.py\b|(?=\s))')
+#: A KTLO leg of each job holding them, on each ``light`` a Compat leg can read, and the status functions' answers
+#: there: a step continues on error, so the job stays at success.
+KTLO_LEGS = tuple({'matrix': {'python-version': '3.8', 'ktlo': True},
+                   'needs': {'changes': {'outputs': {'light': light}}},
+                   _workflows.STATUS: {'cancelled': False, 'success': True, 'failure': False}}
+                  for light in ('true', 'false', ''))
 
 
 def run(script: pathlib.Path, *argv: str, **env: str) -> tuple[subprocess.CompletedProcess[str], str, str]:
@@ -86,6 +100,45 @@ def floor_on(text: str | None) -> tuple[subprocess.CompletedProcess[str], str, s
         if text is not None:
             path.write_text(text, encoding='utf-8')
         return run(FLOOR, '--pyproject', str(path))
+
+
+def label(step: dict[str, Any]) -> str:
+    """``step``'s name, or, for an action, its ``id`` or what it uses."""
+    return step.get('name') or step.get('id') or step['uses']
+
+
+def plays(steps: list[dict[str, Any]], context: dict[str, Any]) -> Iterator[list[str]]:
+    """Each way ``steps`` can play out in ``context``, a KTLO leg's: each step's ``outcome``, in order, a step that runs
+    branching on ``success`` and on ``failure``, as each continues on error there, and one that skips reading
+    ``skipped``. An ``if:`` calling no status-check function implies ``success()``, which holds on such a leg."""
+    def walk(index: int, played: list[str], state: dict[str, Any]) -> Iterator[list[str]]:
+        if index == len(steps):
+            yield played
+            return
+        step = steps[index]
+        runs = _workflows.evaluate_condition(str(step.get('if', '${{ success() }}')), dict(context, steps=state))
+        for outcome in ('success', 'failure') if runs else ('skipped',):
+            after = dict(state, **{step['id']: {'outcome': outcome, 'outputs': {}}}) if 'id' in step else state
+            yield from walk(index + 1, [*played, outcome], after)
+    return walk(0, [], {})
+
+
+def tree_gaps(steps: list[dict[str, Any]], *contexts: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The steps of ``steps`` that read :file:`util/`, by label, as :func:`plays` finds them in each of ``contexts``:
+    those that run in a play whose checkout did not succeed, then those that skip in one whose checkout did --
+    ``KTLO summary`` in any such play, each other one where every step that ran succeeded."""
+    checkout = next(index for index, step in enumerate(steps) if step.get('id') == 'checkout')
+    readers = [index for index, step in enumerate(steps) if READS_UTIL.search(str(step.get('run', '')))]
+    unread: set[int] = set()
+    held: set[int] = set()
+    for context in contexts:
+        for outcomes in plays(steps, context):
+            if outcomes[checkout] != 'success':
+                unread.update(index for index in readers if outcomes[index] != 'skipped')
+                continue
+            held.update(index for index in readers if outcomes[index] == 'skipped'
+                        and ('failure' not in outcomes or label(steps[index]) == 'KTLO summary'))
+    return [label(steps[index]) for index in sorted(unread)], [label(steps[index]) for index in sorted(held)]
 
 
 class TestTheVerdict(unittest.TestCase):
@@ -369,10 +422,27 @@ class TestTheWorkflows(unittest.TestCase):
         for name, job_id in JOBS:
             *_, summary, _, _ = self.documents[name]['jobs'][job_id]['steps']
             with self.subTest(job=job_id):
-                self.assertEqual((summary['name'], summary['if'], summary['run']),
-                                 ('KTLO summary', '${{ !cancelled() && matrix.ktlo == true }}',
-                                  '/usr/bin/python3 util/leg_summary.py ktlo'))
+                self.assertEqual((summary['name'], summary['if'], summary['run']), (
+                    'KTLO summary', "${{ !cancelled() && matrix.ktlo == true && steps.checkout.outcome == 'success' }}",
+                    '/usr/bin/python3 util/leg_summary.py ktlo'))
                 self.assertEqual(summary['env']['STEPS'], '${{ toJSON(steps) }}')
+
+    def test_each_step_reading_util_waits_on_a_checkout_that_succeeded(self) -> None:
+        """#638: a KTLO checkout continues on error, and Compat's skips on a light diff; without the tree, ``KTLO
+        summary`` finds no :file:`util/leg_summary.py`, and its failure annotates the leg."""
+        for name, job_id in JOBS:
+            steps = self.documents[name]['jobs'][job_id]['steps']
+            with self.subTest(job=job_id):
+                self.assertLessEqual({'KTLO summary', "Check the tree's Python floor"},
+                                     {label(step) for step in steps if READS_UTIL.search(str(step.get('run', '')))})
+                self.assertEqual(tree_gaps(steps, *KTLO_LEGS), ([], []))
+                # The check finds a step that runs without the tree, and one the gate holds back from it.
+                dropped = [dict(step, **{'if': step['if'].replace(" && steps.checkout.outcome == 'success'", '')})
+                           if label(step) == 'KTLO summary' else step for step in steps]
+                self.assertEqual(tree_gaps(dropped, *KTLO_LEGS), (['KTLO summary'], []))
+                held = [dict(step, **{'if': "${{ steps.checkout.outcome == 'success' && matrix.ktlo != true }}"})
+                        if label(step) == 'KTLO summary' else step for step in steps]
+                self.assertEqual(tree_gaps(held, *KTLO_LEGS), ([], ['KTLO summary']))
 
 
 if __name__ == '__main__':

@@ -522,8 +522,12 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      # As in unit-tests.yml `test`, this step waits on the checkout's
+      # `outcome`, and each later one on this one's or the checkout's, so a leg
+      # whose checkout failed, with no floor to read, runs none (#638).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python
+        if: ${{ steps.checkout.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 2
         with:
@@ -606,7 +610,7 @@ jobs:
 
       # unit-tests.yml `test`'s: a warning and a summary line per failed step.
       - name: KTLO summary
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         continue-on-error: true
         env:
           LEG: Python ${{ matrix.python-version }} (KTLO, non-blocking)

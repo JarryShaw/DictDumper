@@ -159,9 +159,12 @@ jobs:
       # PyPCAPKit's 1 and 3 minutes and at 10, twice pytest-timeout's 300 s,
       # leaving the job's other steps 1 of its 15, so a hang fails a step, as
       # a warning, rather than the job (PyPCAPKit#3480). A supported leg's caps
-      # are the job's.
+      # are the job's. It waits on the checkout's `outcome`, and each later step
+      # that reads the tree on this one's or the checkout's, so a KTLO leg whose
+      # checkout failed skips them (#638).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python
+        if: ${{ steps.checkout.outcome == 'success' }}
         continue-on-error: ${{ matrix.ktlo == true }}
         timeout-minutes: ${{ matrix.ktlo && 1 || 15 }}
         with:
@@ -252,9 +255,10 @@ jobs:
       # The KTLO legs' report (PyPCAPKit#1672): a step above that failed on one
       # continued on error, so util/leg_summary.py writes a warning and a
       # summary line per failed step from `toJSON(steps)`. It runs on the
-      # image's python3, as the leg's may not have set up.
+      # image's python3, as the leg's may not have set up, and only once the
+      # checkout succeeded, since the script is the tree's (#638).
       - name: KTLO summary
-        if: ${{ !cancelled() && matrix.ktlo == true }}
+        if: ${{ !cancelled() && matrix.ktlo == true && steps.checkout.outcome == 'success' }}
         continue-on-error: ${{ matrix.ktlo == true }}
         env:
           LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
