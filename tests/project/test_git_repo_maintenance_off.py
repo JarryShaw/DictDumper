@@ -196,7 +196,7 @@ class TestTheFixtures(unittest.TestCase):
                 # Past the fixture's own temporary directory, whose name is random.
                 name = f'{fixture.__name__}: {"/".join(git_dir.relative_to(scratch).parts[1:])}'
                 built[name] = setting(git_dir, 'core.bare', True) == 'true'
-                for key, value in (SETTINGS | BARE_SETTINGS if built[name] else SETTINGS).items():
+                for key, value in ({**SETTINGS, **BARE_SETTINGS} if built[name] else SETTINGS).items():
                     with self.subTest(repository=name, key=key):
                         self.assertEqual(setting(git_dir, key, value), str(value).lower())
             if not repositories:
