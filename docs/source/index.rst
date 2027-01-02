@@ -128,6 +128,30 @@ From conda:
 
    conda install -c jarryshaw dictdumper
 
+.. _below-3-11:
+
+Below Python 3.11
+-----------------
+
+On Python 3.8 to 3.10, :mod:`dictdumper.utilities.compat` ports what the standard
+library lacks, so each format writes what 3.11 writes, a combined flag's name
+included, and :func:`~dictdumper.formats.get_dumper` reads one distribution of each
+name, as 3.10 does (:issue:`639`). What remains different there:
+
+* a traceback prints no note :mod:`dictdumper` adds to an exception, which keeps it
+  in ``__notes__``;
+* :func:`typing.get_type_hints` raises on :mod:`dictdumper`'s annotations below
+  3.10, which spell a union with ``|``;
+* Tree writes a combined flag as its :func:`repr`, which names its members from the
+  highest value down below 3.11, as ``<Perm.W|R: 3>`` for 3.11's ``<Perm.R|W: 3>``;
+* ``~`` of an :class:`enum.IntFlag` member is negative, as ``~Bits.A`` is ``-2``
+  where 3.11's is ``2``, and each format writes that value;
+* 3.8's :mod:`ipaddress` refuses a scoped IPv6 address, such as ``fe80::1%eth0``;
+* on PyPy 3.10, Tree writes ``NIL`` for a :class:`str` subclass whose ``__len__``
+  returns 0, since PyPy's ``str.__str__`` keeps that ``__len__``;
+* building from the source distribution needs Python 3.10, which the ``setuptools``
+  it builds with requires, so 3.8 and 3.9 install the wheel.
+
 .. _extras:
 
 Extras

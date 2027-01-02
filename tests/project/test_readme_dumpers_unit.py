@@ -106,7 +106,7 @@ def unbuilt(text: str, source: pathlib.Path) -> list[str]:
         if match is None:
             continue  # faults() names it
         url = match['url']
-        page = url.removeprefix(SITE).removesuffix('.html')
+        page = url[len(SITE):-len('.html')]
         if not (url.startswith(SITE) and url.endswith('.html') and (source / f'{page}.rst').is_file()):
             found.append(f'{match["name"]}: {url} names no page under {source.name}/')
     return found
@@ -124,8 +124,8 @@ def dead(text: str, source: pathlib.Path) -> list[str]:
     found: list[str] = []
     for match in DOCS_LINK.finditer(text):
         url = match[0].rstrip('.,;:!?*')
-        name, _, anchor = url.removeprefix(SITE).partition('#')
-        stem = name.removesuffix('.html')
+        name, _, anchor = url[len(SITE):].partition('#')  # DOCS_LINK opens with SITE
+        stem = name[:-len('.html')] if name.endswith('.html') else name
         page = source / (f'{stem}index.rst' if not stem or stem.endswith('/') else f'{stem}.rst')
         if not page.is_file():
             found.append(f'{url}: names no page under {source.name}/')

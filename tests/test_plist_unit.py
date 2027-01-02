@@ -43,9 +43,9 @@ import dictdumper.utilities.escape
 from dictdumper.toolkit.plist import encode_none
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
-                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, UTC, Amount, Clock, Odd, OddPair, Pair, Part, Place, Real,
-                            Self, Span, Whole, catch_warnings, check_golden, dict_entry_replaced, enter_context,
-                            keyless_zone, load_plist, make_tempdir, read_text, rebuild, written_alike)
+                            READS_BUFFER, ROUND_TRIP, TYPE_MIXIN_MEMBERS, UTC, Amount, Clock, Odd, OddPair, Pair, Part,
+                            Place, Real, Self, Span, Whole, catch_warnings, check_golden, dict_entry_replaced,
+                            enter_context, keyless_zone, load_plist, make_tempdir, read_text, rebuild, written_alike)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -435,9 +435,9 @@ class TestPLISTValues(unittest.TestCase):
     def test_data_writer_takes_a_bytearray_by_its_bytes(self) -> None:
         """A ``bytearray`` subclass a subclass registers to the data writer is ``<data>`` of its bytes, whatever methods
         it overrides, never those of its own ``__buffer__``, which CPython reads from 3.12 (PEP 688), so on 3.11 that
-        pins nothing. Another type is read by its buffer: from 3.12 one a ``__buffer__`` it defines gives, and on 3.11
-        one with no other raises ``TypeError``; PyPy 3.12, like 3.11, reads an ``array.array`` subclass by the array's
-        own buffer (#483)."""
+        pins nothing. Another type is read by its buffer: one a ``__buffer__`` it defines gives where the interpreter
+        reads that (CPython from 3.12, PyPy 3.10), else one with no other raises ``TypeError``; PyPy, like CPython 3.11,
+        reads an ``array.array`` subclass by the array's own buffer (#483, #639)."""
         class Overriding(bytearray):
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'zz')
@@ -457,7 +457,7 @@ class TestPLISTValues(unittest.TestCase):
             __type__ = {bytearray: '_append_data', Exporter: '_append_data', array.array: '_append_data'}
 
         path = os.path.join(self.tmpdir, 'out.plist')
-        if sys.version_info >= (3, 12):
+        if READS_BUFFER:
             exported = b'ab' if sys.implementation.name == 'pypy' else b'zz'
             Buffers(path)({'ba': Overriding(b'ab'), 'e': Exporter(), 'a': Exported('B', b'ab')}, name='x')
             self.assertEqual(load_plist(path), {'x': {'ba': b'ab', 'e': b'ab', 'a': exported}})
@@ -483,9 +483,8 @@ class TestPLISTValues(unittest.TestCase):
 
     def test_data_writer_takes_a_buffer_that_is_not_contiguous(self) -> None:
         """A ``memoryview`` a subclass registers to the data writer is ``<data>`` of its bytes where it is not
-        contiguous too, as PLIST's own record of it holds them, and from 3.12 so is a type whose ``__buffer__`` returns
-        such a view; 3.11 reads no ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError``
-        (#490)."""
+        contiguous too, as PLIST's own record of it holds them, and so is a type whose ``__buffer__`` returns such a
+        view where the interpreter reads one a class defines (PEP 688), else that raises ``TypeError`` (#490, #639)."""
         class Strided:
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'abcd')[::2]
@@ -500,7 +499,7 @@ class TestPLISTValues(unittest.TestCase):
         loaded = load_plist(path)['x']
         self.assertEqual(loaded, {'b': b'ac', 'r': b'dcba', 'h': array.array('H', [1, 3]).tobytes()})
         self.assertEqual(loaded, {case: self.dump(view)['value'] for case, view in views.items()})
-        if sys.version_info >= (3, 12):
+        if READS_BUFFER:
             Buffers(path)({'s': Strided()}, name='x')
             self.assertEqual(load_plist(path), {'x': {'s': b'ac'}})
         else:

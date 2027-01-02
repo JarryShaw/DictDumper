@@ -315,7 +315,9 @@ class _Tree(unittest.TestCase):
 
     def setUp(self) -> None:
         checkout()
-        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-162-')
+        self.addCleanup(scratch.cleanup)
+        self.tmp = pathlib.Path(scratch.name)
         self.root = self.tmp / 'tree'
         shutil.copytree(_workflows.WORKFLOWS, self.root / upv.WORKFLOW_DIR)
         (self.root / upv.TIER_FILE).write_text(TIER_TEXT, encoding='utf-8')
@@ -1798,7 +1800,9 @@ class TestTheGitAndGhChecks(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt':  # pragma: no cover
             self.skipTest('the stand-ins are POSIX scripts')
-        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-162-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-162-')
+        self.addCleanup(scratch.cleanup)
+        self.tmp = pathlib.Path(scratch.name)
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
         (bin_dir / 'git.py').write_text(FAKE_GIT, encoding='utf-8')

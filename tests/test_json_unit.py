@@ -30,7 +30,6 @@ import enum
 import json
 import math
 import os
-import sys
 import unittest
 from collections.abc import Iterator
 
@@ -542,8 +541,8 @@ class TestJSONValues(unittest.TestCase):
     def test_records(self) -> None:
         """A record holds the value's type, its text or items, and the fields its text does not carry (#151)."""
         offset = {'type': 'timedelta', 'value': '8:00:00', 'days': 0, 'seconds': 28800, 'microseconds': 0}
-        # NOTE: a combined flag has a name from Python 3.11, and ``None`` before it (#639).
-        flag = 'READ|WRITE' if sys.version_info >= (3, 11) else None
+        # NOTE: a combined flag is named as Python 3.11 names it, on every Python (#639).
+        flag = 'READ|WRITE'
         for case, record in (
             ('complex', {'type': 'complex', 'value': '(1+2j)', 'real': 1.0, 'imag': 2.0}),
             ('range', {'type': 'range', 'value': 'range(1, 10, 2)', 'start': 1, 'stop': 10, 'step': 2}),

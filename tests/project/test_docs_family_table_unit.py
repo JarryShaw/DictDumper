@@ -26,7 +26,7 @@ import posixpath
 import re
 import tempfile
 import unittest
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, get_origin
 
 import dictdumper
 from dictdumper.dumper import Dumper
@@ -62,7 +62,8 @@ def _name(cls: type) -> str:
 
 def _target(cls: type) -> str:
     """The ``click`` target of the entry of ``cls`` from :data:`PAGE`, for a class defined outside an ``__init__``."""
-    return f'{cls.__module__.removeprefix("dictdumper.").replace(".", "/")}.html#{_name(cls)}'
+    module = cls.__module__[len('dictdumper.'):] if cls.__module__.startswith('dictdumper.') else cls.__module__
+    return f'{module.replace(".", "/")}.html#{_name(cls)}'
 
 
 def hierarchy() -> list[type[Dumper]]:
@@ -71,8 +72,9 @@ def hierarchy() -> list[type[Dumper]]:
     for info in pkgutil.walk_packages(dictdumper.__path__, f'{dictdumper.__name__}.'):
         module = importlib.import_module(info.name)
         for name, value in vars(module).items():
-            if (isinstance(value, type) and issubclass(value, Dumper) and not name.startswith('_')
-                    and value.__module__ == module.__name__):
+            # NOTE: a subscripted collections.abc alias passes isinstance(..., type) on 3.9 and 3.10 (#639).
+            if (isinstance(value, type) and get_origin(value) is None and issubclass(value, Dumper)
+                    and not name.startswith('_') and value.__module__ == module.__name__):
                 found[_name(value)] = value
     return [found[name] for name in sorted(found)]
 

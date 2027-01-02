@@ -160,7 +160,9 @@ class TestTheFixtures(unittest.TestCase):
 
     def build(self, fixture: type[unittest.TestCase]) -> tuple[pathlib.Path, list[dict[str, Any]]]:
         """Run ``fixture``'s ``setUp``: the directory its temporary directories are under, and the trace's events."""
-        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-192-'))
+        directory = tempfile.TemporaryDirectory(prefix='dictdumper-192-')
+        self.addCleanup(directory.cleanup)
+        tmp = directory.name
         scratch, trace = pathlib.Path(tmp, 'tmp'), pathlib.Path(tmp, 'trace2.json')
         scratch.mkdir()
         case = fixture(unittest.TestLoader().getTestCaseNames(fixture)[0])

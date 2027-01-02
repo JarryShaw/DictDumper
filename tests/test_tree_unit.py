@@ -21,6 +21,7 @@ import pickle
 import re
 import sys
 import types
+import unicodedata
 import unittest
 import uuid
 from collections.abc import Iterator
@@ -32,9 +33,9 @@ from dictdumper.formats.tree import _continues, _Wrapper
 from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
-from tests._support import (ATOMS, DICT_SHAPES, FROZENDICT, NO_FROZENDICT, NO_SENTINEL, OWN_TEXT_KEYS, SENTINEL,
-                            TYPE_MIXIN_MEMBERS, Amount, Color, Self, StrEnum, check_golden, dict_entry_replaced,
-                            make_tempdir, read_text, written_alike)
+from tests._support import (ATOMS, DICT_SHAPES, EXACT_STR, FROZENDICT, NO_EXACT_STR, NO_FROZENDICT, NO_SENTINEL,
+                            OWN_TEXT_KEYS, READS_BUFFER, SENTINEL, TYPE_MIXIN_MEMBERS, Amount, Color, Self, StrEnum,
+                            check_golden, dict_entry_replaced, make_tempdir, read_text, written_alike)
 
 #: Characters ``str.isprintable()`` rejects, which Tree escapes but a line feed in a value the string or date writer
 #: writes (#354, #362, #370), of each class: the C0 controls, DEL and the C1 controls, format characters, the bidi
@@ -313,6 +314,7 @@ class TestTreeValues(unittest.TestCase):
             '  |-- 8 -> 7\n'
         ))
 
+    @unittest.skipIf(not EXACT_STR, NO_EXACT_STR)
     def test_str_subclass_values_by_their_characters(self) -> None:
         """A ``str`` subclass value is written by its characters, whatever methods it overrides: its own ``len()``,
         ``in`` and ``split()`` decide neither where it goes nor what its rows hold (#474)."""
@@ -1042,6 +1044,7 @@ class TestTreeValues(unittest.TestCase):
         long = bytes.fromhex('de' * 17)
         self.assertEqual(read_text(path), self.dump({'k': long, 'items': [long]}))
 
+    @unittest.skipIf(not EXACT_STR, NO_EXACT_STR)
     def test_check_newline_override_reads_emptiness_by_contents(self) -> None:
         """A ``str`` or ``bytes`` subclass is ``NIL`` on its key's row whatever a subclass's ``check_newline`` says if
         it holds no characters or bytes, as Tree writes it, and is otherwise laid out by the override as a ``str`` of
@@ -1412,6 +1415,7 @@ class TestTreeValues(unittest.TestCase):
         Arrays(path)({'a': Rich('B', b'ab'), 'items': [Rich('B', b'ab')]}, name='x')
         self.assertEqual(read_text(path), 'x\n  |-- a -> 61 62\n  |-- items\n        |--> 61 62\n')
 
+    @unittest.skipIf(not EXACT_STR, NO_EXACT_STR)
     def test_bytes_writer_takes_a_hex_by_its_digits(self) -> None:
         """A type a subclass registers to the bytes writer with a ``hex()`` is written as a ``bytes`` of those digits
         is, read by their characters: ``NIL`` where there are none, whatever its truth, and on rows of its own past 32,
@@ -1680,8 +1684,9 @@ class TestTreeValues(unittest.TestCase):
 
     def test_bytes_writer_reads_a_python_buffer(self) -> None:
         """A type a subclass registers to the bytes writer whose buffer comes from a ``__buffer__`` it defines, which
-        Python reads from 3.12 (PEP 688), is written by that buffer there. On 3.11 one with no other buffer raises
-        ``TypeError``, and PyPy 3.12, like 3.11, reads an ``array.array`` subclass by the array's own buffer (#482)."""
+        CPython reads from 3.12 (PEP 688) and PyPy 3.10 reads too, is written by that buffer there. Elsewhere one with
+        no other buffer raises ``TypeError``, and PyPy, like CPython 3.11, reads an ``array.array`` subclass by the
+        array's own buffer (#482, #639)."""
         class Exporter:
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'ab')
@@ -1694,7 +1699,7 @@ class TestTreeValues(unittest.TestCase):
             __type__ = {Exporter: '_append_bytes', array.array: '_append_bytes'}
 
         path = os.path.join(self.tmpdir, 'out.txt')
-        if sys.version_info >= (3, 12):
+        if READS_BUFFER:
             exported = b'ab' if sys.implementation.name == 'pypy' else b'zz'
             Buffers(path)({'e': Exporter(), 'a': Exported('B', b'ab')}, name='x')
             self.assertEqual(read_text(path), self.dump({'e': b'ab', 'a': exported}))
@@ -1706,9 +1711,9 @@ class TestTreeValues(unittest.TestCase):
 
     def test_bytes_writer_reads_a_buffer_that_is_not_contiguous(self) -> None:
         """A type a subclass registers to the bytes writer with no ``hex()`` is written by the bytes of a ``memoryview``
-        of it, contiguous or not: a ``pickle.PickleBuffer`` of a strided view, and from 3.12 a type whose ``__buffer__``
-        returns such a view; 3.11 reads no ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError``
-        (#493)."""
+        of it, contiguous or not: a ``pickle.PickleBuffer`` of a strided view, and a type whose ``__buffer__`` returns
+        such a view where the interpreter reads one a class defines (PEP 688), else that raises ``TypeError`` (#493,
+        #639)."""
         class Strided:
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'abcd')[::2]
@@ -1723,7 +1728,7 @@ class TestTreeValues(unittest.TestCase):
         value = pickle.PickleBuffer(memoryview(b'abcd')[::2])
         Buffers(path)({'k': value, 'items': [value]}, name='x')
         self.assertEqual(read_text(path), expected)
-        if sys.version_info >= (3, 12):
+        if READS_BUFFER:
             Buffers(path)({'k': Strided(), 'items': [Strided()]}, name='x')
             self.assertEqual(read_text(path), expected)
         else:
@@ -2414,11 +2419,14 @@ class TestTreeValues(unittest.TestCase):
         is escaped: #370's, a zero-width character, a joiner, the soft hyphen, an invisible operator, a tag character or
         an unassigned one, as the bidi controls are (#355, #362, #370)."""
         path = os.path.join(self.tmpdir, 'out.txt')
-        kept = [chr(code) for code in (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180D, 0x180F, 0x3164, 0xFE00,
-                                       0xFE0F, 0xFFA0, 0xE0100, 0xE01EF)]
+        # NOTE: U+180F is assigned from Unicode 14.0, Python 3.11's, and unassigned, so escaped, before it (#639).
+        late = chr(0x180F)
+        kept = [chr(code) for code in (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180D, 0x3164, 0xFE00, 0xFE0F,
+                                       0xFFA0, 0xE0100, 0xE01EF)]
         escaped = [chr(code) for code in (0x00AD, 0x061C, 0x180E, *range(0x200B, 0x2010), *range(0x202A, 0x202F),
                                           *range(0x2060, 0x2070), 0xFEFF, 0xFFF0, 0xFFF8, 0x1BCA0, 0x1D173, 0xE0000,
                                           0xE0001, 0xE0041, 0xE007F, 0xE0080, 0xE0FFF)]
+        (escaped if unicodedata.category(late) == 'Cn' else kept).append(late)
         for char in kept + escaped:
             spelling = char if char in kept else written(char)
             with self.subTest(char=f'U+{ord(char):04X}'):

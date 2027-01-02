@@ -4,8 +4,10 @@ Every workflow matrix that runs Python legs, and the version of every job that
 runs on one interpreter, comes from that file through this script. A workflow
 runs it with the runner's own ``python3``, before any setup-python step, as
 ``python3 util/python_versions.py --github-output``, which appends one step
-output per name below to ``$GITHUB_OUTPUT``. So it is standard library only:
-:mod:`tomllib` needs 3.11, and ``ubuntu-latest``'s ``python3`` is newer.
+output per name below to ``$GITHUB_OUTPUT``. So it is standard library only,
+but for the ``tomli`` pip vendors, which reads the file below 3.11, where a KTLO
+leg's tests load the script (#639); ``ubuntu-latest``'s ``python3`` has
+:mod:`tomllib`.
 
 ``latest``
     The newest supported CPython, for the single-interpreter jobs.
@@ -44,13 +46,17 @@ import os
 import pathlib
 import re
 import sys
-import tomllib
 from typing import TYPE_CHECKING
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import _actions
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
     from util import _actions
+
+try:
+    import tomllib
+except ImportError:  # below 3.11: the tomli pip vendors (#639)
+    from pip._vendor import tomli as tomllib  # type: ignore[no-redef]
 
 if TYPE_CHECKING:
     from collections.abc import Callable

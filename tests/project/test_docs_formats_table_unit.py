@@ -37,13 +37,11 @@ import math
 import pathlib
 import plistlib
 import re
+import sys
 import tempfile
-import tomllib
 import types
 import unittest
 import uuid
-import warnings
-import zoneinfo
 from typing import TYPE_CHECKING
 
 from dictdumper.formats.json import JSON
@@ -52,7 +50,18 @@ from dictdumper.formats.toml import TOML
 from dictdumper.formats.tree import Tree
 from dictdumper.formats.yaml import YAML
 from dictdumper.utilities.exceptions import DumperError
+from tests._support import StrEnum, catch_warnings
 from tests.project.test_docs_diagram_sources_unit import SOURCE_DIR, docs
+
+try:
+    import tomllib
+except ImportError:  # below 3.11 (#639)
+    import tomli as tomllib
+
+if sys.version_info >= (3, 9):
+    import zoneinfo
+else:
+    from backports import zoneinfo
 
 try:
     import yaml
@@ -73,7 +82,7 @@ Color = enum.Enum('Color', {'RED': 1})
 Shade = enum.Flag('Shade', {'DARK': 1})
 Level = enum.IntEnum('Level', {'LOW': 1})
 Perm = enum.IntFlag('Perm', {'READ': 4})
-Name = enum.StrEnum('Name', {'ALICE': 'alice'})
+Name = StrEnum('Name', {'ALICE': 'alice'})
 #: Mixes in :class:`str` as :class:`enum.StrEnum` does, without its ``__str__``.
 Mixed = enum.Enum('Mixed', {'BOB': 'bob'}, type=str)
 
@@ -240,7 +249,7 @@ def dump(name: str, value: Any, root: pathlib.Path) -> str:
     """The file the dumper ``name`` writes for one block holding ``value``, a carriage return kept as written."""
     path = root / f'out.{name.lower()}'
     # PLIST escaping a key (#172), TOML and YAML a surrogate
-    with warnings.catch_warnings(action='ignore', category=UnicodeWarning):
+    with catch_warnings(action='ignore', category=UnicodeWarning):
         FORMATS[name](str(path))({'value': value}, name='block')
     # NOTE: decoded as written, since universal newlines would read a carriage return as a line feed (#316).
     return path.read_bytes().decode('utf-8')
@@ -316,7 +325,9 @@ class TableTests(unittest.TestCase):
             self.skipTest('needs PyYAML, from the test extra')
         self.assertTrue(PAGE.is_file(), f'{PAGE.relative_to(SOURCE_DIR.parent.parent)} is missing')
         self.rows = page_table(PAGE.read_text(encoding='utf-8'))
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-146-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-146-')
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
 
     def test_the_columns_are_the_dumpers(self) -> None:
         self.assertEqual(self.rows[0], ['Type', *FORMATS])
@@ -340,7 +351,7 @@ class TableTests(unittest.TestCase):
             for name, found in zip(FORMATS, cells):
                 if not found.startswith('❌ '):
                     continue
-                body = found.removeprefix('❌ ')
+                body = found[len('❌ '):]
                 with self.subTest(row=label, column=name):
                     self.assertIn(body if body in terms else body.partition(', ')[2], terms)
 
@@ -350,7 +361,7 @@ class TableTests(unittest.TestCase):
         terms = lossy_terms(PAGE.read_text(encoding='utf-8'))
         words = {body if body in terms else body.partition(', ')[2]
                  for row in self.rows[1:] for found in row[1:] if found.startswith('❌ ')
-                 for body in (found.removeprefix('❌ '),)}
+                 for body in (found[len('❌ '):],)}
         self.assertEqual(terms - words, set())
 
 

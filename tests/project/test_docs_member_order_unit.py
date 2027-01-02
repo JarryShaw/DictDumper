@@ -137,7 +137,7 @@ def linked(package: pathlib.Path, pages: pathlib.Path) -> frozenset[str]:
     return frozenset(found)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)
 def links() -> frozenset[str]:
     """What :func:`linked` finds in :file:`dictdumper/` and :file:`docs/source/`."""
     return linked(ROOT / 'dictdumper', SOURCE_DIR)

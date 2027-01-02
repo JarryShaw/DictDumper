@@ -31,20 +31,22 @@ import collections
 import contextlib
 import decimal
 import io
+import os
 import pathlib
 import re
 import tempfile
 import textwrap
 import tokenize
 import unittest
-import warnings
 from typing import TYPE_CHECKING
 from unittest import mock
 
 from dictdumper.utilities.warnings import RegistryWarning
+from tests._support import catch_warnings
 from tests.project.test_docs_diagram_sources_unit import README, SOURCE_DIR, docs
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from typing import Any
 
 #: The pages whose code runs.
@@ -116,6 +118,17 @@ def texts(root: pathlib.Path) -> dict[str, str]:
     return {path.name: path.read_text(encoding='utf-8') for path in root.iterdir() if path.is_file()}
 
 
+@contextlib.contextmanager
+def _chdir(path: pathlib.Path) -> Iterator[None]:
+    """Run the block in ``path``, as :func:`contextlib.chdir` does from Python 3.11 (#639)."""
+    cwd = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(cwd)
+
+
 def check(found: list[tuple[str, str, str]], root: pathlib.Path, *, tabsize: int | None = 4,
           namespace: dict[str, Any] | None = None) -> list[tuple[str, str, str]]:
     """Each captioned block after a ``python`` one in ``found``, and each comment after code,
@@ -129,7 +142,7 @@ def check(found: list[tuple[str, str, str]], root: pathlib.Path, *, tabsize: int
     namespace = {'__name__': '__guide__'} if namespace is None else namespace
     printed: str = ''
     shown: list[tuple[str, str, str]] = []
-    with contextlib.chdir(root):
+    with _chdir(root):
         for language, caption, body in found:
             if language == 'default' or language.lower() in PYTHON:
                 before = texts(root)
@@ -235,7 +248,9 @@ class ExampleTests(unittest.TestCase):
 
     def setUp(self) -> None:
         # NOTE: ext.rst's dumper registers its format name, which would outlast the test.
-        self.enterContext(mock.patch.dict('dictdumper.utilities.registry.FORMATS'))
+        patcher = mock.patch.dict('dictdumper.utilities.registry.FORMATS')
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_each_page_shows_what_its_code_writes(self) -> None:
         docs()
@@ -243,7 +258,7 @@ class ExampleTests(unittest.TestCase):
             with self.subTest(page=name), tempfile.TemporaryDirectory(prefix='dictdumper-146-') as tmp:
                 page = SOURCE_DIR / name
                 self.assertTrue(page.is_file(), f'docs/source/{name} is missing')
-                with warnings.catch_warnings(record=True, action='always') as caught:
+                with catch_warnings(record=True, action='always') as caught:
                     shown = check(blocks(page.read_text(encoding='utf-8')), pathlib.Path(tmp))
                 self.assertEqual([str(warning.message) for warning in caught
                                   if issubclass(warning.category, RegistryWarning)], [])
@@ -265,14 +280,16 @@ class ReadmeTests(unittest.TestCase):
     """The README's code, run, writes what the README shows and says."""
 
     def setUp(self) -> None:
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-273-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-273-')
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
         self.text = README.read_text(encoding='utf-8')
         found = fences(self.text)
         first = next(body for language, _, body in found if language == 'python')
         self.assertIn(TREE[0], first, 'the first example makes no dumper for a Tree to replace')
         found.insert([caption for _, caption, _ in found].index('out.txt'), ('python', '', first.replace(*TREE)))
         self.namespace: dict[str, Any] = {'__name__': '__guide__'}
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             self.shown = check(found, self.root, tabsize=None, namespace=self.namespace)
         self.warned = [str(warning.message) for warning in caught if issubclass(warning.category, RegistryWarning)]
 

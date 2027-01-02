@@ -18,7 +18,7 @@ import enum
 import types
 from typing import Any
 
-from dictdumper.utilities.compat import zoneinfo
+from dictdumper.utilities.compat import member_name, zoneinfo
 from dictdumper.utilities.encoding import make_object
 from dictdumper.utilities.spelling import spell
 
@@ -137,10 +137,11 @@ def encode_enum(o: enum.Enum) -> dict[str, Any]:
         o: object to encode
 
     Returns:
-        The :func:`~dictdumper.utilities.encoding.make_object` record, with ``name``.
+        The :func:`~dictdumper.utilities.encoding.make_object` record, with ``name``, a combined flag's joined from
+        its members' as Python 3.11 names it, on every Python.
 
     """
-    return make_object(o, o.value, name=o.name)
+    return make_object(o, o.value, name=member_name(o))
 
 
 def encode_deque(o: collections.deque[Any]) -> dict[str, Any]:

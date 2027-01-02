@@ -207,9 +207,9 @@ def milestone_title(version: str) -> str:
 
 def title_release(title: str) -> tuple[int, int] | None:
     """The release a milestone ``title`` names, or :data:`None` for one that names none."""
-    if not title.startswith(PREFIX) or RELEASE.fullmatch(title.removeprefix(PREFIX)) is None:
+    if not title.startswith(PREFIX) or RELEASE.fullmatch(title[len(PREFIX):]) is None:
         return None
-    return release(title.removeprefix(PREFIX))
+    return release(title[len(PREFIX):])
 
 
 def action_for(item: dict[str, Any]) -> str | None:
@@ -587,7 +587,7 @@ def main(argv: list[str] | None = None, rest: Rest = gh_rest,
     version = read_version(args.version_file)
     title = milestone_title(version)
     # Read once, and only by a change that needs a milestone.
-    found = functools.cache(lambda: milestones(rest, args.repo))
+    found = functools.lru_cache(maxsize=None)(lambda: milestones(rest, args.repo))
     if args.item is not None:
         item = rest('GET', f'repos/{args.repo}/issues/{args.item}', None)
         changes = changes_for(rest, args.repo, item, version, found)

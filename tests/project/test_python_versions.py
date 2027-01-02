@@ -363,14 +363,15 @@ class TestTheFileAndTheScript(unittest.TestCase):
         self.assertEqual(self.parse_github_output(output.read_text(encoding='utf-8')), live_outputs())
 
     def test_the_script_runs_on_the_runners_own_python3(self) -> None:
-        """Standard library only, and every job runs it on :data:`RUNNER` before any setup-python."""
+        """Standard library only, but for the ``tomli`` pip vendors below 3.11 (#639), and every job runs it on
+        :data:`RUNNER` before any setup-python."""
         tree = ast.parse(SCRIPT.read_text(encoding='utf-8'))
         imported = {alias.name.split('.')[0] for node in ast.walk(tree) if isinstance(node, ast.Import)
                     for alias in node.names}
         imported |= {node.module.split('.')[0] for node in ast.walk(tree)
                      if isinstance(node, ast.ImportFrom) and node.module and not node.level}
         self.assertLessEqual(imported, {'__future__', '_actions', 'argparse', 'collections', 'json', 'os', 'pathlib',
-                                        're', 'sys', 'tomllib', 'typing', 'util'})
+                                        'pip', 're', 'sys', 'tomllib', 'typing', 'util'})
         checkout()
         found = []
         for path in sorted(_workflows.WORKFLOWS.glob('*.yml')):

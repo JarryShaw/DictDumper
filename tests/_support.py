@@ -338,6 +338,38 @@ SENTINEL = vars(builtins).get('sentinel')
 #: Why a case of either skips where the interpreter lacks it.
 NO_FROZENDICT = 'needs frozendict, a built-in from Python 3.15 (PEP 814)'
 NO_SENTINEL = 'needs sentinel, a built-in from Python 3.15 (PEP 661)'
+
+
+class _Exporter:
+    """A class whose buffer is the one its ``__buffer__`` gives, where the interpreter reads that."""
+
+    def __buffer__(self, flags: int, /) -> memoryview:
+        return memoryview(b'')
+
+
+class _Hollow(str):
+    """A ``str`` subclass whose ``len()`` is 0."""
+
+    def __len__(self) -> int:
+        return 0
+
+
+def _reads_buffer() -> bool:
+    try:
+        memoryview(_Exporter())
+    except TypeError:
+        return False
+    return True
+
+
+#: Whether the interpreter reads a ``__buffer__`` a class defines, as CPython does from 3.12 (PEP 688), and PyPy
+#: 3.10 does too (#639).
+READS_BUFFER = _reads_buffer()
+#: Whether ``str.__str__`` gives a ``str`` subclass's characters as a ``str`` whose ``len()`` is its own, which PyPy
+#: 3.10's does not: it stays the subclass's, so a subclass's ``__len__`` reaches Tree through it (#639).
+EXACT_STR = len(str.__str__(_Hollow('a'))) == 1
+#: Why a test of a ``str`` subclass's characters skips where :data:`EXACT_STR` is false.
+NO_EXACT_STR = "PyPy 3.10's str.__str__ keeps a str subclass's __len__ (#639)"
 #: The sentinels ATOMS holds where the interpreter has the type, by their repr, which their record holds (#584).
 SENTINELS: dict[str, Any] = {}
 if SENTINEL is not None:

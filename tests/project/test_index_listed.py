@@ -96,11 +96,14 @@ class TestTheCheck(unittest.TestCase):
     """:func:`main` as the step runs it, over the replies ``fetch`` is given."""
 
     def setUp(self) -> None:
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-230-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-230-')
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
         (self.root / 'dist').mkdir()
         for name in (WHEEL, SDIST):
             (self.root / 'dist' / name).write_bytes(name.encode())
-        self.enterContext(contextlib.chdir(self.root))
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
 
     def check(self, *replies: tuple[int, Any], files: str = 'dist/*', level: str = 'error',
               index: str = 'https://pypi.org/simple/') -> tuple[int, str, list[str], int]:
@@ -243,7 +246,8 @@ class TestTheCheck(unittest.TestCase):
 
     def test_a_stalled_read_does_not_hold_the_exit(self) -> None:
         # The read's thread is a daemon: any other would keep the script alive for the read's 60 s timeout.
-        server = self.enterContext(socket.create_server(('127.0.0.1', 0)))  # listens, and never answers
+        server = socket.create_server(('127.0.0.1', 0))  # listens, and never answers
+        self.addCleanup(server.close)
         root = f'http://127.0.0.1:{server.getsockname()[1]}/simple/'
         env = dict(os.environ, DICTDUMPER_INDEX_URL=root, DICTDUMPER_FILES='dist/*.whl', **LEVEL)
         start = time.monotonic()

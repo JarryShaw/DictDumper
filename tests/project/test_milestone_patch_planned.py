@@ -25,7 +25,9 @@ class _Unplanned(unittest.TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(mock.patch.object(milestone, 'PATCH_PLANNED', False))
+        patcher = mock.patch.object(milestone, 'PATCH_PLANNED', False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
 
 class TestShipsInReleasedLine(_Unplanned):

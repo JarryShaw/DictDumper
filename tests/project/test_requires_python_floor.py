@@ -99,8 +99,12 @@ VERMIN_OVERRIDE = re.compile(r'(?<!\S)(?:-t=\S*|--target=\S*|--no-target|--no-co
 FLOOR_THIRD_PARTY = {
     'util/python_floor.py': dict.fromkeys(
         ('packaging', 'pip'), "imported lazily, where the leg's Python has it, or pip's vendored copy"),
-    'util/update_python_versions.py': dict.fromkeys(
-        ('requests', 'yaml'), "imported lazily by `update`, which detect runs on setup-python's latest"),
+    'util/python_versions.py': {'pip': "its vendored tomli, below 3.11, which has no tomllib (#639)"},
+    'util/update_python_versions.py': {
+        **dict.fromkeys(('requests', 'yaml'),
+                        "imported lazily by `update`, which detect runs on setup-python's latest"),
+        'pip': "its vendored tomli, below 3.11, which has no tomllib (#639)",
+    },
 }
 
 #: The Pythons :func:`script_runs` names that hold a script to :data:`~tests._util_floors.UTIL_FLOOR`.
