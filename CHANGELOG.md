@@ -1,4 +1,4 @@
-## 1.2.0 -- unreleased
+## 1.2.0 -- 2027-01-02
 
 A minor release: TOML writes `None` as the `NoneType` record PLIST writes, where 1.1.2 left it out with a warning, and the API reference mirrors the package in folders.
 

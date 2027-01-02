@@ -25,7 +25,7 @@ All notable changes to DictDumper are recorded here, newest first.
    change. A pre- or post-release has no page of its own: the page of the final
    release that follows it includes it.
 
-* **1.2.0** (unreleased) -- TOML writing ``None`` as a record, and the API
+* **1.2.0** (2027-01-02) -- TOML writing ``None`` as a record, and the API
   reference in folders. :doc:`Full changelog <changelog/1.2.0>`.
 * **1.1.2** (2027-01-01) -- A warning where TOML leaves out ``None``, and TOML
   dumping in linear time. :doc:`Full changelog <changelog/1.1.2>`.
