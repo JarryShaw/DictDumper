@@ -13,15 +13,18 @@ sample is described as below.
     ............
 
 """
+
+from __future__ import annotations
+
 import base64
 import datetime
 import os
-import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import _FROZENDICT
 from dictdumper.formats.xml import XML
 from dictdumper.toolkit.plist import encode_buffer, encode_none
+from dictdumper.utilities.compat import NoneType, exact_bytes
 from dictdumper.utilities.datetime import format_date
 from dictdumper.utilities.escape import XML_FORBIDDEN, encode_xml, escape_key
 from dictdumper.utilities.spelling import spell
@@ -318,7 +321,7 @@ class PLIST(XML):
         list: '_append_array',
 
         # records
-        types.NoneType: encode_none,
+        NoneType: encode_none,
         bytearray: encode_buffer,
         memoryview: encode_buffer,
     }
@@ -454,7 +457,7 @@ class PLIST(XML):
         # NOTE: a bytes or bytearray subclass is written by its bytes, never through a hook it overrides, such as the
         # __buffer__ b64encode() reads (#478, #483); any other value by its buffer, as PLIST reads a memoryview (#490).
         if isinstance(value, bytes):
-            value = bytes.__bytes__(value)
+            value = exact_bytes(value)
         elif isinstance(value, bytearray):
             value = bytes(bytearray.copy(value))
         else:

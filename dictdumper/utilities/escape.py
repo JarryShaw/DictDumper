@@ -6,6 +6,9 @@
 data, and :func:`escape_key` for a PLIST ``<key>``.
 
 """
+
+from __future__ import annotations
+
 import re
 import string
 

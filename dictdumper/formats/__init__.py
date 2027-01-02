@@ -28,10 +28,8 @@ holds, or a built-in name's own, is silent, so ``register_dumper('json', JSON)``
 restores JSON.
 
 """
-# NOTE: Python 3.15 imports these on first use (PEP 810); earlier Pythons ignore the name.
-__lazy_modules__ = ['importlib.metadata']
 
-import importlib.metadata
+from __future__ import annotations
 
 from dictdumper.dumper import Dumper
 from dictdumper.formats.json import JSON
@@ -40,6 +38,7 @@ from dictdumper.formats.plist import PLIST
 from dictdumper.formats.toml import TOML
 from dictdumper.formats.tree import Tree
 from dictdumper.formats.yaml import YAML
+from dictdumper.utilities.compat import entry_points
 from dictdumper.utilities.exceptions import FormatError
 from dictdumper.utilities.registry import FORMATS, hold
 
@@ -100,7 +99,7 @@ def get_dumper(format: str) -> type[Dumper]:  # pylint: disable=redefined-builti
     if name in FORMATS:
         return FORMATS[name]
 
-    found = sorted((point for point in importlib.metadata.entry_points(group=GROUP)
+    found = sorted((point for point in entry_points(GROUP)
                     if str.lower(point.name) == name), key=lambda point: point.value)
     if not found:
         raise FormatError(f'unknown format: {format!r}')

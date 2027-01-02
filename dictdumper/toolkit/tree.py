@@ -6,6 +6,9 @@
 branch of their record.
 
 """
+
+from __future__ import annotations
+
 from typing import Any
 
 from dictdumper.utilities.encoding import make_object

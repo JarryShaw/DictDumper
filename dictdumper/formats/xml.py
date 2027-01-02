@@ -23,6 +23,8 @@ only, the abstract base of an XML-based format such as
 """
 # TODO: Supports more ``dtd`` of XML.  # pylint: disable=fixme
 
+from __future__ import annotations
+
 import abc
 from typing import Any, TextIO
 

@@ -13,14 +13,17 @@ below.
     ............
 
 """
+
+from __future__ import annotations
+
 import datetime
 import re
-import types
-from typing import Any, Literal, Self, TextIO
+from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import _FROZENDICT, Dumper, _Writer
 from dictdumper.toolkit.json import encode_bytes
 from dictdumper.toolkit.plist import encode_none
+from dictdumper.utilities.compat import NoneType, Self
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.warnings import warn
@@ -241,7 +244,7 @@ class TOML(Dumper):
         list: '_append_array',
 
         # record, as PLIST records it
-        types.NoneType: encode_none,
+        NoneType: encode_none,
 
         # records, of their text and hex digits, as JSON records them
         bytes: encode_bytes,

@@ -8,14 +8,17 @@ native form for, its text or items plus the fields that rebuild it, or, where no
 text builds it, as for a :class:`sentinel`, the text that names it.
 
 """
+
+from __future__ import annotations
+
 import array
 import collections
 import datetime
 import enum
 import types
-import zoneinfo
 from typing import Any
 
+from dictdumper.utilities.compat import zoneinfo
 from dictdumper.utilities.encoding import make_object
 from dictdumper.utilities.spelling import spell
 

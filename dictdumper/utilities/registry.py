@@ -8,6 +8,9 @@ which registers one. It sits in :mod:`dictdumper.utilities`, so that
 importing :mod:`dictdumper.formats`, which imports the dumpers.
 
 """
+
+from __future__ import annotations
+
 import warnings
 from typing import Any
 

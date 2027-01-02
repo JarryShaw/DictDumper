@@ -5,6 +5,9 @@
 tree-view branch holds while it is written.
 
 """
+
+from __future__ import annotations
+
 import contextlib
 from collections.abc import Iterator
 

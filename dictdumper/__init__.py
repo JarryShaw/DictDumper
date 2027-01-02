@@ -26,6 +26,9 @@ including the formats other distributions advertise under the
 it to find.
 
 """
+
+from __future__ import annotations
+
 # Base Class for DictDumper
 # NOTE: `as` re-exports them to type checkers without adding them to `__all__`.
 from dictdumper.dumper import Dumper as Dumper  # pylint: disable=unused-import,useless-import-alias
