@@ -380,8 +380,9 @@ no legs. Ahead of each install, ``Check the tree's Python floor`` runs
 rest. :file:`tests/project/test_ktlo_tier.py` pins the legs, and
 :file:`tests/project/test_release_ktlo.py` ``pypi-ktlo``.
 
-**A Unit Tests or Python Compatibility KTLO leg builds nothing**, as ``[build-system]``'s setuptools has no release for the
-oldest KTLO versions (:issue:`639`). Its install step runs :file:`util/ktlo_install.py`,
+**A Unit Tests or Python Compatibility KTLO leg builds nothing**, as
+``[build-system]``'s setuptools has no release for the oldest KTLO versions
+(:issue:`639`). Its install step runs :file:`util/ktlo_install.py`,
 which installs the requirement strings of :file:`pyproject.toml`'s
 ``[project] dependencies``, and on ``test-ktlo`` the ``test`` extra's, as written, so
 pip evaluates their markers on the leg. The tests and ``Verify package`` then import

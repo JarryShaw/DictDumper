@@ -144,11 +144,15 @@ name, as 3.10 does (:issue:`639`). What remains different there:
   3.10, which spell a union with ``|``;
 * Tree writes a combined flag as its :func:`repr`, which names its members from the
   highest value down below 3.11, as ``<Perm.W|R: 3>`` for 3.11's ``<Perm.R|W: 3>``;
-* ``~`` of an :class:`enum.IntFlag` member is negative, as ``~Bits.A`` is ``-2``
-  where 3.11's is ``2``, and each format writes that value;
+* ``~`` of a flag can differ: an :class:`enum.IntFlag` member's is negative, as
+  ``~Bits.A`` is ``-2`` where 3.11's is ``2``, and an :class:`enum.Flag`'s can keep
+  a multi-bit member 3.11 drops, and each format writes that value;
 * 3.8's :mod:`ipaddress` refuses a scoped IPv6 address, such as ``fe80::1%eth0``;
-* on PyPy 3.10, Tree writes ``NIL`` for a :class:`str` subclass whose ``__len__``
-  returns 0, since PyPy's ``str.__str__`` keeps that ``__len__``;
+* on PyPy 3.10, for a :class:`str` subclass whose ``__len__`` returns 0, JSON,
+  JSONL and YAML write ``""`` wherever it is, the name included, TOML ``""`` as a
+  value or a list item, and Tree ``NIL`` as a value or a list item and nothing as
+  a key whose value it writes on the lines below, since PyPy's ``str.__str__``
+  keeps that ``__len__``;
 * building from the source distribution needs Python 3.10, which the ``setuptools``
   it builds with requires, so 3.8 and 3.9 install the wheel.
 
