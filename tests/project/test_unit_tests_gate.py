@@ -218,12 +218,14 @@ class TestTheWorkflowShape(unittest.TestCase):
         self.assertTrue(job['if'].startswith('${{ !cancelled() && '))
         notice, checkout, python, *rest = job['steps']
         self.assertEqual(notice['if'], "${{ needs.changes.outputs.light == 'true' }}")
-        for step in (checkout, python):
-            self.assertEqual(step['if'], "${{ needs.changes.outputs.light != 'true' }}")
-        # #638: the install waits on the floor too, and the KTLO and job summaries run whatever failed.
+        self.assertEqual(checkout['if'], "${{ needs.changes.outputs.light != 'true' }}")
+        self.assertEqual(python['if'], "${{ steps.checkout.outcome == 'success' }}")
+        # #638: the install waits on the floor too, and the KTLO and job summaries run whatever failed, the KTLO
+        # one once it has the tree.
         *rest, ktlo, name, upload = rest
         self.assertEqual([step['if'] for step in (ktlo, name, upload)],
-                         ['${{ !cancelled() && matrix.ktlo == true }}', '${{ always() }}', '${{ always() }}'])
+                         ["${{ !cancelled() && matrix.ktlo == true && steps.checkout.outcome == 'success' }}",
+                          '${{ always() }}', '${{ always() }}'])
         for step in rest:
             with self.subTest(step=step['name']):
                 self.assertRegex(step['if'], r"^\$\{\{ steps\.\w+\.outcome == 'success'"

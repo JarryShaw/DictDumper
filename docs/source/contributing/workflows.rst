@@ -370,7 +370,10 @@ as ``ubuntu-latest`` has no build of that version (:issue:`639`), and on
 ``ubuntu-latest`` otherwise. Each step that can fail continues on error on a KTLO leg,
 with warnings for annotations, so the leg concludes success, and ``KTLO summary``,
 ahead of any copy of the job summary, runs :file:`util/leg_summary.py`, which warns of
-each step that failed. On a KTLO leg, setup-python, the install and the tests or checks
+each step that failed. Each step that reads :file:`util/`, ``KTLO summary`` included,
+waits on a checkout that succeeded, so a leg without the tree -- a Compat leg on a
+light diff (`Light Pull Requests`_), or a leg whose KTLO checkout failed -- runs none
+of them. On a KTLO leg, setup-python, the install and the tests or checks
 each take a cap under the job's. Nothing gating ``needs:`` ``test-ktlo`` or
 ``pypi-ktlo``, each of which continues on error as a whole, so a lost runner or the
 job's cap fails no run, and an empty tier skips each, as Actions rejects a matrix with

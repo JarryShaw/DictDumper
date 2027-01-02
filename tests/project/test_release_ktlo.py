@@ -18,6 +18,9 @@ here:
   before the download, which waits on it, and each later step on the one before it;
 * **each step continues on error**, with an ``id`` and a cap, and ``KTLO summary``
   ends the leg;
+* **each step that reads** :file:`util/` waits on a checkout that succeeded, as
+  :mod:`tests.project.test_ktlo_tier` pins it for the other KTLO legs, so a leg whose
+  checkout failed runs none of them (#638);
 * **it builds nothing** (#639): it installs the one wheel ``pypi`` uploaded, by
   pattern, the latest attempt's, which
   :mod:`tests.project.test_artifact_attempts` runs, and the check of the install is
@@ -35,6 +38,7 @@ from typing import TYPE_CHECKING
 from tests import _workflows
 from tests.project.test_conda_dry_run import publishes
 from tests.project.test_create_release import STATUS_CHECK, closure, jobs
+from tests.project.test_ktlo_tier import KTLO_LEGS, READS_UTIL, label, tree_gaps
 from tests.project.test_python_versions import FIXTURE, legs, matrix, python_versions
 
 if TYPE_CHECKING:
@@ -181,9 +185,20 @@ class TestTheSteps(unittest.TestCase):
                 self.assertIs(step['continue-on-error'], True)
                 self.assertIsInstance(step['timeout-minutes'], int)
         self.assertLess(sum(step['timeout-minutes'] for step in found), job()['timeout-minutes'])
-        self.assertEqual(summary, {'name': 'KTLO summary', 'if': '${{ !cancelled() }}', 'continue-on-error': True,
+        self.assertEqual(summary, {'name': 'KTLO summary', 'if': "${{ !cancelled() && steps.checkout.outcome == "
+                                                                 "'success' }}", 'continue-on-error': True,
                                    'env': {'LEG': LEG, 'STEPS': '${{ toJSON(steps) }}'},
                                    'run': '/usr/bin/python3 util/leg_summary.py ktlo'})
+
+    def test_each_step_reading_util_waits_on_a_checkout_that_succeeded(self) -> None:
+        """#638: the checkout continues on error, and a step reading :file:`util/` without it fails."""
+        found = job()['steps']
+        self.assertEqual([label(step) for step in found if READS_UTIL.search(str(step.get('run', '')))],
+                         ["Check the tree's Python floor", 'KTLO summary'])
+        self.assertEqual(tree_gaps(found, *KTLO_LEGS), ([], []))
+        python = [{key: value for key, value in step.items() if key != 'if'} if step.get('id') == 'python' else step
+                  for step in found]
+        self.assertEqual(tree_gaps(python, *KTLO_LEGS), (["Check the tree's Python floor"], []))
 
     def test_it_installs_pypis_wheel_and_builds_nothing(self) -> None:
         """#639: the wheel ``pypi`` uploaded, by its name with ``*`` for the attempt, on the leg's own Python."""

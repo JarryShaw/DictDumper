@@ -133,11 +133,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # Every later step waits on this one's `outcome`, so on a light diff,
-      # where it skips, they skip too.
+      # This step waits on the checkout's `outcome`, and each later one that
+      # reads the tree on this one's or the checkout's, so a leg without the
+      # tree, on a light diff or after a KTLO checkout that failed, skips them.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python
-        if: ${{ needs.changes.outputs.light != 'true' }}
+        if: ${{ steps.checkout.outcome == 'success' }}
         continue-on-error: ${{ matrix.ktlo == true }}
         timeout-minutes: ${{ matrix.ktlo && 2 || 10 }}
         with:
@@ -229,7 +230,7 @@ jobs:
 
       # #638: the KTLO leg's report; see unit-tests.yml's `test` job.
       - name: KTLO summary
-        if: ${{ !cancelled() && matrix.ktlo == true }}
+        if: ${{ !cancelled() && matrix.ktlo == true && steps.checkout.outcome == 'success' }}
         continue-on-error: ${{ matrix.ktlo == true }}
         env:
           LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
