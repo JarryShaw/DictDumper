@@ -3,8 +3,9 @@
 
 :mod:`dictdumper.toolkit.plist` holds the encoders
 :class:`~dictdumper.formats.plist.PLIST` registers for the values a property list
-has no element for. :class:`~dictdumper.formats.yaml.YAML` registers
-:func:`encode_buffer` too.
+has no element for. :class:`~dictdumper.formats.toml.TOML` registers
+:func:`encode_none` too, and :class:`~dictdumper.formats.yaml.YAML`
+:func:`encode_buffer`.
 
 """
 from typing import Any
@@ -15,7 +16,7 @@ __all__ = ['encode_buffer', 'encode_none']
 
 
 def encode_none(o: None) -> dict[str, Any]:
-    """Record ``None``, which a property list has no element for.
+    """Record ``None``, which a property list has no element for and TOML has no form for.
 
     Args:
         o: ``None``

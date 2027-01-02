@@ -6,10 +6,11 @@ whose body has section comments lists its members explicitly rather than through
 ``.. rubric::`` naming the comment in Title Case without its period, so
 ``# Data models.`` gives *Data Models*.
 
-* :class:`ClassBlockTests` -- each such block on :file:`docs/source/dictdumper*.rst`
-  lists every member its class body defines, as :func:`expected` gives them, and
-  only those. A private class attribute is listed only if a public docstring or a
-  user page links to it (#352), and a rubric left with no member goes.
+* :class:`ClassBlockTests` -- each such block on a page under
+  :file:`docs/source/dictdumper/` lists every member its class body defines, as
+  :func:`expected` gives them, and only those. A private class attribute is listed
+  only if a public docstring or a user page links to it (#352), and a rubric left
+  with no member goes.
 * :class:`LinkScanTests` -- :func:`linked` finds those links, and no other.
 * :class:`ModuleOrderTests` -- each section of a page lists the module members it
   documents in the order the module defines them.
@@ -190,9 +191,9 @@ def expected(name: str) -> list[tuple[str, str]] | None:
 
 def pages() -> list[pathlib.Path]:
     docs()
-    found = sorted(SOURCE_DIR.glob('dictdumper*.rst'))
+    found = sorted((SOURCE_DIR / 'dictdumper').rglob('*.rst'))
     if not found:
-        raise AssertionError('docs/source/ has no dictdumper*.rst page')
+        raise AssertionError('docs/source/dictdumper/ has no page')
     return found
 
 
@@ -219,12 +220,13 @@ class ClassBlockTests(unittest.TestCase):
     def test_each_block_lists_its_body(self) -> None:
         checked: list[str] = []
         for page in pages():
+            where = page.relative_to(SOURCE_DIR).as_posix()
             for name, options, listed in class_blocks(page.read_text(encoding='utf-8')):
                 want = expected(name)
                 if want is None:
                     continue
                 checked.append(name)
-                with self.subTest(page=page.name, cls=name):
+                with self.subTest(page=where, cls=name):
                     self.assertNotIn(':members:', options, 'list the members, which :members: cannot title')
                     self.assertEqual(listed, want)
         self.assertIn('dictdumper.dumper.Dumper', checked)
@@ -238,6 +240,7 @@ class LinkScanTests(unittest.TestCase):
         root = pathlib.Path(make_tempdir(self))
         package, pages = root / 'pkg', root / 'source'
         (pages / 'contributing').mkdir(parents=True)
+        (pages / 'pkg').mkdir()
         package.mkdir()
         (package / '__init__.py').write_text('"""Uses :attr:`pkg.mod.Box._module`."""\n', encoding='utf-8')
         (package / '_hidden.py').write_text('"""Uses :attr:`pkg.mod.Box._private_module`."""\n', encoding='utf-8')
@@ -253,9 +256,10 @@ class LinkScanTests(unittest.TestCase):
             '    """Uses :attr:`pkg.mod.Box._private_class`."""\n', encoding='utf-8')
         (pages / 'page.rst').write_text('.. module:: pkg.mod\n\n:attr:`Box._page`, :attr:`!Box._unlinked`\n',
                                         encoding='utf-8')
+        (pages / 'pkg' / 'mod.rst').write_text(':attr:`pkg.mod.Box._nested`\n', encoding='utf-8')
         (pages / 'contributing' / 'rules.rst').write_text(':attr:`pkg.mod.Box._contributing`\n', encoding='utf-8')
         found = linked(package, pages)
-        for name in ('_module', '_class', '_titled', '_method', '_page'):
+        for name in ('_module', '_class', '_titled', '_method', '_page', '_nested'):
             with self.subTest(name=name):
                 self.assertIn(f'pkg.mod.Box.{name}', found)
         for name in ('_private_module', '_private_method', '_private_class', '_unlinked', '_contributing'):
@@ -269,6 +273,7 @@ class ModuleOrderTests(unittest.TestCase):
     def test_each_section_follows_the_module(self) -> None:
         checked = 0
         for page in pages():
+            where = page.relative_to(SOURCE_DIR).as_posix()
             for section in HEADING.split(page.read_text(encoding='utf-8')):
                 names = [match['name'] for match in map(TOP.match, section.splitlines()) if match]
                 lines: dict[str, int] = {}
@@ -277,7 +282,7 @@ class ModuleOrderTests(unittest.TestCase):
                     tree = ast.parse(source(module).read_text(encoding='utf-8'))
                     lines[name] = next(line for line, _, bound in defined(tree.body) if bound == member)
                 checked += len(names)
-                with self.subTest(page=page.name, section=section.strip().splitlines()[:1]):
+                with self.subTest(page=where, section=section.strip().splitlines()[:1]):
                     self.assertEqual(names, sorted(names, key=lines.__getitem__))
         self.assertGreater(checked, 0)
 

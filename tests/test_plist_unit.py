@@ -38,6 +38,7 @@ from typing import Self, SupportsIndex
 
 import dictdumper
 import dictdumper.utilities.escape
+from dictdumper.toolkit.plist import encode_none
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
                             ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount, Clock, Odd, OddPair, Pair, Part, Place, Real, Span,
@@ -522,6 +523,10 @@ class TestPLISTValues(unittest.TestCase):
         self.assertEqual(self.dump({'a': None, 'b': [1, None, 2]}), {'a': NONE_RECORD, 'b': [1, NONE_RECORD, 2]})
         self.assertEqual(self.dump([None]), [NONE_RECORD])
         self.assertEqual(self.dump((None,)), {'type': 'tuple', 'value': [NONE_RECORD]})
+
+    def test_encode_none_gives_a_make_object_record(self) -> None:
+        """``encode_none`` returns an ``OrderedDict``, so a subclass's entry for one takes it."""
+        self.assertIs(type(encode_none(None)), collections.OrderedDict)
 
     def test_forbidden_control_characters_are_data(self) -> None:
         """A string XML cannot carry is ``<data>`` holding its UTF-8 encoding (#138)."""

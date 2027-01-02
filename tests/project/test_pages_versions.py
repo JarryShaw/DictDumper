@@ -373,8 +373,8 @@ class TestTheNotFoundPage(unittest.TestCase):
     @unittest.skipIf(NODE is None, 'Node.js not found on PATH')
     def test_a_version_path_goes_to_its_page_on_read_the_docs(self) -> None:
         rows = (
-            ('/DictDumper/latest/dictdumper.json.html', '?q=1', '#dictdumper.json.JSON',
-             f'{READ_THE_DOCS}en/latest/dictdumper.json.html?q=1#dictdumper.json.JSON'),
+            ('/DictDumper/latest/dictdumper/formats/json.html', '?q=1', '#dictdumper.formats.json.JSON',
+             f'{READ_THE_DOCS}en/latest/dictdumper/formats/json.html?q=1#dictdumper.formats.json.JSON'),
             ('/DictDumper/stable/index.html', '', '#dictdumper', f'{READ_THE_DOCS}en/stable/index.html#dictdumper'),
             ('/DictDumper/stable/', '', '', f'{READ_THE_DOCS}en/stable/'),
             ('/DictDumper/stable', '', '', f'{READ_THE_DOCS}en/stable/'),

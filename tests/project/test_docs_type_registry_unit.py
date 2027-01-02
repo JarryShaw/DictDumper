@@ -51,10 +51,11 @@ class NoValueTests(unittest.TestCase):
             for index, line in enumerate(lines):
                 if DIRECTIVE.match(line) is None:
                     continue
-                checked.append(page.name)
-                with self.subTest(page=page.relative_to(SOURCE_DIR).as_posix(), line=index + 1):
+                checked.append(page.relative_to(SOURCE_DIR).as_posix())
+                with self.subTest(page=checked[-1], line=index + 1):
                     self.assertIn('no-value', options(lines, index), 'add :no-value: to the directive (#347)')
-        self.assertIn('dictdumper.dumper.rst', checked)
+        self.assertIn('dictdumper/dumper.rst', checked)
+        self.assertIn('dictdumper/formats/json.rst', checked)
 
 
 if __name__ == '__main__':

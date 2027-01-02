@@ -107,6 +107,23 @@ class TestLayout(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIs(getattr(package, name), func)
 
+    def test_toolkit_exports_each_format_encoder_under_its_prefix(self) -> None:
+        """``dictdumper.toolkit`` re-exports each name of a format module's ``__all__`` as ``<format>_<name>``, and
+        lists no other name but ``toolkit.dumper``'s, each found from the modules rather than ``HOMES`` (#637)."""
+        package = importlib.import_module('dictdumper.toolkit')
+        expected: dict[str, Any] = {}
+        for info in pkgutil.iter_modules(package.__path__, f'{package.__name__}.'):
+            fmt = info.name.rpartition('.')[2]
+            if fmt != 'dumper':
+                module = importlib.import_module(info.name)
+                expected.update({f'{fmt}_{name}': getattr(module, name) for name in module.__all__})
+        self.assertTrue(expected, 'found no format module under dictdumper.toolkit')
+        listed = set(package.__all__) - set(importlib.import_module('dictdumper.toolkit.dumper').__all__)
+        self.assertEqual(sorted(set(expected) - listed), [], 'a format encoder with no prefixed re-export')
+        self.assertEqual(sorted(listed - set(expected)), [], 'a re-export no format module lists')
+        self.assertEqual(sorted(name for name, func in expected.items() if getattr(package, name, None) is not func),
+                         [], 'a re-export bound to another object')
+
     def test_flat_modules_are_gone(self) -> None:
         """The modules 0.8.5 shipped the dumpers in are removed, with no alias (#183)."""
         for name in ('json', 'plist', 'tree', 'xml'):
@@ -209,7 +226,7 @@ class TestLazyImports(unittest.TestCase):
                 self.assertEqual(sorted(ast.literal_eval(listed[0].value)), wanted)
                 first = min(node.lineno for node in body if isinstance(node, (ast.Import, ast.ImportFrom)))
                 self.assertLess(listed[0].lineno, first)
-        self.assertEqual(users, ['dictdumper.formats', 'dictdumper.formats.toml', 'dictdumper.utilities.warnings'])
+        self.assertEqual(users, ['dictdumper.formats', 'dictdumper.utilities.warnings'])
 
     @unittest.skipIf(sys.version_info < (3, 15), 'Python 3.15 implements PEP 810')
     def test_loaded_on_first_use(self) -> None:

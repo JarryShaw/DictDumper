@@ -22,10 +22,10 @@ Table of Contents
 .. toctree::
    :maxdepth: 1
 
-   dictdumper.dumper
-   dictdumper.formats
-   dictdumper.toolkit
-   dictdumper.utilities
+   dumper
+   formats/index
+   toolkit/index
+   utilities/index
 
 Class Hierarchy
 ---------------
@@ -53,14 +53,14 @@ to its API entry:
        classDef abstract stroke-dasharray: 6 3, font-style: italic
        class Dumper,XML abstract
 
-       click Dumper href "dictdumper.dumper.html#dictdumper.dumper.Dumper"
-       click JSON href "dictdumper.formats.json.html#dictdumper.formats.json.JSON"
-       click JSONL href "dictdumper.formats.jsonl.html#dictdumper.formats.jsonl.JSONL"
-       click TOML href "dictdumper.formats.toml.html#dictdumper.formats.toml.TOML"
-       click Tree href "dictdumper.formats.tree.html#dictdumper.formats.tree.Tree"
-       click XML href "dictdumper.formats.xml.html#dictdumper.formats.xml.XML"
-       click PLIST href "dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST"
-       click YAML href "dictdumper.formats.yaml.html#dictdumper.formats.yaml.YAML"
+       click Dumper href "dumper.html#dictdumper.dumper.Dumper"
+       click JSON href "formats/json.html#dictdumper.formats.json.JSON"
+       click JSONL href "formats/jsonl.html#dictdumper.formats.jsonl.JSONL"
+       click TOML href "formats/toml.html#dictdumper.formats.toml.TOML"
+       click Tree href "formats/tree.html#dictdumper.formats.tree.Tree"
+       click XML href "formats/xml.html#dictdumper.formats.xml.XML"
+       click PLIST href "formats/plist.html#dictdumper.formats.plist.PLIST"
+       click YAML href "formats/yaml.html#dictdumper.formats.yaml.YAML"
 
 Module Contents
 ---------------

@@ -16,7 +16,7 @@ names, and a format's under that format's name, as ``plist_encode_buffer`` for
 
 .. toctree::
 
-   dictdumper.toolkit.dumper
-   dictdumper.toolkit.json
-   dictdumper.toolkit.plist
-   dictdumper.toolkit.tree
+   dumper
+   json
+   plist
+   tree

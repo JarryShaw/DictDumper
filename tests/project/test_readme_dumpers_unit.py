@@ -6,9 +6,9 @@ would pass. PyPCAPKit checks its README's protocol list against its docs (PyPCAP
 
 * :class:`TableTests` -- the table has one row for each class
   :func:`~tests.project.test_docs_family_table_unit.hierarchy` finds and for nothing
-  else, each linking ``dictdumper.<module>.html`` on the docs site for the module
-  defining it, and :file:`docs/source` has the page each row links; the *About*
-  table of :file:`docs/source/index.rst` lists the same classes, each once.
+  else, each linking the page on the docs site of the module defining it, at the path
+  :func:`docname` gives, and :file:`docs/source` has the page each row links; the
+  *About* table of :file:`docs/source/index.rst` lists the same classes, each once.
 * :class:`LinkTests` -- each other link into the docs site from the README or
   :file:`SECURITY.md` names a page with a source under :file:`docs/source`, and its
   anchor a section title or an explicit target on that page, as docutils gives its
@@ -28,6 +28,7 @@ import re
 import tempfile
 import unittest
 
+from tests.project import test_docs_config
 from tests.project.test_docs_diagram_sources_unit import README, ROOT, SOURCE_DIR, docs
 from tests.project.test_docs_family_table_unit import hierarchy
 from tests.project.test_pages_versions import SITE
@@ -61,6 +62,12 @@ def rows(text: str) -> list[str]:
     return table[2:]  # past the header and the rule under it
 
 
+def docname(module: str) -> str:
+    """The path of the page of ``module`` from the docs site's root, whose source
+    :func:`~tests.project.test_docs_config.page` finds."""
+    return test_docs_config.page(module).relative_to(test_docs_config.SOURCE).with_suffix('').as_posix()
+
+
 def dumpers() -> dict[str, str]:
     """The module defining each class of the dumper hierarchy, by the class's name, which its row gives."""
     return {cls.__qualname__: cls.__module__ for cls in hierarchy()}
@@ -80,7 +87,7 @@ def faults(text: str, classes: dict[str, str]) -> list[str]:
             found.append(f'{line}: its first cell is no link [`<class>`](<page>)')
             continue
         name, url = match['name'], match['url']
-        page = f'{SITE}{classes[name]}.html' if name in classes else None
+        page = f'{SITE}{docname(classes[name])}.html' if name in classes else None
         if name in listed:
             found.append(f'{name}: a second row')
         elif page is None:
@@ -112,13 +119,14 @@ def section_id(title: str) -> str:
 
 def dead(text: str, source: pathlib.Path) -> list[str]:
     """Each link into the docs site in ``text`` whose page has no source under ``source``, or whose anchor
-    is not the ``id`` of a section title or explicit target on that page. Punctuation closing a link
-    is no part of it."""
+    is not the ``id`` of a section title or explicit target on that page. A folder's page is its
+    ``index.rst``, and punctuation closing a link is no part of it."""
     found: list[str] = []
     for match in DOCS_LINK.finditer(text):
         url = match[0].rstrip('.,;:!?*')
         name, _, anchor = url.removeprefix(SITE).partition('#')
-        page = source / f'{name.removesuffix(".html") or "index"}.rst'
+        stem = name.removesuffix('.html')
+        page = source / (f'{stem}index.rst' if not stem or stem.endswith('/') else f'{stem}.rst')
         if not page.is_file():
             found.append(f'{url}: names no page under {source.name}/')
             continue
@@ -126,13 +134,13 @@ def dead(text: str, source: pathlib.Path) -> list[str]:
         names = [title['title'] for title in TITLE.finditer(body)] + TARGET.findall(body)
         ids = {section_id(each) for each in names}
         if anchor and anchor not in ids:
-            found.append(f'{url}: names no section or target on {page.name}')
+            found.append(f'{url}: names no section or target on {page.relative_to(source).as_posix()}')
     return found
 
 
 def row(name: str, module: str) -> str:
     """A row of the table linking ``name`` to the page of ``module``."""
-    return f'| [`{name}`]({SITE}{module}.html) | Text |'
+    return f'| [`{name}`]({SITE}{docname(module)}.html) | Text |'
 
 
 def readme(*body: str) -> str:
@@ -220,16 +228,24 @@ class FaultTests(unittest.TestCase):
     def test_a_wrong_module(self) -> None:
         wrong = row('Beta', 'dictdumper.formats.alpha')
         self.assertEqual(faults(readme(self.base, self.alpha, wrong), CLASSES),
-                         [f'Beta: links {SITE}dictdumper.formats.alpha.html, not {SITE}dictdumper.formats.beta.html'])
+                         [f'Beta: links {SITE}dictdumper/formats/alpha.html, not {SITE}dictdumper/formats/beta.html'])
 
     def test_a_page_that_does_not_exist(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             source = pathlib.Path(scratch) / 'source'
             source.mkdir()
             for module in ('dictdumper.base', 'dictdumper.formats.alpha'):
-                (source / f'{module}.rst').write_text('', encoding='utf-8')
+                path = source / f'{docname(module)}.rst'
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('', encoding='utf-8')
             self.assertEqual(unbuilt(readme(self.base, self.alpha, self.beta), source),
-                             [f'Beta: {SITE}dictdumper.formats.beta.html names no page under source/'])
+                             [f'Beta: {SITE}dictdumper/formats/beta.html names no page under source/'])
+
+    def test_a_row_links_the_page_by_its_path(self) -> None:
+        """A package's page is its folder's index, and a module's is named after it in its package's folder."""
+        modules = ('dictdumper', 'dictdumper.formats', 'dictdumper.formats.beta')
+        self.assertEqual([docname(module) for module in modules],
+                         ['dictdumper/index', 'dictdumper/formats/index', 'dictdumper/formats/beta'])
 
     def test_a_dead_page_or_anchor(self) -> None:
         """A heading's ``id`` and a target's, each as docutils spells it, are anchors; another anchor, or a
@@ -237,11 +253,13 @@ class FaultTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             source = pathlib.Path(scratch) / 'source'
             source.mkdir()
+            (source / 'sub').mkdir()
+            (source / 'sub' / 'index.rst').write_text('Sub\n===\n', encoding='utf-8')
             (source / 'usage.rst').write_text('.. _My_Label:\n\nUsage\n=====\n\nAppending Blocks & More\n'
                                               '-----------------------\n', encoding='utf-8')
             links = ('usage.html', 'usage.html#usage', 'usage.html#my-label', 'usage.html#appending-blocks-more',
                      'usage.html#appending-blocks', 'ext.html#usage', '#label', 'usage.html#My_Label',
-                     'usage.html#usage.x', 'sub/usage.html')
+                     'usage.html#usage.x', 'sub/usage.html', 'sub/', 'sub/#sub', 'sub/index.html#sub')
             self.assertEqual(dead(' '.join(f'({SITE}{link})' for link in links), source),
                              [f'{SITE}usage.html#appending-blocks: names no section or target on usage.rst',
                               f'{SITE}ext.html#usage: names no page under source/',

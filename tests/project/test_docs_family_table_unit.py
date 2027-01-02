@@ -1,4 +1,4 @@
-"""#363: the class diagram on :file:`docs/source/dictdumper.rst` is the dumper classes as the code defines them.
+"""#363: the class diagram on :file:`docs/source/dictdumper/index.rst` is the dumper classes as the code defines them.
 
 The page draws :class:`~dictdumper.dumper.Dumper` and each public subclass the package
 defines in one Mermaid flowchart, a node per class named by its ``__qualname__``. Its
@@ -42,7 +42,7 @@ from tests.project.test_docs_mermaid_links_unit import CLICK, LINK, anchors
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-PAGE = SOURCE_DIR / 'dictdumper.rst'
+PAGE = SOURCE_DIR / 'dictdumper' / 'index.rst'
 #: A node and its label, ``Name["text"]``, capturing both.
 NODE = re.compile(r'^(?P<node>\w+)\["(?P<label>[^"]*)"\]$')
 #: An arrow from a base to a class subclassing it, capturing both.
@@ -58,6 +58,11 @@ ABSTRACT, MARK = 'abstract', '(abstract)'
 def _name(cls: type) -> str:
     """The full name of ``cls``, which its entry's ``id`` is."""
     return f'{cls.__module__}.{cls.__qualname__}'
+
+
+def _target(cls: type) -> str:
+    """The ``click`` target of the entry of ``cls`` from :data:`PAGE`, for a class defined outside an ``__init__``."""
+    return f'{cls.__module__.removeprefix("dictdumper.").replace(".", "/")}.html#{_name(cls)}'
 
 
 def hierarchy() -> list[type[Dumper]]:
@@ -169,7 +174,8 @@ class DiagramTests(unittest.TestCase):
         diagram behind the code."""
         docs()
         charts = flowcharts(PAGE)
-        self.assertEqual(len(charts), 1, f'draw the class hierarchy on {PAGE.name} as one Mermaid flowchart')
+        where = PAGE.relative_to(SOURCE_DIR).as_posix()
+        self.assertEqual(len(charts), 1, f'draw the class hierarchy on {where} as one Mermaid flowchart')
         self.assertEqual(faults(charts[0], hierarchy(), entries(PAGE, SOURCE_DIR)), [])
 
 
@@ -179,7 +185,7 @@ class FaultTests(unittest.TestCase):
     #: The classes the diagrams are checked against.
     classes = [Dumper, JSON, PLIST, Tree, XML]
     #: The ``click`` target of each class's entry.
-    targets = {_name(cls): {f'{cls.__module__}.html#{_name(cls)}'} for cls in classes}
+    targets = {_name(cls): {_target(cls)} for cls in classes}
     #: A diagram of :attr:`classes` with no fault, as :func:`flowcharts` gives it.
     good = (
         'flowchart TD',
@@ -194,11 +200,11 @@ class FaultTests(unittest.TestCase):
         'JSON ~~~ Tree',
         'classDef abstract stroke-dasharray: 6 3, font-style: italic',
         'class Dumper,XML abstract',
-        'click Dumper href "dictdumper.dumper.html#dictdumper.dumper.Dumper"',
-        'click JSON "dictdumper.formats.json.html#dictdumper.formats.json.JSON" "JSON" _self',
-        'click Tree href "dictdumper.formats.tree.html#dictdumper.formats.tree.Tree"',
-        'click XML href "dictdumper.formats.xml.html#dictdumper.formats.xml.XML"',
-        'click PLIST href "dictdumper.formats.plist.html#dictdumper.formats.plist.PLIST"',
+        'click Dumper href "dumper.html#dictdumper.dumper.Dumper"',
+        'click JSON "formats/json.html#dictdumper.formats.json.JSON" "JSON" _self',
+        'click Tree href "formats/tree.html#dictdumper.formats.tree.Tree"',
+        'click XML href "formats/xml.html#dictdumper.formats.xml.XML"',
+        'click PLIST href "formats/plist.html#dictdumper.formats.plist.PLIST"',
     )
 
     def edited(self, replace: Mapping[str, str], *added: str) -> list[str]:
@@ -238,7 +244,7 @@ class FaultTests(unittest.TestCase):
 
     def test_a_wrong_or_missing_link_is_named(self) -> None:
         """A link to another class's entry, a callback, no link, and a class no page documents are each named."""
-        json, tree = (f'{cls.__module__}.html#{_name(cls)}' for cls in (JSON, Tree))
+        json, tree = (_target(cls) for cls in (JSON, Tree))
         clicks = {statement.split()[1]: statement for statement in self.good if statement.startswith('click ')}
         chart = self.edited({clicks['JSON']: f'click JSON href "{tree}"', clicks['Tree']: '',
                              clicks['XML']: 'click XML callback'})
@@ -247,7 +253,7 @@ class FaultTests(unittest.TestCase):
             f'JSON links to {tree}, not to its entry {json}',
             'no page writes an entry for dictdumper.formats.plist.PLIST',
             f'Tree links to nothing, not to its entry {tree}',
-            'XML links to callback, not to its entry dictdumper.formats.xml.html#dictdumper.formats.xml.XML',
+            'XML links to callback, not to its entry formats/xml.html#dictdumper.formats.xml.XML',
         ])
 
     def test_a_wrong_or_dropped_abstract_mark_is_named(self) -> None:
