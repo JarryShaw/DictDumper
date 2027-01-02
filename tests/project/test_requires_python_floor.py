@@ -9,9 +9,9 @@ Python whose parser reads its code (#639). Pinned here:
 * no requirement carries a ``python_version`` marker that reads the same on every
   version from the floor up;
 * the conda recipe's ``python`` run requirement names the same floor;
-* the workflows build the supported tier and PyPy 3.12, and test them and the
-  KTLO tier (#638), and nothing else, as :file:`.github/python-versions.toml` lists
-  them (#149);
+* the workflows test the supported tier, PyPy 3.12 and the KTLO tier (#638), and
+  nothing else, as :file:`.github/python-versions.toml` lists them (#149), and
+  build the one wheel on ``latest`` (#639);
 * the license is an SPDX expression with no license classifier, and setuptools is
   floored at the first release on PyPI that reads one, in the conda recipe too;
 * :file:`vermin.ini` targets the ``requires-python`` floor with a ``-``, and no
@@ -551,8 +551,13 @@ class WorkflowMatrixTests(unittest.TestCase):
         self.assertEqual(found, [(version, False) for version in SUPPORTED]
                          + [(version, True) for version in ktlo('cpython')])
 
-    def test_wheels_are_built_for_the_supported_tier_and_pypy(self) -> None:
-        self.assertMatrix('create-release.yml', 'pypi', SUPPORTED + PYPY)
+    def test_the_one_wheel_is_built_on_latest(self) -> None:
+        """#639: no matrix, so no wheel is tagged for one version, and the KTLO tier installs it too."""
+        job = _workflows.job('create-release.yml', 'pypi')
+        self.assertNotIn('strategy', job)
+        (step,) = [step for step in job['steps'] if str(step.get('uses', '')).startswith('actions/setup-python@')]
+        self.assertEqual(resolve('create-release.yml', 'pypi', step['with']['python-version']),
+                         live_outputs()['latest'])
 
     def test_the_conda_package_installs_on_the_supported_tier(self) -> None:
         """#384: the one noarch package, installed on each version of the tier."""

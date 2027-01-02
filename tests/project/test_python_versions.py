@@ -314,7 +314,6 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'test': '{"python-version":["3.12","3.13","pypy3.11"],'
                     '"include":[{"python-version":"3.13","coverage":true}]}',
             'test-latest': '{"python-version":["3.13"],"include":[{"python-version":"3.13","coverage":true}]}',
-            'pypi': '{"python-version":["3.12","3.13","pypy3.11"],"include":[]}',
             'conda': '["3.12","3.13"]',
         }
         self.assertEqual(python_versions.outputs(python_versions.load(self.write(FIXTURE))), dict(
@@ -467,8 +466,6 @@ class TestEveryVersionComesFromTheFile(unittest.TestCase):
         self.assertEqual(job['name'], "Compat Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}")
 
     def test_create_release_builds_what_the_file_lists(self) -> None:
-        self.assertEqual([leg['python-version'] for leg in legs(matrix('create-release.yml', 'pypi'))],
-                         self.cpython + self.pypy)
         # #384: the one noarch package, installed on linux-64, linux-aarch64, osx-64,
         # osx-arm64 and win-64 for each CPython, read off its legs, as an exclude leaves the axes.
         conda = matrix('create-release.yml', 'conda-test')

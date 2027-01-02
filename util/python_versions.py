@@ -23,8 +23,6 @@ leg's tests load the script (#639); ``ubuntu-latest``'s ``python3`` has
 ``compatibility``
     python-compatibility.yml's ``compatibility``: CPython's supported versions,
     and each KTLO one added by ``include`` as a ``test-ktlo`` leg.
-``pypi``
-    create-release.yml's ``pypi``: a wheel per supported CPython and PyPy version.
 ``conda``
     The ``conda-test`` of create-release.yml and conda-dry-run.yml: CPython's
     supported versions, as one matrix axis.
@@ -163,7 +161,6 @@ OUTPUTS: dict[str, Callable[[dict[str, Any]], Any]] = {
     'test-latest': lambda data: on_latest_only(test_matrix(data), data['latest']),
     'test-ktlo': ktlo_matrix,
     'compatibility': lambda data: {'python-version': tier(data, 'cpython'), 'include': ktlo_legs(data, 'cpython')},
-    'pypi': lambda data: {'python-version': tier(data, 'cpython') + tier(data, 'pypy'), 'include': []},
     'conda': lambda data: tier(data, 'cpython'),
 }
 

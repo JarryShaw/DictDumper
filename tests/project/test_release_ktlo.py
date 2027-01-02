@@ -1,4 +1,4 @@
-"""#638: Create Release's ``pypi-ktlo`` tests the install on the KTLO tier, and uploads nothing.
+"""#638: Create Release's ``pypi-ktlo`` tests the install of ``pypi``'s wheel on the KTLO tier, and uploads nothing.
 
 Ported from PyPCAPKit's :file:`tests/project/test_ktlo_jobs_gate_nothing_1738.py`,
 :file:`test_ktlo_legs_stay_green_1672.py` and :file:`test_release_gates.py` as they
@@ -6,18 +6,22 @@ hold its ``pypi-ktlo``, less its uploads, which the owner ruled out on #638. Pin
 here:
 
 * **it gates nothing**: no job needs it, directly or through another; it continues on
-  error as a whole and needs what ``pypi`` does, calling no status-check function, so
-  it runs when ``pypi`` does, and an empty tier skips it, as Actions rejects a matrix
-  with no legs;
+  error as a whole and needs ``pypi``, calling no status-check function, so it runs
+  once ``pypi`` has, and an empty tier skips it, as Actions rejects a matrix with no
+  legs;
 * **it uploads nothing**: no step publishes, tags, pushes, uploads or posts, it names
   no environment, reads no secret or token and holds ``contents: read`` alone, and the
   scan finds each of ``pypi``'s publishing steps put in it;
 * **its legs are** ``test-ktlo``'s, on that job's runner, and its name ends in
   ``(KTLO)``, which no required context matches;
 * **a leg below the checked-out floor skips by name**: the floor step runs right
-  before the install, which waits on it, and each later step on the one before it;
+  before the download, which waits on it, and each later step on the one before it;
 * **each step continues on error**, with an ``id`` and a cap, and ``KTLO summary``
-  ends the leg; the build is ``pypi``'s and the check of the install ``conda-test``'s.
+  ends the leg;
+* **it builds nothing** (#639): it installs the one wheel ``pypi`` uploaded, by
+  pattern, the latest attempt's, which
+  :mod:`tests.project.test_artifact_attempts` runs, and the check of the install is
+  ``conda-test``'s.
 
 """
 
@@ -43,7 +47,9 @@ LEG = 'Python ${{ matrix.python-version }} (KTLO, non-blocking)'
 #: An action or a command that uploads or publishes, an artifact's upload included.
 UPLOADS = re.compile(r'upload|publish', re.IGNORECASE)
 #: The steps after the install, each with the ``id`` of the step it waits on.
-CHAIN = (('build', 'install'), ('wheel', 'build'), ('import', 'wheel'))
+CHAIN = (('pick', 'download'), ('wheel', 'pick'), ('import', 'wheel'))
+#: A step that builds a distribution, or installs the tools that do.
+BUILDS = re.compile(r'-m build\b|\bsetup\.py\b|\bpip install\b.*\b(?:build|wheel|setuptools)\b(?![/"*])')
 #: The line opening a step's script on its interpreter's standard input.
 HEREDOC = "<<'EOF'"
 
@@ -89,10 +95,10 @@ class TestItGatesNothing(unittest.TestCase):
         spec = jobs()
         self.assertEqual([job_id for job_id in spec if JOB in closure(spec, job_id)], [])
 
-    def test_it_never_fails_the_run_and_runs_when_pypi_does(self) -> None:
-        found, pypi = job(), jobs()['pypi']
+    def test_it_never_fails_the_run_and_runs_once_pypi_has(self) -> None:
+        found = job()
         self.assertIs(found['continue-on-error'], True)
-        self.assertEqual(set(found['needs']), set(pypi['needs']))
+        self.assertEqual(set(found['needs']), {'pypi', 'python-versions', 'version_check'})
         self.assertIsNone(STATUS_CHECK.search(found['if']))
 
     def test_an_empty_tier_skips_it(self) -> None:
@@ -121,7 +127,8 @@ class TestItUploadsNothing(unittest.TestCase):
 
     def test_the_scan_finds_each_of_pypis_publishing_steps_put_in_it(self) -> None:
         base, pypi = workflow(), steps('pypi')
-        for name in ('Publish to PyPI', 'Publish package to TestPyPI', 'Upload package to GitHub Release'):
+        for name in ('Publish to PyPI', 'Publish package to TestPyPI', 'Upload package to GitHub Release',
+                     'Upload the wheel for the KTLO legs'):
             with self.subTest(step=name):
                 spec = copy.deepcopy(base)
                 spec['jobs'][JOB]['steps'].insert(-1, copy.deepcopy(pypi[name]))
@@ -136,24 +143,24 @@ class TestItUploadsNothing(unittest.TestCase):
 
 class TestTheFloor(unittest.TestCase):
 
-    def test_the_floor_step_runs_before_the_install_which_waits_on_it(self) -> None:
+    def test_the_floor_step_runs_before_the_download_which_waits_on_it(self) -> None:
         ids = [step.get('id') for step in job()['steps']]
-        self.assertEqual(ids.index('floor') + 1, ids.index('install'))
-        floor, install = steps()["Check the tree's Python floor"], steps()['Install and Setup']
+        self.assertEqual(ids.index('floor') + 1, ids.index('download'))
+        floor, download = steps()["Check the tree's Python floor"], steps()['Download the wheel']
         self.assertEqual((floor['id'], floor['run'], floor['env']),
                          ('floor', 'python util/python_floor.py', {'LEG': LEG}))
-        self.assertEqual(install['id'], 'install')
+        self.assertEqual(download['id'], 'download')
         for python in ('success', 'failure'):
             for below in ('true', 'false', ''):
                 context = {'steps': {'python': {'outcome': python},
                                      'floor': {'outputs': {'below': below} if below else {}}}}
                 with self.subTest(python=python, below=below):
                     self.assertIs(_workflows.evaluate_condition(floor['if'], context), python == 'success')
-                    self.assertIs(_workflows.evaluate_condition(install['if'], context),
+                    self.assertIs(_workflows.evaluate_condition(download['if'], context),
                                   python == 'success' and below != 'true')
 
     def test_each_later_step_waits_on_the_one_before(self) -> None:
-        """So a leg whose install the floor skipped skips the rest."""
+        """So a leg whose download the floor skipped skips the rest."""
         found = {step.get('id'): step for step in job()['steps']}
         ids = [step.get('id') for step in job()['steps']]
         for step, before in CHAIN:
@@ -178,21 +185,40 @@ class TestTheSteps(unittest.TestCase):
                                    'env': {'LEG': LEG, 'STEPS': '${{ toJSON(steps) }}'},
                                    'run': '/usr/bin/python3 util/leg_summary.py ktlo'})
 
-    def test_it_builds_as_pypi_does(self) -> None:
-        ours, pypi = steps(), steps('pypi')
-        for name in ('Install and Setup', 'Build Package'):
-            with self.subTest(step=name):
-                self.assertEqual(ours[name]['run'], pypi[name]['run'])
+    def test_it_installs_pypis_wheel_and_builds_nothing(self) -> None:
+        """#639: the wheel ``pypi`` uploaded, by its name with ``*`` for the attempt, on the leg's own Python."""
+        ours = steps()
+        (upload,) = [step for step in jobs()['pypi']['steps']
+                     if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
+        download = ours['Download the wheel']
+        self.assertTrue(_workflows.pinned(download['uses'], 'actions/download-artifact'), download['uses'])
+        self.assertEqual(download['with'], {'pattern': upload['with']['name'].replace('${{ github.run_attempt }}', '*'),
+                                            'path': '${{ runner.temp }}/wheels'})
+        self.assertEqual(upload['with']['path'], 'dist/*.whl')
         self.assertEqual(ours['python']['uses'], next(step['uses'] for step in jobs()['pypi']['steps']
                                                       if str(step.get('uses', '')).startswith('actions/setup-python@')))
         self.assertEqual(ours['python']['with'], {'python-version': '${{ matrix.python-version }}'})
+        for name, step in ours.items():
+            with self.subTest(step=name):
+                self.assertNotRegex(str(step.get('run', '')), BUILDS)
+                self.assertNotIn('dist/', str(step.get('run', '')))
+
+    def test_the_build_scan_finds_a_build(self) -> None:
+        for run in ('python -m build', 'python -m pip install -U pip build wheel', 'python setup.py bdist_wheel',
+                    'python -m pip install build'):
+            with self.subTest(run=run):
+                self.assertRegex(run, BUILDS)
+        for run in (steps()['Install the wheel']['run'], steps()["Pick the latest attempt's wheel"]['run']):
+            with self.subTest(run=run):
+                self.assertNotRegex(run, BUILDS)
 
     def test_it_checks_the_install_as_conda_test_does(self) -> None:
         """The wheel's own venv, outside the checkout and under ``-I``, so the checkout's tree cannot answer."""
         wheel, check = steps()['Install the wheel'], steps()['Test the installed wheel']
         conda = steps('conda-test')['Test the conda package']
         self.assertEqual(wheel['run'].splitlines(), ['python -m venv "$RUNNER_TEMP/ktlo"',
-                                                     '"$RUNNER_TEMP/ktlo/bin/python" -m pip install dist/*.whl'])
+                                                     '"$RUNNER_TEMP/ktlo/bin/python" -m pip install '
+                                                     '"$RUNNER_TEMP"/wheel/*.whl'])
         self.assertEqual(check['run'].splitlines()[:2], [
             'cd "$RUNNER_TEMP"', '"$RUNNER_TEMP/ktlo/bin/python" -I - "$DICTDUMPER_VERSION" ' + HEREDOC])
         self.assertEqual(body(check['run']), body(conda['run']))

@@ -173,7 +173,7 @@ The extras are for working on :mod:`dictdumper` itself, installed from a clone a
      - building these docs, and the tests gated on Sphinx, furo or Jinja2
    * - ``test``
      - ``pytest``, ``pytest-timeout``, ``coverage``, ``isort``, ``PyYAML``, ``packaging``,
-       ``wheel``, ``tomli; python_version < '3.11'`` and ``tzdata; sys_platform == 'win32'``
+       ``tomli; python_version < '3.11'`` and ``tzdata; sys_platform == 'win32'``
      - running :doc:`the test suite <contributing/testing>`
 
 Indices and Tables

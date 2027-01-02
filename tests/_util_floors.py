@@ -43,7 +43,6 @@ UTIL_FLOOR_SCRIPTS = {
     'util/classify_changes.py': "ubuntu-latest's image python3, in each changes job",
     'util/codeql_report.py': "ubuntu-latest's image python3, in codeql-analysis.yml's discussion",
     'util/discussion_report.py': "ubuntu-latest's image python3, in every discussion job",
-    'util/index_listed.py': "the pypi leg's Python, in create-release.yml",
     'util/issue_pr_kinds.py': "ubuntu-latest's image python3, in cron-issue-pr-kinds.yml",
     'util/ktlo_install.py': "the leg's Python, in the install step of unit-tests.yml's test and "
                             "python-compatibility.yml's compatibility",
@@ -58,11 +57,10 @@ UTIL_FLOOR_SCRIPTS = {
     'util/release_status.py': "ubuntu-latest's image python3, in create-release.yml's release_status",
     'util/release_tags.py': "the image's python3 before any setup-python, in create-release.yml's github, tag, pypi, "
                             'conda-build and conda',
-    'util/release_upload.py': "the pypi leg's Python, and the image's python3 in conda, in create-release.yml",
+    'util/release_upload.py': "the image's python3, in create-release.yml's conda",
     'util/stable_branch.py': "ubuntu-latest's image python3, in stable-branch.yml",
     'util/sync_develop.py': "ubuntu-latest's image python3, in sync-develop.yml, and imported by stable_branch.py",
     'util/update_python_versions.py': "ubuntu-latest's image python3, for `publish` in cron-python-versions.yml's pr",
-    'util/wheel_rename.py': "the pypi leg's Python, in create-release.yml's Build Package",
 }
 
 #: :file:`.github/python-versions.toml`, which the source distribution leaves out.

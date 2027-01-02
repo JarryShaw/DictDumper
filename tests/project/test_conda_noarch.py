@@ -95,8 +95,10 @@ class NoarchJobsTests(unittest.TestCase):
         self.assertEqual(upload['with'], {'name': ARTIFACT + '-${{ github.run_attempt }}',
                                           'path': '${{ steps.conda_build.outputs.packages }}',
                                           'if-no-files-found': 'error'})
-        downloads = {job_id: [entry['with'] for entry in uses(job, 'actions/download-artifact')]
-                     for job_id, job in spec.items() if uses(job, 'actions/download-artifact')}
+        # The package's readers, not pypi-ktlo's download of the wheel (#639).
+        downloads = {job_id: found for job_id, job in spec.items()
+                     if (found := [entry['with'] for entry in uses(job, 'actions/download-artifact')
+                                   if str(entry['with'].get('pattern', '')).startswith(ARTIFACT)])}
         self.assertEqual(downloads, {
             'conda-test': [{'pattern': ARTIFACT + '-*', 'path': 'conda-download'}],
             'conda': [{'pattern': ARTIFACT + '-*', 'path': '${{ runner.temp }}/conda-package'}],

@@ -1,4 +1,4 @@
-"""#230: :file:`util/index_listed.py` fails a ``pypi`` leg whose file the index does not list.
+"""#230: :file:`util/index_listed.py` fails the ``pypi`` job where the index does not list a file it uploaded.
 
 * :class:`TestTheCheck` runs :func:`main` over a stand-in index, its
   :func:`fetch` replaced and its waits skipped: a file listed, one listed only
@@ -13,9 +13,13 @@
 * :class:`TestTheSteps` holds the ``pypi`` job of
   :file:`.github/workflows/create-release.yml` to a check of each index after
   the GitHub upload (#406), each capped a minute past the deadline, inside the
-  job's cap (#411), with the TestPyPI upload capped too and its check warning
-  (#425). It reads :file:`.github/`, which the source distribution does not
-  ship, so it skips there.
+  job's cap (#411), with the TestPyPI upload and the wheel's upload for the KTLO
+  legs capped too, and the TestPyPI check warning (#425). It reads
+  :file:`.github/`, which the source distribution does not ship, so it skips
+  there.
+
+:file:`util/index_listed.py` runs on ``latest`` alone, so the module skips on an
+older Python (#586).
 
 """
 
@@ -40,6 +44,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from tests import _workflows
+from tests._util_floors import skip_unless_util_latest
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -48,9 +53,11 @@ if TYPE_CHECKING:
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 UTIL = ROOT / 'util'
 URL = 'https://pypi.org/simple/dictdumper/'
-WHEEL = 'dictdumper-1.0.0a1-cp314-none-any.whl'
+WHEEL = 'dictdumper-1.0.0a1-py3-none-any.whl'
 SDIST = 'dictdumper-1.0.0a1.tar.gz'
-CHECKS = ("Check PyPI lists this leg's files", "Check TestPyPI lists this leg's files")
+CHECKS = ('Check PyPI lists the files', 'Check TestPyPI lists the files')
+#: The last step of the ``pypi`` job, non-blocking and capped, whose wheel ``pypi-ktlo`` installs (#639).
+ARTIFACT = 'Upload the wheel for the KTLO legs'
 #: Each check's annotation level: the TestPyPI one is non-blocking, so it warns (#425).
 LEVELS = {CHECKS[0]: 'error', CHECKS[1]: 'warning'}
 #: The fewest minutes the ``pypi`` job may keep beside the capped steps', for the other steps, which take under
@@ -83,6 +90,7 @@ def load(name: str) -> ModuleType:
     return module
 
 
+skip_unless_util_latest('util/index_listed.py')
 index_listed = load('index_listed')
 
 
@@ -124,7 +132,7 @@ class TestTheCheck(unittest.TestCase):
         self.assertEqual(printed.splitlines(), [f'{WHEEL} is on pypi.org', f'{SDIST} is on pypi.org'])
 
     def test_a_file_never_listed_fails_after_every_read(self) -> None:
-        # The 3.14 leg of #230: PyPI holds the cp315 wheel's bytes, so it never lists cp314.
+        # #230: an upload PyPI refused passes skip-existing, and the page never lists the file.
         listing = (200, page('dictdumper-1.0.0a1-cp315-none-any.whl', SDIST))
         status, printed, urls, waits = self.check(*[listing] * index_listed.ATTEMPTS)
         self.assertEqual((status, urls, waits), (1, [URL] * index_listed.ATTEMPTS, index_listed.ATTEMPTS - 1))
@@ -368,12 +376,10 @@ class TestTheSteps(unittest.TestCase):
         return self.steps[self.names.index(name)]
 
     def test_each_check_follows_the_github_upload(self) -> None:
-        # #406: an index the leg cannot read must not hold back the GitHub upload.
+        # #406: an index the job cannot read must not hold back the GitHub upload.
         upload = self.step('Upload package to GitHub Release')
-        for publish, check, index in (('Publish to PyPI', "Check PyPI lists this leg's files",
-                                       'https://pypi.org/simple/'),
-                                      ('Publish package to TestPyPI', "Check TestPyPI lists this leg's files",
-                                       'https://test.pypi.org/simple/')):
+        for publish, check, index in (('Publish to PyPI', CHECKS[0], 'https://pypi.org/simple/'),
+                                      ('Publish package to TestPyPI', CHECKS[1], 'https://test.pypi.org/simple/')):
             with self.subTest(index=index):
                 self.assertLess(self.names.index(publish), self.names.index(upload['name']))
                 self.assertGreater(self.names.index(check), self.names.index(upload['name']))
@@ -390,8 +396,8 @@ class TestTheSteps(unittest.TestCase):
         for name, cap in zip(CHECKS, caps):
             with self.subTest(step=name):
                 self.assertEqual(cap * 60 - index_listed.DEADLINE, 60)
-        upload = self.step('Publish package to TestPyPI')['timeout-minutes']
-        self.assertGreaterEqual(self.job['timeout-minutes'] - sum(caps) - upload, REST)
+        uploads = [self.step(name)['timeout-minutes'] for name in ('Publish package to TestPyPI', ARTIFACT)]
+        self.assertGreaterEqual(self.job['timeout-minutes'] - sum(caps) - sum(uploads), REST)
 
     def test_a_stalled_testpypi_upload_fails_before_the_github_upload(self) -> None:
         # #425: a job past its cap is cancelled, which continue-on-error does not contain; a step past its own fails.
@@ -402,15 +408,18 @@ class TestTheSteps(unittest.TestCase):
         self.assertIs(step['continue-on-error'], True)
         self.assertLess(self.names.index(step['name']), self.names.index('Upload package to GitHub Release'))
         others = [entry for entry in self.steps if entry is not step and entry.get('name') not in CHECKS]
-        self.assertEqual([entry.get('name') for entry in others if 'timeout-minutes' in entry], [])
+        self.assertEqual([entry.get('name') for entry in others if 'timeout-minutes' in entry], [ARTIFACT])
+        # The wheel's upload, after every publish, fails at its own cap and leaves the job green.
+        self.assertEqual(self.names[-1], ARTIFACT)
+        self.assertIs(self.step(ARTIFACT)['continue-on-error'], True)
 
-    def test_only_the_pypi_check_fails_the_leg(self) -> None:
+    def test_only_the_pypi_check_fails_the_job(self) -> None:
         self.assertEqual(set(self.step(CHECKS[0])) - {'name', 'env', 'run', 'timeout-minutes'}, set())
         for name, level in LEVELS.items():
             with self.subTest(step=name):
                 self.assertEqual(self.step(name)['env']['ANNOTATION_LEVEL'], level)
         testpypi = self.step('Publish package to TestPyPI')
-        check = self.step("Check TestPyPI lists this leg's files")
+        check = self.step(CHECKS[1])
         self.assertIs(testpypi['continue-on-error'], True)
         self.assertIs(check['continue-on-error'], True)
         self.assertEqual(check['if'], f"${{{{ steps.{testpypi['id']}.outcome == 'success' }}}}")

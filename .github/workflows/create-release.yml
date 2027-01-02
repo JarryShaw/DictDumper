@@ -31,8 +31,9 @@ name: Create Release
 #   refused rather than published from.
 # * Nothing here pushes a branch. `tag` pushes `conda-<version>+0` alone,
 #   through the maintenance deploy key, and never moves an existing tag.
-# * `pypi-ktlo`, `pypi`'s build on the KTLO tier (#638), installs and imports
-#   each wheel and uploads nothing, and no job needs it.
+# * `pypi` builds one `py3-none-any` wheel and the source distribution on
+#   `latest` (#639). `pypi-ktlo` installs and imports that wheel on the KTLO
+#   tier (#638), builds and uploads nothing, and no job needs it.
 #
 # Each publisher names the environment holding its credential: `github`
 # `github-release`, `tag` `conda-tag`, `pypi` `pypi`, whose name PyPI's trusted
@@ -81,7 +82,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The `pypi`, `pypi-ktlo` and `conda-test` matrices, from
+  # `latest` and the `pypi-ktlo` and `conda-test` matrices, from
   # .github/python-versions.toml, as unit-tests.yml's job of the same name
   # reads them.
   #
@@ -102,7 +103,6 @@ jobs:
       contents: read
     outputs:
       latest: ${{ steps.read.outputs.latest }}
-      pypi: ${{ steps.read.outputs.pypi }}
       test-ktlo: ${{ steps.read.outputs.test-ktlo }}
       conda: ${{ steps.read.outputs.conda }}
     steps:
@@ -365,12 +365,16 @@ jobs:
           DICTDUMPER_RUN_SHA: ${{ github.sha }}
         run: python3 util/release_tags.py conda
 
+  # One `py3-none-any` wheel and the source distribution, built once on
+  # `latest` (#639). The wheel installs on every Python from the
+  # `requires-python` floor, the KTLO tier's included, where a wheel tagged for
+  # one interpreter installs on that one alone.
   pypi:
-    name: PyPI distribution for Python ${{ matrix.python-version }}
+    name: PyPI distribution
     runs-on: ubuntu-latest
-    # The TestPyPI upload's cap, a minute, and the two listing checks', 4
-    # minutes each, leave 6 for the other steps, which take under one (#411,
-    # #425).
+    # The caps of the TestPyPI upload and of the KTLO legs' wheel, a minute
+    # each, and of the two listing checks, 4 minutes each, leave 5 for the
+    # other steps, which take under one (#411, #425).
     timeout-minutes: 15
     environment: pypi
     permissions:
@@ -379,10 +383,6 @@ jobs:
       # trusted publishing
       id-token: write
     needs: [ github, python-versions, unit-tests, version_check ]
-    strategy:
-      # Each leg has its own wheel to attach, which a cancelled leg never does.
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.python-versions.outputs.pypi) }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -398,23 +398,29 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ needs.python-versions.outputs.latest }}
 
       - name: Install and Setup
-        run: python -m pip install -U pip build wheel
+        run: python -m pip install -U pip build
 
-      # util/wheel_rename.py retags the wheel for this interpreter with `wheel
-      # tags`, inside the archive as well as in its name, so no two legs' wheels
-      # share their bytes.
       - name: Build Package
-        run: |
-          python -m build
-          python util/wheel_rename.py dist/*.whl
+        run: python -m build
 
-      # The `latest` leg alone keeps the source distribution.
-      - name: No Source Distribution for Python ${{ matrix.python-version }}
-        if: ${{ matrix.python-version != needs.python-versions.outputs.latest }}
-        run: rm dist/*.tar.gz
+      # The two files the release ships, before any upload: the one
+      # `py3-none-any` wheel and the source distribution.
+      - name: Check the distributions
+        run: |
+          set -euo pipefail
+
+          files=(dist/*)
+          wheels=(dist/*.whl)
+          sdists=(dist/*.tar.gz)
+          printf '%s\n' "${files[@]}"
+          if [ "${#files[@]}" -ne 2 ] || [ ! -f "${wheels[0]}" ] || [ ! -f "${sdists[0]}" ] \
+              || [[ "${wheels[0]}" != *-py3-none-any.whl ]]; then
+            echo "::error title=Unexpected distributions::dist/ holds ${files[*]}, not one py3-none-any wheel and one source distribution."
+            exit 1
+          fi
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
@@ -446,10 +452,10 @@ jobs:
 
       # `skip-existing` passes a refused upload, so the index has to list each
       # file by name. A re-run's files, already there, pass. After the GitHub
-      # upload, which an index the leg cannot read must not hold back (#406).
+      # upload, which an index the job cannot read must not hold back (#406).
       # The script stops at its 3-minute DEADLINE; the cap is a backstop,
       # failing the step rather than cancelling the job (#411).
-      - name: Check PyPI lists this leg's files
+      - name: Check PyPI lists the files
         timeout-minutes: 4
         env:
           DICTDUMPER_INDEX_URL: https://pypi.org/simple/
@@ -459,9 +465,9 @@ jobs:
 
       # Non-blocking, as the upload is, and only after an upload that passed,
       # so it warns rather than posting errors on a green run (#425). After the
-      # GitHub upload too, which an index the leg cannot read must not hold
+      # GitHub upload too, which an index the job cannot read must not hold
       # back. Capped as the PyPI check is.
-      - name: Check TestPyPI lists this leg's files
+      - name: Check TestPyPI lists the files
         if: ${{ steps.testpypi.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 4
@@ -471,16 +477,29 @@ jobs:
           ANNOTATION_LEVEL: warning
         run: python3 util/index_listed.py
 
-  # #638: `pypi`'s build on each KTLO version, testing the install alone: the
-  # wheel goes into a venv of its own and imports, under `-I` outside the
-  # checkout, at the version being released, as `conda-test` checks its
-  # package. It uploads nothing, names no environment and reads no secret, and
-  # no job needs it. Its legs and runner are Unit Tests' `test-ktlo`'s, and it
-  # never fails the run, as that job: each step continues on error, `KTLO
-  # summary` warns of each that failed, and the job-level `continue-on-error`
-  # covers a lost runner or the job's cap. An empty tier skips it, as Actions
-  # rejects a matrix with no legs. Each step before `KTLO summary` is capped at
-  # 2 minutes, or 1 for the floor check and the import, so a hang fails a step.
+      # The wheel, for `pypi-ktlo` to install, last so that it holds no publish
+      # back, and non-blocking, as those legs are. Named by attempt, as the
+      # conda package is (#443).
+      - name: Upload the wheel for the KTLO legs
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-wheel-${{ github.run_attempt }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # #638: `pypi`'s wheel, installed on each KTLO version into a venv of its own
+  # and imported, under `-I` outside the checkout, at the version being
+  # released, as `conda-test` checks its package. Nothing is built here (#639).
+  # It uploads nothing, names no environment and reads no secret, and no job
+  # needs it. Its legs and runner are Unit Tests' `test-ktlo`'s, and it never
+  # fails the run, as that job: each step continues on error, `KTLO summary`
+  # warns of each that failed, and the job-level `continue-on-error` covers a
+  # lost runner or the job's cap. An empty tier skips it, as Actions rejects a
+  # matrix with no legs. Each step before `KTLO summary` is capped at 2
+  # minutes, or 1 for the floor check, the pick and the import, so a hang fails
+  # a step.
   pypi-ktlo:
     name: Wheel install on Python ${{ matrix.python-version }} (KTLO)
     if: ${{ needs.python-versions.outputs.test-ktlo != '{"python-version":[],"include":[]}' }}
@@ -489,7 +508,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-    needs: [ github, python-versions, unit-tests, version_check ]
+    needs: [ pypi, python-versions, version_check ]
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.python-versions.outputs.test-ktlo) }}
@@ -521,31 +540,51 @@ jobs:
           LEG: Python ${{ matrix.python-version }} (KTLO, non-blocking)
         run: python util/python_floor.py
 
-      # `pypi`'s, and its build, the retag included.
-      - name: Install and Setup
-        id: install
+      # By pattern, as a re-run of this job alone runs no `pypi` (#443).
+      - name: Download the wheel
+        id: download
         if: ${{ steps.python.outcome == 'success' && steps.floor.outputs.below != 'true' }}
         continue-on-error: true
         timeout-minutes: 2
-        run: python -m pip install -U pip build wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pypi-wheel-*
+          path: ${{ runner.temp }}/wheels
 
-      - name: Build Package
-        id: build
-        if: ${{ steps.install.outcome == 'success' }}
+      # The highest attempt's up to this run's, as `conda-test` picks its
+      # package. download-artifact writes a lone match into `path` itself, and
+      # each of several into `path/<name>`.
+      - name: Pick the latest attempt's wheel
+        id: pick
+        if: ${{ steps.download.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 1
         run: |
-          python -m build
-          python util/wheel_rename.py dist/*.whl
+          dir="$RUNNER_TEMP/wheels"
+          attempt=0
+          for part in "$RUNNER_TEMP"/wheels/pypi-wheel-*/; do
+            n=${part%/}
+            n=${n##*/pypi-wheel-}
+            case "$n" in
+              ''|*[!0-9]*) continue ;;
+            esac
+            if [ "$n" -le "$GITHUB_RUN_ATTEMPT" ] && [ "$n" -gt "$attempt" ]; then
+              attempt=$n
+              dir=${part%/}
+            fi
+          done
+          echo "Installing from $dir"
+          mkdir -p "$RUNNER_TEMP/wheel"
+          cp "$dir"/*.whl "$RUNNER_TEMP/wheel/"
 
       - name: Install the wheel
         id: wheel
-        if: ${{ steps.build.outcome == 'success' }}
+        if: ${{ steps.pick.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 2
         run: |
           python -m venv "$RUNNER_TEMP/ktlo"
-          "$RUNNER_TEMP/ktlo/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/ktlo/bin/python" -m pip install "$RUNNER_TEMP"/wheel/*.whl
 
       # `conda-test`'s check of the installed package.
       - name: Test the installed wheel
