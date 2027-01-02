@@ -881,7 +881,8 @@ class TestTheSteps(unittest.TestCase):
                 self.assertEqual(argv, [*CAP, '-m', 'pytest', *selection, '-p', 'no:cacheprovider'])
 
     def test_a_selection_that_cannot_be_computed_fails(self) -> None:
-        for step, env in ((self.tests, {'COVERAGE': ''}), (self.pins, {'CODE': 'true'})):
+        # `test`'s job env sets ANNOTATION_LEVEL, `warning` on a KTLO leg (#638).
+        for step, env in ((self.tests, {'COVERAGE': '', 'ANNOTATION_LEVEL': 'error'}), (self.pins, {'CODE': 'true'})):
             with self.subTest(step=step['name']):
                 status, output, argv = self.run_step(step, 'exit 1', **env)
                 self.assertEqual((status, argv), (1, None), output)

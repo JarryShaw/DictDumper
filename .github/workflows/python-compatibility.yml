@@ -98,14 +98,23 @@ jobs:
     # no required context, so each would stay pending. `!cancelled()` replaces
     # the implicit `success()`, so a failed `changes`, whose `light` is then
     # empty, runs every leg in full.
-    name: Compat Python ${{ matrix.python-version }}
+    #
+    # A KTLO leg (#638) is suffixed ` (KTLO)`, so no required context matches
+    # it, and never blocks, as in unit-tests.yml's `test` job: each step that
+    # can fail continues on error there, its annotations are warnings, its
+    # setup-python, install and checks are capped at PyPCAPKit's 2, 2, 1 and 1
+    # minutes, and `KTLO summary` warns of each failed step.
+    name: Compat Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}
     needs: [python-versions, changes]
     if: ${{ !cancelled() && needs.python-versions.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      ANNOTATION_LEVEL: ${{ matrix.ktlo && 'warning' || 'error' }}
     strategy:
       fail-fast: false
-      # .github/python-versions.toml's CPython versions.
+      # .github/python-versions.toml's supported CPython versions, and its KTLO
+      # ones by `include`.
       matrix: ${{ fromJSON(needs.python-versions.outputs.compatibility) }}
 
     steps:
@@ -116,7 +125,9 @@ jobs:
         run: echo "::notice title=Nothing to check on ${LEG}::A docs-only or test-only diff leaves dictdumper/ and util/ as on the base branch, so this leg passes without checking them."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
         if: ${{ needs.changes.outputs.light != 'true' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
         with:
           persist-credentials: false
 
@@ -125,12 +136,27 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python
         if: ${{ needs.changes.outputs.light != 'true' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 2 || 10 }}
         with:
           python-version: ${{ matrix.python-version }}
 
+      # #638: see unit-tests.yml `test`'s step of the same name.
+      - name: Check the tree's Python floor
+        id: floor
+        if: ${{ steps.python.outcome == 'success' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 1 || 10 }}
+        env:
+          LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
+          JOB_SUMMARY_COPY: ${{ runner.temp }}/job-summary.md
+        run: python util/python_floor.py
+
       - name: Install package
         id: install
-        if: ${{ steps.python.outcome == 'success' }}
+        if: ${{ steps.python.outcome == 'success' && steps.floor.outputs.below != 'true' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 2 || 10 }}
         run: python -m pip install -e .
 
       # One annotation saying why, so a failed leg -- an install that succeeds
@@ -138,10 +164,14 @@ jobs:
       # PYTHONWARNINGS fails the compile on a SyntaxWarning too (#585), as an
       # invalid escape raises from 3.12 and a `return` in `finally` from 3.14;
       # -f compiles a module whose .pyc is fresh, which would warn of nothing.
+      # Each title escapes a `,` as `%2C`, where the runner splits properties.
       - name: Verify package
+        id: verify
         if: ${{ steps.install.outcome == 'success' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 1 || 10 }}
         env:
-          LEG: Python ${{ matrix.python-version }}
+          LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
           PYTHONWARNINGS: error::SyntaxWarning
         run: |
           log="$RUNNER_TEMP/compileall.log"
@@ -149,11 +179,11 @@ jobs:
             cat "$log"
             count=$(awk '/^\*\*\* Error compiling /{n++} END{print n+0}' "$log")
             first=$(awk '/^  File "/{sub(/^  /, ""); print; exit}' "$log")
-            echo "::error title=dictdumper does not compile on ${LEG}::$count modules fail to compile, the first at ${first:-an unreported place}; see this step's log."
+            echo "::${ANNOTATION_LEVEL} title=dictdumper does not compile on ${LEG//,/%2C}::$count modules fail to compile, the first at ${first:-an unreported place}; see this step's log."
             exit 1
           fi
           if ! python -c 'import dictdumper; print(dictdumper.__version__)'; then
-            echo "::error title=dictdumper does not import on ${LEG}::See the traceback in this step's log."
+            echo "::${ANNOTATION_LEVEL} title=dictdumper does not import on ${LEG//,/%2C}::See the traceback in this step's log."
             exit 1
           fi
 
@@ -161,14 +191,19 @@ jobs:
       # Verify package compiles dictdumper/, SyntaxWarnings included (#585). A
       # script outside UTIL_FLOOR_SCRIPTS (tests/_util_floors.py) runs on latest
       # alone but keeps to grammar 3.11 parses (#586), which no ast.parse on a
-      # newer Python checks exactly, so 3.11's leg does.
+      # newer Python checks exactly, so 3.11's leg does. It needs the leg's
+      # interpreter, not the install, so a leg below the tree's floor compiles
+      # the floor scripts it runs (PyPCAPKit#4309).
       # tests/project/test_requires_python_floor.py holds the floor scripts to the
       # standard library but for its FLOOR_THIRD_PARTY, and
       # tests/project/test_compat_util_floor.py pins this step.
       - name: Compile the util scripts
-        if: ${{ steps.install.outcome == 'success' }}
+        id: compile-util
+        if: ${{ steps.python.outcome == 'success' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 1 || 10 }}
         env:
-          LEG: Python ${{ matrix.python-version }}
+          LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
           PYTHONWARNINGS: error::SyntaxWarning
         run: |
           log="$RUNNER_TEMP/compileall-util.log"
@@ -176,6 +211,36 @@ jobs:
             cat "$log"
             count=$(awk '/^\*\*\* Error compiling /{n++} END{print n+0}' "$log")
             first=$(awk '/^  File "/{sub(/^  /, ""); print; exit}' "$log")
-            echo "::error title=util/ does not compile on ${LEG}::$count scripts fail to compile, the first at ${first:-an unreported place}; see this step's log."
+            echo "::${ANNOTATION_LEVEL} title=util/ does not compile on ${LEG//,/%2C}::$count scripts fail to compile, the first at ${first:-an unreported place}; see this step's log."
             exit 1
           fi
+
+      # #638: the KTLO leg's report; see unit-tests.yml's `test` job.
+      - name: KTLO summary
+        if: ${{ !cancelled() && matrix.ktlo == true }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        env:
+          LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_SUMMARY_COPY: ${{ runner.temp }}/job-summary.md
+        run: /usr/bin/python3 util/leg_summary.py ktlo
+
+      # The job summary, for CI Reports (#436), as `coverage` uploads it.
+      - name: Name the job summary
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          JOB_NAME: Compat Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}
+        run: if [ -s "$RUNNER_TEMP/job-summary.md" ]; then printf '%s\n' "$JOB_NAME" > "$RUNNER_TEMP/job-summary.name"; fi
+
+      - name: Upload the job summary
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: job-summary-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/job-summary.md
+            ${{ runner.temp }}/job-summary.name
+          if-no-files-found: ignore
+          retention-days: 7

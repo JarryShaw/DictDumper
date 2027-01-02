@@ -46,12 +46,18 @@ GATING = {'test': 'TEST', 'coverage': 'COVERAGE', 'project-tests': 'PROJECT_TEST
           'sdist-tests': 'SDIST_TESTS', 'installed-package': 'INSTALLED_PACKAGE', 'changelog': 'CHANGELOG'}
 #: The jobs the aggregate does not need: the one it reads no result of, the one only ``gate-only`` runs,
 #: and the non-blocking ``platforms`` (#434).
-UNGATED = ('python-versions', 'gate', 'platforms')
-#: What continues on error, by job and step name, or id where it has none: ``platforms``, which gates
-#: nothing (#434), the best-effort steps copying ``coverage``'s job summary (#436), and
-#: ``python-versions``' first checkout attempt, whose second fails the job where it fails too (#466).
-CONTINUING = (('platforms', ''), ('coverage', 'Name the job summary'), ('coverage', 'Upload the job summary'),
-              ('python-versions', 'checkout'))
+UNGATED = ('python-versions', 'gate', 'platforms', 'test-ktlo')
+#: What continues on error, by job and step name, or id where it has none: ``platforms`` and
+#: ``test-ktlo``, which gate nothing (#434, #638), the best-effort steps copying a job summary
+#: (#436), and ``python-versions``' first checkout attempt, whose second fails the job where it
+#: fails too (#466).
+CONTINUING = {('platforms', ''): True, ('test-ktlo', ''): True, ('python-versions', 'checkout'): True,
+              **{(job, step): True for job in ('coverage', 'test', 'test-ktlo')
+                 for step in ('Name the job summary', 'Upload the job summary')}}
+#: And each step of ``test``'s that can fail, on a KTLO leg alone, in ``test-ktlo``, whose steps they are (#638).
+CONTINUING.update({(job, step): '${{ matrix.ktlo == true }}' for job in ('test', 'test-ktlo') for step in (
+    'checkout', 'python', "Check the tree's Python floor", 'Install package and test dependencies', 'Run unit tests',
+    'KTLO summary')})
 #: Every job succeeded, on a code diff.
 GREEN = {'CHANGES': 'success', 'CODE': 'true', 'TEST_ONLY': 'false', **{name: 'success' for name in GATING.values()}}
 #: What a test outside :file:`tests/project` could read that a docs-only diff changes.
@@ -166,7 +172,7 @@ class TestTheWorkflowShape(unittest.TestCase):
             for step in job['steps']:
                 if 'continue-on-error' in step:
                     found[job_id, step.get('name', step.get('id', step.get('uses')))] = step['continue-on-error']
-        self.assertEqual(found, dict.fromkeys(CONTINUING, True))
+        self.assertEqual(found, CONTINUING)
 
     def test_gate_only_runs_the_gate_alone(self) -> None:
         inputs = self.spec['on']['workflow_call']['inputs']
@@ -214,9 +220,14 @@ class TestTheWorkflowShape(unittest.TestCase):
         self.assertEqual(notice['if'], "${{ needs.changes.outputs.light == 'true' }}")
         for step in (checkout, python):
             self.assertEqual(step['if'], "${{ needs.changes.outputs.light != 'true' }}")
+        # #638: the install waits on the floor too, and the KTLO and job summaries run whatever failed.
+        *rest, ktlo, name, upload = rest
+        self.assertEqual([step['if'] for step in (ktlo, name, upload)],
+                         ['${{ !cancelled() && matrix.ktlo == true }}', '${{ always() }}', '${{ always() }}'])
         for step in rest:
             with self.subTest(step=step['name']):
-                self.assertRegex(step['if'], r"^\$\{\{ steps\.\w+\.outcome == 'success' \}\}$")
+                self.assertRegex(step['if'], r"^\$\{\{ steps\.\w+\.outcome == 'success'"
+                                             r"(?: && steps\.floor\.outputs\.below != 'true')? \}\}$")
 
     def test_no_unit_test_reads_what_a_docs_only_diff_changes(self) -> None:
         found = []

@@ -242,12 +242,13 @@ its own (:doc:`releasing`).
    literally and cannot name every matrix leg. It runs on ``always()``, because
    GitHub counts a skipped required check as passing, and accepts ``skipped`` from
    ``test`` and ``coverage`` only when ``changes`` succeeded and called the diff
-   docs-only. It leaves out ``platforms``, which is non-blocking (`Windows and
-   macOS`_).
+   docs-only. It leaves out ``platforms`` and ``test-ktlo``, which are non-blocking
+   (`Windows and macOS`_, `The KTLO Tier`_).
 *  **The Compat legs are required one by one**, because a job cannot ``needs:`` a job
-   in another workflow file. A job-level ``if:`` would report a skipped matrix job
-   under its unexpanded name, which matches no required context, so a light diff
-   skips the legs' steps instead.
+   in another workflow file, the supported tier's alone: a KTLO leg's name ends in
+   ``(KTLO)``, which no context matches. A job-level ``if:`` would report a skipped
+   matrix job under its unexpanded name, which matches no required context, so a light
+   diff skips the legs' steps instead.
 *  ``Lint`` blocks on pycodestyle and actionlint; its bandit, mypy, vermin and pylint
    steps are advisory, with ``continue-on-error``, and the workflow's header says how
    a step is promoted (:issue:`155`).
@@ -351,6 +352,28 @@ requests raises ``workflow_run`` again once it completes is unmeasured; where it
 not, a run gets one re-run, and the consumers of Unit Tests never see its green
 completion. :file:`tests/project/test_unit_tests_rerun.py` pins the workflow and runs
 its step.
+
+.. _ktlo-tier:
+
+The KTLO Tier
+-------------
+
+**KTLO** (keep the lights on) legs test an end-of-life Python at or above
+``requires-python`` and never block (:issue:`638`, after PyPCAPKit's `issue 1633
+<https://github.com/JarryShaw/PyPCAPKit/issues/1633>`__). Unit Tests' ``test-ktlo``
+runs ``test``'s steps, by YAML alias, on :file:`.github/python-versions.toml`'s
+``ktlo`` versions, and Python Compatibility adds each KTLO CPython to
+``compatibility``. Each step that can fail continues on error on a KTLO leg, with
+warnings for annotations, so the leg concludes success, and ``KTLO summary``, ahead of
+the job summary's copy, runs :file:`util/leg_summary.py`, which warns of each step that
+failed. On a KTLO leg, setup-python, the install and the tests or checks each take a
+cap under the job's. Nothing gating ``needs:`` ``test-ktlo``, which continues on error
+as a whole, so a lost runner or the job's cap fails no run, and an empty tier skips
+it, as Actions rejects a matrix with no legs. Ahead of each install,
+``Check the tree's Python floor`` runs :file:`util/python_floor.py` on the leg's
+Python: below the checked-out :file:`pyproject.toml`'s ``requires-python``, it writes
+a notice and the leg skips the rest. :file:`tests/project/test_ktlo_tier.py` pins the
+legs.
 
 Changelog Drift
 ---------------
@@ -762,10 +785,11 @@ and :file:`tests/project/test_project_status_on_release.py` pin each of these.
 Python Versions
 ---------------
 
-:file:`.github/python-versions.toml` declares every Python version CI runs, all of
-them blocking, and ``latest``, the newest supported CPython, which every
-single-interpreter job runs (:issue:`149`). :file:`tests/project/test_python_versions.py`
-holds the classifiers and the workflows to it.
+:file:`.github/python-versions.toml` declares every Python version CI runs, by tier,
+supported or KTLO (`The KTLO Tier`_), and ``latest``, the newest supported CPython,
+which every single-interpreter job runs (:issue:`149`).
+:file:`tests/project/test_python_versions.py` holds the classifiers and the workflows
+to it.
 
 **Python Versions** proposes the edits (:issue:`162`). Every Monday, or on dispatch,
 its ``detect`` job runs :file:`util/update_python_versions.py`, which reads

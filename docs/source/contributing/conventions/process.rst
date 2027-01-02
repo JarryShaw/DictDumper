@@ -17,9 +17,13 @@ Supported Pythons
 is deleted, never maintained, and an older interpreter installs ``dictdumper<1``.
 Ruled on :issue:`126`.
 
-:file:`.github/python-versions.toml` lists the versions CI runs. Every one blocks,
-and there is no end-of-life tier, so a version leaves the file when its support
-ends; Python Versions proposes each change (:doc:`../workflows`).
+:file:`.github/python-versions.toml` lists the versions CI runs, in two tiers. The
+supported tier blocks, and is what the classifiers claim. The KTLO tier holds every
+end-of-life CPython version at or above ``requires-python`` with a stable setup-python
+build on every image ``ubuntu-latest`` may mean, in legs that never block
+(:issue:`638`), so it follows the floor. A PyPy version is KTLO where it is at or
+above ``requires-python``, is not in PyPy's newest stable release, and has a stable
+Linux x64 build. Python Versions proposes each change (:doc:`../workflows`).
 
 Issue and Pull Request Labels
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -97,6 +97,22 @@ class TestTheAssessment(unittest.TestCase):
         found = csr.assess(nodes, 'failure', 'push')
         self.assertEqual((found.status, found.warned), ('failure', ['`Python 3.11`: `deprecated`']))
 
+    def test_on_a_push_a_ktlo_legs_annotations_count(self) -> None:
+        """#638: its steps are forced to succeed, so a warning is how it reports a failure.
+
+        A ``(KTLO)`` job's annotation counts, and one a KTLO step titles, on any job; a
+        supported leg's counts for nothing.
+
+        """
+        title = 'install failed on Python pypy3.11 (KTLO, non-blocking)'
+        for name, note, counts in (('Python pypy3.11 (KTLO)', title, True), ('Compat Python 3.10 (KTLO)', 'x', True),
+                                   ('Python 3.12', title, True), ('Python 3.12', 'deprecated', False),
+                                   ('Python 3.12 (KTLO) extra', 'a KTLO note', False)):
+            with self.subTest(job=name, note=note):
+                found = csr.assess([job(name, 'SUCCESS', ('WARNING', note)), job('Python 3.13')], 'success', 'push')
+                self.assertEqual((found.status, found.warned),
+                                 ('warning', [f'`{name}`: `{note}`']) if counts else ('success', []))
+
     def test_on_a_schedule_they_count(self) -> None:
         nodes = [job('Compat Python 3.15', 'SUCCESS', ('WARNING', 'a'), ('NOTICE', 'b'), ('FAILURE', 'c'),
                      ('WARNING', 'a'))]
@@ -551,7 +567,8 @@ class TestTheRelay(unittest.TestCase):
 
     def test_each_pattern_names_the_legs(self) -> None:
         """Unit Tests' legs are the jobs ``changes``' ``code`` gates; Compatibility's are its ``Compat`` legs."""
-        expected = {'Unit Tests': {'test', 'coverage', 'platforms'}, 'Python Compatibility': {'compatibility'}}
+        expected = {'Unit Tests': {'test', 'test-ktlo', 'coverage', 'platforms'},
+                    'Python Compatibility': {'compatibility'}}
         for name, workflow in csr.WORKFLOWS.items():
             jobs = load(f'{workflow.stem}.yml')['jobs']
             named = {job_id for job_id, spec in jobs.items()
@@ -573,7 +590,10 @@ class TestTheCopies(unittest.TestCase):
 
     def test_each_step_writing_a_summary_copies_it_but_one_running_the_tests(self) -> None:
         self.assertEqual(copy_problems(self.documents), [])
-        self.assertEqual(copying(self.documents), {('unit-tests', 'coverage')})
+        # #638: the legs' `Check the tree's Python floor` and `KTLO summary`.
+        self.assertEqual(copying(self.documents), {('unit-tests', 'coverage'), ('unit-tests', 'test'),
+                                                   ('unit-tests', 'test-ktlo'),
+                                                   ('python-compatibility', 'compatibility')})
 
     def test_a_missing_or_a_stray_copy_is_caught(self) -> None:
         documents = copy.deepcopy(self.documents)

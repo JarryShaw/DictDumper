@@ -244,7 +244,6 @@ class TestTheFileAndTheScript(unittest.TestCase):
         versions = FIXTURE['versions']
         # Each case's reason: the first problem, which load() names.
         reasons = {
-            'an end-of-life tier': "cpython 3.11: tier 'ktlo' is not one of",
             'an unknown tier': "cpython 3.14: tier 'blocking' is not one of",
             'a misspelt version': 'cpython 3.14.0: not spelt as',
             'a free-threaded build': 'cpython 3.14t: not spelt as',
@@ -263,7 +262,6 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'GraalPy': '"versions" maps each of',
         }
         cases = {
-            'an end-of-life tier': {'3.11': {'tier': 'ktlo'}, **cpython},
             'an unknown tier': dict(cpython, **{'3.14': {'tier': 'blocking'}}),
             'a misspelt version': dict(cpython, **{'3.14.0': {'tier': 'supported'}}),
             'a free-threaded build': dict(cpython, **{'3.14t': {'tier': 'supported'}}),
@@ -302,15 +300,27 @@ class TestTheFileAndTheScript(unittest.TestCase):
                 python_versions.key(version)
 
     def test_each_output_has_its_documented_shape(self) -> None:
-        self.assertEqual(python_versions.outputs(python_versions.load(self.write(FIXTURE))), {
+        supported = {
             'latest': '3.13',
             'test': '{"python-version":["3.12","3.13","pypy3.11"],'
                     '"include":[{"python-version":"3.13","coverage":true}]}',
             'test-latest': '{"python-version":["3.13"],"include":[{"python-version":"3.13","coverage":true}]}',
-            'compatibility': '{"python-version":["3.12","3.13"],"include":[]}',
             'pypi': '{"python-version":["3.12","3.13","pypy3.11"],"include":[]}',
             'conda': '["3.12","3.13"]',
-        })
+        }
+        self.assertEqual(python_versions.outputs(python_versions.load(self.write(FIXTURE))), dict(
+            supported, **{'test-ktlo': '{"python-version":[],"include":[]}',
+                          'compatibility': '{"python-version":["3.12","3.13"],"include":[]}'}))
+        # #638: a KTLO version is in its own matrix and Compat's, never a supported one's.
+        ktlo = {'tier': 'ktlo'}
+        versions = {'cpython': {'3.11': ktlo, **FIXTURE['versions']['cpython']},
+                    'pypy': {'pypy3.10': ktlo, **FIXTURE['versions']['pypy']}}
+        self.assertEqual(python_versions.outputs(python_versions.load(self.write(dict(FIXTURE, versions=versions)))),
+                         dict(supported, **{
+                             'test-ktlo': '{"python-version":["3.11","pypy3.10"],"include":[{"python-version":"3.11",'
+                                          '"ktlo":true},{"python-version":"pypy3.10","ktlo":true}]}',
+                             'compatibility': '{"python-version":["3.12","3.13"],'
+                                              '"include":[{"python-version":"3.11","ktlo":true}]}'}))
 
     def test_the_command_line_writes_each_output_as_the_runner_reads_it(self) -> None:
         checkout()
@@ -423,6 +433,7 @@ class TestEveryVersionComesFromTheFile(unittest.TestCase):
         self.data = python_versions.load()
         self.cpython = python_versions.tier(self.data, 'cpython')
         self.pypy = python_versions.tier(self.data, 'pypy')
+        self.ktlo = python_versions.tier(self.data, 'cpython', 'ktlo')
         self.latest = self.data['latest']
 
     def test_unit_tests_runs_cpython_then_pypy_with_coverage_on_latest(self) -> None:
@@ -437,8 +448,9 @@ class TestEveryVersionComesFromTheFile(unittest.TestCase):
     def test_the_compat_legs_are_cpythons_versions(self) -> None:
         job = workflow('python-compatibility.yml')['jobs']['compatibility']
         found = legs(matrix('python-compatibility.yml', 'compatibility'))
-        self.assertEqual([leg['python-version'] for leg in found], self.cpython)
-        self.assertEqual(job['name'], 'Compat Python ${{ matrix.python-version }}')
+        self.assertEqual([(leg['python-version'], leg.get('ktlo', False)) for leg in found],
+                         [(version, False) for version in self.cpython] + [(version, True) for version in self.ktlo])
+        self.assertEqual(job['name'], "Compat Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}")
 
     def test_create_release_builds_what_the_file_lists(self) -> None:
         self.assertEqual([leg['python-version'] for leg in legs(matrix('create-release.yml', 'pypi'))],

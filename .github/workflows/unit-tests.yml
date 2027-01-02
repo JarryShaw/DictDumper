@@ -57,6 +57,7 @@ jobs:
       latest: ${{ steps.read.outputs.latest }}
       test: ${{ steps.read.outputs.test }}
       test-latest: ${{ steps.read.outputs.test-latest }}
+      test-ktlo: ${{ steps.read.outputs.test-ktlo }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,30 +128,64 @@ jobs:
     # `github.event_name` is never 'workflow_call' inside a called workflow,
     # whose github context is the caller's, so an input is the only reliable
     # way for a reusable workflow to know how it was invoked.
-    name: Python ${{ matrix.python-version }}
+    name: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}
     if: ${{ inputs.gate-only != true && needs.changes.outputs.code != 'false' }}
     needs: [changes, python-versions]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The level of each annotation a failing step writes: a warning on a KTLO
+    # leg, which must not read red, an error otherwise (PyPCAPKit#1672).
+    env:
+      ANNOTATION_LEVEL: ${{ matrix.ktlo && 'warning' || 'error' }}
     strategy:
       fail-fast: false
-      # .github/python-versions.toml's CPython versions, then PyPy's, with
-      # `include` marking the `latest` leg `coverage: true`. A test-only pull
-      # request runs that leg alone, which with `project-tests` runs the whole
-      # suite.
+      # .github/python-versions.toml's supported tier, CPython's versions, then
+      # PyPy's, with `include` marking the `latest` leg `coverage: true`. A
+      # test-only pull request runs that leg alone, which with `project-tests`
+      # runs the whole suite. The KTLO legs are `test-ktlo`'s.
       matrix: ${{ fromJSON(needs.changes.outputs.test-only == 'true' && needs.python-versions.outputs.test-latest || needs.python-versions.outputs.test) }}
 
-    steps:
+    # `&test-steps`: `test-ktlo` runs these same steps, by YAML alias. On a KTLO
+    # leg each step that can fail continues on error, and a step needing an
+    # earlier one's work waits on its `outcome`.
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: ${{ matrix.ktlo == true }}
         with:
           persist-credentials: false
 
+      # On a KTLO leg setup-python, the install and the tests are capped at
+      # PyPCAPKit's 1 and 3 minutes and at 10, twice pytest-timeout's 300 s,
+      # leaving the job's other steps 1 of its 15, so a hang fails a step, as
+      # a warning, rather than the job (PyPCAPKit#3480). A supported leg's caps
+      # are the job's.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 1 || 15 }}
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
+      # #638: a leg below the checked-out tree's requires-python, which may
+      # differ from the floor the KTLO tier was read from, is skipped by name:
+      # util/python_floor.py, on the leg's interpreter, writes a notice and sets
+      # `below`, so the install skips, and every later step with it.
+      - name: Check the tree's Python floor
+        id: floor
+        if: ${{ steps.python.outcome == 'success' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        env:
+          LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
+          JOB_SUMMARY_COPY: ${{ runner.temp }}/job-summary.md
+        run: python util/python_floor.py
+
       - name: Install package and test dependencies
+        id: install
+        if: ${{ steps.python.outcome == 'success' && steps.floor.outputs.below != 'true' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 3 || 15 }}
         run: python -m pip install -e '.[test]'
 
       # The project pins run in `project-tests`, not on each leg, so each leg
@@ -159,11 +194,14 @@ jobs:
       # runs on every leg, and under coverage on this one (#252).
       - name: Run unit tests
         id: tests
+        if: ${{ steps.install.outcome == 'success' }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        timeout-minutes: ${{ matrix.ktlo && 10 || 15 }}
         env:
           COVERAGE: ${{ matrix.coverage }}
         run: |
           if ! pins=$(python -c "from tests._pins import project_pin_paths; print(' '.join(project_pin_paths()))"); then
-            echo "::error title=Could not compute the project pins::tests._pins.project_pin_paths() failed -- see the traceback above."
+            echo "::${ANNOTATION_LEVEL} title=Could not compute the project pins::tests._pins.project_pin_paths() failed -- see the traceback above."
             exit 1
           fi
           set -- tests -p no:cacheprovider
@@ -199,6 +237,62 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
+
+      # The KTLO legs' report (PyPCAPKit#1672): a step above that failed on one
+      # continued on error, so util/leg_summary.py writes a warning and a
+      # summary line per failed step from `toJSON(steps)`. It runs on the
+      # image's python3, as the leg's may not have set up.
+      - name: KTLO summary
+        if: ${{ !cancelled() && matrix.ktlo == true }}
+        continue-on-error: ${{ matrix.ktlo == true }}
+        env:
+          LEG: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO, non-blocking)' || '' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_SUMMARY_COPY: ${{ runner.temp }}/job-summary.md
+        run: /usr/bin/python3 util/leg_summary.py ktlo
+
+      # The job summary, for CI Reports (#436), as `coverage` uploads it.
+      - name: Name the job summary
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          JOB_NAME: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}
+        run: if [ -s "$RUNNER_TEMP/job-summary.md" ]; then printf '%s\n' "$JOB_NAME" > "$RUNNER_TEMP/job-summary.name"; fi
+
+      - name: Upload the job summary
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: job-summary-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/job-summary.md
+            ${{ runner.temp }}/job-summary.name
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The KTLO tier (#638, PyPCAPKit#1633): end-of-life versions that install,
+  # in legs that never block. They are this job's, not `test`'s, and
+  # nothing gating `needs:` it (PyPCAPKit#1738), so a failure no step contains,
+  # a lost runner or the job's cap, reaches no gate, and the job-level
+  # `continue-on-error` keeps the run green for its `workflow_run` consumers.
+  # The steps are `test`'s, by YAML alias, so a leg concludes success and `KTLO
+  # summary` warns of each failed step. A test-only diff skips it, as `test`
+  # then runs `latest` alone, and so does an empty tier, whose matrix Actions
+  # rejects as having no legs.
+  test-ktlo:
+    name: Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}
+    if: ${{ inputs.gate-only != true && needs.changes.outputs.code != 'false' && needs.changes.outputs.test-only != 'true' && needs.python-versions.outputs.test-ktlo != '{"python-version":[],"include":[]}' }}
+    needs: [changes, python-versions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    env:
+      ANNOTATION_LEVEL: ${{ matrix.ktlo && 'warning' || 'error' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.python-versions.outputs.test-ktlo) }}
+    steps: *test-steps
 
   # The coverage leg's data, reported as the number coverage-comment.yml posts,
   # which reads this job's artifact since callers of this reusable workflow
@@ -666,7 +760,7 @@ jobs:
   #
   # Deliberately NOT `needs: gate`: `gate` runs only under `gate-only: true`,
   # so depending on it would skip this job on every ordinary run. Nor
-  # `platforms`, which is non-blocking (see its comment).
+  # `platforms` or `test-ktlo`, which are non-blocking (see their comments).
   #
   # The docs-only path. On a pull request whose diff touches nothing but
   # docs/** and *.md files outside the code directories, `test` and `coverage`

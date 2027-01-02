@@ -1,0 +1,234 @@
+"""#638: the KTLO legs never block, and a leg below the checked-out floor skips by name.
+
+Ported from PyPCAPKit's :file:`tests/project/test_python_floor_3699.py`,
+:file:`test_ktlo_jobs_gate_nothing_1738.py` and :file:`test_ktlo_legs_stay_green_1672.py`,
+less their engine, conda and release cases. Pinned here:
+
+* :file:`util/python_floor.py` reads ``requires-python`` as pip does, through the
+  ``packaging`` pip vendors too, sets ``below`` and fails open;
+* :file:`util/leg_summary.py` warns of each failed step, and of nothing else;
+* no gating job of Unit Tests waits on ``test-ktlo``, whose steps are ``test``'s, by
+  YAML alias, with the job-level backstop, and no required context names a KTLO leg;
+* an empty tier skips ``test-ktlo``, as Actions rejects a matrix with no legs, while
+  Compat's KTLO legs join a supported axis the version file never leaves empty;
+* a KTLO leg annotates at ``warning`` and a supported leg at ``error``;
+* in ``test`` and ``compatibility``, each step that can fail continues on error on a
+  KTLO leg, the floor step runs before the install, which waits on it, and the ``KTLO
+  summary`` ends the leg, before the job summary's copy.
+
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import subprocess  # nosec: B404
+import sys
+import tempfile
+import unittest
+from typing import TYPE_CHECKING
+from unittest import mock
+
+from tests import _workflows
+from tests.project.test_python_versions import FIXTURE, checkout, toml
+from util import python_floor, python_versions
+from util import update_python_versions as upv
+
+if TYPE_CHECKING:
+    from typing import Any
+
+ROOT = _workflows.ROOT
+FLOOR, SUMMARY = ROOT / 'util' / 'python_floor.py', ROOT / 'util' / 'leg_summary.py'
+LEG = 'Python 3.11 (KTLO, non-blocking)'
+KTLO = '${{ matrix.ktlo == true }}'
+#: The jobs holding KTLO legs, and the steps that need no ``continue-on-error``: an echo, the coverage
+#: leg's alone, and the summaries, which run whatever failed.
+JOBS = (('unit-tests.yml', 'test'), ('python-compatibility.yml', 'compatibility'))
+EXEMPT = {'Skip on a docs-only or test-only diff', "Record the tests' outcome", 'Upload coverage data', 'KTLO summary',
+          'Name the job summary', 'Upload the job summary'}
+
+
+def run(script: pathlib.Path, *argv: str, **env: str) -> tuple[subprocess.CompletedProcess[str], str, str]:
+    """``script`` as a step runs it: the process, ``$GITHUB_OUTPUT`` and ``$GITHUB_STEP_SUMMARY``."""
+    with tempfile.TemporaryDirectory(prefix='dictdumper-638-') as tmp:
+        output, summary = pathlib.Path(tmp, 'output'), pathlib.Path(tmp, 'summary')
+        output.touch()
+        summary.touch()
+        proc = subprocess.run([sys.executable, '-B', str(script), *argv], capture_output=True, text=True,  # nosec
+                              check=False, timeout=60, env=dict(os.environ, LEG=LEG, GITHUB_OUTPUT=str(output),
+                                                                GITHUB_STEP_SUMMARY=str(summary), **env))
+        return proc, output.read_text(encoding='utf-8'), summary.read_text(encoding='utf-8')
+
+
+def floor_on(text: str | None) -> tuple[subprocess.CompletedProcess[str], str, str]:
+    """:data:`FLOOR` on ``text`` as :file:`pyproject.toml`, or on none."""
+    with tempfile.TemporaryDirectory(prefix='dictdumper-638-') as tmp:
+        path = pathlib.Path(tmp, 'pyproject.toml')
+        if text is not None:
+            path.write_text(text, encoding='utf-8')
+        return run(FLOOR, '--pyproject', str(path))
+
+
+class TestTheVerdict(unittest.TestCase):
+    """Below, at and above a floor, as pip's ``check_requires_python`` reads one."""
+
+    CASES = (('>=3.11', '3.10.16', True), ('>=3.11', '3.11.0', False), ('>=3.8', '3.7.17', True),
+             ('>=3.8,<4', '4.0.0', True), ('>= 3.11', '3.15.0', False), (None, '2.7.18', False),
+             ('>=3.15', '3.15.0b2', False), ('>=3.11', '3.10.0rc1', True))
+
+    def test_each_version_against_its_floor(self) -> None:
+        for spec, version, below in self.CASES:
+            with self.subTest(spec=spec, version=version):
+                self.assertIs(python_floor.below_floor(spec, version), below)
+
+    def test_the_copy_pip_vendors_gives_the_same_verdict(self) -> None:
+        # An entry of None makes the import raise ImportError, as on a leg with nothing installed.
+        with mock.patch.dict(sys.modules, {'packaging': None, 'packaging.specifiers': None, 'packaging.version': None}):
+            for spec, version, below in self.CASES:
+                with self.subTest(spec=spec, version=version):
+                    self.assertIs(python_floor.below_floor(spec, version), below)
+
+    def test_requires_python_reads_the_project_table(self) -> None:
+        self.assertEqual(python_floor.requires_python('[project]\nrequires-python = " >=3.11 "\n'), '>=3.11')
+        for text in ('[project]\nname = "x"\n', '[tool.x]\nrequires-python = ">=3.11"\n'):
+            self.assertIsNone(python_floor.requires_python(text))
+
+
+class TestTheScripts(unittest.TestCase):
+
+    def test_below_the_floor_it_notices_and_sets_below(self) -> None:
+        proc, output, summary = floor_on('[project]\nrequires-python = ">=99"\n')
+        version = python_floor.running_version()
+        self.assertEqual((proc.returncode, output), (0, 'below=true\n'), proc.stderr)
+        self.assertEqual(proc.stdout.splitlines(), [
+            f"::notice title=Python 3.11 (KTLO%2C non-blocking) is below the tree's Python floor::Python {version} "
+            'is below requires-python ">=99" in the checked-out pyproject.toml, so the rest of this leg is skipped.'])
+        self.assertEqual(summary, f'- {LEG}: skipped, as Python {version} is below requires-python `>=99`.\n')
+
+    def test_at_or_above_the_floor_it_writes_no_command(self) -> None:
+        for text in ('[project]\nrequires-python = ">=3"\n', '[project]\nname = "x"\n'):
+            with self.subTest(text=text):
+                proc, output, summary = floor_on(text)
+                self.assertEqual((proc.returncode, output, summary), (0, 'below=false\n', ''), proc.stderr)
+                self.assertNotIn('::', proc.stdout)
+
+    def test_a_floor_it_cannot_read_warns_and_installs(self) -> None:
+        for text in (None, 'not = [toml', '[project]\nrequires-python = "three"\n'):
+            with self.subTest(text=text):
+                proc, output, _ = floor_on(text)
+                self.assertEqual((proc.returncode, output), (0, 'below=false\n'), proc.stderr)
+                self.assertRegex(proc.stdout, r"^::warning title=Python 3\.11 \(KTLO%2C non-blocking\)%3A the tree's "
+                                              r"Python floor could not be read::.+; the install runs as if the tree "
+                                              r'had no floor\.\n$')
+
+    def test_the_summary_warns_of_each_failed_step_alone(self) -> None:
+        steps = {'python': {'outcome': 'success'}, 'install': {'outcome': 'failure'}, 'tests': {'outcome': 'skipped'}}
+        proc, _, summary = run(SUMMARY, 'ktlo', STEPS=json.dumps(steps))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout, f'::warning title=install failed on {LEG.replace(",", "%2C")}::KTLO legs never '
+                                      "block (#638), so this job still succeeds; see the install step's log.\n")
+        self.assertEqual(summary, f'- {LEG}: step `install` failed; non-blocking, so this job still succeeds.\n')
+        proc, _, summary = run(SUMMARY, 'ktlo', STEPS=json.dumps({'install': {'outcome': 'success'}}))
+        self.assertEqual((proc.returncode, proc.stdout, summary), (0, f'{LEG}: no step failed.\n', ''))
+
+
+@unittest.skipUnless(_workflows.HAS_YAML, _workflows.NO_YAML)
+class TestTheWorkflows(unittest.TestCase):
+
+    def setUp(self) -> None:
+        checkout()
+        self.documents = {name: _workflows.load(name) for name, _ in JOBS}
+        self.jobs = self.documents['unit-tests.yml']['jobs']
+
+    def test_nothing_gating_waits_on_test_ktlo(self) -> None:
+        def needs(job_id: str) -> set[str]:
+            found = self.jobs[job_id].get('needs') or []
+            direct = {found} if isinstance(found, str) else set(found)
+            return direct.union(*(needs(other) for other in direct))
+        self.assertEqual([job_id for job_id in self.jobs if 'test-ktlo' in needs(job_id)], [])
+
+    def test_test_ktlo_runs_tests_steps_and_never_fails_its_run(self) -> None:
+        test, ktlo = self.jobs['test'], self.jobs['test-ktlo']
+        self.assertIs(ktlo['steps'], test['steps'], 'one YAML node, by alias')
+        self.assertEqual((ktlo['name'], ktlo['continue-on-error']), (test['name'], True))
+        self.assertEqual(ktlo['strategy']['matrix'], '${{ fromJSON(needs.python-versions.outputs.test-ktlo) }}')
+
+    def test_an_empty_tier_skips_test_ktlo(self) -> None:
+        held = dict(FIXTURE['versions'], pypy={'pypy3.10': {'tier': 'ktlo'}, **FIXTURE['versions']['pypy']})
+        for data, runs in ((FIXTURE, False), (dict(FIXTURE, versions=held), True)):
+            found = python_versions.outputs(data)
+            state = {'inputs': {'gate-only': False}, 'needs': {
+                'changes': {'outputs': {'code': 'true', 'test-only': 'false'}},
+                'python-versions': {'outputs': {'test-ktlo': found['test-ktlo']}}}}
+            with self.subTest(matrix=found['test-ktlo']):
+                self.assertIs(_workflows.evaluate_condition(self.jobs['test-ktlo']['if'], state), runs)
+                self.assertTrue(json.loads(found['compatibility'])['python-version'])
+        # Compat's matrix cannot empty: a version file with no supported CPython does not load.
+        versions = dict(FIXTURE['versions'], cpython={version: {'tier': 'ktlo'}
+                                                      for version in FIXTURE['versions']['cpython']})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / 'python-versions.toml'
+            path.write_text(''.join(f'{json.dumps(key)} = {toml(value)}\n'
+                                    for key, value in dict(FIXTURE, versions=versions).items()), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'is not a supported CPython version'):
+                python_versions.load(path)
+
+    def test_a_ktlo_leg_annotates_as_a_warning(self) -> None:
+        for name, job_id in (*JOBS, ('unit-tests.yml', 'test-ktlo')):
+            level = self.documents[name]['jobs'][job_id]['env']['ANNOTATION_LEVEL']
+            with self.subTest(job=job_id):
+                self.assertEqual(level, "${{ matrix.ktlo && 'warning' || 'error' }}")
+                for matrix, expected in (({'ktlo': True}, 'warning'), ({'python-version': '3.12'}, 'error')):
+                    self.assertEqual(_workflows._evaluate(_workflows.parse_condition(level), {'matrix': matrix}),
+                                     expected)
+
+    def test_no_required_context_names_a_ktlo_leg(self) -> None:
+        versions = dict(FIXTURE['versions'], cpython={'3.11': {'tier': 'ktlo'}, **FIXTURE['versions']['cpython']})
+        workflows = upv.load_workflows(ROOT)
+        self.assertEqual(upv.required_contexts(workflows, dict(FIXTURE, versions=versions)),
+                         [upv.REQUIRED_AGGREGATE, 'Compat Python 3.12', 'Compat Python 3.13'])
+
+    def test_each_step_that_can_fail_continues_on_error_on_a_ktlo_leg(self) -> None:
+        for name, job_id in JOBS:
+            for step in self.documents[name]['jobs'][job_id]['steps']:
+                label = step.get('name') or step.get('id')
+                if label not in EXEMPT:
+                    with self.subTest(job=job_id, step=label):
+                        self.assertTrue(step.get('id'), 'KTLO summary reads each step by id')
+                        self.assertEqual(step.get('continue-on-error'), KTLO)
+
+    def test_the_floor_step_runs_before_the_install_which_waits_on_it(self) -> None:
+        for name, job_id in JOBS:
+            steps = self.documents[name]['jobs'][job_id]['steps']
+            ids = [step.get('id') for step in steps]
+            floor, install = steps[ids.index('floor')], steps[ids.index('install')]
+            with self.subTest(job=job_id):
+                self.assertEqual(ids.index('floor') + 1, ids.index('install'))
+                self.assertEqual((floor['name'], floor['run']), ("Check the tree's Python floor",
+                                                                 'python util/python_floor.py'))
+                self.assertIn('pip install', install['run'])
+            for python in ('success', 'failure'):
+                for below in ('true', 'false', ''):
+                    context = {'steps': {'python': {'outcome': python},
+                                         'floor': {'outputs': {'below': below} if below else {}}}}
+                    with self.subTest(job=job_id, python=python, below=below):
+                        self.assertIs(_workflows.evaluate_condition(floor['if'], context), python == 'success')
+                        self.assertIs(_workflows.evaluate_condition(install['if'], context),
+                                      python == 'success' and below != 'true')
+            for step in steps[ids.index('install') + 1:]:
+                if step.get('id') in ('tests', 'verify'):
+                    self.assertEqual(step['if'], "${{ steps.install.outcome == 'success' }}")
+
+    def test_the_ktlo_summary_ends_each_ktlo_leg(self) -> None:
+        for name, job_id in JOBS:
+            *_, summary, _, _ = self.documents[name]['jobs'][job_id]['steps']
+            with self.subTest(job=job_id):
+                self.assertEqual((summary['name'], summary['if'], summary['run']),
+                                 ('KTLO summary', '${{ !cancelled() && matrix.ktlo == true }}',
+                                  '/usr/bin/python3 util/leg_summary.py ktlo'))
+                self.assertEqual(summary['env']['STEPS'], '${{ toJSON(steps) }}')
+
+
+if __name__ == '__main__':
+    unittest.main()
