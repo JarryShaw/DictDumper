@@ -136,7 +136,8 @@ def check(found: list[tuple[str, str, str]], root: pathlib.Path, *, tabsize: int
 
     ``found`` holds a page's :func:`blocks` or the README's :func:`fences`. A file's
     tabs are compared as ``tabsize`` spaces, or as tabs for :data:`None`. The code runs
-    in ``namespace``, a new one by default.
+    in ``namespace``, a new one by default, compiled without this module's ``__future__``
+    imports, so that its annotations are evaluated as in a reader's own module (#639).
 
     """
     namespace = {'__name__': '__guide__'} if namespace is None else namespace
@@ -146,8 +147,9 @@ def check(found: list[tuple[str, str, str]], root: pathlib.Path, *, tabsize: int
         for language, caption, body in found:
             if language == 'default' or language.lower() in PYTHON:
                 before = texts(root)
+                code = compile(body, '<guide>', 'exec', dont_inherit=True)
                 with contextlib.redirect_stdout(io.StringIO()) as stdout:
-                    exec(compile(body, '<guide>', 'exec'), namespace)  # pylint: disable=exec-used  # nosec: B102
+                    exec(code, namespace)  # pylint: disable=exec-used  # nosec: B102
                 printed = stdout.getvalue()
                 wrote = [text for name, text in texts(root).items() if before.get(name) != text]
                 lines = {line.strip() for text in wrote for line in text.splitlines()}
