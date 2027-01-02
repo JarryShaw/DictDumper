@@ -230,14 +230,15 @@ The Release Pipeline
 
    flowchart TD
        accTitle: Create Release pipeline
-       accDescr: Flowchart: a pushed v* tag, Unit Tests passing on a push to main, or a dispatch on main runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
+       accDescr: Flowchart: a pushed v* tag, Unit Tests passing on a push to main, or a dispatch on main runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, pypi-ktlo builds and installs the wheel on each KTLO Python and uploads nothing, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
 
-       TAG["push: tag v*, Unit Tests passing on a push<br/>to main, or a dispatch on main"] --> PV["python-versions<br/>the pypi and conda-test matrices"]
+       TAG["push: tag v*, Unit Tests passing on a push<br/>to main, or a dispatch on main"] --> PV["python-versions<br/>the pypi, pypi-ktlo and conda-test matrices"]
        PV --> VC["version_check<br/>reads dictdumper.__version__"]
        VC --> UT["unit-tests, the release test gate<br/>Unit Tests with gate-only"]
        UT --> GH["github, approved in github-release<br/>the GitHub Release"]
        GH --> TG["tag<br/>the conda-&lt;version&gt;+0 tag"]
        GH --> PY["pypi, per Python<br/>PyPI, TestPyPI, release assets"]
+       GH --> PK["pypi-ktlo, per KTLO Python<br/>installs the wheel, uploads nothing"]
        TG --> CB["conda-build<br/>one noarch package"]
        CB --> CT["conda-test, per platform and Python<br/>installs the package"]
        CT --> CD["conda<br/>Anaconda, release assets"]
@@ -246,9 +247,10 @@ The Release Pipeline
 
 A transitive reduction: each job after ``unit-tests`` also needs ``version_check``
 itself, and each after ``github`` but ``conda-test`` needs ``unit-tests`` and
-``github``; ``pypi``, ``conda-build`` and ``conda-test`` need ``python-versions``,
-``conda`` needs ``conda-build`` and ``tag``, and ``release_status`` needs every job
-but ``python-versions``. ``python-versions`` skips a ``workflow_run`` that does not go
+``github``; ``pypi``, ``pypi-ktlo``, ``conda-build`` and ``conda-test`` need
+``python-versions``, ``conda`` needs ``conda-build`` and ``tag``, and
+``release_status`` needs every job but ``python-versions`` and ``pypi-ktlo``, which no
+job needs. ``python-versions`` skips a ``workflow_run`` that does not go
 ahead, and so every job; a ``.devN`` version, and a ``workflow_run`` whose
 ``v<version>`` is tagged already, skip ``unit-tests`` and ``github``, and so every job
 after them. No job's ``if:`` calls a status-check function but ``release_status``'s
@@ -275,9 +277,8 @@ gate and the approval have both succeeded.
    key. A ``conda-<version>+0`` already naming the commit gets a notice and no push;
    one naming another commit fails the job and is never moved.
 *  ``pypi`` builds on each Python of the ``pypi`` matrix, every supported CPython and
-   PyPy in :file:`.github/python-versions.toml`; the KTLO tier has no release leg
-   (:issue:`638`). :file:`util/wheel_rename.py` retags each
-   wheel for that interpreter through ``wheel tags``, in its ``WHEEL`` file and
+   PyPy in :file:`.github/python-versions.toml`. :file:`util/wheel_rename.py` retags
+   each wheel for that interpreter through ``wheel tags``, in its ``WHEEL`` file and
    ``RECORD`` as well as its name, since PyPI refuses a file whose bytes it already
    holds under another name, and a rename alone can leave two legs' wheels
    byte-identical (:issue:`230`); only the ``latest`` leg keeps the source
@@ -298,13 +299,23 @@ gate and the approval have both succeeded.
    waits share one deadline, past which the files are unchecked; each check's
    step has a cap a minute longer, and both caps fit inside the job's
    (:issue:`411`).
+*  ``pypi-ktlo`` runs ``pypi``'s build, the retag included, on each KTLO version
+   Unit Tests' ``test-ktlo`` runs (:ref:`ktlo-tier`), installs the wheel in a venv of
+   its own and checks, as ``conda-test`` does, that ``dictdumper`` imports at the
+   version being released, under ``-I`` outside the checkout. It tests the install
+   alone and uploads nothing, as the owner ruled on :issue:`638`: it names no
+   environment, reads no secret, holds ``contents: read`` alone, and no job needs it,
+   so it never holds the release. Each of its steps continues on error, and each
+   before ``KTLO summary`` takes a cap; ``KTLO summary`` warns of each that failed,
+   a leg below the checked-out ``requires-python`` skips by name, and an empty tier
+   skips the job.
 *  ``conda-build`` builds :file:`conda/dictdumper/` once, as build ``0`` of one
    ``noarch: python`` package, through :file:`util/release_conda.py`, on Ubuntu with
    ``latest`` as the recipe's host Python (:issue:`384`).
 *  ``conda-test`` installs that package from a local channel beside conda-forge on
    conda's ``linux-64``, ``linux-aarch64``, ``osx-64``, ``osx-arm64`` and ``win-64``
-   platforms, for each CPython of the ``conda`` matrix, and checks that
-   ``dictdumper`` imports at the version being released.
+   platforms, for each CPython of the ``conda`` matrix, the supported tier's, and
+   checks that ``dictdumper`` imports at the version being released.
 *  ``conda``, once every ``conda-test`` leg has passed, uploads the package to the
    ``jarryshaw`` channel under ``version_check``'s label, unless Anaconda already
    has it, and attaches it to the release. :file:`util/release_conda.py` reads

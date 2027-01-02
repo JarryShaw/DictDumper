@@ -363,17 +363,19 @@ The KTLO Tier
 <https://github.com/JarryShaw/PyPCAPKit/issues/1633>`__). Unit Tests' ``test-ktlo``
 runs ``test``'s steps, by YAML alias, on :file:`.github/python-versions.toml`'s
 ``ktlo`` versions, and Python Compatibility adds each KTLO CPython to
-``compatibility``. Each step that can fail continues on error on a KTLO leg, with
+``compatibility``. On ``test-ktlo``'s legs, Create Release's ``pypi-ktlo`` builds,
+installs and imports the wheel, testing the install alone, and uploads nothing
+(:doc:`releasing`). Each step that can fail continues on error on a KTLO leg, with
 warnings for annotations, so the leg concludes success, and ``KTLO summary``, ahead of
-the job summary's copy, runs :file:`util/leg_summary.py`, which warns of each step that
-failed. On a KTLO leg, setup-python, the install and the tests or checks each take a
-cap under the job's. Nothing gating ``needs:`` ``test-ktlo``, which continues on error
-as a whole, so a lost runner or the job's cap fails no run, and an empty tier skips
-it, as Actions rejects a matrix with no legs. Ahead of each install,
-``Check the tree's Python floor`` runs :file:`util/python_floor.py` on the leg's
-Python: below the checked-out :file:`pyproject.toml`'s ``requires-python``, it writes
-a notice and the leg skips the rest. :file:`tests/project/test_ktlo_tier.py` pins the
-legs.
+any copy of the job summary, runs :file:`util/leg_summary.py`, which warns of each step
+that failed. On a KTLO leg, setup-python, the install and the tests or checks each take
+a cap under the job's. Nothing gating ``needs:`` ``test-ktlo`` or ``pypi-ktlo``, each of
+which continues on error as a whole, so a lost runner or the job's cap fails no run,
+and an empty tier skips each, as Actions rejects a matrix with no legs. Ahead of each
+install, ``Check the tree's Python floor`` runs :file:`util/python_floor.py` on the
+leg's Python: below the checked-out :file:`pyproject.toml`'s ``requires-python``, it
+writes a notice and the leg skips the rest. :file:`tests/project/test_ktlo_tier.py`
+pins the legs, and :file:`tests/project/test_release_ktlo.py` ``pypi-ktlo``.
 
 Changelog Drift
 ---------------
