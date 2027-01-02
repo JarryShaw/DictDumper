@@ -89,7 +89,8 @@ def request(url: str) -> tuple[int, Any]:
     """``url``'s HTTP status and its body parsed as JSON, read once; ``(0, None)`` where it could not be read."""
     try:
         with urllib.request.urlopen(url, timeout=60) as reply:  # nosec: B310 - a fixed https URL
-            return reply.status, json.load(reply)
+            # NOTE: below Python 3.9 a file reply has no status, which is None from 3.9 on (#639).
+            return getattr(reply, 'status', None), json.load(reply)
     except urllib.error.HTTPError as error:
         return error.code, None
     except (OSError, ValueError, http.client.HTTPException):  # IncompleteRead and BadStatusLine are no OSError (#415)
