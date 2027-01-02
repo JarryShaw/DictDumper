@@ -119,13 +119,14 @@ def section_id(title: str) -> str:
 
 def dead(text: str, source: pathlib.Path) -> list[str]:
     """Each link into the docs site in ``text`` whose page has no source under ``source``, or whose anchor
-    is not the ``id`` of a section title or explicit target on that page. Punctuation closing a link
-    is no part of it."""
+    is not the ``id`` of a section title or explicit target on that page. A folder's page is its
+    ``index.rst``, and punctuation closing a link is no part of it."""
     found: list[str] = []
     for match in DOCS_LINK.finditer(text):
         url = match[0].rstrip('.,;:!?*')
         name, _, anchor = url.removeprefix(SITE).partition('#')
-        page = source / f'{name.removesuffix(".html") or "index"}.rst'
+        stem = name.removesuffix('.html')
+        page = source / (f'{stem}index.rst' if not stem or stem.endswith('/') else f'{stem}.rst')
         if not page.is_file():
             found.append(f'{url}: names no page under {source.name}/')
             continue
@@ -252,11 +253,13 @@ class FaultTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             source = pathlib.Path(scratch) / 'source'
             source.mkdir()
+            (source / 'sub').mkdir()
+            (source / 'sub' / 'index.rst').write_text('Sub\n===\n', encoding='utf-8')
             (source / 'usage.rst').write_text('.. _My_Label:\n\nUsage\n=====\n\nAppending Blocks & More\n'
                                               '-----------------------\n', encoding='utf-8')
             links = ('usage.html', 'usage.html#usage', 'usage.html#my-label', 'usage.html#appending-blocks-more',
                      'usage.html#appending-blocks', 'ext.html#usage', '#label', 'usage.html#My_Label',
-                     'usage.html#usage.x', 'sub/usage.html')
+                     'usage.html#usage.x', 'sub/usage.html', 'sub/', 'sub/#sub', 'sub/index.html#sub')
             self.assertEqual(dead(' '.join(f'({SITE}{link})' for link in links), source),
                              [f'{SITE}usage.html#appending-blocks: names no section or target on usage.rst',
                               f'{SITE}ext.html#usage: names no page under source/',

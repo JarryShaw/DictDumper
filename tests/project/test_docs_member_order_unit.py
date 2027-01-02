@@ -240,6 +240,7 @@ class LinkScanTests(unittest.TestCase):
         root = pathlib.Path(make_tempdir(self))
         package, pages = root / 'pkg', root / 'source'
         (pages / 'contributing').mkdir(parents=True)
+        (pages / 'pkg').mkdir()
         package.mkdir()
         (package / '__init__.py').write_text('"""Uses :attr:`pkg.mod.Box._module`."""\n', encoding='utf-8')
         (package / '_hidden.py').write_text('"""Uses :attr:`pkg.mod.Box._private_module`."""\n', encoding='utf-8')
@@ -255,9 +256,10 @@ class LinkScanTests(unittest.TestCase):
             '    """Uses :attr:`pkg.mod.Box._private_class`."""\n', encoding='utf-8')
         (pages / 'page.rst').write_text('.. module:: pkg.mod\n\n:attr:`Box._page`, :attr:`!Box._unlinked`\n',
                                         encoding='utf-8')
+        (pages / 'pkg' / 'mod.rst').write_text(':attr:`pkg.mod.Box._nested`\n', encoding='utf-8')
         (pages / 'contributing' / 'rules.rst').write_text(':attr:`pkg.mod.Box._contributing`\n', encoding='utf-8')
         found = linked(package, pages)
-        for name in ('_module', '_class', '_titled', '_method', '_page'):
+        for name in ('_module', '_class', '_titled', '_method', '_page', '_nested'):
             with self.subTest(name=name):
                 self.assertIn(f'pkg.mod.Box.{name}', found)
         for name in ('_private_module', '_private_method', '_private_class', '_unlinked', '_contributing'):

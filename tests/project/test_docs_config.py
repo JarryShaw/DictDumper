@@ -61,7 +61,7 @@ def modules() -> set[str]:
 
 
 def documented() -> set[str]:
-    """Every dotted name a module directive under :data:`SOURCE` declares."""
+    """Every dotted name a ``module``, ``currentmodule`` or ``automodule`` directive under :data:`SOURCE` names."""
     names: set[str] = set()
     for page in SOURCE.rglob('*.rst'):
         names.update(DIRECTIVE.findall(page.read_text(encoding='utf-8')))

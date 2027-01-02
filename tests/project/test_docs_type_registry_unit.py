@@ -55,6 +55,7 @@ class NoValueTests(unittest.TestCase):
                 with self.subTest(page=checked[-1], line=index + 1):
                     self.assertIn('no-value', options(lines, index), 'add :no-value: to the directive (#347)')
         self.assertIn('dictdumper/dumper.rst', checked)
+        self.assertIn('dictdumper/formats/json.rst', checked)
 
 
 if __name__ == '__main__':
