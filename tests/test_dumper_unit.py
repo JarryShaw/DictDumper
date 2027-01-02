@@ -6,6 +6,8 @@
 
 """
 
+from __future__ import annotations
+
 import array
 import collections
 import contextlib
@@ -21,7 +23,6 @@ import sys
 import threading
 import types
 import unittest
-import warnings
 from collections.abc import Callable, Iterator
 from typing import TextIO
 from unittest import mock
@@ -32,7 +33,8 @@ from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.io import Record
 from dictdumper.utilities.warnings import RegistryWarning
 from tests import _support
-from tests._support import ATOMS, CONTAINERS, FROZENDICT, SENTINEL, load_json, load_plist, make_tempdir, read_text
+from tests._support import (ATOMS, CONTAINERS, FROZENDICT, SENTINEL, catch_warnings, load_json, load_plist,
+                            make_tempdir, read_text)
 
 
 class Lines(Dumper):
@@ -354,14 +356,14 @@ class TestFailedBlock(unittest.TestCase):
             return copy.copy(value)
 
         for dumper_cls, ext in DUMPERS:
-            with (self.subTest(dumper=dumper_cls.__name__),
-                  mock.patch('dictdumper.dumper.copy', types.SimpleNamespace(copy=counted))):
-                dumper, sizes = dumper_cls(os.path.join(self.tmpdir, f'blocks.{ext}')), []
-                for index in range(SNAPSHOT_BLOCKS):
-                    copied.clear()
-                    dumper({'n': index}, name=f'b{index}')
-                    sizes.append(sum(copied))
-                self.assertEqual(sizes[-1], sizes[1])
+            with self.subTest(dumper=dumper_cls.__name__):
+                with mock.patch('dictdumper.dumper.copy', types.SimpleNamespace(copy=counted)):
+                    dumper, sizes = dumper_cls(os.path.join(self.tmpdir, f'blocks.{ext}')), []
+                    for index in range(SNAPSHOT_BLOCKS):
+                        copied.clear()
+                        dumper({'n': index}, name=f'b{index}')
+                        sizes.append(sum(copied))
+                    self.assertEqual(sizes[-1], sizes[1])
 
     def test_any_other_attribute_comes_back_as_it_was(self) -> None:
         """An attribute that is no dict, list or set comes back as the same object, never copied, so one no copy can
@@ -508,10 +510,10 @@ class TestFailedWrite(unittest.TestCase):
                 dumper({'n': 1}, name='first')
                 before = self.read(path)
                 opened: list[str] = []
-                with (file_size_limit(self, len(before) + 1000),
-                      mock.patch('dictdumper.dumper.open', full_after_first, create=True),
-                      self.assertRaises(OSError) as context):
-                    dumper(self.BIG, name='big')
+                with file_size_limit(self, len(before) + 1000):
+                    with mock.patch('dictdumper.dumper.open', full_after_first, create=True):
+                        with self.assertRaises(OSError) as context:
+                            dumper(self.BIG, name='big')
                 self.assertEqual(context.exception.errno, errno.EFBIG)
                 failure = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), path)
                 self.assertEqual(context.exception.__notes__,
@@ -529,7 +531,8 @@ class TestEncoding(unittest.TestCase):
     #: command line.
     CODE = (
         'import contextlib, locale, sys, dictdumper\n'
-        'print(locale.getencoding(), flush=True)\n'
+        'print(locale.getencoding() if sys.version_info >= (3, 11) else locale.getpreferredencoding(False),\n'
+        '      flush=True)\n'
         'dictdumper.PLIST(sys.argv[1])({"k": "caf\\u00e9"}, name="na\\u00efve")\n'
         'dictdumper.Tree(sys.argv[2])({"k": "caf\\u00e9"}, name="na\\u00efve")\n'
         'class Marked(dictdumper.Tree):\n'
@@ -681,7 +684,7 @@ class TestRegistry(unittest.TestCase):
     def test_subclass_replaces_an_inherited_entry_silently(self) -> None:
         """Subclassing is how an entry is overridden: silent, and the shipped dumper keeps its own (#165)."""
         hexed = type('Hexed', (dictdumper.JSON,), {})
-        with warnings.catch_warnings(action='error'):
+        with catch_warnings(action='error'):
             hexed.register(bytes, bytes.hex)
         path = os.path.join(self.tmpdir, 'hexed.json')
         hexed(path)({'b': b'hi'}, name='a')
@@ -694,7 +697,7 @@ class TestRegistry(unittest.TestCase):
             with self.subTest(base=base.__name__):
                 local = type('Local', (base,), {})
                 inherited = dict(base.__type__)
-                with warnings.catch_warnings(action='error'):
+                with catch_warnings(action='error'):
                     for type_ in (tuple, int):
                         local.register(type_, repr)
                 self.assertEqual(local.__type__, {tuple: repr, int: repr})
@@ -849,7 +852,7 @@ class TestShippedDumpers(unittest.TestCase):
     def test_a_clash_on_a_shipped_dumper_warns_twice(self) -> None:
         """Registering a type a shipped dumper holds warns that it ships, and that it replaces the entry."""
         self.addCleanup(dictdumper.JSON.__type__.__setitem__, bytes, dictdumper.JSON.__type__[bytes])
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             dictdumper.JSON.register(bytes, bytes.hex)
         self.assertCountEqual([str(item.message) for item in caught], [
             'JSON ships with dictdumper: register on a subclass, which leaves it untouched',
@@ -860,7 +863,7 @@ class TestShippedDumpers(unittest.TestCase):
 
     def test_registering_on_a_shipped_dumper_still_works(self) -> None:
         marker = self.marker(dictdumper.JSON)
-        with warnings.catch_warnings(action='ignore', category=RegistryWarning):
+        with catch_warnings(action='ignore', category=RegistryWarning):
             dictdumper.JSON.register(marker, lambda o: 'marked')
         path = os.path.join(self.tmpdir, 'out.json')
         dictdumper.JSON(path)({'m': marker()}, name='a')
@@ -871,14 +874,14 @@ class TestShippedDumpers(unittest.TestCase):
         for cls in SHIPPED:
             with self.subTest(cls=cls.__name__):
                 marker = self.marker(cls)
-                with warnings.catch_warnings(action='error'):
+                with catch_warnings(action='error'):
                     cls._register(marker, repr)  # pylint: disable=protected-access
                 self.assertIs(cls.__type__[marker], repr)
 
     def test_a_lookalike_module_is_not_shipped(self) -> None:
         """A subclass in a module whose name only starts with ``dictdumper`` registers silently."""
         cls = type('Mine', (dictdumper.JSON,), {'__module__': 'dictdumper_ext'})
-        with warnings.catch_warnings(action='error'):
+        with catch_warnings(action='error'):
             cls.register(self.marker(cls), repr)
 
 

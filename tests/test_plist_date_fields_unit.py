@@ -2,14 +2,15 @@
 ``plistlib`` (#444); ``test_dates_written_from_their_fields`` compares the ``<date>`` text, and
 ``test_date_keys_and_names_escaped`` compares the file with the one the date's text gives as a string."""
 
+from __future__ import annotations
+
 import datetime
 import os
 import re
 import unittest
-import warnings
 
 import dictdumper
-from tests._support import load_plist, make_tempdir, read_text
+from tests._support import catch_warnings, load_plist, make_tempdir, read_text
 
 #: What the ``isoformat()`` and ``str()`` of the subclasses below return: a quote, a backslash, line breaks and
 #: controls, one of which XML forbids.
@@ -47,7 +48,7 @@ class TestPLISTDateFields(unittest.TestCase):
 
     def dump(self, value: dict, name: object = 'block') -> str:
         """Dump ``value`` as block ``name`` and return the file, ignoring the warning of a key PLIST escapes."""
-        with warnings.catch_warnings(action='ignore', category=UnicodeWarning):
+        with catch_warnings(action='ignore', category=UnicodeWarning):
             dictdumper.PLIST(self.path)(value, name=name)
         return read_text(self.path)
 

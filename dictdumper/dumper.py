@@ -8,6 +8,9 @@ abstract base class of every dumper: :class:`~dictdumper.formats.json.JSON`,
 :class:`~dictdumper.formats.xml.XML` and :class:`~dictdumper.formats.yaml.YAML`.
 
 """
+
+from __future__ import annotations
+
 import abc
 import array
 import collections
@@ -23,13 +26,13 @@ import sys
 import types
 import uuid
 import warnings
-import zoneinfo
-from collections.abc import Callable
-from typing import Any, ClassVar, Self, TextIO, TypeAlias, cast, overload
+from typing import Any, ClassVar, TextIO, cast, overload
 
 from dictdumper.toolkit.dumper import (encode_array, encode_complex, encode_deque, encode_enum,
                                        encode_items, encode_namespace, encode_span, encode_text,
                                        encode_timedelta, encode_timezone, encode_zone)
+from dictdumper.utilities.compat import (ZONEINFO, Callable, EllipsisType, NoneType,
+                                         NotImplementedType, Self, TypeAlias, add_note, union)
 from dictdumper.utilities.encoding import format_chain
 from dictdumper.utilities.encoding import make_object as _make_object
 from dictdumper.utilities.exceptions import DumperError
@@ -44,7 +47,7 @@ _Encoder: TypeAlias = Callable[[Any], Any]
 
 #: An entry of :attr:`Dumper.__type__`: an encoder, or the name of the method
 #: writing the type.
-_Entry: TypeAlias = str | _Encoder
+_Entry: TypeAlias = union(str, _Encoder)
 
 #: A dumper's method writing an encoded value to a file.
 _Writer: TypeAlias = Callable[[Any, TextIO], None]
@@ -196,12 +199,12 @@ class Dumper(abc.ABC):
         slice: encode_span,
         datetime.timedelta: encode_timedelta,
         datetime.timezone: encode_timezone,
-        zoneinfo.ZoneInfo: encode_zone,
+        **dict.fromkeys(ZONEINFO, encode_zone),
         enum.Enum: encode_enum,
 
         # records of text
-        types.EllipsisType: encode_text,
-        types.NotImplementedType: encode_text,
+        EllipsisType: encode_text,
+        NotImplementedType: encode_text,
         **dict.fromkeys(_SENTINEL, encode_text),
         datetime.time: encode_text,
         decimal.Decimal: encode_text,
@@ -493,7 +496,7 @@ class Dumper(abc.ABC):
            silent (:issue:`219`, :issue:`220`, :issue:`221`).
 
         """
-        if not isinstance(format, str | None):
+        if not isinstance(format, (str, NoneType)):
             raise TypeError(f'{cls.__name__} takes its format name as a str, not {format!r}')
         super().__init_subclass__(**kwargs)
         declared = vars(cls).get('__type__', {})
@@ -678,7 +681,7 @@ class Dumper(abc.ABC):
             with open(self._file, 'r+', encoding='utf-8', newline='') as file:
                 self._append('', file)
         except OSError as err:
-            exc.add_note(f'{self._file} was not restored ({err}); the next block that succeeds repairs it')
+            add_note(exc, f'{self._file} was not restored ({err}); the next block that succeeds repairs it')
 
     @classmethod
     def _register(cls, type_: type, entry: _Entry, *, explicit: bool = False) -> None:

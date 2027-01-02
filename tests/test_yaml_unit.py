@@ -12,6 +12,8 @@ its own type and ``repr``, and a key or a block name against the text ``JSON`` s
 
 """
 
+from __future__ import annotations
+
 import array
 import datetime
 import decimal
@@ -20,15 +22,14 @@ import os
 import re
 import sys
 import unittest
-import warnings
 from collections.abc import Iterator
 
 import dictdumper
 from dictdumper.dumper import Dumper
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
-                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, dict_entry_replaced, frozen, golden_blocks, load_json,
-                            make_tempdir, read_bytes, read_text, rebuild, thawed, written_alike)
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, catch_warnings, dict_entry_replaced, frozen, golden_blocks,
+                            load_json, make_tempdir, read_bytes, read_text, rebuild, thawed, written_alike)
 from tests.test_json_unit import DATE_TEXTS, JSON_STRINGS, dated
 
 try:
@@ -215,13 +216,13 @@ class TestYAMLFile(unittest.TestCase):
         whatever its ``__repr__``."""
         text = JSON_STRINGS['lone_surrogates'] + ' pair\ud83d\ude00'
         safe = text.encode('ascii', 'backslashreplace').decode()
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             dictdumper.YAML(self.path)({text: [text]}, name=text)
         self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
         self.assertEqual({str(item.message) for item in caught},
                          {f'YAML text {text!r} holds a surrogate, written as {safe!r}'})
         self.assertEqual(documents(self.path), [{'name': safe, 'value': {safe: [safe]}}])
-        with warnings.catch_warnings(action='error'):
+        with catch_warnings(action='error'):
             dictdumper.YAML(self.path)({safe: safe}, name='plain')
         self.assertEqual(documents(self.path), [{'name': 'plain', 'value': {safe: safe}}])
         with self.assertWarnsRegex(UnicodeWarning, 'holds a surrogate'):
@@ -232,7 +233,7 @@ class TestYAMLFile(unittest.TestCase):
                 return 'Masked()'
 
         masked = 'a' + chr(0xD800)
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             dictdumper.YAML(self.path)({'v': Masked(masked)}, name='masked')
         self.assertEqual(len(caught), 1)
         self.assertRegex(str(caught[0].message), re.escape(f'YAML text {masked!r} holds'))
@@ -242,7 +243,7 @@ class TestYAMLFile(unittest.TestCase):
         the text holds a surrogate, in a value, a key and a block name alike (#596)."""
         text = 'a' + chr(0xD83D) + chr(0xDE00) + 'b'
         safe = text.encode('ascii', 'backslashreplace').decode()
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             dictdumper.YAML(self.path)({text: [text]}, name=text)
         self.assertEqual([(item.category, item.filename) for item in caught], [(UnicodeWarning, __file__)] * 3)
         self.assertEqual({str(item.message) for item in caught},

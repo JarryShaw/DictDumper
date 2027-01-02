@@ -4,6 +4,8 @@
 
 """
 
+from __future__ import annotations
+
 import os
 import unittest
 import xml.dom.minidom
@@ -11,7 +13,7 @@ import xml.etree.ElementTree
 from xml.sax.saxutils import quoteattr
 
 import dictdumper
-from tests._support import make_tempdir, read_text
+from tests._support import enter_context, make_tempdir, read_text
 
 #: What a new ``XML`` dumper writes before any call.
 XML_EMPTY = '<?xml version="1.0" encoding="UTF-8"?>\n<content>\n</content>\n'
@@ -82,7 +84,7 @@ class TestPLISTAsXML(unittest.TestCase):
     def assertPlistDocument(self, keys: list) -> None:
         """Parse the file as XML: one ``plist`` root holding a ``dict`` with ``keys``."""
         self.assertTrue(read_text(self.path).startswith('<?xml version="1.0" encoding="UTF-8"?>\n'))
-        document = self.enterContext(xml.dom.minidom.parse(self.path))
+        document = enter_context(self, xml.dom.minidom.parse(self.path))
         self.assertEqual(document.doctype.name, 'plist')
         self.assertEqual(document.doctype.publicId, '-//Apple//DTD PLIST 1.0//EN')
 

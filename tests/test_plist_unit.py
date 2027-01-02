@@ -18,6 +18,8 @@ point is the written text, which assert it:
 
 """
 
+from __future__ import annotations
+
 import array
 import collections
 import datetime
@@ -34,16 +36,16 @@ import time
 import unittest
 import unittest.mock
 import warnings
-from typing import Self, SupportsIndex
+from typing import SupportsIndex
 
 import dictdumper
 import dictdumper.utilities.escape
 from dictdumper.toolkit.plist import encode_none
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
-                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, Amount, Clock, Odd, OddPair, Pair, Part, Place, Real, Span,
-                            Whole, check_golden, dict_entry_replaced, keyless_zone, load_plist, make_tempdir, read_text,
-                            rebuild, written_alike)
+                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, UTC, Amount, Clock, Odd, OddPair, Pair, Part, Place, Real,
+                            Self, Span, Whole, catch_warnings, check_golden, dict_entry_replaced, enter_context,
+                            keyless_zone, load_plist, make_tempdir, read_text, rebuild, written_alike)
 
 #: Values only PLIST carries natively.
 PLIST_VALUES = {
@@ -187,7 +189,7 @@ class TestPLISTFile(unittest.TestCase):
 
     def dump_warnings(self, value: dict, name: str) -> list[warnings.WarningMessage]:
         """Dump ``value`` as block ``name`` to a fresh file and return the warnings issued."""
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             dictdumper.PLIST(self.path)(value, name=name)
         return caught
 
@@ -226,7 +228,7 @@ class TestPLISTFile(unittest.TestCase):
         """Under an ``error`` filter the escape raises, and the file keeps its earlier blocks."""
         dumper = dictdumper.PLIST(self.path)
         dumper({'a': 1}, name='kept')
-        with warnings.catch_warnings(action='error', category=UnicodeWarning):
+        with catch_warnings(action='error', category=UnicodeWarning):
             with self.assertRaises(UnicodeWarning):
                 dumper({'b\x00': 2}, name='dropped')
         self.assertEqual(load_plist(self.path), {'kept': {'a': 1}})
@@ -245,7 +247,7 @@ class TestEscapeKey(unittest.TestCase):
 
     def test_non_string_keys_are_their_str(self) -> None:
         """A key that is no ``str`` is escaped as its ``str()``, with no warning."""
-        with warnings.catch_warnings(record=True, action='always') as caught:
+        with catch_warnings(record=True, action='always') as caught:
             self.assertEqual(dictdumper.utilities.escape.escape_key(1), '1')
             self.assertEqual(dictdumper.utilities.escape.escape_key(b'<&>'), "b'&lt;&amp;&gt;'")
         self.assertEqual(caught, [])
@@ -663,7 +665,7 @@ class TestPLISTValues(unittest.TestCase):
             with open(path, 'rb') as file:
                 read = plistlib.load(file, aware_datetime=True)['block']['v']
         else:
-            read = load_plist(path)['block']['v'].replace(tzinfo=datetime.UTC)
+            read = load_plist(path)['block']['v'].replace(tzinfo=UTC)
         return text, read
 
     def test_aware_dates_are_written_in_utc(self) -> None:
@@ -672,7 +674,7 @@ class TestPLISTValues(unittest.TestCase):
         for text, value in (
             ('2026-12-14T22:13:20Z', datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=zone(8))),
             ('2027-01-01T02:15:00Z', datetime.datetime(2026, 12, 31, 22, 45, tzinfo=zone(-3, -30))),
-            ('2026-12-15T06:13:20Z', datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=datetime.UTC)),
+            ('2026-12-15T06:13:20Z', datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=UTC)),
             ('2026-12-15T01:13:20Z', DeniesOffset(2026, 12, 15, 6, 13, 20, tzinfo=zone(5))),
         ):
             with self.subTest(value=value):
@@ -685,13 +687,13 @@ class TestPLISTValues(unittest.TestCase):
         ``plistlib`` reads it as UTC (#206, #534)."""
         if hasattr(time, 'tzset'):  # Unix only: a local zone of UTC+8
             self.addCleanup(time.tzset)
-            self.enterContext(unittest.mock.patch.dict(os.environ, TZ='XYZ-8'))
+            enter_context(self, unittest.mock.patch.dict(os.environ, TZ='XYZ-8'))
             time.tzset()
         for value in (datetime.datetime(2026, 12, 15, 6, 13, 20),
                       datetime.datetime(2026, 12, 15, 6, 13, 20, tzinfo=NoOffset()),
                       ClaimsOffset(2026, 12, 15, 6, 13, 20)):
             with self.subTest(value=value):
-                self.assertEqual(self.dump_date(value), ('2026-12-15T06:13:20Z', value.replace(tzinfo=datetime.UTC)))
+                self.assertEqual(self.dump_date(value), ('2026-12-15T06:13:20Z', value.replace(tzinfo=UTC)))
 
     def test_aware_dates_outside_the_utc_years_raise(self) -> None:
         """An aware ``datetime`` raises when its UTC year is out of range, rather than being misdated (#206)."""

@@ -13,15 +13,18 @@ as below.
     ............
 
 """
+
+from __future__ import annotations
+
 import base64
 import datetime
 import math
 import re
-import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import _FROZENDICT, Dumper
 from dictdumper.toolkit.plist import encode_buffer
+from dictdumper.utilities.compat import NoneType, exact_bytes
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.warnings import warn
@@ -166,7 +169,7 @@ class YAML(Dumper):
         list: '_append_sequence',
 
         # null
-        types.NoneType: '_append_null',
+        NoneType: '_append_null',
 
         # binary
         bytes: '_append_binary',
@@ -351,7 +354,7 @@ class YAML(Dumper):
         # NOTE: a bytes or bytearray subclass is written by its bytes, never through a hook it overrides, as PLIST
         # writes one (#478, #490).
         if isinstance(value, bytes):
-            value = bytes.__bytes__(value)
+            value = exact_bytes(value)
         elif isinstance(value, bytearray):
             value = bytes(bytearray.copy(value))
         else:

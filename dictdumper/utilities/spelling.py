@@ -5,6 +5,9 @@
 as the dumpers write a key, a block name, a number and a record's text.
 
 """
+
+from __future__ import annotations
+
 import enum
 from collections.abc import Callable
 

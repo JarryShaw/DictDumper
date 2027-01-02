@@ -5,6 +5,8 @@ Non-ASCII output, UTF-8 under any locale, is checked by
 
 """
 
+from __future__ import annotations
+
 import array
 import collections
 import datetime
@@ -22,7 +24,7 @@ import types
 import unittest
 import uuid
 from collections.abc import Iterator
-from typing import Self, SupportsIndex, TextIO
+from typing import SupportsIndex, TextIO
 from unittest import mock
 
 import dictdumper
@@ -31,8 +33,8 @@ from dictdumper.utilities.exceptions import DumperError
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import TEMP_BRANCH, TEMP_SPACES, indent
 from tests._support import (ATOMS, DICT_SHAPES, FROZENDICT, NO_FROZENDICT, NO_SENTINEL, OWN_TEXT_KEYS, SENTINEL,
-                            TYPE_MIXIN_MEMBERS, Amount, Color, check_golden, dict_entry_replaced, make_tempdir,
-                            read_text, written_alike)
+                            TYPE_MIXIN_MEMBERS, Amount, Color, Self, StrEnum, check_golden, dict_entry_replaced,
+                            make_tempdir, read_text, written_alike)
 
 #: Characters ``str.isprintable()`` rejects, which Tree escapes but a line feed in a value the string or date writer
 #: writes (#354, #362, #370), of each class: the C0 controls, DEL and the C1 controls, format characters, the bidi
@@ -240,7 +242,7 @@ class TestTreeValues(unittest.TestCase):
             A = 1
             B = 2
 
-        members = (Text.B, enum.StrEnum('Name', {'B': 'b'}).B, Number.A, enum.IntEnum('Code', {'A': 1}).A,
+        members = (Text.B, StrEnum('Name', {'B': 'b'}).B, Number.A, enum.IntEnum('Code', {'A': 1}).A,
                    Flags.A | Flags.B, Real.A, Real.NAN, Pair.A)
         for member in members:
             with self.subTest(member=repr(member)):
@@ -1264,7 +1266,8 @@ class TestTreeValues(unittest.TestCase):
                 return b'zz'
 
         for value in (Long(b'ab'), Short(b'z' * 17), Empty(b'ab'), Falsy(b'ab'), Converting(b'ab')):
-            data = bytes.__bytes__(value)
+            # NOTE: ``bytes.__bytes__`` is from Python 3.11; a buffer, which these classes leave alone, reads the same.
+            data = bytes.__bytes__(value) if sys.version_info >= (3, 11) else bytes(memoryview(value))
             with self.subTest(type=type(value).__name__, data=data):
                 self.assertEqual(self.dump({'v': value, 'items': [value]}), self.dump({'v': data, 'items': [data]}))
         self.assertFalse(dictdumper.Tree.check_newline(Long(b'ab')))

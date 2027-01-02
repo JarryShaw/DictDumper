@@ -13,6 +13,9 @@ sample is described as below.
     ............
 
 """
+
+from __future__ import annotations
+
 import contextlib
 import datetime
 import decimal
@@ -24,14 +27,14 @@ import os
 import pathlib
 import re
 import textwrap
-import types
 import unicodedata
 import uuid
-import zoneinfo
-from typing import Any, Literal, Self, TextIO
+from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import _FROZENDICT, _SENTINEL, Dumper, _Writer
 from dictdumper.toolkit.tree import encode_buffer
+from dictdumper.utilities.compat import (ZONEINFO, EllipsisType, NoneType, NotImplementedType, Self,
+                                         exact_bytes)
 from dictdumper.utilities.escape import ESCAPE_DCT
 from dictdumper.utilities.spelling import spell
 from dictdumper.utilities.textwrap import indent
@@ -127,7 +130,7 @@ def _bytes_of(value: bytes | bytearray | memoryview) -> bytes:
 
     """
     if isinstance(value, bytes):
-        return bytes.__bytes__(value)
+        return exact_bytes(value)
     return bytes(bytearray.copy(value) if isinstance(value, bytearray) else value)
 
 
@@ -178,7 +181,7 @@ def _iso_of(value: Any) -> str:
     return str.__str__(text if isinstance(text, str) else str(text))
 
 
-def _on_rows(dumper: 'Tree', value: Any, writer: _Writer) -> bool:
+def _on_rows(dumper: Tree, value: Any, writer: _Writer) -> bool:
     """Whether Tree writes ``value`` on rows of its own, by the writer that writes it.
 
     Args:
@@ -354,7 +357,7 @@ class _Wrapper(textwrap.TextWrapper):
             del reversed_chunks[-1]
 
 
-def _write_rows(dumper: 'Tree', value: str, file: TextIO) -> None:
+def _write_rows(dumper: Tree, value: str, file: TextIO) -> None:
     """Write ``value`` on rows of its own, as Tree's string writer writes a string there.
 
     Args:
@@ -1002,7 +1005,7 @@ class Tree(Dumper):
         **dict.fromkeys(_FROZENDICT, '_append_branch'),
 
         # none
-        types.NoneType: '_append_none',
+        NoneType: '_append_none',
 
         # date
         datetime.date: '_append_date',
@@ -1028,10 +1031,10 @@ class Tree(Dumper):
         slice: repr,
         datetime.timedelta: repr,
         datetime.timezone: repr,
-        zoneinfo.ZoneInfo: repr,
+        **dict.fromkeys(ZONEINFO, repr),
         enum.Enum: repr,
-        types.EllipsisType: repr,
-        types.NotImplementedType: repr,
+        EllipsisType: repr,
+        NotImplementedType: repr,
         **dict.fromkeys(_SENTINEL, repr),
         decimal.Decimal: repr,
         fractions.Fraction: repr,

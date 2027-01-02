@@ -6,6 +6,9 @@ record an encoder returns for a value a format has no form for, and
 :func:`format_chain`, which names the types an encoding passed through.
 
 """
+
+from __future__ import annotations
+
 import collections
 from typing import Any
 

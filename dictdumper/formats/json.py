@@ -13,14 +13,17 @@ Usage sample is described as below.
     ............
 
 """
+
+from __future__ import annotations
+
 import collections
 import datetime
 import math
-import types
 from typing import Any, Literal, TextIO
 
 from dictdumper.dumper import _FROZENDICT, Dumper
 from dictdumper.toolkit.json import encode_bytes
+from dictdumper.utilities.compat import NoneType
 from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.spelling import spell
 
@@ -316,7 +319,7 @@ class JSON(Dumper):
         list: '_append_array',
 
         # null
-        types.NoneType: '_append_null',
+        NoneType: '_append_null',
 
         # records
         bytes: encode_bytes,

@@ -12,6 +12,9 @@ only, which dumps a JSON Lines file. Usage sample is described as below.
     ............
 
 """
+
+from __future__ import annotations
+
 from typing import Any, Literal, TextIO
 
 from dictdumper.formats.json import JSON

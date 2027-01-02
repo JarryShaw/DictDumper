@@ -5,7 +5,12 @@
 ``<date>`` carries.
 
 """
+
+from __future__ import annotations
+
 import datetime
+
+from dictdumper.utilities.compat import UTC
 
 __all__ = ['format_date']
 
@@ -45,7 +50,7 @@ def format_date(value: datetime.date) -> str:
         # aware as datetime defines it, by the offset of the tzinfo itself: a tzinfo giving none leaves it naive,
         # and a subclass's own utcoffset() changes nothing
         if datetime.datetime.utcoffset(value) is not None:
-            value = value.astimezone(datetime.UTC)
+            value = value.astimezone(UTC)
         clock = (value.hour, value.minute, value.second)
     else:
         clock = (0, 0, 0)

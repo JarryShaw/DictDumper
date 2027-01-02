@@ -19,3 +19,4 @@ from :mod:`dictdumper` outside itself.
    io
    textwrap
    registry
+   compat

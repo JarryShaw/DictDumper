@@ -12,6 +12,9 @@ A format's encoders are re-exported under its name, as ``plist_encode_buffer``
 for :func:`dictdumper.toolkit.plist.encode_buffer`.
 
 """
+
+from __future__ import annotations
+
 # records every dumper inherits
 from dictdumper.toolkit.dumper import (encode_array, encode_complex, encode_deque, encode_enum, encode_items,
                                        encode_namespace, encode_span, encode_text, encode_timedelta, encode_timezone,

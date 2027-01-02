@@ -16,6 +16,9 @@ Module                                    Holds
 :mod:`~dictdumper.utilities.io`           the in-memory record of a block
 :mod:`~dictdumper.utilities.textwrap`     tree-view indentation
 :mod:`~dictdumper.utilities.registry`     the dumpers by the name of their format
+:mod:`~dictdumper.utilities.compat`       what a Python newer than 3.8 adds
 ========================================= ==========================================
 
 """
+
+from __future__ import annotations

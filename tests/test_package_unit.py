@@ -1,10 +1,14 @@
 """The ``dictdumper`` package as a whole: what it exports, how it imports, its signatures, and that it ships typed."""
 
+from __future__ import annotations
+
 import ast
+import functools
 import importlib
 import importlib.metadata
 import importlib.resources
 import inspect
+import pathlib
 import pkgutil
 import subprocess  # nosec: B404
 import sys
@@ -16,6 +20,19 @@ from typing import Any
 import dictdumper
 import dictdumper.dumper
 import dictdumper.utilities.registry
+
+
+def package_files(package: str) -> Any:
+    """The directory of ``package``, from :func:`importlib.resources.files` on Python 3.9 and later, and from the
+    package's ``__file__`` before it (#639)."""
+    if sys.version_info >= (3, 9):
+        return importlib.resources.files(package)
+    return pathlib.Path(importlib.import_module(package).__file__).parent
+
+
+def module_stem(name: str) -> str:
+    """``name``, a file name ending ``.py``, without its suffix, as :meth:`str.removesuffix` cuts it from Python 3.9."""
+    return name.removesuffix('.py') if sys.version_info >= (3, 9) else name[:-len('.py')]
 
 
 class TestVueJSRemoved(unittest.TestCase):
@@ -56,6 +73,7 @@ class TestLayout(unittest.TestCase):
         'dictdumper.toolkit.json': ('encode_bytes',),
         'dictdumper.toolkit.plist': ('encode_buffer', 'encode_none'),
         'dictdumper.toolkit.tree': ('encode_buffer',),
+        'dictdumper.utilities.compat': ('add_note', 'entry_points', 'exact_bytes', 'union'),
         'dictdumper.utilities.datetime': ('format_date',),
         'dictdumper.utilities.encoding': ('format_chain', 'make_object'),
         'dictdumper.utilities.escape': ('encode_string', 'encode_xml', 'escape_key'),
@@ -74,21 +92,35 @@ class TestLayout(unittest.TestCase):
                     self.assertEqual(getattr(importlib.import_module(module), name).__module__, module)
                     self.assertIn(name, importlib.import_module(module).__all__)
 
+    @classmethod
+    def bound(cls, body: list[ast.stmt], *, imports: bool = False) -> set[str]:
+        """The names ``body`` binds by a class, a function or an assignment, and by an import too with ``imports``, as
+        inside a module-level ``if`` or ``try`` a module picks each name by the Python running it (#639)."""
+        names = set()
+        for node in body:
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                names.add(node.name)
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                names.update(target.id for target in targets if isinstance(target, ast.Name))
+            elif imports and isinstance(node, (ast.Import, ast.ImportFrom)):
+                names.update((alias.asname or alias.name).partition('.')[0] for alias in node.names)
+            elif isinstance(node, ast.If):
+                names.update(cls.bound(node.body + node.orelse, imports=True))
+            elif isinstance(node, ast.Try):
+                handlers = [stmt for handler in node.handlers for stmt in handler.body]
+                names.update(cls.bound(node.body + handlers + node.orelse + node.finalbody, imports=True))
+        return names
+
     def test_helpers_export_every_name_they_define(self) -> None:
         """A ``dictdumper.toolkit`` or ``dictdumper.utilities`` module defines public names only, and lists each in
         ``__all__`` (#151, #183). A dunder, such as ``__all__`` or ``__lazy_modules__``, exports nothing (#581)."""
         for package in self.HELPERS:
-            for path in sorted(importlib.resources.files(package).iterdir()):
+            for path in sorted(package_files(package).iterdir()):
                 if path.name.endswith('.py') and path.name != '__init__.py':
-                    defined = set()
-                    for node in ast.parse(path.read_text(encoding='utf-8')).body:
-                        if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
-                            defined.add(node.name)
-                        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-                            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                            defined.update(target.id for target in targets if isinstance(target, ast.Name))
+                    defined = self.bound(ast.parse(path.read_text(encoding='utf-8')).body)
                     defined = {name for name in defined if not (name.startswith('__') and name.endswith('__'))}
-                    module = importlib.import_module(f'{package}.{path.name.removesuffix(".py")}')
+                    module = importlib.import_module(f'{package}.{module_stem(path.name)}')
                     with self.subTest(module=module.__name__):
                         self.assertEqual(sorted(module.__all__), sorted(defined))
 
@@ -146,7 +178,7 @@ class TestLayout(unittest.TestCase):
         """``dictdumper.utilities`` imports only itself from ``dictdumper``, and ``dictdumper.toolkit`` only itself and
         the utilities, so neither imports a dumper (#151, #183)."""
         for package, allowed in self.HELPERS.items():
-            for path in sorted(importlib.resources.files(package).iterdir()):
+            for path in sorted(package_files(package).iterdir()):
                 if path.name.endswith('.py'):
                     for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                         names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
@@ -207,8 +239,8 @@ class TestLazyImports(unittest.TestCase):
     LAZY = ('importlib.metadata', 'inspect')
 
     def test_each_module_lists_them_before_its_imports(self) -> None:
-        """A module importing one at module level lists it in ``__lazy_modules__``, assigned above its first import,
-        and lists nothing it does not import."""
+        """A module importing one at module level lists it in ``__lazy_modules__``, assigned above its first import
+        but ``from __future__``, which must come first (#639), and lists nothing it does not import."""
         found = sorted(info.name for info in pkgutil.walk_packages(dictdumper.__path__, 'dictdumper.'))
         users = []
         for name in ('dictdumper', *found):
@@ -224,9 +256,10 @@ class TestLazyImports(unittest.TestCase):
                 users.append(name)
                 self.assertEqual(len(listed), 1)
                 self.assertEqual(sorted(ast.literal_eval(listed[0].value)), wanted)
-                first = min(node.lineno for node in body if isinstance(node, (ast.Import, ast.ImportFrom)))
+                first = min(node.lineno for node in body if isinstance(node, (ast.Import, ast.ImportFrom))
+                            and not (isinstance(node, ast.ImportFrom) and node.module == '__future__'))
                 self.assertLess(listed[0].lineno, first)
-        self.assertEqual(users, ['dictdumper.formats', 'dictdumper.utilities.warnings'])
+        self.assertEqual(users, ['dictdumper.utilities.compat', 'dictdumper.utilities.warnings'])
 
     @unittest.skipIf(sys.version_info < (3, 15), 'Python 3.15 implements PEP 810')
     def test_loaded_on_first_use(self) -> None:
@@ -348,7 +381,7 @@ class TestTyped(unittest.TestCase):
     """The package carries the PEP 561 marker, so type checkers read its annotations (#133)."""
 
     def test_py_typed_marker(self) -> None:
-        self.assertTrue(importlib.resources.files('dictdumper').joinpath('py.typed').is_file())
+        self.assertTrue(package_files('dictdumper').joinpath('py.typed').is_file())
 
     def test_classified_as_typed(self) -> None:
         """The distribution's classifiers include ``Typing :: Typed``, which PyPI's search filters on (#383)."""
@@ -357,18 +390,22 @@ class TestTyped(unittest.TestCase):
     def test_blocks_take_any_key_and_name(self) -> None:
         """``__call__`` and ``write_block`` take keys and a block name of any type, as the formats write them (#333).
 
-        The dict writer a format hands the block to takes its keys likewise.
+        The dict writer a format hands the block to takes its keys likewise. An annotation is text (#639), which
+        ``inspect.signature`` evaluates from Python 3.10; before it, the text is what is compared.
         """
+        if sys.version_info >= (3, 10):
+            signature, mapping, anything = functools.partial(inspect.signature, eval_str=True), dict[Any, Any], object
+        else:
+            signature, mapping, anything = inspect.signature, 'dict[Any, Any]', 'object'
         for cls in TestSignatures.CLASSES:
             for func in (cls.__call__, cls.write_block):
                 with self.subTest(cls=cls.__name__, func=func.__name__):
-                    params = inspect.signature(func).parameters
-                    self.assertEqual(params['value'].annotation, dict[Any, Any])
-                    self.assertIs(params['name'].annotation, object)
+                    params = signature(func).parameters
+                    self.assertEqual(params['value'].annotation, mapping)
+                    self.assertEqual(params['name'].annotation, anything)
             if (writer := vars(cls)['__type__'].get(dict)) is not None:
                 with self.subTest(cls=cls.__name__, func=writer):
-                    self.assertEqual(inspect.signature(getattr(cls, writer)).parameters['value'].annotation,
-                                     dict[Any, Any])
+                    self.assertEqual(signature(getattr(cls, writer)).parameters['value'].annotation, mapping)
 
 
 if __name__ == '__main__':

@@ -21,6 +21,8 @@ the pair around it:
 
 """
 
+from __future__ import annotations
+
 import collections
 import datetime
 import decimal
@@ -28,16 +30,17 @@ import enum
 import json
 import math
 import os
+import sys
 import unittest
 from collections.abc import Iterator
 
 import dictdumper
 from dictdumper.utilities.escape import encode_string
 from dictdumper.utilities.exceptions import DumperError
-from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, NO_SENTINEL,
-                            OWN_TEXT_KEYS, ROUND_TRIP, SENTINEL, TYPE_MIXIN_MEMBERS, Amount, Odd, OddPair, Pair, Part,
-                            Place, Real, Span, Whole, check_golden, dict_entry_replaced, keyless_zone, load_json,
-                            make_tempdir, read_text, rebuild, written_alike)
+from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, IPV6_ADDRESS, MIXIN_MEMBERS, NO_FROZENDICT,
+                            NO_SENTINEL, OWN_TEXT_KEYS, ROUND_TRIP, SENTINEL, TYPE_MIXIN_MEMBERS, Amount, Odd, OddPair,
+                            Pair, Part, Place, Real, Span, Whole, check_golden, dict_entry_replaced, keyless_zone,
+                            load_json, make_tempdir, read_text, rebuild, written_alike)
 
 #: Strings only JSON carries: control characters, lone surrogates, and non-ASCII text.
 JSON_STRINGS = {
@@ -539,6 +542,8 @@ class TestJSONValues(unittest.TestCase):
     def test_records(self) -> None:
         """A record holds the value's type, its text or items, and the fields its text does not carry (#151)."""
         offset = {'type': 'timedelta', 'value': '8:00:00', 'days': 0, 'seconds': 28800, 'microseconds': 0}
+        # NOTE: a combined flag has a name from Python 3.11, and ``None`` before it (#639).
+        flag = 'READ|WRITE' if sys.version_info >= (3, 11) else None
         for case, record in (
             ('complex', {'type': 'complex', 'value': '(1+2j)', 'real': 1.0, 'imag': 2.0}),
             ('range', {'type': 'range', 'value': 'range(1, 10, 2)', 'start': 1, 'stop': 10, 'step': 2}),
@@ -550,12 +555,12 @@ class TestJSONValues(unittest.TestCase):
             ('timezone', {'type': 'timezone', 'value': 'UTC+08:00', 'offset': offset}),
             ('zoneinfo', {'type': 'ZoneInfo', 'value': 'UTC'}),
             ('enum', {'type': 'Color', 'value': 1, 'name': 'RED'}),
-            ('flag', {'type': 'Perm', 'value': 6, 'name': 'READ|WRITE'}),
+            ('flag', {'type': 'Perm', 'value': 6, 'name': flag}),
             ('decimal', {'type': 'Decimal', 'value': '1.50'}),
             ('fraction', {'type': 'Fraction', 'value': '-1/3'}),
             ('uuid', {'type': 'UUID', 'value': '00000000-0000-0000-0000-000000000001'}),
             ('pure_windows_path', {'type': 'PureWindowsPath', 'value': 'C:\\a\\b'}),
-            ('ipv6_address', {'type': 'IPv6Address', 'value': 'fe80::1%eth0'}),
+            ('ipv6_address', {'type': 'IPv6Address', 'value': IPV6_ADDRESS}),
             ('ipv4_interface', {'type': 'IPv4Interface', 'value': '192.0.2.1/24'}),
             ('deque', {'type': 'deque', 'value': [1, 'two'], 'maxlen': 3}),
             ('unbounded_deque', {'type': 'deque', 'value': [], 'maxlen': None}),

@@ -5,6 +5,9 @@
 to before the block reaches its output file.
 
 """
+
+from __future__ import annotations
+
 import io
 import os
 
