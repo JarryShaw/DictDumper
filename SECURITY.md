@@ -6,7 +6,8 @@ Security fixes land on the current stable line. Older lines are not patched; upg
 
 | Version | Supported | Notes             |
 | ------- | --------- | ----------------- |
-| 1.1.x   | ✅        | current stable    |
+| 1.2.x   | ✅        | current stable    |
+| 1.1.x   | ❌        | no longer patched |
 | 1.0.x   | ❌        | no longer patched |
 | 0.x     | ❌        | no longer patched |
 
