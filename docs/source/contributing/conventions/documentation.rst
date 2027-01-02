@@ -194,7 +194,7 @@ owner asked for on :issue:`611`. A package's page is the ``index.rst`` of its fo
 under :file:`docs/source/`, and a module's page is named after the module in its
 package's folder: :mod:`dictdumper.formats` is
 :file:`docs/source/dictdumper/formats/index.rst`, and :mod:`dictdumper.formats.json` is
-:file:`docs/source/dictdumper/formats/json.rst`. The root toctree names
+:file:`docs/source/dictdumper/formats/json.rst`. The root *API Reference* toctree names
 ``dictdumper/index``, and a package page's toctree names its pages relative to it, as
 ``json`` or ``formats/index``. :file:`tests/project/test_docs_config.py` fails on a
 module declared anywhere else.
