@@ -230,15 +230,15 @@ The Release Pipeline
 
    flowchart TD
        accTitle: Create Release pipeline
-       accDescr: Flowchart: a pushed v* tag, Unit Tests passing on a push to main, or a dispatch on main runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi publishes to PyPI, TestPyPI and the release assets, pypi-ktlo builds and installs the wheel on each KTLO Python and uploads nothing, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
+       accDescr: Flowchart: a pushed v* tag, Unit Tests passing on a push to main, or a dispatch on main runs python-versions, version_check, the unit-tests release test gate and github, which creates the GitHub Release once approved in github-release. After github, pypi builds one py3-none-any wheel and the source distribution on latest and publishes them to PyPI, TestPyPI and the release assets, after which pypi-ktlo installs that wheel on each KTLO Python and uploads nothing, and tag pushes the conda tag, after which conda-build builds the one noarch package, conda-test installs it on each platform and Python, and conda publishes it to Anaconda and the release assets. After pypi and conda, release_status says why the run did or did not release.
 
-       TAG["push: tag v*, Unit Tests passing on a push<br/>to main, or a dispatch on main"] --> PV["python-versions<br/>the pypi, pypi-ktlo and conda-test matrices"]
+       TAG["push: tag v*, Unit Tests passing on a push<br/>to main, or a dispatch on main"] --> PV["python-versions<br/>latest, the pypi-ktlo and conda-test matrices"]
        PV --> VC["version_check<br/>reads dictdumper.__version__"]
        VC --> UT["unit-tests, the release test gate<br/>Unit Tests with gate-only"]
        UT --> GH["github, approved in github-release<br/>the GitHub Release"]
        GH --> TG["tag<br/>the conda-&lt;version&gt;+0 tag"]
-       GH --> PY["pypi, per Python<br/>PyPI, TestPyPI, release assets"]
-       GH --> PK["pypi-ktlo, per KTLO Python<br/>installs the wheel, uploads nothing"]
+       GH --> PY["pypi, on latest<br/>one py3-none-any wheel and the sdist<br/>PyPI, TestPyPI, release assets"]
+       PY --> PK["pypi-ktlo, per KTLO Python<br/>installs that wheel, uploads nothing"]
        TG --> CB["conda-build<br/>one noarch package"]
        CB --> CT["conda-test, per platform and Python<br/>installs the package"]
        CT --> CD["conda<br/>Anaconda, release assets"]
@@ -246,9 +246,9 @@ The Release Pipeline
        CD --> RS
 
 A transitive reduction: each job after ``unit-tests`` also needs ``version_check``
-itself, and each after ``github`` but ``conda-test`` needs ``unit-tests`` and
-``github``; ``pypi``, ``pypi-ktlo``, ``conda-build`` and ``conda-test`` need
-``python-versions``, ``conda`` needs ``conda-build`` and ``tag``, and
+itself, and each after ``github`` but ``pypi-ktlo`` and ``conda-test`` needs
+``unit-tests`` and ``github``; ``pypi``, ``pypi-ktlo``, ``conda-build`` and
+``conda-test`` need ``python-versions``, ``conda`` needs ``conda-build`` and ``tag``, and
 ``release_status`` needs every job but ``python-versions`` and ``pypi-ktlo``, which no
 job needs. ``python-versions`` skips a ``workflow_run`` that does not go
 ahead, and so every job; a ``.devN`` version, and a ``workflow_run`` whose
@@ -276,32 +276,33 @@ gate and the approval have both succeeded.
    ``conda-<version>+0`` and pushes that tag alone through the maintenance deploy
    key. A ``conda-<version>+0`` already naming the commit gets a notice and no push;
    one naming another commit fails the job and is never moved.
-*  ``pypi`` builds on each Python of the ``pypi`` matrix, every supported CPython and
-   PyPy in :file:`.github/python-versions.toml`. :file:`util/wheel_rename.py` retags
-   each wheel for that interpreter through ``wheel tags``, in its ``WHEEL`` file and
-   ``RECORD`` as well as its name, since PyPI refuses a file whose bytes it already
-   holds under another name, and a rename alone can leave two legs' wheels
-   byte-identical (:issue:`230`); only the ``latest`` leg keeps the source
-   distribution.
+*  ``pypi`` builds once, on ``latest``, the release's two files: one ``py3-none-any``
+   wheel, which installs on every Python from the ``requires-python`` floor, the KTLO
+   tier's included, and the source distribution (:issue:`639`). "Check the
+   distributions" fails the job before any upload unless :file:`dist/` holds those
+   two files alone.
    It publishes to PyPI and TestPyPI by trusted publishing, skipping
-   files already there, a TestPyPI failure leaving the leg green, and attaches the
+   files already there, a TestPyPI failure leaving the job green, and attaches the
    files to the release through :file:`util/release_upload.py`. The TestPyPI
    upload has a cap of its own, so a stalled one fails at it rather than cancelling
-   the leg before that attachment (:issue:`425`). Then, for each
+   the job before that attachment (:issue:`425`). Then, for each
    index, :file:`util/index_listed.py` reads its simple API, retrying briefly for
-   its lag, and fails where it does not list each of the leg's files by name,
-   since skipping a file already there also passes a refused one; TestPyPI's
-   check runs only after an upload that passed, and leaves the leg green too,
+   its lag, and fails where it does not list each file by name, since skipping a
+   file already there also passes a refused one (:issue:`230`); TestPyPI's
+   check runs only after an upload that passed, and leaves the job green too,
    annotating a warning where PyPI's annotates an error.
-   Both checks follow the GitHub upload, so an index the leg cannot read fails
-   the leg without holding back that upload (:issue:`406`). A read's timeout
+   Both checks follow the GitHub upload, so an index the job cannot read fails
+   the job without holding back that upload (:issue:`406`). A read's timeout
    holds for each address the index resolves to in turn, so a check's reads and
    waits share one deadline, past which the files are unchecked; each check's
    step has a cap a minute longer, and both caps fit inside the job's
-   (:issue:`411`).
-*  ``pypi-ktlo`` runs ``pypi``'s build, the retag included, on each KTLO version
-   Unit Tests' ``test-ktlo`` runs (:ref:`ktlo-tier`), installs the wheel in a venv of
-   its own and checks, as ``conda-test`` does, that ``dictdumper`` imports at the
+   (:issue:`411`). Last, it uploads the wheel as an artifact named by attempt for
+   ``pypi-ktlo``, a step with a cap of its own that leaves the job green.
+*  ``pypi-ktlo`` installs ``pypi``'s wheel, building nothing (:issue:`639`), on each
+   KTLO version Unit Tests' ``test-ktlo`` runs (:ref:`ktlo-tier`). It downloads the
+   artifact by pattern and takes the highest attempt's up to the run's own, as
+   ``conda-test`` takes its package (:issue:`443`), installs it in a venv of its
+   own and checks, as ``conda-test`` does, that ``dictdumper`` imports at the
    version being released, under ``-I`` outside the checkout. It tests the install
    alone and uploads nothing, as the owner ruled on :issue:`638`: it names no
    environment, reads no secret, holds ``contents: read`` alone, and no job needs it,

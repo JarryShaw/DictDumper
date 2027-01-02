@@ -282,7 +282,6 @@ MODULE_PROVIDERS = {
     'sphinx': ('Sphinx',),
     'furo': ('furo',),
     'yaml': ('PyYAML',),
-    'wheel': ('wheel',),
 }
 
 #: Flags whose condition is not a distribution, with what each asks instead. Such a

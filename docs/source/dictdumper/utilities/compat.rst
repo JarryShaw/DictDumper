@@ -3,6 +3,8 @@ Version Compatibility
 
 .. module:: dictdumper.utilities.compat
 
+.. versionadded:: 1.3.0
+
 :mod:`dictdumper.utilities.compat` gives :mod:`dictdumper` what it uses of a
 Python newer than 3.8: on an interpreter older than the version given, each name
 below is the port in the third column, and on a newer one the standard-library
@@ -35,7 +37,8 @@ any release.
        :class:`types.NotImplementedType`
    * - ``entry_points(group)``
      - Python 3.10
-     - the group's entries of :func:`importlib.metadata.entry_points`
+     - the group's entry points of the first distribution of each normalized name,
+       as 3.10 reads them
      - :func:`importlib.metadata.entry_points` called with ``group=``
    * - ``union(*members)``
      - Python 3.10
@@ -57,3 +60,9 @@ any release.
      - Python 3.11
      - ``bytes(memoryview(value))``
      - ``bytes.__bytes__(value)``
+   * - ``member_name(member)``
+     - Python 3.11
+     - a combined flag's members' names joined by ``|``: its one-bit members in
+       definition order, then each other member it holds whole, then any bits
+       none holds
+     - :attr:`enum.Enum.name`

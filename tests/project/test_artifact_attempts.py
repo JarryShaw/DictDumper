@@ -63,6 +63,7 @@ READERS = {
     ('conda-dry-run.yml', 'conda-test'): ('dictdumper-1.0.0-py_0.conda', '$RUNNER_TEMP/conda-channel/noarch'),
     ('create-release.yml', 'conda-test'): ('dictdumper-1.0.0-py_0.conda', '$RUNNER_TEMP/conda-channel/noarch'),
     ('create-release.yml', 'conda'): ('dictdumper-1.0.0-py_0.conda', None),
+    ('create-release.yml', 'pypi-ktlo'): ('dictdumper-1.0.0-py3-none-any.whl', '$RUNNER_TEMP/wheel'),
     ('cron-issue-pr-kinds.yml', 'pr'): ('kinds.json', '$RUNNER_TEMP/kinds'),
     ('cron-python-versions.yml', 'pr'): ('plan.json', '$RUNNER_TEMP/proposal'),
     ('deploy-pages.yml', 'publish-pages'): ('index.html', 'docs/build/html'),

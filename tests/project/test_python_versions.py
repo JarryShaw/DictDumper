@@ -314,7 +314,6 @@ class TestTheFileAndTheScript(unittest.TestCase):
             'test': '{"python-version":["3.12","3.13","pypy3.11"],'
                     '"include":[{"python-version":"3.13","coverage":true}]}',
             'test-latest': '{"python-version":["3.13"],"include":[{"python-version":"3.13","coverage":true}]}',
-            'pypi': '{"python-version":["3.12","3.13","pypy3.11"],"include":[]}',
             'conda': '["3.12","3.13"]',
         }
         self.assertEqual(python_versions.outputs(python_versions.load(self.write(FIXTURE))), dict(
@@ -363,14 +362,15 @@ class TestTheFileAndTheScript(unittest.TestCase):
         self.assertEqual(self.parse_github_output(output.read_text(encoding='utf-8')), live_outputs())
 
     def test_the_script_runs_on_the_runners_own_python3(self) -> None:
-        """Standard library only, and every job runs it on :data:`RUNNER` before any setup-python."""
+        """Standard library only, but for the ``tomli`` pip vendors below 3.11 (#639), and every job runs it on
+        :data:`RUNNER` before any setup-python."""
         tree = ast.parse(SCRIPT.read_text(encoding='utf-8'))
         imported = {alias.name.split('.')[0] for node in ast.walk(tree) if isinstance(node, ast.Import)
                     for alias in node.names}
         imported |= {node.module.split('.')[0] for node in ast.walk(tree)
                      if isinstance(node, ast.ImportFrom) and node.module and not node.level}
         self.assertLessEqual(imported, {'__future__', '_actions', 'argparse', 'collections', 'json', 'os', 'pathlib',
-                                        're', 'sys', 'tomllib', 'typing', 'util'})
+                                        'pip', 're', 'sys', 'tomllib', 'typing', 'util'})
         checkout()
         found = []
         for path in sorted(_workflows.WORKFLOWS.glob('*.yml')):
@@ -466,8 +466,6 @@ class TestEveryVersionComesFromTheFile(unittest.TestCase):
         self.assertEqual(job['name'], "Compat Python ${{ matrix.python-version }}${{ matrix.ktlo && ' (KTLO)' || '' }}")
 
     def test_create_release_builds_what_the_file_lists(self) -> None:
-        self.assertEqual([leg['python-version'] for leg in legs(matrix('create-release.yml', 'pypi'))],
-                         self.cpython + self.pypy)
         # #384: the one noarch package, installed on linux-64, linux-aarch64, osx-64,
         # osx-arm64 and win-64 for each CPython, read off its legs, as an exclude leaves the axes.
         conda = matrix('create-release.yml', 'conda-test')

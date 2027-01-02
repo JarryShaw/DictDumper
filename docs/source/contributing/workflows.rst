@@ -363,9 +363,9 @@ The KTLO Tier
 <https://github.com/JarryShaw/PyPCAPKit/issues/1633>`__). Unit Tests' ``test-ktlo``
 runs ``test``'s steps, by YAML alias, on :file:`.github/python-versions.toml`'s
 ``ktlo`` versions, and Python Compatibility adds each KTLO CPython to
-``compatibility``. On ``test-ktlo``'s legs, Create Release's ``pypi-ktlo`` builds,
-installs and imports the wheel, testing the install alone, and uploads nothing
-(:doc:`releasing`). A leg runs on its version's ``runner`` where the file names one,
+``compatibility``. On ``test-ktlo``'s legs, Create Release's ``pypi-ktlo`` installs
+and imports the one wheel ``pypi`` built, testing the install alone, and uploads
+nothing (:doc:`releasing`). A leg runs on its version's ``runner`` where the file names one,
 as ``ubuntu-latest`` has no build of that version (:issue:`639`), and on
 ``ubuntu-latest`` otherwise. Each step that can fail continues on error on a KTLO leg,
 with warnings for annotations, so the leg concludes success, and ``KTLO summary``,
@@ -380,7 +380,7 @@ no legs. Ahead of each install, ``Check the tree's Python floor`` runs
 rest. :file:`tests/project/test_ktlo_tier.py` pins the legs, and
 :file:`tests/project/test_release_ktlo.py` ``pypi-ktlo``.
 
-**A KTLO leg builds nothing**, as ``[build-system]``'s setuptools has no release for the
+**A Unit Tests or Python Compatibility KTLO leg builds nothing**, as ``[build-system]``'s setuptools has no release for the
 oldest KTLO versions (:issue:`639`). Its install step runs :file:`util/ktlo_install.py`,
 which installs the requirement strings of :file:`pyproject.toml`'s
 ``[project] dependencies``, and on ``test-ktlo`` the ``test`` extra's, as written, so

@@ -163,7 +163,9 @@ class TestAScriptThatDoesNotCompileFailsTheStep(unittest.TestCase):
         if sys.implementation.name != 'cpython':
             self.skipTest("Python Compatibility's legs are CPython")
         self.step = step()
-        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-428-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-428-')
+        self.addCleanup(scratch.cleanup)
+        self.tmp = pathlib.Path(scratch.name)
         self.tree = self.tmp / 'tree'
         shutil.copytree(UTIL, self.tree / 'util', ignore=shutil.ignore_patterns('__pycache__'))
         self.target = self.tree / 'util' / 'release_tags.py'

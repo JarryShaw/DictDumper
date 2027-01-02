@@ -266,7 +266,7 @@ class DependencyRequirementTests(unittest.TestCase):
             with self.subTest(provider=provider):
                 self.assertTrue(_dependency_gates.provided_by(declared['docs'], provider))
                 self.assertFalse(_dependency_gates.provided_by(declared['test'], provider))
-        for provider in ('PyYAML', 'wheel'):
+        for provider in ('PyYAML', 'packaging'):
             with self.subTest(provider=provider):
                 self.assertTrue(_dependency_gates.provided_by(declared['test'], provider))
 
@@ -7393,7 +7393,6 @@ class DependencyGateScanTests(unittest.TestCase):
             ('tests/project/test_docs_footer_github_unit.py', 'TestTheConf', 'test_the_mark_is_furos', 'HAS_FURO'),
             ('tests/project/test_docs_footer_github_unit.py', 'TestTheRender', None, 'HAS_FURO'),
             ('tests/project/test_pages_versions.py', 'TestTheSwitch', None, 'HAS_JINJA2'),
-            ('tests/project/test_wheel_rename.py', 'TestTheTag', None, 'HAS_WHEEL'),
         }, seen)
 
     def test_the_suite_scan_only_looks_at_modules_pytest_collects(self) -> None:

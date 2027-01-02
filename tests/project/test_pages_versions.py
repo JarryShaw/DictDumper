@@ -271,7 +271,9 @@ class TestTheScript(unittest.TestCase):
         skip_unless_util_latest('util/pages_versions.py')
         if shutil.which('git') is None:
             raise unittest.SkipTest('git not found on PATH')
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
         self.build = self.root / 'html'
         self.build.mkdir()
         (self.build / 'index.html').write_text('index', encoding='utf-8')
@@ -568,7 +570,9 @@ class TestTheNewerBuildCheck(unittest.TestCase):
         self.assertEqual(step['name'], 'Check gh-pages holds no newer build')
         self.assertNotIn('shell', step)
         self.script = step['run']
-        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-159-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-159-')
+        self.addCleanup(scratch.cleanup)
+        self.tmp = pathlib.Path(scratch.name)
         (self.tmp / 'bin').mkdir()
         (self.tmp / 'bin' / 'gh').write_text(FAKE_GH, encoding='utf-8')
         (self.tmp / 'bin' / 'gh').chmod(0o755)

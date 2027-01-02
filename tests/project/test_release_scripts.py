@@ -86,7 +86,9 @@ class Scratch(unittest.TestCase):
     """A scratch directory, and an environment isolated from the caller's git and ``PATH`` extras."""
 
     def setUp(self) -> None:
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-160-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-160-')
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         home = self.root / 'home'
@@ -402,7 +404,7 @@ class TestReleaseUpload(Scratch):
         self.stub('gh', FAKE_GH)
         self.log = self.root / 'gh.log'
         (self.root / 'dist').mkdir()
-        for name in ('dictdumper-1.0.0-cp315-none-any.whl', 'dictdumper-1.0.0.tar.gz', 'partial.whl'):
+        for name in ('dictdumper-1.0.0-py3-none-any.whl', 'dictdumper-1.0.0.tar.gz', 'partial.whl'):
             (self.root / 'dist' / name).write_text(name, encoding='utf-8')
 
     def upload(self, assets: str, view: str = '', **env: str) -> subprocess.CompletedProcess[str]:
@@ -431,7 +433,7 @@ class TestReleaseUpload(Scratch):
         repo = '--repo JarryShaw/DictDumper'
         self.assertEqual(self.calls(), [
             f'release view v1.0.0 {repo} --json assets --jq {release_upload.ASSETS_JQ}',
-            f'release upload v1.0.0 dist/dictdumper-1.0.0-cp315-none-any.whl {repo}',
+            f'release upload v1.0.0 dist/dictdumper-1.0.0-py3-none-any.whl {repo}',
             f'release upload v1.0.0 dist/partial.whl {repo} --clobber',
         ])
         self.assertEqual([line for line in result.stdout.splitlines() if line.startswith('::')], [
@@ -439,7 +441,7 @@ class TestReleaseUpload(Scratch):
             'byte-identical to it.',
             "::warning title=partial.whl uploaded again::v1.0.0 holds it in state 'starter', not 'uploaded', so this "
             'file replaces it.'])
-        self.assertIn('dictdumper-1.0.0-cp315-none-any.whl -> v1.0.0', result.stdout)
+        self.assertIn('dictdumper-1.0.0-py3-none-any.whl -> v1.0.0', result.stdout)
 
     def test_a_pattern_matching_nothing_is_an_error(self) -> None:
         result = self.upload('dist/*.whl\nnowhere/*.tar.bz2')

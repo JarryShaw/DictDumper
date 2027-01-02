@@ -93,9 +93,6 @@ test = [
     "PyYAML",
     # ``util/bump_version.py`` parses versions with it, and its tests import it.
     "packaging",
-    # ``util/wheel_rename.py`` retags through ``python -m wheel tags``, and its
-    # tests run it.
-    "wheel",
     # The tests read TOML with ``tomllib``, which is 3.11's.
     "tomli; python_version < '3.11'",
     # Windows has no time zone database, and the tests build zones by key, which

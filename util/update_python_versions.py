@@ -98,7 +98,6 @@ import argparse
 import difflib
 import hashlib
 import importlib.util
-import itertools
 import json
 import os
 import pathlib
@@ -108,7 +107,6 @@ import subprocess  # nosec: B404
 import sys
 import tempfile
 import time
-import tomllib
 from typing import TYPE_CHECKING, NamedTuple
 
 try:  # run as `python util/<script>.py`, with util/ first on sys.path
@@ -116,6 +114,11 @@ try:  # run as `python util/<script>.py`, with util/ first on sys.path
     import python_floor
 except ImportError:  # imported as util.<script>, or loaded by path, from the repository root
     from util import _actions, python_floor
+
+try:
+    import tomllib
+except ImportError:  # below 3.11: the tomli pip vendors (#639)
+    from pip._vendor import tomli as tomllib  # type: ignore[no-redef]
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -280,7 +283,7 @@ def cells(line: str) -> list[str]:
 
     """
     row = line.strip()
-    row = row.removeprefix('|')
+    row = row[1:] if row.startswith('|') else row
     row = row[:-1] if row.endswith('|') and not row.endswith('\\|') else row
     return [cell.strip().replace('\\|', '|') for cell in re.split(r'(?<!\\)\|', row)]
 
@@ -851,7 +854,7 @@ BUG_VERSIONS = re.compile(r'(Python Version: \[e\.g\. )([^\]\n]+)(\])')
 
 def adjacent(matches: list[re.Match[str]], text: str) -> bool:
     """Whether ``matches`` are adjacent: each starts where the last one ended, or one newline after."""
-    return all(text[a.end():b.start()] in ('', '\n') for a, b in itertools.pairwise(matches))
+    return all(text[a.end():b.start()] in ('', '\n') for a, b in zip(matches, matches[1:]))
 
 
 def rewrite_classifiers(text: str, facts: dict[str, Any]) -> tuple[str, list[str]]:

@@ -538,7 +538,9 @@ class TestTheMerge(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-158-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-158-')
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
         home = self.root / 'home'
         home.mkdir()
         (home / '.gitconfig').write_text(
@@ -827,7 +829,7 @@ class FakeGh:
 
     @staticmethod
     def field(call: tuple[str, ...], name: str) -> str:
-        values = [call[index + 1].removeprefix(f'{name}=') for index, arg in enumerate(call)
+        values = [call[index + 1][len(name) + 1:] for index, arg in enumerate(call)
                   if arg in ('-f', '-F') and call[index + 1].startswith(f'{name}=')]
         assert len(values) == 1, (name, call)  # nosec: B101
         return values[0]

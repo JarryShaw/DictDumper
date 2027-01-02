@@ -74,7 +74,7 @@ class TestLayout(unittest.TestCase):
         'dictdumper.toolkit.json': ('encode_bytes',),
         'dictdumper.toolkit.plist': ('encode_buffer', 'encode_none'),
         'dictdumper.toolkit.tree': ('encode_buffer',),
-        'dictdumper.utilities.compat': ('add_note', 'entry_points', 'exact_bytes', 'union'),
+        'dictdumper.utilities.compat': ('add_note', 'entry_points', 'exact_bytes', 'member_name', 'union'),
         'dictdumper.utilities.datetime': ('format_date',),
         'dictdumper.utilities.encoding': ('format_chain', 'make_object'),
         'dictdumper.utilities.escape': ('encode_string', 'encode_xml', 'escape_key'),

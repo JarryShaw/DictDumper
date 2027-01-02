@@ -182,9 +182,13 @@ class TestAdvertisedFormats(unittest.TestCase):
     def test_entry_point_str_subclass_name_is_lowercased_by_str_lower(self) -> None:
         """A distribution overriding ``entry_points`` may name an entry point by a str subclass."""
         point = importlib.metadata.EntryPoint(name=KeepsCase('LINES'), value='dictdumper:Tree', group=formats().GROUP)
-        # NOTE: entry_points() maps each group to its entry points before Python 3.10.
-        found = [point] if sys.version_info >= (3, 10) else {formats().GROUP: (point,)}
-        with mock.patch('importlib.metadata.entry_points', return_value=found):
+        # NOTE: each distribution's entry points are read before Python 3.10 (#639).
+        if sys.version_info >= (3, 10):
+            advertised = mock.patch('importlib.metadata.entry_points', return_value=[point])
+        else:
+            dist = types.SimpleNamespace(metadata={'Name': 'dd-upper'}, entry_points=[point])
+            advertised = mock.patch('importlib.metadata.distributions', return_value=[dist])
+        with advertised:
             self.assertIs(dictdumper.get_dumper('lines'), dictdumper.Tree)
 
     def test_entry_point_of_another_group_is_no_format(self) -> None:

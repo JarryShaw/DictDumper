@@ -63,7 +63,6 @@ jobs:
       contents: read
     outputs:
       latest: ${{ steps.read.outputs.latest }}
-      pypi: ${{ steps.read.outputs.pypi }}
       test-ktlo: ${{ steps.read.outputs.test-ktlo }}
       conda: ${{ steps.read.outputs.conda }}
     steps:

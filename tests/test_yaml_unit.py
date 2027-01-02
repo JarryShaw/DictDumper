@@ -28,8 +28,9 @@ import dictdumper
 from dictdumper.dumper import Dumper
 from dictdumper.utilities.exceptions import DumperError
 from tests._support import (ATOMS, CONTAINERS, DICT_SHAPES, FROZENDICT, MIXIN_MEMBERS, NO_FROZENDICT, OWN_TEXT_KEYS,
-                            ROUND_TRIP, TYPE_MIXIN_MEMBERS, catch_warnings, dict_entry_replaced, frozen, golden_blocks,
-                            load_json, make_tempdir, read_bytes, read_text, rebuild, thawed, written_alike)
+                            READS_BUFFER, ROUND_TRIP, TYPE_MIXIN_MEMBERS, catch_warnings, dict_entry_replaced, frozen,
+                            golden_blocks, load_json, make_tempdir, read_bytes, read_text, rebuild, thawed,
+                            written_alike)
 from tests.test_json_unit import DATE_TEXTS, JSON_STRINGS, dated
 
 try:
@@ -453,8 +454,9 @@ class TestYAMLFile(unittest.TestCase):
         """A ``bytearray`` or ``memoryview`` a subclass registers to the binary writer is written by its bytes, a
         ``bytearray`` subclass's never those of its own ``__iter__``, ``__bytes__`` or ``__buffer__``; CPython reads a
         ``__buffer__`` from 3.12 (PEP 688), so on 3.11 that one pins nothing. Another type is read by its buffer, never
-        by its ``__bytes__``: from 3.12 one a ``__buffer__`` it defines gives, and on 3.11 one with no other raises
-        ``TypeError``; PyPy 3.12, like 3.11, reads an ``array.array`` subclass by the array's own buffer (#478)."""
+        by its ``__bytes__``: one a ``__buffer__`` it defines gives where the interpreter reads that (CPython from
+        3.12, PyPy 3.10), else one with no other raises ``TypeError``; PyPy, like CPython 3.11, reads an
+        ``array.array`` subclass by the array's own buffer (#478, #639)."""
         class Overriding(bytearray):
             def __iter__(self) -> Iterator[int]:
                 return iter(b'zz')
@@ -484,7 +486,7 @@ class TestYAMLFile(unittest.TestCase):
             with self.subTest(type=type(value).__name__):
                 Registered(self.path)({'v': value}, name='block')
                 self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'v': b'\x00\xff'}}])
-        if sys.version_info >= (3, 12):
+        if READS_BUFFER:
             exported = b'ab' if sys.implementation.name == 'pypy' else b'zz'
             Registered(self.path)({'e': Exporter(), 'a': Exported('B', b'ab')}, name='block')
             self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'e': b'ab', 'a': exported}}])
@@ -496,9 +498,8 @@ class TestYAMLFile(unittest.TestCase):
 
     def test_binary_by_a_buffer_that_is_not_contiguous(self) -> None:
         """A ``memoryview`` a subclass registers to the binary writer is written by its bytes where it is not
-        contiguous too, as YAML's own record of it holds them, and from 3.12 so is a type whose ``__buffer__`` returns
-        such a view; 3.11 reads no ``__buffer__`` a class defines (PEP 688), so there that raises ``TypeError``
-        (#490)."""
+        contiguous too, as YAML's own record of it holds them, and so is a type whose ``__buffer__`` returns such a
+        view where the interpreter reads one a class defines (PEP 688), else that raises ``TypeError`` (#490, #639)."""
         class Strided:
             def __buffer__(self, flags: int, /) -> memoryview:
                 return memoryview(b'abcd')[::2]
@@ -513,7 +514,7 @@ class TestYAMLFile(unittest.TestCase):
         self.assertEqual(document, {'name': 'block',
                                     'value': {'b': b'ac', 'r': b'dcba', 'h': array.array('H', [1, 3]).tobytes()}})
         self.assertEqual(document['value'], {case: self.dump(view)['value'] for case, view in views.items()})
-        if sys.version_info >= (3, 12):
+        if READS_BUFFER:
             Buffers(self.path)({'s': Strided()}, name='block')
             self.assertEqual(documents(self.path), [{'name': 'block', 'value': {'s': b'ac'}}])
         else:

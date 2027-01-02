@@ -95,7 +95,9 @@ class TestReadVersion(unittest.TestCase):
     """``__version__`` is read as text, so the checkout's code never runs."""
 
     def write(self, text: str) -> str:
-        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-')), '__init__.py')
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-157-')
+        self.addCleanup(scratch.cleanup)
+        path = os.path.join(scratch.name, '__init__.py')
         with open(path, 'w', encoding='utf-8') as file:
             file.write(text)
         return path
@@ -289,7 +291,9 @@ class FakeRest:
 class _Runs(unittest.TestCase):
 
     def setUp(self) -> None:
-        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-'))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-157-')
+        self.addCleanup(scratch.cleanup)
+        tmp = scratch.name
         self.version = os.path.join(tmp, '__init__.py')
         self.write_version('1.5.0b14')
 
@@ -810,7 +814,9 @@ class TestTheStep(unittest.TestCase):
     def setUp(self) -> None:
         if os.name == 'nt' or shutil.which('bash') is None:  # pragma: no cover
             self.skipTest('the step is a bash script')
-        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-157-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-157-')
+        self.addCleanup(scratch.cleanup)
+        self.tmp = pathlib.Path(scratch.name)
         (self.tmp / 'python3').write_text('#!/bin/sh\necho "$@"\n', encoding='utf-8')
         (self.tmp / 'python3').chmod(0o755)
         self.script = steps(workflow(WORKFLOW))[1]['run']

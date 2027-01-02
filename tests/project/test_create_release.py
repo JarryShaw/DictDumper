@@ -23,8 +23,11 @@
   one run per tag or on ``main``, never cancelled, a run that releases nothing in
   a group of its own (#614, #620).
 * :class:`TestTheSteps` runs ``Get Version``, ``Select release body``, ``Explain a
-  refused release`` (#425) and ``Test the conda package`` under ``bash`` on scratch
-  trees, and checks that each script step names a command its script takes.
+  refused release`` (#425), ``Check the distributions`` (#639) and ``Test the conda
+  package`` under ``bash`` on scratch trees, and checks that each script step names
+  a command its script takes.
+* :class:`TestOneBuild`: ``pypi`` builds once, on ``latest``, one ``py3-none-any``
+  wheel and the source distribution, with nothing retagging the wheel (#639).
 * :class:`TestReleaseNotes`: :file:`.github/release.yml`'s categories.
 
 Every test reads :file:`.github/`, which the source distribution does not ship,
@@ -85,8 +88,8 @@ UNTAGGED_EVENTS = "${{ github.event_name == 'workflow_dispatch' || github.event_
 #: Each job's ``needs``: what it reads, and for a publisher the gate and the approval.
 #: ``conda-build`` and ``conda`` check the ``conda-<version>+0`` that ``tag`` pushes,
 #: so each needs ``tag``; ``conda`` publishes the package ``conda-build`` built once
-#: every ``conda-test`` leg installed it (#384). ``pypi-ktlo`` needs what ``pypi`` does,
-#: so it runs when ``pypi`` does (#638).
+#: every ``conda-test`` leg installed it (#384). ``pypi-ktlo`` installs the wheel ``pypi``
+#: built, so it needs ``pypi`` (#639).
 NEEDS = {
     'python-versions': set(),
     'version_check': {'python-versions'},
@@ -94,7 +97,7 @@ NEEDS = {
     'github': {'unit-tests', 'version_check'},
     'tag': {'github', 'unit-tests', 'version_check'},
     'pypi': {'github', 'python-versions', 'unit-tests', 'version_check'},
-    'pypi-ktlo': {'github', 'python-versions', 'unit-tests', 'version_check'},
+    'pypi-ktlo': {'pypi', 'python-versions', 'version_check'},
     'conda-build': {'github', 'python-versions', 'tag', 'unit-tests', 'version_check'},
     'conda-test': {'conda-build', 'python-versions', 'version_check'},
     'conda': {'conda-build', 'conda-test', 'github', 'tag', 'unit-tests', 'version_check'},
@@ -124,6 +127,8 @@ STATUS_CHECK = re.compile(r'\b(?:always|cancelled|failure|success)\s*\(')
 #: What a step that publishes runs or uses.
 PUBLISHING = re.compile(r'softprops/action-gh-release@|pypa/gh-action-pypi-publish@|anaconda/actions/upload-package@|'
                         r'util/release_upload\.py|util/release_tags\.py conda')
+#: A run of ``wheel``, its ``tags`` command that retagged a wheel per interpreter included (#230, #639).
+RETAG = re.compile(r'-m wheel\b|\bwheel tags\b|wheel_rename')
 #: What each job reading a secret or the run's token reads, by
 #: :func:`tests._workflows.job_reads`: each publisher the secret its environment
 #: holds, and each job uploading to the release the token.
@@ -534,7 +539,9 @@ class TestTheSteps(unittest.TestCase):
         jobs()
         if shutil.which('bash') is None:
             raise unittest.SkipTest('bash not found on PATH')
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(prefix='dictdumper-160-')))
+        scratch = tempfile.TemporaryDirectory(prefix='dictdumper-160-')
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
         self.output = self.root / 'output'
         # `python` is the interpreter running the tests, as setup-python puts it on PATH:
         # a wrapper, since a symlink out of a venv loses the venv's packages.
@@ -657,6 +664,32 @@ class TestTheSteps(unittest.TestCase):
                                **env)
         self.assertEqual((result.returncode, result.stdout), (3, ''))
 
+    def test_the_distributions_are_one_py3_wheel_and_the_sdist(self) -> None:
+        """#639: the two files the release ships, checked before any upload; any other set fails the job."""
+        names = [step.get('name') for step in jobs()['pypi']['steps']]
+        self.assertEqual(names.index('Check the distributions'), names.index('Build Package') + 1)
+        self.assertFalse([step for step in jobs()['pypi']['steps'][:names.index('Check the distributions')]
+                          if PUBLISHING.search(text(step))])
+        wheel, sdist = 'dictdumper-1.2.0-py3-none-any.whl', 'dictdumper-1.2.0.tar.gz'
+        for files, passes in (((wheel, sdist), True), (('dictdumper-1.2.0-cp315-none-any.whl', sdist), False),
+                              ((wheel, 'dictdumper-1.2.0-cp38-none-any.whl', sdist), False),
+                              ((wheel, 'dictdumper-1.2.0-cp311-none-any.whl'), False),
+                              (('dictdumper-1.2.0-py2.py3-none-any.whl', sdist), False),
+                              ((wheel, sdist, 'dictdumper-1.2.0.zip'), False), ((wheel,), False), ((sdist,), False),
+                              ((), False)):
+            with self.subTest(files=files):
+                dist = self.root / 'dist'
+                shutil.rmtree(dist, ignore_errors=True)
+                dist.mkdir()
+                for name in files:
+                    (dist / name).write_bytes(name.encode())
+                result = self.run_step('pypi', 'Check the distributions')
+                self.assertEqual(result.returncode, 0 if passes else 1, result.stdout + result.stderr)
+                errors = re.findall(r'^::error title=([^:]+)::', result.stdout, re.MULTILINE)
+                self.assertEqual(errors, [] if passes else ['Unexpected distributions'])
+                if passes:
+                    self.assertEqual(result.stdout.splitlines(), [f'dist/{wheel}', f'dist/{sdist}'])
+
     def test_each_script_step_names_a_command_its_script_takes(self) -> None:
         found = set()
         for job in jobs().values():
@@ -672,6 +705,45 @@ class TestTheSteps(unittest.TestCase):
                 result = subprocess.run([sys.executable, '-B', str(ROOT / 'util' / f'{script}.py'), '--help'],  # nosec
                                         capture_output=True, text=True, check=True, timeout=60)
                 self.assertIn(command, result.stdout)
+
+
+class TestOneBuild(unittest.TestCase):
+    """#639: one ``py3-none-any`` wheel and the source distribution, built once on ``latest``."""
+
+    def setUp(self) -> None:
+        self.job = jobs()['pypi']
+        self.steps = {step.get('name'): step for step in self.job['steps']}
+
+    def test_it_builds_once_on_latest(self) -> None:
+        self.assertNotIn('strategy', self.job)
+        self.assertEqual(self.job['name'], 'PyPI distribution')
+        (setup,) = [step for step in self.job['steps'] if str(step.get('uses', '')).startswith('actions/setup-python@')]
+        self.assertEqual(setup['with'], {'python-version': '${{ needs.python-versions.outputs.latest }}'})
+        self.assertNotIn('pypi', jobs()['python-versions']['outputs'])
+
+    def test_it_builds_both_files_and_retags_neither(self) -> None:
+        """``python -m build`` with no ``--sdist`` or ``--wheel`` builds both, and setuptools tags a pure wheel
+        ``py3-none-any``; no step runs ``wheel``, and none in ``pypi`` removes a file."""
+        self.assertEqual(self.steps['Install and Setup']['run'], 'python -m pip install -U pip build')
+        self.assertEqual(self.steps['Build Package']['run'], 'python -m build')
+        for job_id, job in jobs().items():
+            for step in job.get('steps', []):
+                with self.subTest(job=job_id, step=step.get('name') or step.get('uses')):
+                    run = str(step.get('run', ''))
+                    self.assertNotRegex(run, RETAG)
+                    if job_id == 'pypi':
+                        self.assertNotRegex(run, r'\brm\b')
+
+    def test_it_hands_pypi_ktlo_the_wheel_it_uploaded(self) -> None:
+        """Last, as the one artifact ``pypi-ktlo`` reads, named by attempt (#443), after every publish."""
+        *_, upload = self.job['steps']
+        self.assertEqual(upload['name'], 'Upload the wheel for the KTLO legs')
+        self.assertTrue(_workflows.pinned(upload['uses'], 'actions/upload-artifact'), upload['uses'])
+        self.assertEqual(upload['with'], {'name': 'pypi-wheel-${{ github.run_attempt }}', 'path': 'dist/*.whl',
+                                          'if-no-files-found': 'error'})
+        (download,) = [step for step in jobs()['pypi-ktlo']['steps']
+                       if str(step.get('uses', '')).startswith('actions/download-artifact@')]
+        self.assertEqual(download['with']['pattern'], 'pypi-wheel-*')
 
 
 class TestReleaseNotes(unittest.TestCase):
